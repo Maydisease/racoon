@@ -1,0 +1,28 @@
+<div class="area-output">
+  <div class="item">
+    <div class="title">Data backup</div>
+    <div class="desc">Back up the current data, including logs, images, and other related attachments.</div>
+    <div class="widget">
+      <div class="label">backup path</div>
+      <textarea
+        style="width: 100%"
+        disabled
+        class="setting-textarea auto-text-wrap"
+      >{{ systemInfo.paths?.path_data_output }}</textarea>
+    </div>
+    <div class="action">
+      <easy-button (click)="outputService.openBackupFileDir(systemInfo.paths?.path_data_output)">Open</easy-button>
+    </div>
+    <div class="widget" [ngStyle]="{'margin-top.px': 10}">
+      <div class="label">backup list</div>
+      <app-small-list
+        [dataSource]="dataSource"
+        [columns]="columns"
+        [actions]="actions"
+      />
+    </div>
+    <div class="action">
+      <easy-button (click)="exportHandle()">Run backup</easy-button>
+    </div>
+  </div>
+</div>

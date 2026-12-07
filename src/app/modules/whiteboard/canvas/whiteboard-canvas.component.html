@@ -1,0 +1,2591 @@
+<div
+  #stageRef
+  class="wb-stage"
+  [class.is-pan-mode]="tool === 'pan' || spacePressed"
+  [class.is-panning]="isPanning"
+  [class.is-draw-mode]="tool === 'pen' || tool === 'highlighter'"
+  [class.is-eraser-mode]="tool === 'eraser'"
+  [class.is-laser-mode]="tool === 'laser'"
+  [class.is-drag-over]="isDragOverFile"
+  [class.is-present-mode]="presentMode"
+  (pointerdown)="onStagePointerDown($event)"
+  (pointerleave)="onStagePointerLeave()"
+  (contextmenu)="onStageContextMenu($event)"
+  (dragenter)="onDragEnter($event)"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  <!-- Canvas 2D Dot Grid -->
+  <canvas #gridCanvasRef class="wb-grid-canvas" aria-hidden="true"></canvas>
+
+  <!-- Canvas 2D World LOD Layer (renders massive visible fields when zoomed out) -->
+  <canvas #worldCanvasRef class="wb-world-canvas" aria-hidden="true"></canvas>
+
+  <!-- Hidden file input for image insertion -->
+  <input
+    #fileInputRef
+    type="file"
+    accept="image/*"
+    multiple
+    class="wb-hidden-input"
+    (change)="onImageFileSelected($event)"
+  />
+
+  <!-- Infinite World Layer:
+       .wb-world-clip absorbs overlap-compositing from the background canvases at scale=1 (full Retina 2x),
+       while .wb-world uses 3D translate3d during active gestures (60-120 FPS GPU) and settles to 2D translate+scale (razor-sharp vector paint, zero CSS zoom layout distortion!). -->
+  <div class="wb-world-clip">
+    <div #worldRef class="wb-world">
+    <!-- Connectors SVG (precomputed visible edges only — 0 method calls per CD!) -->
+    <svg class="wb-edges-svg" aria-hidden="true">
+      @for (ev of visibleEdgeViews; track trackByEdgeView($index, ev)) {
+        <g
+          class="wb-edge-group"
+          [attr.data-edge-id]="ev.edge.id"
+          [class.is-selected]="selectedEdgeId === ev.edge.id"
+        >
+          <path
+            class="wb-edge-hit"
+            [attr.d]="ev.pathD"
+            (pointerdown)="$event.stopPropagation()"
+            (click)="onEdgeClick($event, ev.edge)"
+            (dblclick)="onEdgeDoubleClick($event, ev.edge)"
+          />
+          <path
+            class="wb-edge-line"
+            [attr.d]="ev.pathD"
+            [attr.stroke]="selectedEdgeId === ev.edge.id ? '#60A5FA' : ev.edge.color"
+            [attr.stroke-width]="selectedEdgeId === ev.edge.id ? ev.edge.strokeWidth + 0.8 : ev.edge.strokeWidth"
+            [attr.stroke-dasharray]="ev.edge.dashed ? '7 5' : null"
+          />
+          @if (ev.arrowPoints) {
+            <polygon
+              class="wb-edge-arrow"
+              [attr.points]="ev.arrowPoints"
+              [attr.fill]="selectedEdgeId === ev.edge.id ? '#60A5FA' : ev.edge.color"
+            />
+          }
+        </g>
+      }
+
+      @if (connecting) {
+        <path class="wb-edge-preview" [attr.d]="getPreviewEdgePath()" />
+      }
+    </svg>
+
+    <!-- Edge Labels (visible edges only) -->
+    @for (ev of visibleEdgeViews; track trackByEdgeView($index, ev)) {
+      @if (ev.edge.label || editingEdgeId === ev.edge.id) {
+        <div
+          class="wb-edge-label"
+          [attr.data-edge-id]="ev.edge.id"
+          [class.is-selected]="selectedEdgeId === ev.edge.id"
+          [style.left.px]="ev.mid.x"
+          [style.top.px]="ev.mid.y"
+          (pointerdown)="$event.stopPropagation()"
+          (click)="onEdgeClick($event, ev.edge)"
+          (dblclick)="onEdgeDoubleClick($event, ev.edge)"
+        >
+          @if (editingEdgeId === ev.edge.id) {
+            <input
+              class="wb-edge-label-input"
+              [value]="ev.edge.label || ''"
+              placeholder="连线标签"
+              autofocus
+              (input)="onEdgeLabelInput(ev.edge, $event)"
+              (blur)="editingEdgeId = null"
+              (keydown.enter)="editingEdgeId = null"
+              (keydown.escape)="editingEdgeId = null"
+            />
+          } @else {
+            <span>{{ ev.edge.label }}</span>
+          }
+        </div>
+      }
+    }
+
+    <!-- Group / Multi-Selection Interior Drag Hit-Layer (DOM-ordered BEFORE nodes so members with zIndex >= minZ always stay on top, while remaining above SVG edges & background frames) -->
+    @if (selectionBounds; as sbHit) {
+      @if (!sbHit.allLocked) {
+        <div
+          class="wb-selection-bounds-hit"
+          [class.is-passthrough]="spacePressed || tool === 'pan' || isDrawTool || isLaserTool"
+          [attr.data-drag-follow]="sbHit.followDrag ? '1' : '0'"
+          [style.left.px]="sbHit.x"
+          [style.top.px]="sbHit.y"
+          [style.width.px]="sbHit.width"
+          [style.height.px]="sbHit.height"
+          [style.z-index]="sbHit.hitZIndex"
+          (pointerdown)="sbHit.kind === 'group-context' && sbHit.groupId ? onGroupContextEmptyPointerDown($event, sbHit.groupId) : onSelectionBoundsPointerDown($event)"
+          (contextmenu)="onSelectionBoundsContextMenu($event)"
+        ></div>
+      }
+    }
+
+    <!-- Viewport-Culled Interactive Nodes -->
+    @for (node of visibleDomNodes; track trackById($index, node)) {
+      <div
+        class="wb-node"
+        [attr.data-node-id]="node.id"
+        [class.is-frame]="node.type === 'frame'"
+        [class.is-selected]="isNodeSelected(node)"
+        [class.is-multi-member]="isMultiSelected && isNodeSelected(node)"
+        [class.is-grouped]="!!node.groupId"
+        [class.is-shape-rect]="node.type === 'shape' && node.data?.shape === 'rect'"
+        [class.is-shape-ellipse]="node.type === 'shape' && node.data?.shape === 'ellipse'"
+        [class.is-shape-pill]="node.type === 'shape' && node.data?.shape === 'pill'"
+        [class.is-shape-diamond]="node.type === 'shape' && node.data?.shape === 'diamond'"
+        [class.is-editing]="editingNodeId === node.id"
+        [class.is-locked]="node.locked"
+        [class.is-search-focus]="focusedNodeId === node.id"
+        [class.is-connect-target]="connecting?.hoverNodeId === node.id"
+        [class.is-draw-passthrough]="isDrawTool"
+        [style.left.px]="node.x"
+        [style.top.px]="node.y"
+        [style.width.px]="node.width"
+        [style.height.px]="node.height"
+        [style.z-index]="node.zIndex"
+        (pointerenter)="hoveredNodeId = node.id"
+        (pointerleave)="hoveredNodeId === node.id ? hoveredNodeId = null : null"
+        (pointerdown)="onNodePointerDown($event, node)"
+        (dblclick)="onNodeDoubleClick($event, node)"
+        (contextmenu)="onNodeContextMenu($event, node)"
+      >
+        <wb-widget-host
+          [node]="node"
+          [selected]="isNodeSelected(node)"
+          [editing]="editingNodeId === node.id"
+          (dataChange)="onWidgetDataChange(node, $event)"
+          (editingChange)="onWidgetEditingChange(node, $event)"
+          (previewImage)="onWidgetPreviewImage(node, $event)"
+          (openNote)="openNote.emit($event)"
+          (pickNote)="openNotePickerForNode($event)"
+        ></wb-widget-host>
+
+        @if (node.locked && isNodeSelected(node)) {
+          <div class="wb-lock-badge" title="已锁定">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/>
+              <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+            </svg>
+          </div>
+        }
+
+        <!-- Connection Anchors (not on frames or when drawing/laser) -->
+        @if (!isDrawTool && !isLaserTool && node.type !== 'frame' && editingNodeId !== node.id && !node.locked && (hoveredNodeId === node.id || isSingleSelected(node) || connecting)) {
+          @for (side of anchorSides; track side) {
+            <button
+              type="button"
+              class="wb-anchor"
+              [ngClass]="'anchor-' + side"
+              [class.is-active]="connecting?.hoverNodeId === node.id && connecting?.hoverAnchor === side"
+              title="拖拽连线"
+              (pointerdown)="onAnchorPointerDown($event, node, side)"
+            ></button>
+          }
+        }
+
+        <!-- Resize Handles -->
+        @if (!isDrawTool && !isLaserTool && isSingleSelected(node) && !node.locked && editingNodeId !== node.id) {
+          @for (h of resizeHandles; track h) {
+            <div
+              class="wb-resize-handle"
+              [ngClass]="'handle-' + h"
+              (pointerdown)="onResizePointerDown($event, node, h)"
+            ></div>
+          }
+        }
+      </div>
+    }
+
+    <!-- Unified Group / Multi-Selection Outer Bounding Box (Shell encompasses badge + corners so WKWebView invalidates 100% cleanly on deselect!) -->
+    @if (selectionBounds; as sb) {
+      <div
+        class="wb-selection-bounds"
+        [class.is-group]="sb.kind === 'group'"
+        [class.is-multi]="sb.kind === 'multi'"
+        [class.is-group-context]="sb.kind === 'group-context'"
+        [attr.data-drag-follow]="sb.followDrag ? '1' : '0'"
+        [attr.data-bounds-shell]="'1'"
+        [style.left.px]="sb.x - 8"
+        [style.top.px]="sb.y - 30"
+        [style.width.px]="sb.width + 16"
+        [style.height.px]="sb.height + 38"
+      >
+        @if (sb.kind === 'group-context') {
+          <span
+            class="wb-sb-badge is-clickable"
+            title="点击退回整组，按住直接拖动整组"
+            (pointerdown)="onGroupContextBadgePointerDown($event)"
+          >{{ sb.label }}</span>
+        } @else {
+          <span
+            class="wb-sb-badge is-draggable"
+            [class.is-locked]="sb.allLocked"
+            [title]="sb.allLocked ? '组内元素已锁定' : '按住拖动整组'"
+            (pointerdown)="onSelectionBoundsPointerDown($event)"
+            (contextmenu)="onSelectionBoundsContextMenu($event)"
+          >{{ sb.label }}</span>
+        }
+        <div class="wb-sb-frame">
+          @if (sb.kind !== 'group-context' && !sb.allLocked) {
+            <span
+              class="wb-sb-corner tl"
+              title="拖拽缩放（按住 Shift 锁定比例）"
+              (pointerdown)="onSelectionBoundsResizeDown($event, 'nw')"
+            ></span>
+            <span
+              class="wb-sb-corner tr"
+              title="拖拽缩放（按住 Shift 锁定比例）"
+              (pointerdown)="onSelectionBoundsResizeDown($event, 'ne')"
+            ></span>
+            <span
+              class="wb-sb-corner bl"
+              title="拖拽缩放（按住 Shift 锁定比例）"
+              (pointerdown)="onSelectionBoundsResizeDown($event, 'sw')"
+            ></span>
+            <span
+              class="wb-sb-corner br"
+              title="拖拽缩放（按住 Shift 锁定比例）"
+              (pointerdown)="onSelectionBoundsResizeDown($event, 'se')"
+            ></span>
+          }
+        </div>
+      </div>
+    }
+    @if (collabPeers.length > 0) {
+      <div class="wb-peer-layer" aria-hidden="true">
+        @for (p of collabPeers; track p.peerId) {
+          @if (p.x !== null && p.y !== null) {
+            <div
+              class="wb-peer-cursor"
+              [style.transform]="'translate3d(' + p.x + 'px,' + p.y + 'px,0) scale(' + peerCursorScale + ')'"
+            >
+              <svg class="wb-peer-arrow" viewBox="0 0 20 20" fill="none">
+                <path
+                  d="M3 2.5 16.5 9.2l-5.8 1.9-2.4 5.9L3 2.5Z"
+                  [attr.fill]="p.color"
+                  stroke="#0B1018"
+                  stroke-width="1.3"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="wb-peer-tag" [style.background]="p.color">{{ p.deviceName }}</span>
+            </div>
+          }
+        }
+      </div>
+    }
+    </div>
+  </div>
+
+  <!-- Top-Layer Canvas 2D Freehand Strokes & Live Alignment Snap Guides (above cards/screenshots, 0 SVG DOM!) -->
+  <canvas #strokesCanvasRef class="wb-strokes-canvas" aria-hidden="true"></canvas>
+
+  <!-- Top-Right Quick Utility Pill (Frames / Search / Export) -->
+  <div
+    class="wb-top-right"
+    (pointerdown)="$event.stopPropagation()"
+    (mousedown)="$event.stopPropagation()"
+  >
+    @if (frameNodes.length > 0) {
+      <div
+        class="wb-util-pop-wrap"
+        (pointerenter)="onDockMenuEnter('frames')"
+        (pointerleave)="onDockMenuLeave('frames')"
+      >
+        <button
+          type="button"
+          class="wb-util-btn wb-frames-btn"
+          [class.active]="openDockMenu === 'frames'"
+          data-tip-below="分区导览与演示"
+          (click)="toggleDockMenu('frames', $event)"
+        >
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+            <rect x="2.6" y="3.2" width="12.8" height="11.6" rx="2.2" stroke-dasharray="3 2"/>
+            <path d="M6.2 7.2h5.6M6.2 10.6h3.4" stroke-linecap="round"/>
+          </svg>
+          <span class="wb-frames-count">{{ frameNodes.length }}</span>
+        </button>
+
+        <div class="wb-pop-anchor top-right" [class.is-open]="openDockMenu === 'frames'">
+          <div class="wb-menu-popover from-top-right wb-frames-popover">
+            <div class="wb-frames-head">
+              <span>分区导览</span>
+              <button
+                type="button"
+                class="wb-frames-play"
+                title="进入全屏分区镜头演示模式"
+                (click)="startPresentation()"
+              >
+                <svg viewBox="0 0 12 12" fill="currentColor">
+                  <path d="M3 2.2 10 6 3 9.8V2.2Z"/>
+                </svg>
+                <span>演示</span>
+              </button>
+            </div>
+            <div class="wb-frames-list">
+              @for (f of frameNodes; track f.id; let i = $index) {
+                <button
+                  type="button"
+                  class="wb-menu-row wb-frame-row"
+                  [style.--d.ms]="i * 18"
+                  (click)="focusFrame(f)"
+                >
+                  <span
+                    class="wb-frame-dot"
+                    [style.background]="asFrame(f).accent || '#5CB8F6'"
+                  ></span>
+                  <span class="wb-menu-label">{{ asFrame(f).title || ('分区 ' + (i + 1)) }}</span>
+                  <span class="wb-frame-child-num">{{ getFrameChildCount(f) }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <button
+      type="button"
+      class="wb-util-btn"
+      [class.active]="searchOpen"
+      data-tip-below="画布内搜索 (⌘F)"
+      (click)="searchOpen ? closeSearch() : openSearch()"
+    >
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <circle cx="8" cy="8" r="4.8"/>
+        <path d="m11.8 11.8 3.2 3.2"/>
+      </svg>
+    </button>
+
+    <div
+      class="wb-util-pop-wrap"
+      (pointerenter)="onDockMenuEnter('export')"
+      (pointerleave)="onDockMenuLeave('export')"
+    >
+      <button
+        type="button"
+        class="wb-util-btn"
+        [class.active]="openDockMenu === 'export'"
+        (click)="toggleDockMenu('export', $event)"
+      >
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 11.5V3.5m0 0L6 6.5m3-3 3 3"/>
+          <path d="M3.5 11.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/>
+        </svg>
+      </button>
+
+      <div class="wb-pop-anchor top-right" [class.is-open]="openDockMenu === 'export'">
+        <div class="wb-menu-popover from-top-right">
+          <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="exportBoardPng(false)">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 10.2V2.8m0 0L5.3 5.5M8 2.8l2.7 2.7"/>
+              <path d="M2.8 10.5v1.7a1.3 1.3 0 0 0 1.3 1.3h7.8a1.3 1.3 0 0 0 1.3-1.3v-1.7"/>
+            </svg>
+            <span class="wb-menu-label">导出 PNG…</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 22ms" (click)="copyBoardAsPng(false)">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.5"/>
+              <path d="M3.8 10.4h-.3A1.2 1.2 0 0 1 2.3 9.2V3.5A1.2 1.2 0 0 1 3.5 2.3h5.7a1.2 1.2 0 0 1 1.2 1.2v.3"/>
+            </svg>
+            <span class="wb-menu-label">复制画布图片</span>
+          </button>
+          @if (selectedNodeIds.size > 0) {
+            <div class="wb-menu-sep"></div>
+            <button type="button" class="wb-menu-row" style="--d: 44ms" (click)="exportBoardPng(true)">
+              <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-dasharray="2.4 2">
+                <rect x="2.5" y="2.5" width="11" height="11" rx="2"/>
+              </svg>
+              <span class="wb-menu-label">导出所选区域…</span>
+            </button>
+          }
+          <div class="wb-menu-sep"></div>
+          <button type="button" class="wb-menu-row" style="--d: 60ms" (click)="exportBoardPackage()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 5.2 8 2.4l5.5 2.8v5.6L8 13.6l-5.5-2.8V5.2Z"/>
+              <path d="M2.5 5.2 8 8l5.5-2.8M8 8v5.6"/>
+            </svg>
+            <span class="wb-menu-label">导出看板备份包…</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 78ms" (click)="openSnapshotsModal()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8" cy="8" r="5.4"/>
+              <path d="M8 4.8V8l2.2 1.4"/>
+            </svg>
+            <span class="wb-menu-label">历史版本快照…</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Canvas Search Overlay (⌘F) -->
+  @if (searchOpen) {
+    <div
+      class="wb-search-pill"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <input
+        #searchInputRef
+        class="wb-search-field"
+        type="text"
+        placeholder="搜索便签、卡片、笔记、代码、文件…"
+        [ngModel]="searchText"
+        (ngModelChange)="onSearchInput($event)"
+        (keydown.enter)="stepSearchMatch(1)"
+        (keydown.shift.enter)="stepSearchMatch(-1)"
+        (keydown.escape)="closeSearch()"
+      />
+      @if (searchText.trim()) {
+        <span class="wb-search-count">
+          {{ searchMatchIds.length ? (searchMatchIndex + 1) + '/' + searchMatchIds.length : '0/0' }}
+        </span>
+      }
+      <button type="button" class="wb-search-nav" [disabled]="!searchMatchIds.length" (click)="stepSearchMatch(-1)">↑</button>
+      <button type="button" class="wb-search-nav" [disabled]="!searchMatchIds.length" (click)="stepSearchMatch(1)">↓</button>
+      <button type="button" class="wb-search-nav" (click)="closeSearch()">×</button>
+    </div>
+  }
+
+  <!-- Marquee Selection Box -->
+  @if (marquee) {
+    <div
+      class="wb-marquee"
+      [style.left.px]="marquee.x"
+      [style.top.px]="marquee.y"
+      [style.width.px]="marquee.width"
+      [style.height.px]="marquee.height"
+    ></div>
+  }
+
+  <!-- Live Zero-CD Resize Dimension Badge -->
+  <div #resizeBadgeRef class="wb-size-badge" style="display: none;"></div>
+
+  <!-- Empty State Hint -->
+  @if (!doc.nodes.length && !strokes.length) {
+    <div class="wb-empty-guide" (pointerdown)="$event.stopPropagation()">
+      <div class="wb-empty-head">
+        <div class="wb-empty-title">自由挥洒想法的无限白板</div>
+        <div class="wb-empty-sub">选择一张卡片开启创作，或直接在画布上双击书写</div>
+      </div>
+
+      <div class="wb-empty-cards">
+        <!-- 1. 从模板开始 -->
+        <button type="button" class="wb-empty-card tone-violet" (click)="openTemplatePicker()">
+          <div class="wb-ec-stage">
+            <svg class="wb-ec-svg" viewBox="0 0 120 84" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="ec-g-violet" cx="50%" cy="48%" r="55%">
+                  <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="ec-tpl-root" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#8B5CF6" />
+                  <stop offset="100%" stop-color="#6366F1" />
+                </linearGradient>
+                <linearGradient id="ec-tpl-card" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#32354A" />
+                  <stop offset="100%" stop-color="#242736" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="44" rx="48" ry="32" fill="url(#ec-g-violet)" />
+              <!-- 动画连线 -->
+              <path
+                class="ec-anim-flow"
+                d="M44 42 C 56 42, 54 24, 68 24"
+                stroke="#A78BFA"
+                stroke-opacity="0.72"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-dasharray="3.5 3.5"
+              />
+              <path
+                class="ec-anim-flow delay-1"
+                d="M44 42 C 56 42, 54 60, 68 60"
+                stroke="#818CF8"
+                stroke-opacity="0.72"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-dasharray="3.5 3.5"
+              />
+              <!-- 左侧根节点 -->
+              <g class="ec-anim-float-slow">
+                <rect x="13" y="30" width="32" height="24" rx="7" fill="url(#ec-tpl-root)" stroke="#C4B5FD" stroke-opacity="0.55" stroke-width="1" />
+                <rect x="19" y="38" width="14" height="3" rx="1.5" fill="#F5F3FF" fill-opacity="0.92" />
+                <rect x="19" y="44" width="20" height="2.4" rx="1.2" fill="#DDD6FE" fill-opacity="0.6" />
+                <circle cx="45" cy="42" r="2.4" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.2" />
+              </g>
+              <!-- 右上子卡片 -->
+              <g class="ec-tpl-child-top">
+                <rect x="68" y="13" width="39" height="22" rx="6" fill="url(#ec-tpl-card)" stroke="#A78BFA" stroke-opacity="0.45" stroke-width="1" />
+                <rect x="74" y="19" width="16" height="3" rx="1.5" fill="#DDD6FE" fill-opacity="0.88" />
+                <rect x="74" y="25" width="25" height="2.4" rx="1.2" fill="#94A3B8" fill-opacity="0.45" />
+                <circle cx="68" cy="24" r="2.2" fill="#C4B5FD" />
+              </g>
+              <!-- 右下子卡片 -->
+              <g class="ec-tpl-child-bot">
+                <rect x="68" y="49" width="39" height="22" rx="6" fill="url(#ec-tpl-card)" stroke="#818CF8" stroke-opacity="0.42" stroke-width="1" />
+                <rect x="74" y="55" width="12" height="3" rx="1.5" fill="#C7D2FE" fill-opacity="0.88" />
+                <rect x="74" y="61" width="22" height="2.4" rx="1.2" fill="#94A3B8" fill-opacity="0.45" />
+                <rect x="92" y="54.5" width="9" height="4" rx="2" fill="#6366F1" fill-opacity="0.5" />
+                <circle cx="68" cy="60" r="2.2" fill="#A5B4FC" />
+              </g>
+              <!-- 灵感星芒 -->
+              <g transform="translate(26 17)">
+                <path class="ec-anim-sparkle" d="M0 -5 L1.3 -1.3 L5 0 L1.3 1.3 L0 5 L-1.3 1.3 L-5 0 L-1.3 -1.3 Z" fill="#DDD6FE" />
+              </g>
+            </svg>
+          </div>
+          <div class="wb-ec-name">从模板开始</div>
+          <div class="wb-ec-desc">导图 · 看板 · 架构</div>
+        </button>
+
+        <!-- 2. 新建便签 -->
+        <button type="button" class="wb-empty-card tone-amber" (click)="addSticky()">
+          <div class="wb-ec-stage">
+            <svg class="wb-ec-svg" viewBox="0 0 120 84" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="ec-g-amber" cx="50%" cy="50%" r="54%">
+                  <stop offset="0%" stop-color="#F5B942" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#F5B942" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="ec-sticky-body" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#FDE08B" />
+                  <stop offset="55%" stop-color="#F4BF4F" />
+                  <stop offset="100%" stop-color="#E2A132" />
+                </linearGradient>
+                <linearGradient id="ec-sticky-fold" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#FFF2C2" />
+                  <stop offset="100%" stop-color="#D49228" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="46" rx="44" ry="30" fill="url(#ec-g-amber)" />
+              <!-- 底部投影 -->
+              <ellipse class="ec-sticky-shadow" cx="60" cy="73" rx="25" ry="4" fill="#000" fill-opacity="0.34" />
+              <!-- 折角便签主体 -->
+              <g transform="translate(60 42)">
+                <g class="ec-sticky-hover">
+                  <g class="ec-sticky-paper">
+                    <path
+                      d="M-24 -26 H19 C22.5 -26 25 -23.5 25 -20 V13 L12 26 H-24 C-27.5 26 -30 23.5 -30 20 V-20 C-30 -23.5 -27.5 -26 -24 -26 Z"
+                      fill="url(#ec-sticky-body)"
+                    />
+                    <!-- 顶部微高光 -->
+                    <path d="M-23 -25 H18" stroke="#FFFBEB" stroke-opacity="0.65" stroke-width="1" stroke-linecap="round" />
+                    <!-- 折角内阴影与翻折角 -->
+                    <path d="M12 26 L9 14 L25 13 Z" fill="#8A5610" fill-opacity="0.22" />
+                    <path d="M12 26 V17 C12 14.8 13.8 13 16 13 H25 Z" fill="url(#ec-sticky-fold)" />
+                    <!-- 文本行 -->
+                    <rect x="-21" y="-15" width="24" height="3.2" rx="1.6" fill="#5C3B0C" fill-opacity="0.58" />
+                    <rect x="-21" y="-6" width="35" height="2.6" rx="1.3" fill="#5C3B0C" fill-opacity="0.34" />
+                    <rect x="-21" y="2" width="28" height="2.6" rx="1.3" fill="#5C3B0C" fill-opacity="0.34" />
+                    <line
+                      class="ec-sticky-ink"
+                      x1="-20"
+                      y1="11.5"
+                      x2="2"
+                      y2="11.5"
+                      stroke="#5C3B0C"
+                      stroke-opacity="0.52"
+                      stroke-width="2.6"
+                      stroke-linecap="round"
+                      stroke-dasharray="24"
+                    />
+                  </g>
+                </g>
+              </g>
+              <!-- 悬浮小星点 -->
+              <g transform="translate(95 21)">
+                <path class="ec-anim-sparkle delay-1" d="M0 -4.2 L1.1 -1.1 L4.2 0 L1.1 1.1 L0 4.2 L-1.1 1.1 L-4.2 0 L-1.1 -1.1 Z" fill="#FDE68A" />
+              </g>
+              <circle class="ec-anim-pulse" cx="23" cy="24" r="2" fill="#FBBF24" fill-opacity="0.7" />
+            </svg>
+          </div>
+          <div class="wb-ec-name">新建便签</div>
+          <div class="wb-ec-desc">随手捕捉灵感速记</div>
+        </button>
+
+        <!-- 3. 引用笔记 -->
+        <button type="button" class="wb-empty-card tone-orange" (click)="openNotePickerForNew()">
+          <div class="wb-ec-stage">
+            <svg class="wb-ec-svg" viewBox="0 0 120 84" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="ec-g-orange" cx="50%" cy="50%" r="55%">
+                  <stop offset="0%" stop-color="#FB923C" stop-opacity="0.3" />
+                  <stop offset="100%" stop-color="#FB923C" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="ec-note-sheet" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#353139" />
+                  <stop offset="100%" stop-color="#24222A" />
+                </linearGradient>
+                <linearGradient id="ec-note-ribbon" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FB923C" />
+                  <stop offset="100%" stop-color="#EA580C" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="44" rx="46" ry="31" fill="url(#ec-g-orange)" />
+              <!-- 左侧来源笔记页 -->
+              <g class="ec-note-left">
+                <rect x="13" y="21" width="32" height="42" rx="6" fill="url(#ec-note-sheet)" stroke="#FDBA74" stroke-opacity="0.32" stroke-width="1" />
+                <rect x="19" y="29" width="16" height="2.8" rx="1.4" fill="#FED7AA" fill-opacity="0.72" />
+                <rect x="19" y="36" width="20" height="2.2" rx="1.1" fill="#94A3B8" fill-opacity="0.45" />
+                <rect x="19" y="42" width="18" height="2.2" rx="1.1" fill="#94A3B8" fill-opacity="0.35" />
+                <rect x="19" y="48" width="14" height="2.2" rx="1.1" fill="#94A3B8" fill-opacity="0.35" />
+              </g>
+              <!-- 中间双向引用弧线与光点 -->
+              <path
+                class="ec-anim-flow"
+                d="M45 42 C 52 34, 59 34, 66 42"
+                stroke="#FB923C"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-dasharray="3.5 3.5"
+              />
+              <circle class="ec-anim-pulse" cx="55.5" cy="36.5" r="3" fill="#FDBA74" fill-opacity="0.9" />
+              <!-- 右侧引用卡片（带橙色书签） -->
+              <g class="ec-note-right">
+                <rect x="65" y="16" width="42" height="52" rx="7" fill="url(#ec-note-sheet)" stroke="#FB923C" stroke-opacity="0.58" stroke-width="1.1" />
+                <!-- 书签丝带 -->
+                <path d="M93 16.5 H101 V31 L97 27.6 L93 31 Z" fill="url(#ec-note-ribbon)" />
+                <rect x="72" y="25" width="16" height="3.2" rx="1.6" fill="#FFEDD5" fill-opacity="0.92" />
+                <rect x="72" y="34" width="28" height="2.4" rx="1.2" fill="#CBD5E1" fill-opacity="0.52" />
+                <rect x="72" y="40.5" width="24" height="2.4" rx="1.2" fill="#CBD5E1" fill-opacity="0.42" />
+                <rect x="72" y="47" width="27" height="2.4" rx="1.2" fill="#CBD5E1" fill-opacity="0.34" />
+                <!-- 底部标签胶囊 -->
+                <rect x="72" y="55" width="18" height="6" rx="3" fill="#FB923C" fill-opacity="0.22" stroke="#FB923C" stroke-opacity="0.45" stroke-width="0.8" />
+              </g>
+            </svg>
+          </div>
+          <div class="wb-ec-name">引用笔记</div>
+          <div class="wb-ec-desc">关联已有笔记卡片</div>
+        </button>
+
+        <!-- 4. Markdown 卡片 -->
+        <button type="button" class="wb-empty-card tone-sky" (click)="addMarkdownCard()">
+          <div class="wb-ec-stage">
+            <svg class="wb-ec-svg" viewBox="0 0 120 84" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="ec-g-sky" cx="50%" cy="50%" r="55%">
+                  <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.3" />
+                  <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="ec-md-card" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#273244" />
+                  <stop offset="100%" stop-color="#1D2432" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="44" rx="46" ry="30" fill="url(#ec-g-sky)" />
+              <g class="ec-md-sheet">
+                <rect x="20" y="13" width="80" height="58" rx="8" fill="url(#ec-md-card)" stroke="#5CB8F6" stroke-opacity="0.48" stroke-width="1.1" />
+                <!-- 顶部标题栏 # + 标题线 -->
+                <text x="28" y="30" fill="#5CB8F6" font-size="13" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#</text>
+                <rect x="40" y="23.5" width="34" height="4" rx="2" fill="#E0F2FE" fill-opacity="0.9" />
+                <!-- 闪烁编辑光标 -->
+                <rect class="ec-md-caret" x="77" y="21.5" width="2" height="8" rx="1" fill="#38BDF8" />
+                <!-- 列表项 -->
+                <circle cx="31" cy="39" r="1.8" fill="#5CB8F6" fill-opacity="0.85" />
+                <rect x="37" y="37.7" width="46" height="2.6" rx="1.3" fill="#CBD5E1" fill-opacity="0.58" />
+                <circle cx="31" cy="47" r="1.8" fill="#5CB8F6" fill-opacity="0.65" />
+                <rect x="37" y="45.7" width="36" height="2.6" rx="1.3" fill="#CBD5E1" fill-opacity="0.42" />
+                <!-- 内嵌代码区块 -->
+                <rect x="28" y="54" width="64" height="11" rx="3.5" fill="#0F172A" fill-opacity="0.65" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="0.9" />
+                <rect class="ec-md-codebar" x="34" y="58.3" width="18" height="2.4" rx="1.2" fill="#7DD3FC" fill-opacity="0.82" />
+                <rect x="56" y="58.3" width="24" height="2.4" rx="1.2" fill="#94A3B8" fill-opacity="0.42" />
+              </g>
+            </svg>
+          </div>
+          <div class="wb-ec-name">Markdown 卡片</div>
+          <div class="wb-ec-desc">富文本结构化文档</div>
+        </button>
+
+        <!-- 5. 添加本地文件 -->
+        <button type="button" class="wb-empty-card tone-mint" (click)="pickLocalFiles()">
+          <div class="wb-ec-stage">
+            <svg class="wb-ec-svg" viewBox="0 0 120 84" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="ec-g-mint" cx="50%" cy="54%" r="55%">
+                  <stop offset="0%" stop-color="#34D399" stop-opacity="0.3" />
+                  <stop offset="100%" stop-color="#34D399" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="ec-folder-back" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1E5B4C" />
+                  <stop offset="100%" stop-color="#153B34" />
+                </linearGradient>
+                <linearGradient id="ec-folder-front" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#34D399" stop-opacity="0.46" />
+                  <stop offset="100%" stop-color="#0F766E" stop-opacity="0.52" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="48" rx="46" ry="29" fill="url(#ec-g-mint)" />
+              <!-- 文件夹后背 -->
+              <path
+                d="M24 30 C24 27.2 26.2 25 29 25 H47 L52 30 H91 C93.8 30 96 32.2 96 35 V64 C96 66.8 93.8 69 91 69 H29 C26.2 69 24 66.8 24 64 Z"
+                fill="url(#ec-folder-back)"
+                stroke="#4AD2A2"
+                stroke-opacity="0.38"
+                stroke-width="1"
+              />
+              <!-- 浮出的图片卡（左） -->
+              <g transform="translate(46 32)">
+                <g class="ec-file-pic-hover">
+                  <g class="ec-file-pic">
+                    <rect x="-15" y="-17" width="30" height="32" rx="5" fill="#1F2B36" stroke="#6EE7B7" stroke-opacity="0.58" stroke-width="1" />
+                    <circle cx="-6" cy="-7" r="2.8" fill="#FDE68A" fill-opacity="0.88" />
+                    <path d="M-11 7 L-3 -1 L3 5 L7 1 L11 7 Z" fill="#34D399" fill-opacity="0.58" />
+                  </g>
+                </g>
+              </g>
+              <!-- 浮出的文档卡（右） -->
+              <g transform="translate(74 34)">
+                <g class="ec-file-doc-hover">
+                  <g class="ec-file-doc">
+                    <rect x="-14" y="-16" width="28" height="32" rx="5" fill="#23303C" stroke="#A7F3D0" stroke-opacity="0.48" stroke-width="1" />
+                    <rect x="-8" y="-8" width="14" height="2.6" rx="1.3" fill="#D1FAE5" fill-opacity="0.86" />
+                    <rect x="-8" y="-2" width="16" height="2.2" rx="1.1" fill="#94A3B8" fill-opacity="0.5" />
+                    <rect x="-8" y="3.5" width="12" height="2.2" rx="1.1" fill="#94A3B8" fill-opacity="0.38" />
+                  </g>
+                </g>
+              </g>
+              <!-- 文件夹前玻璃盖板 -->
+              <path
+                d="M22 41 C22 38.8 23.8 37 26 37 H94 C96.2 37 98 38.8 98 41 L95.5 64.5 C95.2 67.1 93 69 90.4 69 H29.6 C27 69 24.8 67.1 24.5 64.5 Z"
+                fill="url(#ec-folder-front)"
+                stroke="#6EE7B7"
+                stroke-opacity="0.62"
+                stroke-width="1.1"
+              />
+              <!-- 前盖顶部高光与装饰线 -->
+              <path d="M27 38.5 H93" stroke="#ECFDF5" stroke-opacity="0.45" stroke-width="1" stroke-linecap="round" />
+              <rect x="51" y="51" width="18" height="2.8" rx="1.4" fill="#D1FAE5" fill-opacity="0.55" />
+            </svg>
+          </div>
+          <div class="wb-ec-name">添加本地文件</div>
+          <div class="wb-ec-desc">图片 · 文档 · 文件夹</div>
+        </button>
+      </div>
+
+      <div class="wb-empty-hints">
+        <span><kbd>⌘V</kbd> 粘贴截图/网址</span>
+        <span class="sep">·</span>
+        <span>拖放 Finder 文件生成卡片</span>
+        <span class="sep">·</span>
+        <span><kbd>?</kbd> 快捷键</span>
+      </div>
+    </div>
+  }
+
+  <!-- Drag & Drop Overlay -->
+  @if (isDragOverFile) {
+    <div class="wb-drop-overlay">
+      <div class="wb-drop-card">
+        <div class="wb-drop-title">松开即可放入白板</div>
+        <div class="wb-drop-sub">图片自动入库并识别图中文字 · 文档与文件夹自动生成文件卡片</div>
+      </div>
+    </div>
+  }
+
+  <!-- Compact Apple Freeform-Style Floating Selection Inspector -->
+  @if (inspectorPos && (singleSelectedNode || selectedEdge)) {
+    <div
+      class="wb-inspector"
+      [style.left.px]="inspectorPos.left"
+      [style.top.px]="inspectorPos.top"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      @if (singleSelectedNode; as node) {
+        <!-- 1. Color Swatch Trigger (hover opens palette popover) -->
+        @if (node.type !== 'image' && node.type !== 'note_ref' && node.type !== 'map' && node.type !== 'table' && node.type !== 'embed') {
+          <div
+            class="wb-insp-pop-wrap"
+            (pointerenter)="onDockMenuEnter('insp-color')"
+            (pointerleave)="onDockMenuLeave('insp-color')"
+          >
+            <button
+              type="button"
+              class="wb-insp-ico-btn has-pop"
+              [class.active]="openDockMenu === 'insp-color'"
+              (click)="toggleDockMenu('insp-color', $event)"
+            >
+              <span class="wb-insp-color-dot" [style.background]="getNodeSwatchColor(node)"></span>
+              <span class="wb-pop-dot"></span>
+            </button>
+
+            <div
+              class="wb-pop-anchor"
+              [class.bottom-center]="inspectorPos.top >= 150"
+              [class.top-center]="inspectorPos.top < 150"
+              [class.is-open]="openDockMenu === 'insp-color'"
+            >
+              <div
+                class="wb-insp-popover"
+                [class.from-bottom-center]="inspectorPos.top >= 150"
+                [class.from-top-center]="inspectorPos.top < 150"
+              >
+                <div class="wb-insp-swatch-row">
+                  @switch (node.type) {
+                    @case ('sticky') {
+                      @for (p of stickyPaletteList; track p.key) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [style.background]="p.swatch"
+                          [class.active]="asSticky(node).color === p.key"
+                          [attr.title]="p.label"
+                          (click)="patchNodeData(node.id, {color: p.key})"
+                        ></button>
+                      }
+                    }
+                    @case ('text') {
+                      @for (c of textColors; track c) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [style.background]="c"
+                          [class.active]="asText(node).color === c"
+                          (click)="patchNodeData(node.id, {color: c})"
+                        ></button>
+                      }
+                    }
+                    @case ('shape') {
+                      @for (sw of shapeSwatches; track sw.label) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [style.background]="sw.stroke"
+                          [class.active]="asShape(node).stroke === sw.stroke"
+                          [attr.title]="sw.label"
+                          (click)="patchNodeData(node.id, {fill: sw.fill, stroke: sw.stroke})"
+                        ></button>
+                      }
+                    }
+                    @case ('frame') {
+                      @for (fp of framePalettes; track fp.label) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [style.background]="fp.accent"
+                          [class.active]="asFrame(node).accent === fp.accent"
+                          [attr.title]="fp.label"
+                          (click)="patchNodeData(node.id, {tint: fp.tint, border: fp.border, accent: fp.accent})"
+                        ></button>
+                      }
+                    }
+                    @case ('markdown') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asMarkdown(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('link') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asLink(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('checklist') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asChecklist(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('code') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asCode(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('file') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asFile(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('map') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asMap(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                    @case ('timeline') {
+                      @for (c of edgeColors; track c) {
+                        <button type="button" class="wb-swatch" [style.background]="c" [class.active]="asTimeline(node).accent === c" (click)="patchNodeData(node.id, {accent: c})"></button>
+                      }
+                    }
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- 2. Widget-Specific Primary Action / Style Popover (1-2 crisp icons max) -->
+        @switch (node.type) {
+          @case ('sticky') {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-style')"
+              (pointerleave)="onDockMenuLeave('insp-style')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-style'"
+                (click)="toggleDockMenu('insp-style', $event)"
+              >
+                <span class="wb-insp-aa">Aa</span>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 170"
+                [class.top-center]="inspectorPos.top < 170"
+                [class.is-open]="openDockMenu === 'insp-style'"
+              >
+                <div
+                  class="wb-insp-popover col"
+                  [class.from-bottom-center]="inspectorPos.top >= 170"
+                  [class.from-top-center]="inspectorPos.top < 170"
+                >
+                  <div class="wb-insp-stepper">
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, -2, 12, 30)">A-</button>
+                    <span class="wb-insp-val">{{ asSticky(node).fontSize || 15 }}</span>
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, 2, 12, 30)">A+</button>
+                  </div>
+                  <div class="wb-insp-row-sep"></div>
+                  <div class="wb-seg-group" role="group" aria-label="水平排列">
+                    <button type="button" class="wb-seg-btn" title="左对齐" [class.active]="(asSticky(node).textAlign || 'left') === 'left'" (click)="patchNodeData(node.id, {textAlign: 'left'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7.5M2.5 12h9.5"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="水平居中" [class.active]="asSticky(node).textAlign === 'center'" (click)="patchNodeData(node.id, {textAlign: 'center'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M4.2 8h7.6M3.3 12h9.4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="右对齐" [class.active]="asSticky(node).textAlign === 'right'" (click)="patchNodeData(node.id, {textAlign: 'right'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M6 8h7.5M4 12h9.5"/></svg>
+                    </button>
+                  </div>
+                  <div class="wb-seg-group" role="group" aria-label="垂直排列">
+                    <button type="button" class="wb-seg-btn" title="顶部对齐" [class.active]="(asSticky(node).verticalAlign || 'top') === 'top'" (click)="patchNodeData(node.id, {verticalAlign: 'top'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 3h11M4.5 6.5h7M6 10h4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="垂直居中" [class.active]="asSticky(node).verticalAlign === 'middle'" (click)="patchNodeData(node.id, {verticalAlign: 'middle'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 8h11M4.5 5h7M4.5 11h7"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="底部对齐" [class.active]="asSticky(node).verticalAlign === 'bottom'" (click)="patchNodeData(node.id, {verticalAlign: 'bottom'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M6 6h4M4.5 9.5h7M2.5 13h11"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="voiceTargetNodeId === node.id"
+              [class.voice-rec]="voiceTargetNodeId === node.id"
+              [attr.data-tip]="voiceTargetNodeId === node.id ? '停止语音输入' : '实时语音输入（边说边出字）'"
+              (click)="toggleStickyVoiceDictation(node)"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6.4" y="2.6" width="5.2" height="8" rx="2.6"/>
+                <path d="M4 8.8a5 5 0 0 0 10 0M9 13.8v2M6.8 15.8h4.4"/>
+              </svg>
+            </button>
+          }
+
+          @case ('text') {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-style')"
+              (pointerleave)="onDockMenuLeave('insp-style')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-style'"
+                (click)="toggleDockMenu('insp-style', $event)"
+              >
+                <span class="wb-insp-aa">Aa</span>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 170"
+                [class.top-center]="inspectorPos.top < 170"
+                [class.is-open]="openDockMenu === 'insp-style'"
+              >
+                <div
+                  class="wb-insp-popover col"
+                  [class.from-bottom-center]="inspectorPos.top >= 170"
+                  [class.from-top-center]="inspectorPos.top < 170"
+                >
+                  <div class="wb-insp-stepper">
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, -2, 12, 64)">A-</button>
+                    <span class="wb-insp-val">{{ asText(node).fontSize || 20 }}</span>
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, 2, 12, 64)">A+</button>
+                    <button
+                      type="button"
+                      class="wb-insp-btn"
+                      title="加粗"
+                      [class.active]="asText(node).fontWeight === 'bold'"
+                      (click)="patchNodeData(node.id, {fontWeight: asText(node).fontWeight === 'bold' ? 'normal' : 'bold'})"
+                    ><strong>B</strong></button>
+                  </div>
+                  <div class="wb-insp-row-sep"></div>
+                  <div class="wb-seg-group" role="group" aria-label="水平排列">
+                    <button type="button" class="wb-seg-btn" title="左对齐" [class.active]="(asText(node).align || 'left') === 'left'" (click)="patchNodeData(node.id, {align: 'left'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7.5M2.5 12h9.5"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="水平居中" [class.active]="asText(node).align === 'center'" (click)="patchNodeData(node.id, {align: 'center'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M4.2 8h7.6M3.3 12h9.4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="右对齐" [class.active]="asText(node).align === 'right'" (click)="patchNodeData(node.id, {align: 'right'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M6 8h7.5M4 12h9.5"/></svg>
+                    </button>
+                  </div>
+                  <div class="wb-seg-group" role="group" aria-label="垂直排列">
+                    <button type="button" class="wb-seg-btn" title="顶部对齐" [class.active]="(asText(node).verticalAlign || 'top') === 'top'" (click)="patchNodeData(node.id, {verticalAlign: 'top'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 3h11M4.5 6.5h7M6 10h4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="垂直居中" [class.active]="asText(node).verticalAlign === 'middle'" (click)="patchNodeData(node.id, {verticalAlign: 'middle'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 8h11M4.5 5h7M4.5 11h7"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="底部对齐" [class.active]="asText(node).verticalAlign === 'bottom'" (click)="patchNodeData(node.id, {verticalAlign: 'bottom'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M6 6h4M4.5 9.5h7M2.5 13h11"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          @case ('shape') {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-style')"
+              (pointerleave)="onDockMenuLeave('insp-style')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-style'"
+                (click)="toggleDockMenu('insp-style', $event)"
+              >
+                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+                  <rect x="2.5" y="3.5" width="7.5" height="7.5" rx="1.8"/>
+                  <circle cx="12" cy="11.5" r="3.8"/>
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-style'"
+              >
+                <div
+                  class="wb-insp-popover col"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  <div class="wb-insp-stepper">
+                    @for (opt of shapeOptions; track opt.kind) {
+                      <button
+                        type="button"
+                        class="wb-insp-btn"
+                        [class.active]="asShape(node).shape === opt.kind"
+                        (click)="patchNodeData(node.id, {shape: opt.kind})"
+                      >{{ opt.label.slice(0, 2) }}</button>
+                    }
+                  </div>
+                  <div class="wb-insp-row-sep"></div>
+                  <div class="wb-insp-stepper">
+                    <button
+                      type="button"
+                      class="wb-insp-btn"
+                      [class.active]="asShape(node).strokeStyle !== 'dashed'"
+                      (click)="patchNodeData(node.id, {strokeStyle: 'solid'})"
+                    >实线边框</button>
+                    <button
+                      type="button"
+                      class="wb-insp-btn"
+                      [class.active]="asShape(node).strokeStyle === 'dashed'"
+                      (click)="patchNodeData(node.id, {strokeStyle: 'dashed'})"
+                    >虚线边框</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-text')"
+              (pointerleave)="onDockMenuLeave('insp-text')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-text'"
+                (click)="toggleDockMenu('insp-text', $event)"
+              >
+                <span class="wb-insp-aa">Aa</span>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 170"
+                [class.top-center]="inspectorPos.top < 170"
+                [class.is-open]="openDockMenu === 'insp-text'"
+              >
+                <div
+                  class="wb-insp-popover col"
+                  [class.from-bottom-center]="inspectorPos.top >= 170"
+                  [class.from-top-center]="inspectorPos.top < 170"
+                >
+                  <div class="wb-insp-stepper">
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, -2, 12, 36)">A-</button>
+                    <span class="wb-insp-val">{{ asShape(node).fontSize || 15 }}</span>
+                    <button type="button" class="wb-insp-btn" (click)="stepFontSize(node, 2, 12, 36)">A+</button>
+                  </div>
+                  <div class="wb-insp-row-sep"></div>
+                  <div class="wb-seg-group" role="group" aria-label="水平排列">
+                    <button type="button" class="wb-seg-btn" title="左对齐" [class.active]="asShape(node).textAlign === 'left'" (click)="patchNodeData(node.id, {textAlign: 'left'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h7.5M2.5 12h9.5"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="水平居中" [class.active]="(asShape(node).textAlign || 'center') === 'center'" (click)="patchNodeData(node.id, {textAlign: 'center'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M4.2 8h7.6M3.3 12h9.4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="右对齐" [class.active]="asShape(node).textAlign === 'right'" (click)="patchNodeData(node.id, {textAlign: 'right'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M6 8h7.5M4 12h9.5"/></svg>
+                    </button>
+                  </div>
+                  <div class="wb-seg-group" role="group" aria-label="垂直排列">
+                    <button type="button" class="wb-seg-btn" title="顶部对齐" [class.active]="asShape(node).verticalAlign === 'top'" (click)="patchNodeData(node.id, {verticalAlign: 'top'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 3h11M4.5 6.5h7M6 10h4"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="垂直居中" [class.active]="(asShape(node).verticalAlign || 'middle') === 'middle'" (click)="patchNodeData(node.id, {verticalAlign: 'middle'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2.5 8h11M4.5 5h7M4.5 11h7"/></svg>
+                    </button>
+                    <button type="button" class="wb-seg-btn" title="底部对齐" [class.active]="asShape(node).verticalAlign === 'bottom'" (click)="patchNodeData(node.id, {verticalAlign: 'bottom'})">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M6 6h4M4.5 9.5h7M2.5 13h11"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          @case ('frame') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              data-tip="重命名分区"
+              (click)="editingNodeId = node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('image') {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-style')"
+              (pointerleave)="onDockMenuLeave('insp-style')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-style'"
+                (click)="toggleDockMenu('insp-style', $event)"
+              >
+                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2.8" y="3.2" width="12.4" height="11.6" rx="2.4"/>
+                  <circle cx="6.6" cy="7" r="1.15"/>
+                  <path d="m15 11.4-3.2-3.2-5.4 5.4"/>
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-style'"
+              >
+                <div
+                  class="wb-menu-popover"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="patchNodeData(node.id, {rounded: !asImage(node).rounded})">
+                    <span class="wb-menu-label">圆角边框</span>
+                    @if (asImage(node).rounded) { <span class="wb-menu-check">✓</span> }
+                  </button>
+                  <button type="button" class="wb-menu-row" style="--d: 20ms" (click)="patchNodeData(node.id, {shadow: !asImage(node).shadow})">
+                    <span class="wb-menu-label">立体阴影</span>
+                    @if (asImage(node).shadow) { <span class="wb-menu-check">✓</span> }
+                  </button>
+                  <div class="wb-menu-sep"></div>
+                  <button type="button" class="wb-menu-row" style="--d: 40ms" (click)="resetImageAspectRatio(node)">
+                    <span class="wb-menu-label">还原原始比例</span>
+                  </button>
+                  <button type="button" class="wb-menu-row" style="--d: 60ms" (click)="copyImageNode(node)">
+                    <span class="wb-menu-label">复制原图到剪贴板</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="wb-insp-ico-btn" data-tip="预览原图" (click)="openImagePreviewForNode(node)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.2 9s2.6-4.6 6.8-4.6S15.8 9 15.8 9s-2.6 4.6-6.8 4.6S2.2 9 2.2 9Z"/>
+                <circle cx="9" cy="9" r="2.1"/>
+              </svg>
+            </button>
+            <button type="button" class="wb-insp-ico-btn" data-tip="提取图中文字生成卡片" (click)="extractOcrCardFromImage(node)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.2 6.2V4.4A1.2 1.2 0 0 1 4.4 3.2h1.8M11.8 3.2h1.8a1.2 1.2 0 0 1 1.2 1.2v1.8M14.8 11.8v1.8a1.2 1.2 0 0 1-1.2 1.2h-1.8M6.2 14.8H4.4a1.2 1.2 0 0 1-1.2-1.2v-1.8"/>
+                <path d="M6.2 7h5.6M6.2 9.2h5.6M6.2 11.4h3.6"/>
+              </svg>
+            </button>
+          }
+
+          @case ('markdown') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成编辑' : '编辑 Markdown'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('link') {
+            <button type="button" class="wb-insp-ico-btn" data-tip="打开链接" (click)="openLinkNode(node)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.5 3.5h4v4M14.2 3.8 8.5 9.5"/>
+                <path d="M13 10.5v2.8a1.2 1.2 0 0 1-1.2 1.2H4.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 4.7 5h2.8"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              data-tip="自动抓取网页标题与摘要"
+              (click)="enrichLinkNode(node.id, asLink(node).url, true)"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.2 9a5.2 5.2 0 1 1-1.4-3.6"/>
+                <path d="M14.2 3.8v2.6h-2.6"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成编辑' : '编辑书签'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('note_ref') {
+            <button type="button" class="wb-insp-ico-btn" data-tip="更换关联笔记" (click)="openNotePickerForNode(node.id)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 6.8h10.5m0 0-2.6-2.6m2.6 2.6-2.6 2.6"/>
+                <path d="M14.5 11.8H4m0 0 2.6-2.6M4 11.8l2.6 2.6"/>
+              </svg>
+            </button>
+            @if (asNoteRef(node).noteId) {
+              <button
+                type="button"
+                class="wb-insp-ico-btn"
+                data-tip="打开原笔记"
+                (click)="openNote.emit({noteId: asNoteRef(node).noteId, noteHash: asNoteRef(node).noteHash})"
+              >
+                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.5 3.5h4v4M14.2 3.8 8.5 9.5"/>
+                  <path d="M13 10.5v2.8a1.2 1.2 0 0 1-1.2 1.2H4.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 4.7 5h2.8"/>
+                </svg>
+              </button>
+            }
+          }
+
+          @case ('checklist') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              data-tip="修改标题"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('code') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成编辑' : '编辑代码'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('file') {
+            <button type="button" class="wb-insp-ico-btn" data-tip="QuickLook 原生预览" (click)="quicklookFileNode(node)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45">
+                <path d="M2 9s2.7-4.5 7-4.5S16 9 16 9s-2.7 4.5-7 4.5S2 9 2 9Z"/>
+                <circle cx="9" cy="9" r="2.1"/>
+              </svg>
+            </button>
+            <button type="button" class="wb-insp-ico-btn" data-tip="默认应用打开" (click)="openFileNode(node, false)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.5 3.5h4v4M14.2 3.8 8.5 9.5"/>
+                <path d="M13 10.5v2.8a1.2 1.2 0 0 1-1.2 1.2H4.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 4.7 5h2.8"/>
+              </svg>
+            </button>
+            <button type="button" class="wb-insp-ico-btn" data-tip="在 Finder 中显示" (click)="openFileNode(node, true)">
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+                <path d="M2.6 5A1.4 1.4 0 0 1 4 3.6h3.3l1.4 1.6h5.3A1.4 1.4 0 0 1 15.4 6.6v6.6a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4V5Z"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成编辑' : '编辑名称与备注'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('map') {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-style')"
+              (pointerleave)="onDockMenuLeave('insp-style')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-style'"
+                (click)="toggleDockMenu('insp-style', $event)"
+              >
+                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.6 4.8 6.8 3.2l4.4 1.6 4.2-1.6v10l-4.2 1.6-4.4-1.6-4.2 1.6v-10Z"/>
+                  <path d="M6.8 3.2v10M11.2 4.8v10"/>
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-style'"
+              >
+                <div
+                  class="wb-menu-popover"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  @for (st of mapStyleOptions; track st.kind; let idx = $index) {
+                    <button
+                      type="button"
+                      class="wb-menu-row"
+                      [style.--d.ms]="idx * 18"
+                      (click)="patchNodeData(node.id, {mapStyle: st.kind})"
+                    >
+                      <span class="wb-menu-label">{{ st.label }}</span>
+                      @if ((asMap(node).mapStyle || 'dark') === st.kind) {
+                        <span class="wb-menu-check">✓</span>
+                      }
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '退出地图交互' : '进入地图交互与标注'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 15.5s4.8-4 4.8-8a4.8 4.8 0 1 0-9.6 0c0 4 4.8 8 4.8 8Z"/>
+                <circle cx="9" cy="7.5" r="1.7"/>
+              </svg>
+            </button>
+          }
+
+          @case ('table') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成表格编辑' : '编辑表格'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('timeline') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [attr.data-tip]="asTimeline(node).orientation === 'horizontal' ? '切换为纵向时间轴' : '切换为横向时间轴'"
+              (click)="patchNodeData(node.id, {orientation: asTimeline(node).orientation === 'horizontal' ? 'vertical' : 'horizontal'})"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 6h10m0 0-2.5-2.5M14 6l-2.5 2.5M14 12H4m0 0 2.5-2.5M4 12l2.5 2.5"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '完成编辑' : '编辑时间轴'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.4 3.4a1.7 1.7 0 0 1 2.4 2.4L6.7 13.9 3.5 14.8l.9-3.2 8-8.2Z"/>
+              </svg>
+            </button>
+          }
+
+          @case ('embed') {
+            <button
+              type="button"
+              class="wb-insp-ico-btn"
+              [class.active]="editingNodeId === node.id"
+              [attr.data-tip]="editingNodeId === node.id ? '退出网页交互' : '进入网页交互'"
+              (click)="editingNodeId = editingNodeId === node.id ? null : node.id"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="9" r="5.8"/>
+                <path d="M3.4 9h11.2M9 3.2c1.8 1.6 2.6 3.6 2.6 5.8S10.8 13.2 9 14.8M9 3.2C7.2 4.8 6.4 6.8 6.4 9s.8 4.2 2.6 5.8"/>
+              </svg>
+            </button>
+          }
+        }
+
+        <div class="wb-insp-sep"></div>
+
+        <!-- 3. High-frequency quick icons: Duplicate + Delete + More (•••) -->
+        <button type="button" class="wb-insp-ico-btn" data-tip="复制 (⌘D)" (click)="duplicateSelected()">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="8.5" height="8.5" rx="1.8"/>
+            <path d="M4.3 11.5H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h6A1.5 1.5 0 0 1 11.5 4v.3"/>
+          </svg>
+        </button>
+
+        <button type="button" class="wb-insp-ico-btn danger" data-tip="删除 (⌫)" (click)="deleteSelected()">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 5.2h11M7.2 5.2V3.8a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.4"/>
+            <path d="M5 5.2l.7 8.8a1.4 1.4 0 0 0 1.4 1.3h3.8a1.4 1.4 0 0 0 1.4-1.3L13 5.2"/>
+          </svg>
+        </button>
+
+        <div
+          class="wb-insp-pop-wrap"
+          (pointerenter)="onDockMenuEnter('insp-more')"
+          (pointerleave)="onDockMenuLeave('insp-more')"
+        >
+          <button
+            type="button"
+            class="wb-insp-ico-btn has-pop"
+            [class.active]="openDockMenu === 'insp-more' || node.locked"
+            (click)="toggleDockMenu('insp-more', $event)"
+          >
+            <svg viewBox="0 0 18 18" fill="currentColor">
+              <circle cx="4.5" cy="9" r="1.25"/>
+              <circle cx="9" cy="9" r="1.25"/>
+              <circle cx="13.5" cy="9" r="1.25"/>
+            </svg>
+          </button>
+
+          <div
+            class="wb-pop-anchor"
+            [class.bottom-center]="inspectorPos.top >= 150"
+            [class.top-center]="inspectorPos.top < 150"
+            [class.is-open]="openDockMenu === 'insp-more'"
+          >
+            <div
+              class="wb-menu-popover"
+              [class.from-bottom-center]="inspectorPos.top >= 150"
+              [class.from-top-center]="inspectorPos.top < 150"
+            >
+              <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="bringSelectedToFront(); openDockMenu = null">
+                <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 12.5V3.5m0 0-3 3m3-3 3 3"/>
+                  <path d="M3.5 2.5h9"/>
+                </svg>
+                <span class="wb-menu-label">置于顶层</span>
+              </button>
+              <button type="button" class="wb-menu-row" style="--d: 20ms" (click)="sendSelectedToBack(); openDockMenu = null">
+                <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 3.5v9m0 0-3-3m3 3 3-3"/>
+                  <path d="M3.5 13.5h9"/>
+                </svg>
+                <span class="wb-menu-label">置于底层</span>
+              </button>
+              <div class="wb-menu-sep"></div>
+              <button type="button" class="wb-menu-row" style="--d: 40ms" (click)="toggleLockSelected(); openDockMenu = null">
+                <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5"/>
+                  <path d="M5.5 7.2V5.3a2.5 2.5 0 0 1 5 0v1.9"/>
+                </svg>
+                <span class="wb-menu-label">{{ node.locked ? '解除锁定' : '锁定位置' }}</span>
+                @if (node.locked) { <span class="wb-menu-check">✓</span> }
+              </button>
+              @if (node.groupId) {
+                <button type="button" class="wb-menu-row" style="--d: 60ms" (click)="ungroupSelected(); openDockMenu = null">
+                  <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.4 2">
+                    <rect x="2.5" y="2.5" width="11" height="11" rx="2"/>
+                  </svg>
+                  <span class="wb-menu-label">解散分组</span>
+                </button>
+              }
+              <div class="wb-menu-sep"></div>
+              <button type="button" class="wb-menu-row" style="--d: 80ms" (click)="exportBoardPng(true); openDockMenu = null">
+                <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 10V3m0 0-2.6 2.6M8 3l2.6 2.6"/>
+                  <path d="M3 10.5v1.6a1.4 1.4 0 0 0 1.4 1.4h7.2a1.4 1.4 0 0 0 1.4-1.4v-1.6"/>
+                </svg>
+                <span class="wb-menu-label">导出此元素…</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      } @else {
+        @if (selectedEdge; as edge) {
+          <!-- Compact Edge Inspector: Color + Style Popover + Label + Delete -->
+          <div
+            class="wb-insp-pop-wrap"
+            (pointerenter)="onDockMenuEnter('insp-color')"
+            (pointerleave)="onDockMenuLeave('insp-color')"
+          >
+            <button
+              type="button"
+              class="wb-insp-ico-btn has-pop"
+              [class.active]="openDockMenu === 'insp-color'"
+              (click)="toggleDockMenu('insp-color', $event)"
+            >
+              <span class="wb-insp-color-dot" [style.background]="edge.color"></span>
+              <span class="wb-pop-dot"></span>
+            </button>
+            <div
+              class="wb-pop-anchor"
+              [class.bottom-center]="inspectorPos.top >= 150"
+              [class.top-center]="inspectorPos.top < 150"
+              [class.is-open]="openDockMenu === 'insp-color'"
+            >
+              <div
+                class="wb-insp-popover"
+                [class.from-bottom-center]="inspectorPos.top >= 150"
+                [class.from-top-center]="inspectorPos.top < 150"
+              >
+                <div class="wb-insp-swatch-row">
+                  @for (c of edgeColors; track c) {
+                    <button type="button" class="wb-swatch" [style.background]="c" [class.active]="edge.color === c" (click)="patchEdge(edge.id, {color: c})"></button>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="wb-insp-pop-wrap"
+            (pointerenter)="onDockMenuEnter('insp-style')"
+            (pointerleave)="onDockMenuLeave('insp-style')"
+          >
+            <button
+              type="button"
+              class="wb-insp-ico-btn has-pop"
+              [class.active]="openDockMenu === 'insp-style'"
+              (click)="toggleDockMenu('insp-style', $event)"
+            >
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M3 13C6.5 13 6.5 5 15 5"/>
+                <path d="m12.5 3 2.5 2-2.5 2" stroke-linejoin="round"/>
+              </svg>
+              <span class="wb-pop-dot"></span>
+            </button>
+            <div
+              class="wb-pop-anchor"
+              [class.bottom-center]="inspectorPos.top >= 150"
+              [class.top-center]="inspectorPos.top < 150"
+              [class.is-open]="openDockMenu === 'insp-style'"
+            >
+              <div
+                class="wb-insp-popover col"
+                [class.from-bottom-center]="inspectorPos.top >= 150"
+                [class.from-top-center]="inspectorPos.top < 150"
+              >
+                <div class="wb-insp-stepper">
+                  <button type="button" class="wb-insp-btn" [class.active]="edge.style === 'curve'" (click)="patchEdge(edge.id, {style: 'curve'})">曲线</button>
+                  <button type="button" class="wb-insp-btn" [class.active]="edge.style === 'straight'" (click)="patchEdge(edge.id, {style: 'straight'})">直线</button>
+                  <button type="button" class="wb-insp-btn" [class.active]="edge.style === 'orthogonal'" (click)="patchEdge(edge.id, {style: 'orthogonal'})">折线</button>
+                </div>
+                <div class="wb-insp-row-sep"></div>
+                <div class="wb-insp-stepper">
+                  <button type="button" class="wb-insp-btn" [class.active]="edge.dashed" (click)="patchEdge(edge.id, {dashed: !edge.dashed})">虚线</button>
+                  <button type="button" class="wb-insp-btn" [class.active]="edge.arrowEnd" (click)="patchEdge(edge.id, {arrowEnd: !edge.arrowEnd})">箭头</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="wb-insp-ico-btn" data-tip="编辑标签" (click)="editingEdgeId = edge.id">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 5.5h10M9 5.5v7.5"/>
+            </svg>
+          </button>
+
+          <div class="wb-insp-sep"></div>
+
+          <button type="button" class="wb-insp-ico-btn danger" data-tip="删除连线 (⌫)" (click)="deleteSelected()">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 5.2h11M7.2 5.2V3.8a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.4"/>
+              <path d="M5 5.2l.7 8.8a1.4 1.4 0 0 0 1.4 1.3h3.8a1.4 1.4 0 0 0 1.4-1.3L13 5.2"/>
+            </svg>
+          </button>
+        }
+      }
+    </div>
+  }
+
+  <!-- Compact Multi-Selection Floating Pill -->
+  @if (isMultiSelected && !isInteracting) {
+    <div
+      class="wb-multi-bar"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <span class="wb-multi-count">{{ selectedNodeIds.size }} 项</span>
+      <div class="wb-insp-sep"></div>
+
+      <!-- Align & Distribute Popover -->
+      <div
+        class="wb-insp-pop-wrap"
+        (pointerenter)="onDockMenuEnter('multi-align')"
+        (pointerleave)="onDockMenuLeave('multi-align')"
+      >
+        <button
+          type="button"
+          class="wb-insp-ico-btn has-pop"
+          [class.active]="openDockMenu === 'multi-align'"
+          (click)="toggleDockMenu('multi-align', $event)"
+        >
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 3.5v11"/>
+            <rect x="6" y="4.5" width="8.5" height="3.2" rx="1"/>
+            <rect x="6" y="10.2" width="5.8" height="3.2" rx="1"/>
+          </svg>
+          <span class="wb-pop-dot"></span>
+        </button>
+
+        <div class="wb-pop-anchor top-center" [class.is-open]="openDockMenu === 'multi-align'">
+          <div class="wb-insp-popover col from-top-center">
+            <div class="wb-insp-stepper">
+              <button type="button" class="wb-insp-btn" title="左对齐" (click)="alignSelected('left')">左</button>
+              <button type="button" class="wb-insp-btn" title="水平居中" (click)="alignSelected('centerX')">居中</button>
+              <button type="button" class="wb-insp-btn" title="右对齐" (click)="alignSelected('right')">右</button>
+            </div>
+            <div class="wb-insp-stepper">
+              <button type="button" class="wb-insp-btn" title="顶对齐" (click)="alignSelected('top')">顶</button>
+              <button type="button" class="wb-insp-btn" title="垂直居中" (click)="alignSelected('centerY')">中</button>
+              <button type="button" class="wb-insp-btn" title="底对齐" (click)="alignSelected('bottom')">底</button>
+            </div>
+            @if (selectedNodeIds.size >= 3) {
+              <div class="wb-insp-row-sep"></div>
+              <div class="wb-insp-stepper">
+                <button type="button" class="wb-insp-btn" title="水平等距分布" (click)="alignSelected('distH')">横均分</button>
+                <button type="button" class="wb-insp-btn" title="垂直等距分布" (click)="alignSelected('distV')">纵均分</button>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="自动整理排版" (click)="autoArrangeNodes(true)">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+          <rect x="2.8" y="3" width="5.2" height="6.2" rx="1.2"/>
+          <rect x="10" y="3" width="5.2" height="4.2" rx="1.2"/>
+          <rect x="2.8" y="11" width="5.2" height="4" rx="1.2"/>
+          <rect x="10" y="9" width="5.2" height="6" rx="1.2"/>
+        </svg>
+      </button>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="成组 (⌘G)" (click)="groupSelected()">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+          <rect x="3" y="3" width="5" height="5" rx="1.2"/>
+          <rect x="10" y="10" width="5" height="5" rx="1.2"/>
+          <path d="M10.5 3.5h3a1 1 0 0 1 1 1v3M7.5 14.5h-3a1 1 0 0 1-1-1v-3" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      @if (hasGroupedSelection) {
+        <button type="button" class="wb-insp-ico-btn" data-tip-below="解散分组 (⇧⌘G)" (click)="ungroupSelected()">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-dasharray="2.4 2" stroke-linejoin="round">
+            <rect x="3" y="3" width="12" height="12" rx="2.2"/>
+          </svg>
+        </button>
+      }
+
+      <div class="wb-insp-sep"></div>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="复制 (⌘D)" (click)="duplicateSelected()">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="6" width="8.5" height="8.5" rx="1.8"/>
+          <path d="M4.3 11.5H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h6A1.5 1.5 0 0 1 11.5 4v.3"/>
+        </svg>
+      </button>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="导出所选区域" (click)="exportBoardPng(true)">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 11.2V3.5m0 0-2.8 2.8M9 3.5l2.8 2.8"/>
+          <path d="M3.5 11.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/>
+        </svg>
+      </button>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="归档 / 移动到其他看板" (click)="openTransferPicker(selectedNodeIdsArray, 'move')">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 5.5a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 15 7v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 13V5.5Z"/>
+          <path d="M7.5 10h4m0 0-1.6-1.6M11.5 10l-1.6 1.6"/>
+        </svg>
+      </button>
+
+      <button type="button" class="wb-insp-ico-btn" data-tip-below="汇总所选生成笔记" (click)="compileSelectionToNote()">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.5 2.8h6.2l3.3 3.3v8.4a1.2 1.2 0 0 1-1.2 1.2H4.5a1.2 1.2 0 0 1-1.2-1.2V4a1.2 1.2 0 0 1 1.2-1.2Z"/>
+          <path d="M10.4 2.8V6.2h3.4M6.2 9.4h5.6M6.2 12.2h3.8"/>
+        </svg>
+      </button>
+
+      <button type="button" class="wb-insp-ico-btn danger" data-tip-below="删除所选 (⌫)" (click)="deleteSelected()">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 5.2h11M7.2 5.2V3.8a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.4"/>
+          <path d="M5 5.2l.7 8.8a1.4 1.4 0 0 0 1.4 1.3h3.8a1.4 1.4 0 0 0 1.4-1.3L13 5.2"/>
+        </svg>
+      </button>
+    </div>
+  }
+
+  <!-- Freehand Markup Sub-Toolbar (visible when Markup active) -->
+  @if (isDrawTool) {
+    <div
+      class="wb-draw-bar"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <div class="wb-insp-group">
+        <button
+          type="button"
+          class="wb-dock-btn sm"
+          [class.active]="tool === 'pen'"
+          data-tip="画笔 (P)"
+          (click)="setTool('pen')"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.6 3.6a1.9 1.9 0 0 1 2.7 2.7L7.2 15.4 3.5 16.5l1.1-3.7 9-9.2Z"/>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="wb-dock-btn sm"
+          [class.active]="tool === 'highlighter'"
+          data-tip="荧光笔 (L)"
+          (click)="setTool('highlighter')"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m11.5 3.8 4.7 4.7-7.4 7.4H4.1v-4.7l7.4-7.4Z"/>
+            <path d="M3.5 16.5h13"/>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="wb-dock-btn sm"
+          [class.active]="tool === 'eraser'"
+          data-tip="橡皮擦 (E)"
+          (click)="setTool('eraser')"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m11.2 4.2 5 5-6.6 6.6H5.2l-2-2 8-9.6Z"/>
+            <path d="M8.5 15.8h8"/>
+          </svg>
+        </button>
+      </div>
+
+      @if (tool === 'pen' || tool === 'highlighter') {
+        <div class="wb-insp-sep"></div>
+        <div class="wb-insp-group">
+          @for (c of penColors; track c) {
+            <button
+              type="button"
+              class="wb-swatch"
+              [style.background]="c"
+              [class.active]="(tool === 'pen' ? penColor : highlighterColor) === c"
+              (click)="tool === 'pen' ? (penColor = c) : (highlighterColor = c)"
+            ></button>
+          }
+        </div>
+        <div class="wb-insp-sep"></div>
+        <div class="wb-insp-group">
+          @for (w of (tool === 'pen' ? penWidths : highlighterWidths); track w; let idx = $index) {
+            <button
+              type="button"
+              class="wb-size-dot-btn"
+              [class.active]="(tool === 'pen' ? penWidth : highlighterWidth) === w"
+              [attr.data-tip]="w + 'px'"
+              (click)="tool === 'pen' ? (penWidth = w) : (highlighterWidth = w)"
+            >
+              <span class="wb-size-dot" [style.width.px]="5 + idx * 3" [style.height.px]="5 + idx * 3"></span>
+            </button>
+          }
+        </div>
+      }
+
+      @if (strokes.length) {
+        <div class="wb-insp-sep"></div>
+        <button
+          type="button"
+          class="wb-dock-btn sm danger"
+          data-tip="清空全部笔迹"
+          (click)="clearAllStrokes()"
+        >
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 5h11M7 5V3.6a.6.6 0 0 1 .6-.6h2.8a.6.6 0 0 1 .6.6V5"/>
+            <path d="M4.8 5l.6 9a1.2 1.2 0 0 0 1.2 1.1h4.8a1.2 1.2 0 0 0 1.2-1.1l.6-9"/>
+          </svg>
+        </button>
+      }
+      <div class="wb-insp-sep"></div>
+      <button type="button" class="wb-insp-btn" (click)="setTool('select')">完成</button>
+    </div>
+  }
+
+  <!-- Minimap -->
+  @if (showMinimap) {
+    <wb-minimap
+      #minimapRef
+      [doc]="doc"
+      [viewport]="viewport"
+      [stageWidth]="stageWidth"
+      [stageHeight]="stageHeight"
+      (navigateWorld)="onMinimapNavigate($event)"
+    ></wb-minimap>
+  }
+
+  <!-- Bottom-Left Freeform-Style Viewport & Zoom Pill -->
+  <div
+    class="wb-zoom-pill"
+    (pointerdown)="$event.stopPropagation()"
+    (mousedown)="$event.stopPropagation()"
+  >
+    <button type="button" class="wb-dock-btn compact" data-tip="缩小 (⌘-)" (click)="zoomOut()">−</button>
+
+    <div
+      class="wb-dock-pop-wrap"
+      (pointerenter)="onDockMenuEnter('zoom')"
+      (pointerleave)="onDockMenuLeave('zoom')"
+    >
+      <button
+        type="button"
+        class="wb-zoom-readout"
+        [class.active]="openDockMenu === 'zoom'"
+        (click)="toggleDockMenu('zoom', $event)"
+      >
+        <span>{{ zoomPercent }}%</span>
+        <svg class="wb-caret" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 6.2 5 3.7l2.5 2.5"/>
+        </svg>
+      </button>
+
+      <div class="wb-pop-anchor bottom-left" [class.is-open]="openDockMenu === 'zoom'">
+        <div class="wb-menu-popover from-bottom-left">
+          <button type="button" class="wb-menu-row" style="--d: 54ms" (click)="resetZoom(); openDockMenu = null">
+            <span class="wb-menu-check"></span>
+            <span class="wb-menu-label">缩放至 100%</span>
+            <span class="wb-menu-kbd">⌘0</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 36ms" (click)="fitView(); openDockMenu = null">
+            <span class="wb-menu-check"></span>
+            <span class="wb-menu-label">适配画布内容</span>
+            <span class="wb-menu-kbd">⇧1</span>
+          </button>
+          @if (selectedNodeIds.size > 0) {
+            <button type="button" class="wb-menu-row" style="--d: 26ms" (click)="zoomToSelection(); openDockMenu = null">
+              <span class="wb-menu-check"></span>
+              <span class="wb-menu-label">聚焦所选元素</span>
+              <span class="wb-menu-kbd">⇧2</span>
+            </button>
+          }
+          <div class="wb-menu-sep"></div>
+          <button type="button" class="wb-menu-row" style="--d: 18ms" (click)="toggleGrid()">
+            <span class="wb-menu-check">{{ doc.settings.showGrid ? '✓' : '' }}</span>
+            <span class="wb-menu-label">显示点阵网格</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="showMinimap = !showMinimap">
+            <span class="wb-menu-check">{{ showMinimap ? '✓' : '' }}</span>
+            <span class="wb-menu-label">显示小地图</span>
+            <span class="wb-menu-kbd">M</span>
+          </button>
+          <div class="wb-menu-sep"></div>
+          <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="shortcutsOpen = true; openDockMenu = null">
+            <span class="wb-menu-check"></span>
+            <span class="wb-menu-label">快捷键与手势</span>
+            <span class="wb-menu-kbd">?</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="wb-dock-btn compact" data-tip="放大 (⌘+)" (click)="zoomIn()">+</button>
+  </div>
+
+  <!-- Bottom-Center Compact Freeform-Style Creation Dock (Icon-only + Tooltips) -->
+  <div
+    class="wb-dock"
+    (pointerdown)="$event.stopPropagation()"
+    (mousedown)="$event.stopPropagation()"
+  >
+    <!-- Group 1: Cursor / Hand -->
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [class.active]="tool === 'select' && !spacePressed"
+      data-tip="选择 (V)"
+      (click)="setTool('select')"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M4.5 3.5l11 5.8-4.7 1.3-2.3 4.9-4-12z"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [class.active]="tool === 'pan' || spacePressed"
+      data-tip="抓手平移 (H / 空格)"
+      (click)="setTool('pan')"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7.5 10.5V5.2a1.1 1.1 0 1 1 2.2 0v4.3m0-5.1a1.1 1.1 0 1 1 2.2 0v5.1m0-4.3a1.1 1.1 0 1 1 2.2 0v4.8m0-3.2a1.1 1.1 0 1 1 2.2 0v4.8c0 3-2.1 4.8-5.1 4.8-2.6 0-4.5-1.4-5.7-3.8l-1.4-2.6a1.1 1.1 0 0 1 1.85-1.15l1.55 1.85"/>
+      </svg>
+    </button>
+
+    <div class="wb-dock-sep"></div>
+
+    <!-- Group 2: Freeform Core Creation (Sticky / Shape+Frame / Text / Markup / Insert Media & Widgets) -->
+    <button
+      type="button"
+      class="wb-dock-btn"
+      data-tip="新建便签"
+      (click)="addSticky()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3h9A1.5 1.5 0 0 1 16 4.5V12l-4 4H5.5A1.5 1.5 0 0 1 4 14.5v-10Z"/>
+        <path d="M12 16v-3a1 1 0 0 1 1-1h3"/>
+      </svg>
+    </button>
+
+    <div
+      class="wb-dock-pop-wrap"
+      (pointerenter)="onDockMenuEnter('shape')"
+      (pointerleave)="onDockMenuLeave('shape')"
+    >
+      <button
+        type="button"
+        class="wb-dock-btn has-pop"
+        [class.active]="openDockMenu === 'shape'"
+        (click)="toggleDockMenu('shape', $event)"
+      >
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+          <rect x="3.5" y="4.5" width="8.5" height="8.5" rx="2"/>
+          <circle cx="13.5" cy="12.5" r="3.6"/>
+        </svg>
+        <span class="wb-pop-dot"></span>
+      </button>
+
+      <div class="wb-pop-anchor bottom-center" [class.is-open]="openDockMenu === 'shape'">
+        <div class="wb-shape-popover from-bottom-center">
+          <div class="wb-shape-tiles">
+            <button type="button" class="wb-shape-tile tier-top" style="--d: 48ms" (click)="addShape('rounded')">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6">
+                <rect x="4" y="6.5" width="20" height="15" rx="4"/>
+              </svg>
+              <span>圆角</span>
+            </button>
+            <button type="button" class="wb-shape-tile tier-top" style="--d: 34ms" (click)="addShape('rect')">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6">
+                <rect x="4" y="6.5" width="20" height="15" rx="1"/>
+              </svg>
+              <span>矩形</span>
+            </button>
+            <button type="button" class="wb-shape-tile tier-top" style="--d: 48ms" (click)="addShape('ellipse')">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6">
+                <ellipse cx="14" cy="14" rx="10" ry="7.5"/>
+              </svg>
+              <span>椭圆</span>
+            </button>
+            <button type="button" class="wb-shape-tile tier-bottom" style="--d: 18ms" (click)="addShape('diamond')">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                <polygon points="14,4.5 24,14 14,23.5 4,14"/>
+              </svg>
+              <span>菱形</span>
+            </button>
+            <button type="button" class="wb-shape-tile tier-bottom" style="--d: 0ms" (click)="addShape('pill')">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6">
+                <rect x="3.5" y="8" width="21" height="12" rx="6"/>
+              </svg>
+              <span>胶囊</span>
+            </button>
+            <button type="button" class="wb-shape-tile tier-bottom" style="--d: 18ms" (click)="addFrame()">
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="4" y="8" width="20" height="15" rx="3" stroke-dasharray="3.2 2.4"/>
+                <rect x="6.5" y="4.5" width="7.5" height="3.5" rx="1.2" fill="currentColor" stroke="none" opacity="0.72"/>
+              </svg>
+              <span>分区</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="wb-dock-btn"
+      data-tip="新建文本"
+      (click)="addText()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M4.5 5.2h11M10 5.2v10.3M7.5 15.5h5"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [class.active]="isDrawTool"
+      data-tip="手绘批注 · 画笔 / 荧光笔 / 橡皮擦 (P)"
+      (click)="toggleMarkupMode()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.6 3.6a1.9 1.9 0 0 1 2.7 2.7L7.2 15.4 3.5 16.5l1.1-3.7 9-9.2Z"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [class.active]="isLaserTool"
+      [class.laser-active]="isLaserTool"
+      data-tip="演示激光笔 (K)"
+      (click)="toggleLaserTool()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <circle cx="13.8" cy="6.2" r="2.2" fill="currentColor"/>
+        <path d="M4 16l6.8-6.8"/>
+        <path d="M13.8 2.2v1M17.8 6.2h-1M16.6 3.4l-.7.7M16.6 9l-.7-.7" stroke-width="1.35"/>
+      </svg>
+    </button>
+
+    <div
+      class="wb-dock-pop-wrap"
+      (pointerenter)="onDockMenuEnter('insert')"
+      (pointerleave)="onDockMenuLeave('insert')"
+    >
+      <button
+        type="button"
+        class="wb-dock-btn has-pop"
+        [class.active]="openDockMenu === 'insert'"
+        (click)="toggleDockMenu('insert', $event)"
+      >
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+          <rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.4"/>
+          <rect x="11" y="3.5" width="5.5" height="5.5" rx="1.4"/>
+          <rect x="3.5" y="11" width="5.5" height="5.5" rx="1.4"/>
+          <path d="M13.75 11.2v5.1M11.2 13.75h5.1" stroke-linecap="round"/>
+        </svg>
+        <span class="wb-pop-dot"></span>
+      </button>
+
+      <div class="wb-pop-anchor bottom-center" [class.is-open]="openDockMenu === 'insert'">
+        <div class="wb-menu-popover from-bottom-center">
+          <button type="button" class="wb-menu-row" style="--d: 78ms" (click)="triggerImagePicker()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.2" y="3" width="11.6" height="10" rx="1.8"/>
+              <circle cx="5.8" cy="6.4" r="1"/>
+              <path d="M3.4 11.8l2.8-2.8 2 1.9 1.8-1.8 2.4 2.7"/>
+            </svg>
+            <span class="wb-menu-label">插入图片…</span>
+            <span class="wb-menu-kbd">⌘V</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 68ms" (click)="pickLocalFiles()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 2.2h4.8l3.2 3.2v8.4a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1Z"/>
+              <path d="M9 2.2v3.2h3.2"/>
+            </svg>
+            <span class="wb-menu-label">本地文件…</span>
+            <span class="wb-menu-kbd">拖放</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 60ms" (click)="openTemplatePicker()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round">
+              <rect x="2.2" y="2.4" width="4.8" height="4.8" rx="1"/>
+              <rect x="9" y="2.4" width="4.8" height="4.8" rx="1"/>
+              <rect x="2.2" y="9" width="4.8" height="4.8" rx="1"/>
+              <path d="M11.4 9.2v4.4M9.2 11.4h4.4" stroke-linecap="round"/>
+            </svg>
+            <span class="wb-menu-label">插入场景模板…</span>
+          </button>
+          <div class="wb-menu-sep"></div>
+          <button type="button" class="wb-menu-row" style="--d: 56ms" (click)="openNotePickerForNew()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="2.2" width="10" height="11.6" rx="1.8"/>
+              <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3"/>
+            </svg>
+            <span class="wb-menu-label">笔记引用</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 42ms" (click)="addMarkdownCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.2" y="3" width="11.6" height="10" rx="1.8"/>
+              <path d="M4.6 10.4V5.8l2 2.2 2-2.2v4.6M11.3 5.8v4.2m0 0-1.3-1.3m1.3 1.3 1.3-1.3"/>
+            </svg>
+            <span class="wb-menu-label">Markdown</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 28ms" (click)="addChecklistCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.8 5.2l1.2 1.2 2.2-2.4M8 5.2h5.2M2.8 10.8l1.2 1.2 2.2-2.4M8 10.8h5.2"/>
+            </svg>
+            <span class="wb-menu-label">待办清单</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 14ms" (click)="addCodeCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5.4 5 2.4 8l3 3M10.6 5l3 3-3 3M8.9 3.6 7.1 12.4"/>
+            </svg>
+            <span class="wb-menu-label">代码块</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 7ms" (click)="addMapCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 14s4.2-3.5 4.2-7a4.2 4.2 0 1 0-8.4 0c0 3.5 4.2 7 4.2 7Z"/>
+              <circle cx="8" cy="7" r="1.4"/>
+            </svg>
+            <span class="wb-menu-label">高德地图</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 4ms" (click)="addTableCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.2" y="3" width="11.6" height="10" rx="1.6"/>
+              <path d="M2.2 6.5h11.6M2.2 9.8h11.6M6.4 6.5V13M10.2 6.5V13"/>
+            </svg>
+            <span class="wb-menu-label">轻表格</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 2ms" (click)="addTimelineCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="4.2" cy="4" r="1.4"/>
+              <circle cx="4.2" cy="8" r="1.4"/>
+              <circle cx="4.2" cy="12" r="1.4"/>
+              <path d="M4.2 5.4v1.2M4.2 9.4v1.2M7.6 4h5.6M7.6 8h4.8M7.6 12h4"/>
+            </svg>
+            <span class="wb-menu-label">时间轴</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 1ms" (click)="addEmbedCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8" cy="8" r="5.4"/>
+              <path d="M2.8 8h10.4M8 2.6c1.6 1.5 2.4 3.4 2.4 5.4S9.6 11.9 8 13.4M8 2.6C6.4 4.1 5.6 6 5.6 8s.8 3.9 2.4 5.4"/>
+            </svg>
+            <span class="wb-menu-label">网页 / 视频嵌入</span>
+          </button>
+          <button type="button" class="wb-menu-row" style="--d: 0ms" (click)="addLinkCard()">
+            <svg class="wb-menu-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.6 9.4a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4L7.5 4.5"/>
+              <path d="M9.4 6.6a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l1.1-1.1"/>
+            </svg>
+            <span class="wb-menu-label">链接书签</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-dock-sep"></div>
+
+    <!-- Group 3: History -->
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [disabled]="!canUndo"
+      data-tip="撤销 (⌘Z)"
+      (click)="undo()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.8 6.5H3.8V3.5"/>
+        <path d="M4.2 6.5A6.2 6.2 0 1 1 5.1 14"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="wb-dock-btn"
+      [disabled]="!canRedo"
+      data-tip="重做 (⇧⌘Z)"
+      (click)="redo()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.2 6.5h3V3.5"/>
+        <path d="M15.8 6.5A6.2 6.2 0 1 0 14.9 14"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Live Voice Dictation Floating Bar -->
+  @if (voiceTargetNodeId) {
+    <div
+      class="wb-voice-hud"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <span class="wb-vh-dot"></span>
+      <div class="wb-vh-bars" aria-hidden="true">
+        @for (b of voiceMeterBars; track $index) {
+          <span class="wb-vh-bar" [style.height.%]="b"></span>
+        }
+      </div>
+      <span class="wb-vh-label">{{ voiceEngineLabel }} · 实时转写中</span>
+      <span class="wb-vh-time">{{ formatVoiceDur(voiceElapsedMs) }}</span>
+      <button type="button" class="wb-vh-btn primary" (click)="stopCanvasVoice()">完成</button>
+      <button type="button" class="wb-vh-btn" (click)="cancelCanvasVoice()">取消</button>
+    </div>
+  }
+
+  <!-- Toast feedback (supports clickable action such as "打开笔记") -->
+  @if (toastText) {
+    <div
+      class="wb-toast"
+      [class.has-action]="!!toastAction"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <span>{{ toastText }}</span>
+      @if (toastAction; as act) {
+        <button type="button" class="wb-toast-action" (click)="act.handler()">{{ act.label }}</button>
+      }
+    </div>
+  }
+
+  <!-- Presentation Mode Floating Control Bar -->
+  @if (presentMode) {
+    <div
+      class="wb-present-bar"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+    >
+      <button type="button" class="wb-present-btn" title="上一分区 (←)" (click)="stepPresentation(-1)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 3.5 5.5 8 10 12.5"/>
+        </svg>
+      </button>
+      <span class="wb-present-meta">
+        <span class="wb-present-idx">{{ presentFrameIndex + 1 }} / {{ frameNodes.length }}</span>
+        <span class="wb-present-title">{{ currentPresentFrame ? (asFrame(currentPresentFrame).title || '未命名分区') : '' }}</span>
+      </span>
+      <button type="button" class="wb-present-btn" title="下一分区 (→ / Space)" (click)="stepPresentation(1)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3.5 10.5 8 6 12.5"/>
+        </svg>
+      </button>
+      <span class="wb-present-sep"></span>
+      <button
+        type="button"
+        class="wb-present-btn"
+        [class.active]="isLaserTool"
+        title="激光笔指示 (K)"
+        (click)="toggleLaserTool()"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
+          <circle cx="11.2" cy="4.8" r="1.8" fill="currentColor"/>
+          <path d="M3 13l5.6-5.6"/>
+        </svg>
+      </button>
+      <button type="button" class="wb-present-exit" title="退出演示模式 (Esc)" (click)="exitPresentation()">退出</button>
+    </div>
+  }
+
+  <!-- Cross-Board Transfer Picker Modal -->
+  @if (transferPicker; as tp) {
+    <div
+      class="wb-transfer-backdrop"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+      (click)="transferPicker = null"
+    >
+      <div class="wb-transfer-card" (click)="$event.stopPropagation()">
+        <div class="wb-transfer-head">
+          <span>{{ tp.label }}</span>
+          <button type="button" class="wb-transfer-close" (click)="transferPicker = null">×</button>
+        </div>
+        <div class="wb-transfer-list">
+          @for (b of transferTargetBoards; track b.id) {
+            <button
+              type="button"
+              class="wb-transfer-item"
+              [disabled]="transferring"
+              (click)="executeTransferToBoard(b.id)"
+            >
+              <span class="wb-transfer-name">{{ b.title || '未命名' }}</span>
+              <span class="wb-transfer-count">{{ b.node_count }} 项</span>
+            </button>
+          } @empty {
+            <div class="wb-transfer-empty">还没有其他目标看板，可直接新建并移入</div>
+          }
+        </div>
+        <div class="wb-transfer-foot">
+          <button
+            type="button"
+            class="wb-transfer-new-btn"
+            [disabled]="transferring"
+            (click)="createBoardAndTransfer()"
+          >
+            + 新建看板并{{ tp.mode === 'move' ? '移入' : '复制过去' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Local Version Snapshots Modal (Time Machine) -->
+  @if (snapshotsOpen) {
+    <div
+      class="wb-transfer-backdrop"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+      (click)="snapshotsOpen = false"
+    >
+      <div class="wb-transfer-card wb-snap-card" (click)="$event.stopPropagation()">
+        <div class="wb-transfer-head">
+          <span>历史版本快照</span>
+          <button type="button" class="wb-transfer-close" (click)="snapshotsOpen = false">×</button>
+        </div>
+        <div class="wb-transfer-list">
+          @if (snapshotsLoading) {
+            <div class="wb-transfer-empty">正在读取历史快照…</div>
+          } @else {
+            @for (snap of snapshots; track snap.id) {
+              <div class="wb-snap-item">
+                <div class="wb-snap-info">
+                  <div class="wb-snap-top">
+                    <span class="wb-snap-label">{{ snap.label || '自动快照' }}</span>
+                    <span class="wb-transfer-count">{{ snap.nodeCount }} 项</span>
+                  </div>
+                  <div class="wb-snap-time">{{ formatSnapshotTime(snap.createdAt) }}</div>
+                </div>
+                <button
+                  type="button"
+                  class="wb-snap-restore-btn"
+                  (click)="restoreSnapshot(snap)"
+                >
+                  恢复
+                </button>
+              </div>
+            } @empty {
+              <div class="wb-transfer-empty">暂无历史快照（编辑满 5 分钟自动生成，或点击下方手动保存）</div>
+            }
+          }
+        </div>
+        <div class="wb-transfer-foot">
+          <button type="button" class="wb-transfer-new-btn" (click)="createManualSnapshot()">
+            + 保存当前版本快照
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Insert Template Preset Modal -->
+  @if (templatePickerOpen) {
+    <div
+      class="wb-transfer-backdrop"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+      (click)="templatePickerOpen = false"
+    >
+      <div class="wb-transfer-card wb-tpl-modal" (click)="$event.stopPropagation()">
+        <div class="wb-transfer-head">
+          <span>插入场景模板到当前画布</span>
+          <button type="button" class="wb-transfer-close" (click)="templatePickerOpen = false">×</button>
+        </div>
+        <div class="wb-tpl-grid">
+          @for (tpl of templates; track tpl.id) {
+            <button
+              type="button"
+              class="wb-tpl-card"
+              [style.--tpl-accent]="tpl.accent"
+              (click)="insertTemplatePreset(tpl)"
+            >
+              <div class="wb-tpl-preview">
+                @switch (tpl.previewKind) {
+                  @case ('brainstorm') {
+                    <svg viewBox="0 0 180 86" aria-hidden="true">
+                      <path d="M70 43 C56 43 54 21 44 21 M110 43 C124 43 126 21 136 21 M70 43 C56 43 54 65 44 65 M110 43 C124 43 126 65 136 65" fill="none" stroke="rgba(148,163,184,0.48)" stroke-width="1.6"/>
+                      <rect x="66" y="33" width="48" height="20" rx="10" fill="rgba(92,184,246,0.28)" stroke="#5CB8F6" stroke-width="1.4"/>
+                      <rect x="12" y="11" width="32" height="19" rx="4" fill="rgba(92,184,246,0.22)" stroke="#5CB8F6" stroke-width="1.1"/>
+                      <rect x="136" y="11" width="32" height="19" rx="4" fill="rgba(74,210,162,0.22)" stroke="#4AD2A2" stroke-width="1.1"/>
+                      <rect x="12" y="56" width="32" height="19" rx="4" fill="rgba(245,184,65,0.22)" stroke="#F5B841" stroke-width="1.1"/>
+                      <rect x="136" y="56" width="32" height="19" rx="4" fill="rgba(167,139,250,0.22)" stroke="#A78BFA" stroke-width="1.1"/>
+                    </svg>
+                  }
+                  @case ('kanban') {
+                    <svg viewBox="0 0 180 86" aria-hidden="true">
+                      <rect x="12" y="9" width="48" height="68" rx="5" fill="rgba(148,163,184,0.1)" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3 2"/>
+                      <rect x="66" y="9" width="48" height="68" rx="5" fill="rgba(92,184,246,0.1)" stroke="rgba(92,184,246,0.4)" stroke-dasharray="3 2"/>
+                      <rect x="120" y="9" width="48" height="68" rx="5" fill="rgba(74,210,162,0.1)" stroke="rgba(74,210,162,0.4)" stroke-dasharray="3 2"/>
+                      <rect x="18" y="18" width="36" height="15" rx="3" fill="rgba(245,184,65,0.34)"/>
+                      <rect x="18" y="37" width="36" height="15" rx="3" fill="rgba(148,163,184,0.28)"/>
+                      <rect x="72" y="18" width="36" height="26" rx="3" fill="rgba(92,184,246,0.28)"/>
+                      <rect x="126" y="18" width="36" height="17" rx="3" fill="rgba(74,210,162,0.32)"/>
+                    </svg>
+                  }
+                  @case ('architecture') {
+                    <svg viewBox="0 0 180 86" aria-hidden="true">
+                      <rect x="16" y="8" width="148" height="20" rx="4" fill="rgba(92,184,246,0.1)" stroke="rgba(92,184,246,0.38)"/>
+                      <rect x="16" y="33" width="148" height="20" rx="4" fill="rgba(167,139,250,0.1)" stroke="rgba(167,139,250,0.38)"/>
+                      <rect x="16" y="58" width="148" height="20" rx="4" fill="rgba(74,210,162,0.1)" stroke="rgba(74,210,162,0.38)"/>
+                      <rect x="28" y="12" width="42" height="12" rx="3" fill="rgba(92,184,246,0.42)"/>
+                      <rect x="110" y="12" width="42" height="12" rx="3" fill="rgba(92,184,246,0.42)"/>
+                      <rect x="34" y="37" width="44" height="12" rx="3" fill="rgba(167,139,250,0.42)"/>
+                      <rect x="102" y="37" width="44" height="12" rx="3" fill="rgba(167,139,250,0.42)"/>
+                      <rect x="34" y="62" width="44" height="12" rx="3" fill="rgba(74,210,162,0.42)"/>
+                      <rect x="102" y="62" width="44" height="12" rx="3" fill="rgba(74,210,162,0.42)"/>
+                    </svg>
+                  }
+                  @case ('meeting') {
+                    <svg viewBox="0 0 180 86" aria-hidden="true">
+                      <rect x="14" y="8" width="152" height="70" rx="6" fill="rgba(245,184,65,0.08)" stroke="rgba(245,184,65,0.34)"/>
+                      <rect x="22" y="15" width="64" height="28" rx="4" fill="rgba(92,184,246,0.22)" stroke="rgba(92,184,246,0.45)"/>
+                      <rect x="94" y="15" width="64" height="28" rx="4" fill="rgba(74,210,162,0.22)" stroke="rgba(74,210,162,0.45)"/>
+                      <rect x="22" y="49" width="41" height="22" rx="4" fill="rgba(245,184,65,0.3)"/>
+                      <rect x="69" y="49" width="41" height="22" rx="4" fill="rgba(244,114,155,0.3)"/>
+                      <rect x="117" y="49" width="41" height="22" rx="4" fill="rgba(167,139,250,0.3)"/>
+                    </svg>
+                  }
+                  @case ('swot') {
+                    <svg viewBox="0 0 180 86" aria-hidden="true">
+                      <rect x="18" y="8" width="68" height="32" rx="5" fill="rgba(74,210,162,0.14)" stroke="rgba(74,210,162,0.45)"/>
+                      <rect x="94" y="8" width="68" height="32" rx="5" fill="rgba(244,114,155,0.14)" stroke="rgba(244,114,155,0.45)"/>
+                      <rect x="18" y="46" width="68" height="32" rx="5" fill="rgba(92,184,246,0.14)" stroke="rgba(92,184,246,0.45)"/>
+                      <rect x="94" y="46" width="68" height="32" rx="5" fill="rgba(245,184,65,0.14)" stroke="rgba(245,184,65,0.45)"/>
+                    </svg>
+                  }
+                }
+              </div>
+              <div class="wb-tpl-body">
+                <div class="wb-tpl-name-row">
+                  <span class="wb-tpl-name">{{ tpl.name }}</span>
+                  <span class="wb-tpl-badge">{{ tpl.badge }}</span>
+                </div>
+                <div class="wb-tpl-desc">{{ tpl.subtitle }}</div>
+              </div>
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Keyboard Shortcuts & Gestures Cheat Sheet (?) -->
+  @if (shortcutsOpen) {
+    <div
+      class="wb-transfer-backdrop"
+      (pointerdown)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()"
+      (click)="shortcutsOpen = false"
+    >
+      <div class="wb-transfer-card wb-kbd-modal" (click)="$event.stopPropagation()">
+        <div class="wb-transfer-head">
+          <span>快捷键与手势速查</span>
+          <button type="button" class="wb-transfer-close" (click)="shortcutsOpen = false">×</button>
+        </div>
+        <div class="wb-kbd-grid">
+          <div class="wb-kbd-group">
+            <div class="wb-kbd-sec">画布与导航</div>
+            <div class="wb-kbd-row"><span>平移画布</span><kbd>双指 / Space+拖</kbd></div>
+            <div class="wb-kbd-row"><span>缩放画布</span><kbd>捏合 / ⌘+滚轮</kbd></div>
+            <div class="wb-kbd-row"><span>放大 / 缩小 / 100%</span><kbd>⌘+ / ⌘- / ⌘0</kbd></div>
+            <div class="wb-kbd-row"><span>全览 / 聚焦所选</span><kbd>⇧1 / ⇧2</kbd></div>
+            <div class="wb-kbd-row"><span>画布内搜索</span><kbd>⌘F</kbd></div>
+            <div class="wb-kbd-row"><span>跨看板全局搜索</span><kbd>⇧⌘F</kbd></div>
+            <div class="wb-kbd-row"><span>显示 / 隐藏小地图</span><kbd>M</kbd></div>
+          </div>
+          <div class="wb-kbd-group">
+            <div class="wb-kbd-sec">工具与演示</div>
+            <div class="wb-kbd-row"><span>选择 / 抓手</span><kbd>V / H</kbd></div>
+            <div class="wb-kbd-row"><span>画笔 / 荧光笔 / 橡皮</span><kbd>P / L / E</kbd></div>
+            <div class="wb-kbd-row"><span>演示激光笔</span><kbd>K</kbd></div>
+            <div class="wb-kbd-row"><span>演示模式翻页</span><kbd>← / → / Space</kbd></div>
+            <div class="wb-kbd-row"><span>打开 / 关闭此面板</span><kbd>?</kbd></div>
+          </div>
+          <div class="wb-kbd-group">
+            <div class="wb-kbd-sec">思维导图与速记</div>
+            <div class="wb-kbd-row"><span>新建并连线子节点</span><kbd>Tab</kbd></div>
+            <div class="wb-kbd-row"><span>新建同级兄弟节点</span><kbd>Enter</kbd></div>
+            <div class="wb-kbd-row"><span>完成卡片文字编辑</span><kbd>⌘↵ / Esc</kbd></div>
+            <div class="wb-kbd-row"><span>粘贴截图 / 链接</span><kbd>⌘V</kbd></div>
+            <div class="wb-kbd-row"><span>本地文件 QuickLook</span><kbd>双击文件卡</kbd></div>
+          </div>
+          <div class="wb-kbd-group">
+            <div class="wb-kbd-sec">编辑与分组</div>
+            <div class="wb-kbd-row"><span>撤销 / 重做</span><kbd>⌘Z / ⇧⌘Z</kbd></div>
+            <div class="wb-kbd-row"><span>复制副本</span><kbd>⌘D</kbd></div>
+            <div class="wb-kbd-row"><span>成组 / 解散分组</span><kbd>⌘G / ⇧⌘G</kbd></div>
+            <div class="wb-kbd-row"><span>全选 / 删除</span><kbd>⌘A / ⌫</kbd></div>
+            <div class="wb-kbd-row"><span>微调选中位置</span><kbd>↑↓←→ / ⇧+方向</kbd></div>
+            <div class="wb-kbd-row"><span>忽略吸附 / 单选组内</span><kbd>⌥+拖 / ⌥+点</kbd></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Note Picker Modal -->
+  @if (notePickerOpen) {
+    <wb-note-picker
+      (selectNote)="onNotePicked($event)"
+      (cancel)="notePickerOpen = false"
+    ></wb-note-picker>
+  }
+
+  <!-- Shared Fullscreen Image Preview Lightbox -->
+  <app-image-lightbox
+    #imageLightboxRef
+    [leftOffsetProvider]="getLightboxLeftOffset"
+    singleImageHint="当前仅 1 张图片"
+  ></app-image-lightbox>
+
+  <!-- Shared Context Menu Anchor -->
+  <div
+    #ctxAnchor
+    class="wb-ctx-anchor"
+    [cdkContextMenuTriggerFor]="wbCtxMenu"
+    #ctxTrigger="cdkContextMenuTriggerFor"
+  ></div>
+  <ng-template #wbCtxMenu>
+    <context-menu [menuData]="contextMenuData"></context-menu>
+  </ng-template>
+</div>

@@ -1,0 +1,141 @@
+:host {
+
+  * {
+    font-family: "SF Pro Text", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  .easy-component-button {
+    border: 1px solid #111;
+    display: inline-flex;
+    align-items: center;
+    background: #333;
+    overflow: hidden;
+    position: relative;
+    border-radius: 3px;
+    color: #999;
+    cursor: pointer;
+    padding: 0 10px;
+    box-sizing: border-box;
+    vertical-align: top;
+    box-shadow: 0 1px 4px RGBA(0, 0, 0, .3);
+
+    &.is-loading {
+      pointer-events: none;
+
+      &::after {
+        content: "";
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        left: 0;
+        top: 0;
+        animation: loop-loading-anime 1s linear infinite;
+        background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.1));
+        @keyframes loop-loading-anime {
+          0% {
+            transform: translateX(-100%);
+          }
+          100% {
+            transform: translateX(100%);
+          }
+        }
+      }
+    }
+
+    &.include-icon {
+      padding: 0 10px 0 3px;
+    }
+
+    .loading {
+      width: 26px;
+
+      &.hide {
+        animation: loop-loading-anime 1s linear forwards;
+        width: 0;
+      }
+    }
+
+    &::before {
+      content: "";
+      width: calc(100% - 4px);
+      height: calc(100% - 4px);
+      position: absolute;
+      left: 1px;
+      top: 1px;
+      border-radius: 3px;
+      pointer-events: none;
+      border: 1px solid RGBA(255, 255, 255, .05);
+    }
+
+    &.danger {
+      background: RGBA(255, 0, 0, .3);
+      border: 1px solid RGBA(255, 255, 255, .1);
+
+      &::before {
+        border: 1px solid RGBA(255, 255, 255, 0);
+      }
+
+      &:not(.active):hover,
+      &:not(.disable):hover {
+        color: #ccc;
+        background: RGBA(255, 0, 0, .5);
+        border: 1px solid RGBA(255, 255, 255, .2);
+      }
+    }
+
+    &.primary {
+      color: #CCC;
+      background: #2E51BC;
+
+      &:hover {
+        color: #FFF;
+        background: #3157CA;
+      }
+    }
+
+    &.disable {
+      cursor: default;
+      color: #555;
+      pointer-events: none;
+      background: #333;
+      border: 1px solid RGBA(255, 255, 255, 0);
+
+      &::before {
+        border: 1px solid RGBA(255, 255, 255, 0);
+      }
+
+      &:hover {
+        color: #555;
+        background: #333;
+        border: 1px solid RGBA(255, 255, 255, 0);
+      }
+    }
+
+    .label {
+      height: 28px;
+      display: flex;
+      align-items: center;
+
+      &.medium {
+        height: 22px;
+      }
+
+      &.small {
+        height: 16px;
+      }
+    }
+
+    &:hover {
+      color: RGBA(83, 155, 245, 1);
+      background: RGBA(83, 155, 245, .2);
+      border: 1px solid RGBA(83, 155, 245, .6);
+      border-image-slice: 1;
+    }
+
+    &.active {
+      color: RGBA(83, 155, 245, 1);
+      background: RGBA(83, 155, 245, .2);
+      border: 1px solid RGBA(83, 155, 245, .6);
+    }
+  }
+}

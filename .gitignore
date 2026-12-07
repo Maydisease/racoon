@@ -40,3 +40,17 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Local secrets, cookies, keys & scratch test data
+/test/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.sig
+tauri.key*
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+src-tauri/target/

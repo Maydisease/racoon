@@ -1,0 +1,20 @@
+:host {
+  display: contents;
+  .easy-component-file-drop {
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    border-radius: 3px;
+    transition: all, .3s;
+    background: RGBA(70, 111, 194, 0);
+    border: 1px solid RGBA(70, 111, 194, 0);
+    box-sizing: border-box;
+
+    &.active {
+      background: RGBA(70, 111, 194, .3);
+      border: 1px solid RGBA(70, 111, 194, 1);
+    }
+  }
+}

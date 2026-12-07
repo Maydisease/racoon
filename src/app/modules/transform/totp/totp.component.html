@@ -1,0 +1,56 @@
+<div class="module-container">
+  <div class="feature-desc">
+    <p>在本机生成两步验证码。输入仅在当前页面使用，验证码到期自动刷新。</p>
+  </div>
+
+  <form class="group" (submit)="$event.preventDefault(); generate()">
+    <label class="field-label" for="totp-secret">两步验证密钥</label>
+    <div class="input-row">
+      <input
+        #secretField
+        id="totp-secret"
+        [type]="visible() ? 'text' : 'password'"
+        [value]="secret()"
+        (input)="changeSecret(secretField.value)"
+        [attr.aria-invalid]="error() ? 'true' : null"
+        [attr.aria-describedby]="error() ? 'totp-error' : null"
+        placeholder="Base32 密钥或 otpauth://totp 链接"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
+      <button type="button" [attr.aria-label]="visible() ? '隐藏密钥' : '显示密钥'" (click)="visible.set(!visible())">
+        {{ visible() ? '隐藏' : '显示' }}
+      </button>
+    </div>
+
+    @if (error()) {
+      <p class="error" id="totp-error" role="alert">{{ error() }}</p>
+    }
+
+    <div class="actions">
+      <button class="primary" type="submit" [disabled]="!canGenerate()">
+        {{ pending() ? '正在生成…' : '生成验证码' }}
+      </button>
+      <button type="button" [disabled]="!secret()" (click)="clear(); secretField.focus()">清空</button>
+    </div>
+  </form>
+
+  <section class="group" aria-labelledby="totp-result-label">
+    <div class="field-label" id="totp-result-label">动态验证码</div>
+    <div class="result">
+      <div class="result-row">
+        <output class="code" aria-live="off" aria-labelledby="totp-result-label" [class.empty]="!result()">{{ result()?.code ?? '······' }}</output>
+        <button type="button" [disabled]="!result()" (click)="copyCode()">复制验证码</button>
+      </div>
+      @if (result(); as code) {
+        <div class="countdown">
+          <progress [max]="code.period" [value]="remaining()" aria-label="验证码剩余有效时间"></progress>
+          <span>剩余 {{ remaining() }} 秒</span>
+        </div>
+      }
+    </div>
+    <p class="copy-status" role="status">{{ copyStatus() }}</p>
+  </section>
+</div>

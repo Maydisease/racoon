@@ -1,14 +1,1092 @@
-import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { RouterOutlet } from '@angular/router';
+import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {Router} from "@angular/router";
+import {appWindow} from "@tauri-apps/api/window";
+import {invoke} from "@tauri-apps/api/tauri";
+import {listen, UnlistenFn} from "@tauri-apps/api/event";
+import {AppService, MODULE_BAR_STATUS} from "./app.service";
+import {db} from "./share/services/db.service";
+import {Subscription} from "rxjs";
+import {environment} from "../environments/environment";
+import {markStartup} from "./share/utils/startup-trace";
+import {isEditableKeyboardEvent} from "./share/utils/keyboard.util";
+import {MdReaderBatchResult, NoteReaderService} from "./modules/note/reader/note-reader.service";
+import {VaultService} from "./modules/vault/vault.service";
+import {CollabManagerService, NoteYjsMergeService} from "./share/services/collab";
+import {
+  CloudOnlineClient,
+  CloudPresenceSnapshot,
+  CloudSyncApi,
+  CloudSyncProgressEvent,
+  CloudSyncPublicStatus,
+} from "./modules/setting/cloudSync/cloud-sync.api";
+import {SpotlightWhiteboardTarget} from "./share/components/spotlight/spotlight.component";
+import {AppUpdaterService} from "./modules/setting/updater/app-updater.service";
+
+const INTERACTIVE_TAGS = new Set([
+  'BUTTON',
+  'INPUT',
+  'TEXTAREA',
+  'SELECT',
+  'A',
+  'LABEL',
+  'OPTION',
+  'SUMMARY',
+  'EASY-ICON',
+  'EASY-BUTTON',
+  'EASY-SELECT',
+  'VAULT-SECRET-INPUT',
+  'FILE-DROP',
+]);
+
+const INTERACTIVE_ROLES = new Set([
+  'button',
+  'tab',
+  'menuitem',
+  'checkbox',
+  'switch',
+  'combobox',
+  'option',
+  'slider',
+  'textbox',
+  'link',
+]);
+
+const INTERACTIVE_CLASSES = [
+  'item',
+  'nav-item',
+  'foot-icon',
+  'tab',
+  'action',
+  'image-manage',
+  'flag',
+  'close',
+  'clear',
+  'tool',
+  'import-dock',
+  'search',
+  'back',
+  'add',
+  'hide-btn',
+  'lift',
+  'glass-slider',
+  'pill',
+  'link',
+  'resizer',
+  'block',
+  'react-flow__node',
+  'react-flow__handle',
+  'react-flow__controls',
+  'ant-btn',
+  'ant-select',
+  'ant-dropdown-trigger',
+  'wb-node',
+  'wb-edge-group',
+  'wb-edge-label',
+  'wb-anchor',
+  'wb-resize-handle',
+  'wb-top-pill',
+  'wb-top-right',
+  'wb-search-pill',
+  'wb-draw-bar',
+  'wb-minimap',
+  'wb-inspector',
+  'wb-multi-bar',
+  'wb-dock',
+  'wb-board-item',
+  'wb-gal-tb-pill-btn',
+  'wb-view-switch',
+  'wb-gal-search',
+  'wb-cat-item',
+  'wb-card',
+  'presence-popover',
+];
 
 @Component({
   selector: 'app-root',
-  standalone: true,
-  imports: [CommonModule, RouterOutlet],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })
-export class AppComponent {
+export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   title = 'chrome_for_racoon';
+
+  @ViewChild('editorContainer') editorContainer?: ElementRef;
+
+  name = "";
+  age = 5;
+
+  list =[{name: "aaa", id: 333}]
+
+  isFullscreen = false;
+  isQuickStickyWindow =
+    typeof window !== 'undefined' && window.location.hash.startsWith('#/quick-sticky');
+  isQuickFillWindow =
+    typeof window !== 'undefined' && window.location.hash.startsWith('#/vault-quick-fill');
+  isStandaloneWindow = this.isQuickStickyWindow || this.isQuickFillWindow;
+  appGateRequired =
+    typeof window !== 'undefined' &&
+    !!(window as any).__TAURI_IPC__ &&
+    !this.isStandaloneWindow;
+  isMdDragOver = false;
+  isReaderOverlayOpen = false;
+  spotlightOpen = false;
+  readerToast: { text: string; tone: 'success' | 'info' | 'error' } | null = null;
+  private activeRoutedComponent: any = null;
+  private pendingWhiteboardId: string | null = null;
+  private pendingWhiteboardTimer: any = null;
+  private dragEnterDepth = 0;
+  private readerToastTimer: any = null;
+  private unlistenResize?: UnlistenFn;
+  private unlistenOpenStickyBoard?: UnlistenFn;
+  private unlistenReaderOpenFiles?: UnlistenFn;
+  private unlistenReaderActivatePath?: UnlistenFn;
+  private unlistenCloudStatus?: UnlistenFn;
+  private unlistenCloudProgress?: UnlistenFn;
+  private unlistenCloudPresence?: UnlistenFn;
+  private unlistenCloudSignalPush?: UnlistenFn;
+  private presenceCopyTimer: any = null;
+  private readerToastSub?: Subscription;
+  private readerOpenSub?: Subscription;
+  private vaultUnlockSub?: Subscription;
+  private vaultRevealSub?: Subscription;
+  private pendingToggleMaximize: { x: number; y: number } | null = null;
+
+  isBrowserOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  cloudStatus: CloudSyncPublicStatus | null = null;
+  cloudSyncPct: number | null = null;
+  onlineClients: CloudOnlineClient[] = [];
+  presenceServerTime = 0;
+  presencePopoverOpen = false;
+  presenceLoading = false;
+  togglingCloudMode = false;
+  presenceError = '';
+  presenceCopiedTip = '';
+  expandedPresenceIds = new Set<string>();
+
+  isPresenceExpanded(id: string): boolean {
+    return this.expandedPresenceIds.has(id);
+  }
+
+  togglePresenceCard(id: string): void {
+    if (this.expandedPresenceIds.has(id)) {
+      this.expandedPresenceIds.delete(id);
+    } else {
+      this.expandedPresenceIds.add(id);
+    }
+    this.cdr.markForCheck();
+  }
+
+  formatPresenceSummary(c: CloudOnlineClient): string {
+    const parts = [this.formatPresenceTime(c.last_seen)];
+    if (c.ip && c.ip !== 'unknown') {
+      parts.push(c.ip);
+    }
+    const city = (c.location || '').split(' · ').filter(Boolean).pop();
+    if (city) {
+      parts.push(city);
+    }
+    return parts.join(' · ');
+  }
+
+  get cloudDotState(): 'online' | 'syncing' | 'warn' | 'offline' {
+    if (!this.isBrowserOnline) {
+      return 'offline';
+    }
+    if (this.cloudStatus && !this.cloudStatus.enabled) {
+      return 'offline';
+    }
+    if (this.cloudSyncPct !== null || this.cloudStatus?.sync_in_flight) {
+      return 'syncing';
+    }
+    if (
+      this.cloudStatus?.configured &&
+      (this.cloudStatus.auto_sync_paused_kind === 'network_backoff' ||
+        this.cloudStatus.auto_sync_paused_kind === 'cloud_gone' ||
+        this.cloudStatus.auto_sync_paused_kind === 'auth_failed' ||
+        this.cloudStatus.auto_sync_paused_kind === 'stop_loss' ||
+        this.cloudStatus.auto_sync_paused_kind === 'safety_guard' ||
+        (this.cloudStatus.consecutive_failures ?? 0) >= 2)
+    ) {
+      return 'warn';
+    }
+    return 'online';
+  }
+
+  get cloudDotLabel(): string {
+    if (!this.isBrowserOnline) {
+      return '网络离线';
+    }
+    if (this.cloudStatus && !this.cloudStatus.enabled) {
+      return '云端已关闭 · 纯本地模式';
+    }
+    if (this.cloudSyncPct !== null) {
+      return `云端同步中 · ${this.cloudSyncPct}%`;
+    }
+    if (this.cloudStatus?.sync_in_flight) {
+      return '云端同步中…';
+    }
+    if (this.cloudStatus?.configured) {
+      if (this.cloudStatus.auto_sync_paused_reason) {
+        return `云同步暂停 · ${this.cloudStatus.auto_sync_paused_reason}`;
+      }
+      if ((this.cloudStatus.consecutive_failures ?? 0) >= 2) {
+        return '云端连接异常 · 点击查看';
+      }
+      const cnt = this.onlineClients.length;
+      const rev = this.cloudStatus.last_sync_rev || 0;
+      const cntStr = cnt > 0 ? ` · ${cnt} 台在线` : '';
+      return rev > 0 ? `云端在线${cntStr} · #${rev}` : `云端在线${cntStr}`;
+    }
+    return '在线 · 点击查看或配置云同步';
+  }
+
+  refreshCloudStatus(): void {
+    if (typeof window === 'undefined' || !(window as any).__TAURI_IPC__) {
+      return;
+    }
+    CloudSyncApi.getStatus()
+      .then((st) => {
+        this.zone.run(() => {
+          this.cloudStatus = st;
+          if (!st.sync_in_flight) {
+            this.cloudSyncPct = null;
+          }
+          this.cdr.markForCheck();
+        });
+      })
+      .catch(() => {});
+  }
+
+  refreshPresence(): void {
+    if (typeof window === 'undefined' || !(window as any).__TAURI_IPC__) {
+      return;
+    }
+    if (this.cloudStatus && !this.cloudStatus.enabled) {
+      this.presenceLoading = false;
+      this.presenceError = '';
+      this.onlineClients = [];
+      this.cdr.markForCheck();
+      return;
+    }
+    this.presenceLoading = true;
+    this.presenceError = '';
+    this.cdr.markForCheck();
+    CloudSyncApi.getPresence()
+      .then((snap) => {
+        this.zone.run(() => {
+          this.presenceLoading = false;
+          this.onlineClients = snap.online_clients || [];
+          this.presenceServerTime = snap.server_time || Date.now();
+          this.cdr.markForCheck();
+        });
+      })
+      .catch((err) => {
+        this.zone.run(() => {
+          this.presenceLoading = false;
+          this.presenceError = typeof err === 'string' ? err : (err?.message || '获取在线客户端失败');
+          this.cdr.markForCheck();
+        });
+      });
+  }
+
+  togglePresencePopover(event: MouseEvent): void {
+    event.stopPropagation();
+    this.presencePopoverOpen = !this.presencePopoverOpen;
+    if (this.presencePopoverOpen) {
+      this.refreshCloudStatus();
+      this.refreshPresence();
+    }
+    this.cdr.markForCheck();
+  }
+
+  closePresencePopover(): void {
+    if (!this.presencePopoverOpen) return;
+    this.presencePopoverOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  toggleSpotlight(): void {
+    if (!this.appUnlocked || this.isStandaloneWindow) return;
+    if (!this.spotlightOpen && this.presencePopoverOpen) {
+      this.presencePopoverOpen = false;
+    }
+    this.spotlightOpen = !this.spotlightOpen;
+    this.cdr.markForCheck();
+  }
+
+  closeSpotlight(): void {
+    if (!this.spotlightOpen) return;
+    this.spotlightOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  onRouterActivate(component: any): void {
+    this.activeRoutedComponent = component;
+    if (this.pendingWhiteboardId) {
+      this.tryOpenPendingWhiteboard(0);
+    }
+  }
+
+  onRouterDeactivate(component: any): void {
+    if (this.activeRoutedComponent === component) {
+      this.activeRoutedComponent = null;
+    }
+  }
+
+  openWhiteboardFromSpotlight(target: SpotlightWhiteboardTarget): void {
+    clearTimeout(this.pendingWhiteboardTimer);
+    this.pendingWhiteboardTimer = null;
+
+    if (target.isQuickSticky) {
+      this.pendingWhiteboardId = null;
+      void this.router.navigate(['/whiteboard'], {
+        queryParams: {open: 'quick_sticky', t: Date.now()},
+      });
+      return;
+    }
+
+    this.pendingWhiteboardId = target.id;
+    void this.router
+      .navigate(['/whiteboard'], {
+        queryParams: {boardId: target.id, t: Date.now()},
+      })
+      .then(() => {
+        this.tryOpenPendingWhiteboard(0);
+      });
+  }
+
+  private tryOpenPendingWhiteboard(attempt: number): void {
+    const boardId = this.pendingWhiteboardId;
+    if (!boardId) return;
+    const comp = this.activeRoutedComponent;
+    if (comp && typeof comp.openBoard === 'function') {
+      if (comp.loading || (comp.transitionPhase && comp.transitionPhase !== 'idle')) {
+        if (attempt < 40) {
+          clearTimeout(this.pendingWhiteboardTimer);
+          this.pendingWhiteboardTimer = setTimeout(() => this.tryOpenPendingWhiteboard(attempt + 1), 40);
+        } else {
+          this.pendingWhiteboardId = null;
+        }
+        return;
+      }
+      this.pendingWhiteboardId = null;
+      void comp.openBoard(boardId);
+      return;
+    }
+    if (attempt < 40) {
+      clearTimeout(this.pendingWhiteboardTimer);
+      this.pendingWhiteboardTimer = setTimeout(() => this.tryOpenPendingWhiteboard(attempt + 1), 40);
+    } else {
+      this.pendingWhiteboardId = null;
+    }
+  }
+
+  openCloudSettings(): void {
+    this.presencePopoverOpen = false;
+    void this.router.navigate(['/setting'], { queryParams: { tab: 'cloud_sync' } });
+  }
+
+  toggleCloudMode(): void {
+    if (this.togglingCloudMode || !this.cloudStatus) return;
+    this.togglingCloudMode = true;
+    const next = !this.cloudStatus.enabled;
+    this.cdr.markForCheck();
+    CloudSyncApi.setCloudEnabled(next)
+      .then((st) => {
+        this.zone.run(() => {
+          this.cloudStatus = st;
+          this.togglingCloudMode = false;
+          if (!st.enabled) {
+            this.onlineClients = [];
+            this.presenceError = '';
+          } else if (st.configured) {
+            this.refreshPresence();
+          }
+          this.cdr.markForCheck();
+        });
+      })
+      .catch(() => {
+        this.zone.run(() => {
+          this.togglingCloudMode = false;
+          this.cdr.markForCheck();
+        });
+      });
+  }
+
+  clientKindLabel(kind: string): string {
+    if (kind === 'desktop') return '桌面端';
+    if (kind === 'pwa') return 'PWA App';
+    return '浏览器';
+  }
+
+  formatClientNetwork(c: CloudOnlineClient): string {
+    return [c.location, c.isp, c.colo ? `节点 ${c.colo}` : ''].filter(Boolean).join(' · ');
+  }
+
+  formatPresenceTime(ts: number): string {
+    if (!ts) return '刚刚';
+    const ref = this.presenceServerTime || Date.now();
+    const diff = Math.max(0, Math.floor((ref - ts) / 1000));
+    if (diff < 15) return '刚刚活跃';
+    if (diff < 60) return `${diff} 秒前`;
+    return `${Math.floor(diff / 60)} 分钟前`;
+  }
+
+  copyPresenceText(val: string, label: string): void {
+    if (!val) return;
+    const done = () => {
+      clearTimeout(this.presenceCopyTimer);
+      this.presenceCopiedTip = `已复制${label}`;
+      this.cdr.markForCheck();
+      this.presenceCopyTimer = setTimeout(() => {
+        this.presenceCopiedTip = '';
+        this.cdr.markForCheck();
+      }, 1800);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(val).then(done).catch(() => {
+        this.fallbackDesktopCopy(val);
+        done();
+      });
+    } else {
+      this.fallbackDesktopCopy(val);
+      done();
+    }
+  }
+
+  private fallbackDesktopCopy(val: string): void {
+    const ta = document.createElement('textarea');
+    ta.value = val;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
+  }
+
+  private readonly onWindowOnline = () => {
+    this.zone.run(() => {
+      this.isBrowserOnline = true;
+      this.cdr.markForCheck();
+    });
+    this.refreshCloudStatus();
+  };
+
+  private readonly onWindowOffline = () => {
+    this.zone.run(() => {
+      this.isBrowserOnline = false;
+      this.cdr.markForCheck();
+    });
+  };
+
+  constructor(
+    public router: Router,
+    public appService: AppService,
+    public vault: VaultService,
+    public appUpdater: AppUpdaterService,
+    private readerService: NoteReaderService,
+    private noteYjsMerge: NoteYjsMergeService,
+    private collabManager: CollabManagerService,
+    private cdr: ChangeDetectorRef,
+    private zone: NgZone,
+  ) {
+  }
+
+  private ensureDesktopSyncSignalRoom(): void {
+    if (typeof window === 'undefined' || !(window as any).__TAURI_IPC__) return;
+    if (!this.appUnlocked) return;
+    void this.collabManager.ensureSyncSignalRoom(() => {
+      if (!this.cloudStatus?.enabled || this.cloudStatus?.sync_in_flight) return;
+      void CloudSyncApi.syncNow().catch(() => {});
+    });
+  }
+
+  get appUnlocked(): boolean {
+    if (!this.appGateRequired) {
+      return true;
+    }
+    return (
+      !!this.vault.status &&
+      this.vault.status.initialized &&
+      !this.vault.pendingRecoveryKey &&
+      this.vault.status.unlocked
+    );
+  }
+
+  lockApp(): void {
+    if (!this.appGateRequired) return;
+    void this.vault.lock();
+  }
+
+  getNoteUnreadCount() {
+    const startMs = performance.now();
+    markStartup('fe.unread_count_start');
+    db.createTable(async () => {
+      const notes = await db.getAllNoteSummaries();
+      this.appService.noteUnreadCount = notes.filter((note) => note.unread === 1).length;
+      markStartup('fe.unread_count_done', {
+        noteCount: notes.length,
+        durationMs: Math.round((performance.now() - startMs) * 100) / 100,
+      });
+    })
+  }
+
+  get IS_PRODUCTION(){
+    return environment.production
+  }
+
+  unreadEventSubscription: Subscription | undefined;
+
+  ngOnInit() {
+    this.zone.runOutsideAngular(() => {
+      window.addEventListener('keydown', this.onCaptureKeyDown, true);
+    });
+
+    if (this.isQuickStickyWindow) {
+      document.documentElement.classList.add('is-quick-sticky-window');
+      document.body.classList.add('is-quick-sticky-window');
+      return;
+    }
+    if (this.isQuickFillWindow) {
+      document.documentElement.classList.add('is-quick-fill-window');
+      document.body.classList.add('is-quick-fill-window');
+      return;
+    }
+    markStartup('fe.app_ng_on_init');
+    this.appUpdater.scheduleStartupSilentCheck();
+    void this.noteYjsMerge.ensureStarted();
+    this.unreadEventSubscription = this.appService.unreadEvent.subscribe(() => {
+      if (this.appUnlocked) {
+        this.getNoteUnreadCount();
+      }
+    });
+    if (this.appGateRequired) {
+      this.vaultUnlockSub = this.vault.unlockedChange.subscribe((unlocked) => {
+        if (unlocked) {
+          this.getNoteUnreadCount();
+          this.refreshCloudStatus();
+          this.refreshPresence();
+          this.ensureDesktopSyncSignalRoom();
+        } else {
+          this.appService.noteUnreadCount = 0;
+          this.presencePopoverOpen = false;
+          this.spotlightOpen = false;
+          this.pendingWhiteboardId = null;
+          clearTimeout(this.pendingWhiteboardTimer);
+          this.collabManager.stopSyncSignalRoom();
+        }
+        this.cdr.markForCheck();
+      });
+      this.vaultRevealSub = this.vault.revealChange.subscribe(() => {
+        this.cdr.markForCheck();
+      });
+      void this.vault.refreshStatus(false);
+    } else {
+      this.getNoteUnreadCount();
+    }
+    this.syncFullscreen();
+    appWindow.onResized(() => this.syncFullscreen()).then((unlisten) => {
+      this.unlistenResize = unlisten;
+    }).catch(() => {});
+
+    listen<{previewAssetId?: string; previewName?: string} | null>('MAIN_OPEN_QUICK_STICKY_BOARD', (ev) => {
+      const payload = ev?.payload;
+      const queryParams: Record<string, any> = {open: 'quick_sticky', t: Date.now()};
+      if (payload?.previewAssetId) {
+        queryParams['previewAssetId'] = payload.previewAssetId;
+        if (payload.previewName) {
+          queryParams['previewName'] = payload.previewName;
+        }
+      }
+      this.zone.run(() => {
+        void this.router.navigate(['/whiteboard'], {queryParams});
+      });
+    }).then((unlisten) => {
+      this.unlistenOpenStickyBoard = unlisten;
+    }).catch(() => {});
+
+    this.readerOpenSub = this.readerService.isOpen$.subscribe((open) => {
+      this.zone.run(() => {
+        this.isReaderOverlayOpen = open;
+        this.cdr.markForCheck();
+      });
+    });
+
+    this.readerToastSub = this.readerService.toast$.subscribe((toast) => {
+      this.zone.run(() => {
+        clearTimeout(this.readerToastTimer);
+        this.readerToast = {text: toast.text, tone: toast.tone ?? 'info'};
+        this.cdr.markForCheck();
+        this.readerToastTimer = setTimeout(() => {
+          this.readerToast = null;
+          this.cdr.markForCheck();
+        }, 2600);
+      });
+    });
+
+    listen<{ path?: string }>('READER_ACTIVATE_PATH', (ev) => {
+      const targetPath = ev?.payload?.path;
+      if (!targetPath) {
+        this.readerService.hideTransitionMask(0);
+        return;
+      }
+      this.zone.run(() => {
+        if (!this.readerService.activateDocByPath(targetPath)) {
+          void this.readerService.openFromDiskPaths([targetPath]);
+        }
+      });
+    }).then((unlisten) => {
+      this.unlistenReaderActivatePath = unlisten;
+    }).catch(() => {
+    });
+
+    listen<MdReaderBatchResult>('READER_OPEN_PAYLOADS', (ev) => {
+      const batch = ev?.payload;
+      if (batch) {
+        this.zone.run(() => {
+          this.readerService.openFromPayloads(batch.payloads || [], batch.errors || []);
+        });
+      }
+    }).then((unlisten) => {
+      this.unlistenReaderOpenFiles = unlisten;
+      return invoke<MdReaderBatchResult>('md_reader_take_pending_payloads');
+    }).then((pending) => {
+      if (pending && (pending.payloads?.length || pending.errors?.length)) {
+        this.zone.run(() => {
+          this.readerService.openFromPayloads(pending.payloads || [], pending.errors || []);
+        });
+      } else {
+        this.readerService.hideTransitionMask(0);
+      }
+    }).catch(() => {
+      this.readerService.hideTransitionMask(0);
+    });
+
+    this.zone.runOutsideAngular(() => {
+      window.addEventListener('pointerdown', this.onCapturePointerDown, true);
+      window.addEventListener('mousedown', this.onCaptureMouseDown, true);
+      window.addEventListener('mouseup', this.onCaptureMouseUp, true);
+      window.addEventListener('drop', this.onCaptureDragClear, true);
+      window.addEventListener('dragend', this.onCaptureDragClear, true);
+      window.addEventListener('blur', this.onCaptureDragClear);
+      window.addEventListener('online', this.onWindowOnline);
+      window.addEventListener('offline', this.onWindowOffline);
+    });
+
+    if (typeof window !== 'undefined' && !!(window as any).__TAURI_IPC__) {
+      this.refreshCloudStatus();
+      this.refreshPresence();
+      CloudSyncApi.onSyncStatusChanged((st: CloudSyncPublicStatus) => {
+        this.zone.run(() => {
+          this.cloudStatus = st;
+          if (!st.sync_in_flight) {
+            this.cloudSyncPct = null;
+          }
+          if (st.configured && st.enabled && this.appUnlocked) {
+            this.ensureDesktopSyncSignalRoom();
+          } else if (!st.enabled) {
+            this.collabManager.stopSyncSignalRoom();
+          }
+          this.cdr.markForCheck();
+        });
+      }).then((unlisten) => {
+        this.unlistenCloudStatus = unlisten;
+      }).catch(() => {});
+
+      listen<{ domains?: string[]; rev?: number }>('CLOUD_SYNC_SIGNAL_PUSH', (ev) => {
+        const payload = ev?.payload;
+        if (payload?.domains?.length) {
+          this.collabManager.publishSyncSignal(payload.domains, Number(payload.rev || 0));
+        }
+      }).then((unlisten) => {
+        this.unlistenCloudSignalPush = unlisten;
+      }).catch(() => {});
+
+      CloudSyncApi.onSyncProgress((ev: CloudSyncProgressEvent) => {
+        this.zone.run(() => {
+          this.cloudSyncPct = ev.state === 'running' ? Math.max(0, Math.min(100, Math.round(ev.pct || 0))) : null;
+          this.cdr.markForCheck();
+        });
+      }).then((unlisten) => {
+        this.unlistenCloudProgress = unlisten;
+      }).catch(() => {});
+
+      CloudSyncApi.onPresenceChanged((snap: CloudPresenceSnapshot) => {
+        this.zone.run(() => {
+          this.onlineClients = snap.online_clients || [];
+          this.presenceServerTime = snap.server_time || Date.now();
+          this.cdr.markForCheck();
+        });
+      }).then((unlisten) => {
+        this.unlistenCloudPresence = unlisten;
+      }).catch(() => {});
+    }
+  }
+
+  ngOnDestroy() {
+    clearTimeout(this.readerToastTimer);
+    clearTimeout(this.presenceCopyTimer);
+    clearTimeout(this.pendingWhiteboardTimer);
+    this.unreadEventSubscription?.unsubscribe();
+    this.readerOpenSub?.unsubscribe();
+    this.readerToastSub?.unsubscribe();
+    this.vaultUnlockSub?.unsubscribe();
+    this.vaultRevealSub?.unsubscribe();
+    this.unlistenResize?.();
+    this.unlistenOpenStickyBoard?.();
+    this.unlistenReaderOpenFiles?.();
+    this.unlistenReaderActivatePath?.();
+    this.unlistenCloudStatus?.();
+    this.unlistenCloudProgress?.();
+    this.unlistenCloudPresence?.();
+    this.unlistenCloudSignalPush?.();
+    this.collabManager.stopSyncSignalRoom();
+    window.removeEventListener('keydown', this.onCaptureKeyDown, true);
+    window.removeEventListener('pointerdown', this.onCapturePointerDown, true);
+    window.removeEventListener('mousedown', this.onCaptureMouseDown, true);
+    window.removeEventListener('mouseup', this.onCaptureMouseUp, true);
+    window.removeEventListener('drop', this.onCaptureDragClear, true);
+    window.removeEventListener('dragend', this.onCaptureDragClear, true);
+    window.removeEventListener('blur', this.onCaptureDragClear);
+    window.removeEventListener('online', this.onWindowOnline);
+    window.removeEventListener('offline', this.onWindowOffline);
+  }
+
+  /**
+   * 桌面应用禁用 WebView 默认的浏览器历史后退/前进快捷键（尤其是 macOS WKWebView 下
+   * 非编辑态按 Backspace 触发 goBack、Shift+Backspace 触发 goForward）。
+   * 仅在非文本编辑态调用 preventDefault()，绝不阻止事件传播，确保各模块的删除快捷键正常工作。
+   */
+  private readonly onCaptureKeyDown = (event: KeyboardEvent) => {
+    const key = event.key;
+    if (
+      this.appUnlocked &&
+      !this.isStandaloneWindow &&
+      !event.isComposing &&
+      !event.repeat &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (event.metaKey !== event.ctrlKey) &&
+      (event.code === 'KeyK' || key.toLowerCase() === 'k')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.zone.run(() => this.toggleSpotlight());
+      return;
+    }
+    if (key === 'Escape' && this.spotlightOpen && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.zone.run(() => this.closeSpotlight());
+      return;
+    }
+    if (key === 'Escape' && this.isMdDragOver) {
+      this.zone.run(() => this.clearMdDragOver());
+      return;
+    }
+    if (key === 'Escape' && this.presencePopoverOpen) {
+      this.zone.run(() => this.closePresencePopover());
+      return;
+    }
+    if (
+      this.appGateRequired &&
+      this.appUnlocked &&
+      !event.isComposing &&
+      !event.repeat &&
+      event.shiftKey &&
+      !event.altKey &&
+      (event.metaKey !== event.ctrlKey) &&
+      (event.code === 'KeyL' || key.toLowerCase() === 'l')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.zone.run(() => this.lockApp());
+      return;
+    }
+    if (key === 'BrowserBack' || key === 'BrowserForward') {
+      event.preventDefault();
+      return;
+    }
+    if (isEditableKeyboardEvent(event)) {
+      return;
+    }
+    if (key === 'Backspace') {
+      event.preventDefault();
+      return;
+    }
+    if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      event.preventDefault();
+      return;
+    }
+    if (event.metaKey && !event.ctrlKey && !event.altKey && (key === '[' || key === ']')) {
+      event.preventDefault();
+    }
+  };
+
+  private syncFullscreen() {
+    appWindow.isFullscreen().then((fullscreen) => {
+      if (this.isFullscreen !== fullscreen) {
+        this.zone.run(() => this.isFullscreen = fullscreen);
+      }
+    }).catch(() => {});
+  }
+
+  private shouldDragWindow(event: MouseEvent): boolean {
+    if (this.isFullscreen || event.button !== 0 || event.defaultPrevented) {
+      return false;
+    }
+    const rawPath = event.composedPath();
+    const elements: Element[] = [];
+    let dragRegion: Element | null = null;
+
+    for (const node of rawPath) {
+      if (!(node instanceof Element)) {
+        continue;
+      }
+      if (
+        node.tagName === 'EASY-DIALOG' ||
+        node.tagName === 'CONTEXT-MENU' ||
+        node.tagName === 'APP-SPOTLIGHT' ||
+        node.classList.contains('img-lightbox-backdrop') ||
+        node.classList.contains('cdk-overlay-pane') ||
+        node.classList.contains('cdk-overlay-backdrop')
+      ) {
+        return false;
+      }
+      if (!dragRegion && node.hasAttribute('data-tauri-drag-region')) {
+        dragRegion = node;
+      }
+      elements.push(node);
+    }
+
+    const wbStage = elements.find((el) => el.classList.contains('wb-stage'));
+    if (
+      wbStage &&
+      (wbStage.classList.contains('is-draw-mode') ||
+        wbStage.classList.contains('is-eraser-mode') ||
+        wbStage.classList.contains('is-pan-mode'))
+    ) {
+      return false;
+    }
+
+    const topStripHeight = wbStage ? 52 : 28;
+    const inTopStrip = event.clientY >= 0 && event.clientY <= topStripHeight;
+    if (!dragRegion && !inTopStrip) {
+      return false;
+    }
+
+    for (const el of elements) {
+      if (el === dragRegion || el === document.body || el === document.documentElement) {
+        break;
+      }
+      if (INTERACTIVE_TAGS.has(el.tagName) || (el as HTMLElement).isContentEditable) {
+        return false;
+      }
+      const role = el.getAttribute('role');
+      if (role && INTERACTIVE_ROLES.has(role)) {
+        return false;
+      }
+      for (const cls of INTERACTIVE_CLASSES) {
+        if (el.classList.contains(cls)) {
+          return false;
+        }
+      }
+      if (
+        el.tagName === 'SPAN' &&
+        el.parentElement &&
+        (el.parentElement.classList.contains('tabs') ||
+          el.parentElement.parentElement?.classList.contains('tabs'))
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private readonly onCapturePointerDown = (event: PointerEvent) => {
+    if (this.shouldDragWindow(event)) {
+      event.stopPropagation();
+    }
+  };
+
+  private readonly onCaptureMouseDown = (event: MouseEvent) => {
+    if (!this.shouldDragWindow(event)) {
+      this.pendingToggleMaximize = null;
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.detail === 2) {
+      this.pendingToggleMaximize = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    this.pendingToggleMaximize = null;
+    if (event.detail === 1) {
+      appWindow.startDragging().catch(() => {});
+    }
+  };
+
+  private isTogglingMaximize = false;
+
+  private readonly onCaptureMouseUp = (event: MouseEvent) => {
+    const pending = this.pendingToggleMaximize;
+    if (!pending) {
+      return;
+    }
+    this.pendingToggleMaximize = null;
+    if (event.button === 0 && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) <= 4) {
+      void this.toggleMaximizeSmooth();
+    }
+  };
+
+  private async toggleMaximizeSmooth() {
+    if (this.isTogglingMaximize) {
+      return;
+    }
+    this.isTogglingMaximize = true;
+    try {
+      const plan = await invoke<{
+        needs_commit: boolean;
+        target_width: number;
+        target_height: number;
+      }>('window_toggle_maximize_prepare_ctrl');
+
+      if (!plan?.needs_commit) {
+        return;
+      }
+
+      // 等待 WebContent 按目标尺寸完成布局并提交至少一帧新纹理，再瞬时展开 NSWindow（彻底消除黑边）
+      await new Promise<void>((resolve) => {
+        const deadline = performance.now() + 90;
+        let matched = false;
+        const step = () => {
+          const sized =
+            Math.abs(window.innerWidth - plan.target_width) <= 3 &&
+            Math.abs(window.innerHeight - plan.target_height) <= 3;
+          if (matched || performance.now() >= deadline) {
+            resolve();
+            return;
+          }
+          if (sized) {
+            matched = true;
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+
+      await invoke('window_toggle_maximize_commit_ctrl');
+    } catch {
+      // 回退到默认切换，确保极端情况仍可放大/还原
+      try {
+        await invoke('window_toggle_maximize_commit_ctrl');
+      } catch {
+        const maximized = await appWindow.isMaximized();
+        await (maximized ? appWindow.unmaximize() : appWindow.maximize());
+      }
+    } finally {
+      this.isTogglingMaximize = false;
+    }
+  }
+
+  ngAfterViewInit() {
+    markStartup('fe.app_ng_after_view_init');
+  }
+
+  private readonly onCaptureDragClear = () => {
+    if (this.isMdDragOver || this.dragEnterDepth > 0) {
+      this.zone.run(() => this.clearMdDragOver());
+    }
+  };
+
+  private clearMdDragOver(): void {
+    this.dragEnterDepth = 0;
+    if (this.isMdDragOver) {
+      this.isMdDragOver = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  private isPotentialMarkdownDrag(evt: DragEvent): boolean {
+    // Whiteboard and dedicated file-drop widgets handle their own file drags;
+    // never hijack them with the global Markdown reader overlay.
+    if (this.router.url.startsWith('/whiteboard')) {
+      return false;
+    }
+    const targetEl = evt.target instanceof Element ? evt.target : null;
+    if (targetEl?.closest('.wb-stage, file-drop, .easy-component-file-drop')) {
+      return false;
+    }
+    const dt = evt.dataTransfer;
+    if (!dt || !dt.types || !Array.from(dt.types).includes('Files')) {
+      return false;
+    }
+    const items = dt.items;
+    if (items && items.length > 0) {
+      let hasNonImageFile = false;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind === 'file' && !it.type.startsWith('image/')) {
+          hasNonImageFile = true;
+          break;
+        }
+      }
+      if (!hasNonImageFile) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  onDragEnter(evt: DragEvent) {
+    if (!this.isPotentialMarkdownDrag(evt)) {
+      return;
+    }
+    evt.preventDefault();
+    this.dragEnterDepth++;
+    if (!this.isMdDragOver) {
+      this.isMdDragOver = true;
+      this.cdr.markForCheck();
+    }
+  }
+
+  onDragOver(evt: DragEvent) {
+    evt.preventDefault();
+    if (this.isPotentialMarkdownDrag(evt)) {
+      if (evt.dataTransfer) {
+        evt.dataTransfer.dropEffect = 'copy';
+      }
+      if (!this.isMdDragOver) {
+        this.isMdDragOver = true;
+        this.cdr.markForCheck();
+      }
+    } else if (this.isMdDragOver) {
+      this.clearMdDragOver();
+    }
+  }
+
+  onDragLeave(evt: DragEvent) {
+    if (this.dragEnterDepth > 0) {
+      this.dragEnterDepth--;
+    }
+    const host = evt.currentTarget as Element | null;
+    const related = evt.relatedTarget as Node | null;
+    const leftHost = !related || (host ? !host.contains(related) : true);
+    if (this.dragEnterDepth <= 0 || leftHost) {
+      this.clearMdDragOver();
+    }
+  }
+
+  onDrop(evt: DragEvent) {
+    evt.preventDefault();
+    this.clearMdDragOver();
+    const files = evt.dataTransfer?.files;
+    if (files && files.length > 0 && this.readerService.hasMarkdownFile(files)) {
+      evt.stopPropagation();
+      void this.readerService.openFromDroppedFiles(files);
+    }
+  }
+
+  protected readonly MODULE_BAR_STATUS = MODULE_BAR_STATUS;
 }

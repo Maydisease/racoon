@@ -1,0 +1,1082 @@
+<div class="bm-shell" [class.is-dragging-cat]="!!catDrag">
+  <!-- 顶部无边框拖拽热区（对齐密码库） -->
+  <div class="bm-titlebar-drag" data-tauri-drag-region></div>
+
+  <!-- 悬浮通透液态玻璃工具栏（极简 5 单元 + 下拉收敛） -->
+  <div class="bm-toolbar-dock">
+    <div class="bm-toolbar">
+      <!-- 1. 搜索 -->
+      <div class="bm-search-box" [class.has-value]="isSearching">
+        <svg class="bm-search-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.5"/>
+          <path d="m10.7 10.7 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <input
+          #searchInput
+          type="text"
+          class="bm-search-input"
+          placeholder="搜索分类、标题或网址"
+          [(ngModel)]="service.searchQuery"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        @if (isSearching) {
+          <span class="bm-search-stat">{{ totalVisibleItemsCount }}</span>
+          <button type="button" class="bm-search-clear" title="清空搜索" (mousedown)="$event.preventDefault()" (click)="service.searchQuery = ''">
+            <svg viewBox="0 0 14 14" fill="none">
+              <path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        } @else {
+          <kbd class="bm-kbd">⌘F</kbd>
+        }
+      </div>
+
+      <!-- 2. 视图切换下拉（全部 / 自定义视图） -->
+      <div class="bm-dd-anchor">
+        <button
+          type="button"
+          class="bm-tool bm-view-trigger"
+          [class.is-open]="openDropdown === 'view'"
+          (click)="toggleDropdown('view', $event)"
+        >
+          @if (activeSpace; as sp) {
+            <span class="bm-space-dot" [style.background]="getColorHex(sp.color)"></span>
+            <span class="bm-view-label">{{ sp.name }}</span>
+          } @else {
+            <span class="bm-view-label">全部</span>
+          }
+          <span class="bm-space-count">{{ getSpaceCategoryCount(service.activeSpaceId) }}</span>
+          <svg class="bm-caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        @if (isDropdownVisible('view')) {
+          <div class="bm-popover bm-popover-view" [class.is-closing]="closingDropdown === 'view'" (click)="$event.stopPropagation()">
+            <div class="bm-pop-section-label">视图</div>
+            <button
+              type="button"
+              class="bm-pop-item"
+              [class.is-selected]="service.activeSpaceId === ''"
+              (click)="service.activeSpaceId = ''; closeDropdown()"
+            >
+              <span class="bm-pop-item-main">
+                <span class="bm-space-dot is-all"></span>
+                <span>全部</span>
+              </span>
+              <span class="bm-pop-count">{{ getSpaceCategoryCount('') }}</span>
+            </button>
+
+            @for (sp of service.spaces; track trackById($index, sp)) {
+              <div class="bm-pop-space-row" [class.is-selected]="service.activeSpaceId === sp.id">
+                <button
+                  type="button"
+                  class="bm-pop-space-btn"
+                  (click)="service.activeSpaceId = sp.id; closeDropdown()"
+                >
+                  <span class="bm-space-dot" [style.background]="getColorHex(sp.color)"></span>
+                  <span class="bm-pop-space-name">{{ sp.name }}</span>
+                  <span class="bm-pop-count">{{ getSpaceCategoryCount(sp.id) }}</span>
+                </button>
+                <div class="bm-pop-space-acts">
+                  <button type="button" class="bm-pop-mini-btn" title="编辑视图" (click)="closeDropdown(); openEditSpaceModal(sp)">
+                    <svg viewBox="0 0 14 14" fill="none">
+                      <path d="M9.6 2.6l1.8 1.8L5.2 10.6 2.8 11.2l.6-2.4 6.2-6.2Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="bm-pop-mini-btn is-danger" title="删除视图" (click)="service.deleteSpace(sp.id)">
+                    <svg viewBox="0 0 14 14" fill="none">
+                      <path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            }
+
+            <div class="bm-pop-divider"></div>
+            <button type="button" class="bm-pop-item is-action" (click)="closeDropdown(); openCreateSpaceModal()">
+              <span class="bm-pop-item-main">
+                <svg class="bm-pop-ico" viewBox="0 0 14 14" fill="none">
+                  <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+                <span>新建视图</span>
+              </span>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- 3. 排序与筛选下拉 -->
+      <div class="bm-dd-anchor">
+        <button
+          type="button"
+          class="bm-tool bm-tool-icon"
+          [class.is-open]="openDropdown === 'filter'"
+          [class.is-indicator]="hasActiveFilterOrSort"
+          title="排序与筛选"
+          (click)="toggleDropdown('filter', $event)"
+        >
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 4.5h10M5 8h6M6.8 11.5h2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          @if (hasActiveFilterOrSort) {
+            <span class="bm-active-dot"></span>
+          }
+        </button>
+
+        @if (isDropdownVisible('filter')) {
+          <div class="bm-popover bm-popover-filter" [class.is-closing]="closingDropdown === 'filter'" (click)="$event.stopPropagation()">
+            <button type="button" class="bm-pop-item" [class.is-selected]="onlyPinned" (click)="onlyPinned = !onlyPinned; closeDropdown()">
+              <span class="bm-pop-item-main">
+                <span class="bm-pop-star">★</span>
+                <span>仅看置顶</span>
+              </span>
+              @if (onlyPinned) {
+                <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+            </button>
+
+            <div class="bm-pop-divider"></div>
+            <div class="bm-pop-section-label">排序</div>
+            <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'frequent'" (click)="sortMode = 'frequent'; closeDropdown()">
+              <span>按常用排序</span>
+              @if (sortMode === 'frequent') {
+                <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+            </button>
+            <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'recent'" (click)="sortMode = 'recent'; closeDropdown()">
+              <span>按最新排序</span>
+              @if (sortMode === 'recent') {
+                <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+            </button>
+            <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'manual'" (click)="sortMode = 'manual'; closeDropdown()">
+              <span>手动排序</span>
+              @if (sortMode === 'manual') {
+                <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- 4. 同步 / 导入导出 -->
+      <button
+        type="button"
+        class="bm-tool bm-tool-icon"
+        title="Chrome 同步与导入导出"
+        (click)="closeDropdown(); openSyncModal('chrome')"
+      >
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M8 6h5.4M6.3 9 3.6 4.4M9.7 9 7 13.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      <!-- 5. 唯一的新建入口（下拉区分：分类 / 链接 / 视图） -->
+      <div class="bm-dd-anchor">
+        <button
+          type="button"
+          class="bm-tool bm-tool-primary"
+          [class.is-open]="openDropdown === 'create'"
+          (click)="toggleDropdown('create', $event)"
+        >
+          <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M7 2.8v8.4M2.8 7h8.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <span>新建</span>
+          <svg class="bm-caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        @if (isDropdownVisible('create')) {
+          <div class="bm-popover bm-popover-create" [class.is-closing]="closingDropdown === 'create'" (click)="$event.stopPropagation()">
+            <button type="button" class="bm-pop-rich" (click)="openQuickCreateItem()">
+              <span class="bm-pop-rich-ico is-link">
+                <svg viewBox="0 0 16 16" fill="none">
+                  <path d="M6.8 9.2 9.2 6.8M5.8 6.4 4.3 7.9a2.5 2.5 0 0 0 3.5 3.5l1.5-1.5M10.2 9.6l1.5-1.5a2.5 2.5 0 0 0-3.5-3.5L6.7 6.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="bm-pop-rich-text">
+                <strong>添加链接</strong>
+                <span>收藏网址到指定分类</span>
+              </span>
+            </button>
+
+            <button type="button" class="bm-pop-rich" (click)="closeDropdown(); openCreateCategoryModal()">
+              <span class="bm-pop-rich-ico is-cat">
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="2.2" y="2.6" width="11.6" height="10.8" rx="2" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M5 6.2h6M5 9.4h4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="bm-pop-rich-text">
+                <strong>新建分类</strong>
+                <span>创建一张新的分类卡片</span>
+              </span>
+            </button>
+
+            <div class="bm-pop-divider"></div>
+
+            <button type="button" class="bm-pop-rich" (click)="closeDropdown(); openCreateSpaceModal()">
+              <span class="bm-pop-rich-ico is-view">
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="2.2" y="3" width="5" height="10" rx="1.4" stroke="currentColor" stroke-width="1.35"/>
+                  <rect x="8.8" y="3" width="5" height="10" rx="1.4" stroke="currentColor" stroke-width="1.35"/>
+                </svg>
+              </span>
+              <span class="bm-pop-rich-text">
+                <strong>新建视图</strong>
+                <span>按工作 / 学习切分看板</span>
+              </span>
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- 主内容：极简分类卡片瀑布流 -->
+  <main class="bm-board-wrap" #boardWrap cardSpotlightGroup spotlightRow=".bm-row" [spotlightDisabled]="!!catDrag">
+    @if (!service.loaded && !service.loadError) {
+      @if (service.showLoadingSpinner) {
+        <div class="bm-empty-state">
+          <span class="bm-spinner"></span>
+          <p>正在加载…</p>
+        </div>
+      }
+    } @else if (service.loadError) {
+      <div class="bm-empty-state">
+        <p class="bm-err-text">读取书签失败：{{ service.loadError }}</p>
+        <button type="button" class="bm-btn bm-btn-ghost" (click)="service.loadBoard()">重试</button>
+      </div>
+    } @else if (visibleCategories.length === 0) {
+      <div class="bm-empty-state">
+        @if (isSearching || onlyPinned) {
+          <h3>没有匹配的分类或链接</h3>
+          <button
+            type="button"
+            class="bm-btn bm-btn-ghost"
+            (click)="service.searchQuery = ''; onlyPinned = false"
+          >清除筛选</button>
+        } @else {
+          <h3>还没有分类</h3>
+          <div class="bm-empty-actions">
+            <button type="button" class="bm-btn bm-btn-primary" (click)="openCreateCategoryModal()">新建分类</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="openSyncModal('chrome')">从 Chrome 同步</button>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="bm-masonry" cdkDropListGroup>
+        @for (col of masonryColumns; track $index) {
+          <div class="bm-masonry-col">
+            @for (cat of col; track trackById($index, cat)) {
+              @if (catDrag && catDrag.cat.id === cat.id) {
+                <div
+                  class="bm-card-slot-placeholder"
+                  [ngClass]="'tone-' + (cat.color || 'sky')"
+                  [style.height.px]="catDrag.height"
+                ></div>
+              } @else {
+                <section
+                  class="bm-card"
+                  spotlightCard
+                  [attr.data-cat-id]="cat.id"
+                  [ngClass]="'tone-' + (cat.color || 'sky')"
+                  [class.is-collapsed]="cat.collapsed"
+                >
+                  <!-- 极简卡片头（实拖手柄） -->
+                  <header
+                    class="bm-card-head"
+                    [class.is-search-locked]="isSearching"
+                    (pointerdown)="onCategoryHeaderPointerDown($event, cat)"
+                    [cdkContextMenuTriggerFor]="sharedCtxMenu"
+                    (contextmenu)="prepareCategoryMenu(cat)"
+                  >
+                  <div class="bm-card-title-wrap">
+                    <span class="bm-cat-ico" aria-hidden="true">
+                      <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: cat.icon}"></ng-container>
+                    </span>
+                    <h2 class="bm-cat-name" [title]="cat.name">{{ cat.name }}</h2>
+                    <span class="bm-cat-count">{{ getFilteredItemsForCategory(cat.id).length }}</span>
+                    @if (cat.pinned) {
+                      <span class="bm-cat-pin-badge" title="已置顶">
+                        <svg viewBox="0 0 12 12" fill="none">
+                          <path d="M6 1.5l1.35 2.75 3.05.45-2.2 2.15.52 3.05L6 8.45 3.28 9.9l.52-3.05-2.2-2.15 3.05-.45L6 1.5Z" fill="currentColor"/>
+                        </svg>
+                      </span>
+                    }
+                  </div>
+
+                  <div class="bm-card-head-actions">
+                    <button
+                      type="button"
+                      class="bm-icon-btn"
+                      title="新建链接"
+                      (click)="$event.stopPropagation(); openCreateItemModal(cat.id)"
+                    >
+                      <svg viewBox="0 0 14 14" fill="none">
+                        <path d="M7 2.8v8.4M2.8 7h8.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="bm-icon-btn"
+                      title="编辑分类"
+                      (click)="$event.stopPropagation(); openEditCategoryModal(cat)"
+                    >
+                      <svg viewBox="0 0 14 14" fill="none">
+                        <circle cx="3" cy="7" r="1.1" fill="currentColor"/>
+                        <circle cx="7" cy="7" r="1.1" fill="currentColor"/>
+                        <circle cx="11" cy="7" r="1.1" fill="currentColor"/>
+                      </svg>
+                    </button>
+                  </div>
+                </header>
+
+                <!-- 卡片内链接列表 -->
+                @if (!cat.collapsed) {
+                  <div
+                    class="bm-card-body"
+                    cdkDropList
+                    [id]="'bm-drop-' + cat.id"
+                    [cdkDropListData]="cat.id"
+                    [cdkDropListDisabled]="isSearching"
+                    (cdkDropListDropped)="onItemDrop($event)"
+                  >
+                    @for (item of getDisplayedItems(cat.id); track trackById($index, item)) {
+                      <div
+                        class="bm-row"
+                        cdkDrag
+                        [cdkDragData]="item"
+                        [cdkDragDisabled]="isSearching"
+                        (cdkDragStarted)="onItemDragStarted()"
+                        (cdkDragEnded)="onItemDragEnded()"
+                        [cdkContextMenuTriggerFor]="sharedCtxMenu"
+                        (contextmenu)="prepareItemMenu(item)"
+                        (click)="service.openItem(item)"
+                      >
+                        <div class="bm-row-placeholder" *cdkDragPlaceholder></div>
+
+                        <div class="bm-row-favicon" [class.has-img]="!!item.favicon" aria-hidden="true">
+                          @if (service.fetchingItemIds.has(item.id)) {
+                            <span class="bm-mini-spinner"></span>
+                          } @else if (item.favicon) {
+                            <img [src]="item.favicon" alt="" decoding="sync"/>
+                          } @else {
+                            <span class="bm-monogram">{{ getDomainInitial(item) }}</span>
+                          }
+                        </div>
+
+                        <div class="bm-row-content">
+                          <div class="bm-row-title-line">
+                            <span class="bm-row-title" [title]="item.title">
+                              @for (seg of highlightSegments(item.title); track $index) {
+                                @if (seg.match) {
+                                  <mark class="bm-hl">{{ seg.text }}</mark>
+                                } @else {
+                                  {{ seg.text }}
+                                }
+                              }
+                            </span>
+                            @if (item.pinned) {
+                              <span class="bm-row-pin" title="已置顶">★</span>
+                            }
+                          </div>
+                          <div class="bm-row-sub" [title]="item.note || item.description || item.url">
+                            <span class="bm-row-domain">
+                              @for (seg of highlightSegments(extractDomain(item.url)); track $index) {
+                                @if (seg.match) {
+                                  <mark class="bm-hl">{{ seg.text }}</mark>
+                                } @else {
+                                  {{ seg.text }}
+                                }
+                              }
+                            </span>
+                            @if (item.note) {
+                              <span class="bm-sub-dot">·</span>
+                              <span class="bm-row-note">
+                                @for (seg of highlightSegments(item.note); track $index) {
+                                  @if (seg.match) {
+                                    <mark class="bm-hl">{{ seg.text }}</mark>
+                                  } @else {
+                                    {{ seg.text }}
+                                  }
+                                }
+                              </span>
+                            } @else if (item.description) {
+                              <span class="bm-sub-dot">·</span>
+                              <span class="bm-row-desc">{{ item.description }}</span>
+                            }
+                          </div>
+                        </div>
+
+                        <div class="bm-row-actions" (click)="$event.stopPropagation()">
+                          <button
+                            type="button"
+                            class="bm-row-btn"
+                            title="复制链接"
+                            (click)="service.copyText(item.url, '已复制链接地址')"
+                          >
+                            <svg viewBox="0 0 14 14" fill="none">
+                              <rect x="4.7" y="4.7" width="6.8" height="6.8" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+                              <path d="M9.3 4.7V3.6A1.3 1.3 0 0 0 8 2.3H3.6a1.3 1.3 0 0 0-1.3 1.3V8a1.3 1.3 0 0 0 1.3 1.3h1.1" stroke="currentColor" stroke-width="1.3"/>
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="bm-row-btn"
+                            title="编辑"
+                            (click)="openEditItemModal(item)"
+                          >
+                            <svg viewBox="0 0 14 14" fill="none">
+                              <path d="M9.6 2.6l1.8 1.8L5.2 10.6 2.8 11.2l.6-2.4 6.2-6.2Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            class="bm-row-btn is-danger"
+                            title="删除"
+                            (click)="service.deleteItem(item.id)"
+                          >
+                            <svg viewBox="0 0 14 14" fill="none">
+                              <path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    }
+
+                    @if (getHiddenItemsCount(cat.id) > 0) {
+                      <button
+                        type="button"
+                        class="bm-expand-btn"
+                        (click)="toggleExpandCategory(cat.id)"
+                      >
+                        <span>展开其余 {{ getHiddenItemsCount(cat.id) }} 条</span>
+                      </button>
+                    } @else if (!isSearching && expandedCategoryIds.has(cat.id) && getFilteredItemsForCategory(cat.id).length > collapsedLimit) {
+                      <button
+                        type="button"
+                        class="bm-expand-btn"
+                        (click)="toggleExpandCategory(cat.id)"
+                      >
+                        <span>收起</span>
+                      </button>
+                    }
+                  </div>
+
+                  <!-- 极简底部快速添加 -->
+                  <footer class="bm-card-foot">
+                    @if (quickAddCategoryId === cat.id) {
+                      <div class="bm-quick-input-wrap">
+                        <input
+                          [id]="'bm-quick-input-' + cat.id"
+                          type="text"
+                          class="bm-quick-input"
+                          placeholder="粘贴网址，回车添加…"
+                          [(ngModel)]="quickAddUrl"
+                          [disabled]="quickAddSubmitting"
+                          (blur)="onQuickAddBlur()"
+                          (keydown.enter)="submitQuickAdd(cat.id)"
+                          (keydown.escape)="cancelQuickAdd()"
+                        />
+                        @if (quickAddUrl.trim()) {
+                          <button
+                            type="button"
+                            class="bm-quick-enter"
+                            title="回车添加"
+                            [disabled]="quickAddSubmitting"
+                            (mousedown)="$event.preventDefault()"
+                            (click)="submitQuickAdd(cat.id)"
+                          >
+                            <svg viewBox="0 0 14 14" fill="none">
+                              <path d="M11 3.5v3.2a1.5 1.5 0 0 1-1.5 1.5H3.5m0 0 2.4-2.4M3.5 8.2l2.4 2.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                          </button>
+                        }
+                      </div>
+                    } @else {
+                      <button type="button" class="bm-quick-trigger" (click)="startQuickAdd(cat.id)">
+                        <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                          <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+                        </svg>
+                        <span>添加链接</span>
+                      </button>
+                    }
+                  </footer>
+                }
+                </section>
+              }
+            }
+          </div>
+        }
+      </div>
+    }
+  </main>
+
+  <!-- 实拖分类卡片顶层浮层 -->
+  @if (catDrag; as drag) {
+    <div class="bm-drag-layer" aria-hidden="true">
+      <section
+        #floatingCard
+        class="bm-card is-floating"
+        [class.is-settling]="drag.settling"
+        [class.is-collapsed]="drag.cat.collapsed"
+        [ngClass]="'tone-' + (drag.cat.color || 'sky')"
+        [style.width.px]="drag.width"
+        [style.height.px]="drag.height"
+        [style.transform]="'translate3d(' + drag.x + 'px, ' + drag.y + 'px, 0)'"
+      >
+        <header class="bm-card-head">
+          <div class="bm-card-title-wrap">
+            <span class="bm-cat-ico">
+              <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: drag.cat.icon}"></ng-container>
+            </span>
+            <h2 class="bm-cat-name">{{ drag.cat.name }}</h2>
+            <span class="bm-cat-count">{{ getFilteredItemsForCategory(drag.cat.id).length }}</span>
+            @if (drag.cat.pinned) {
+              <span class="bm-cat-pin-badge">
+                <svg viewBox="0 0 12 12" fill="none">
+                  <path d="M6 1.5l1.35 2.75 3.05.45-2.2 2.15.52 3.05L6 8.45 3.28 9.9l.52-3.05-2.2-2.15 3.05-.45L6 1.5Z" fill="currentColor"/>
+                </svg>
+              </span>
+            }
+          </div>
+        </header>
+
+        @if (!drag.cat.collapsed) {
+          <div class="bm-card-body">
+            @for (item of getDisplayedItems(drag.cat.id); track trackById($index, item)) {
+              <div class="bm-row">
+                <div class="bm-row-favicon" [class.has-img]="!!item.favicon">
+                  @if (item.favicon) {
+                    <img [src]="item.favicon" alt=""/>
+                  } @else {
+                    <span class="bm-monogram">{{ getDomainInitial(item) }}</span>
+                  }
+                </div>
+                <div class="bm-row-content">
+                  <div class="bm-row-title-line">
+                    <span class="bm-row-title">{{ item.title }}</span>
+                    @if (item.pinned) {
+                      <span class="bm-row-pin">★</span>
+                    }
+                  </div>
+                  <div class="bm-row-sub">
+                    <span class="bm-row-domain">{{ extractDomain(item.url) }}</span>
+                    @if (item.note) {
+                      <span class="bm-sub-dot">·</span>
+                      <span class="bm-row-note">{{ item.note }}</span>
+                    } @else if (item.description) {
+                      <span class="bm-sub-dot">·</span>
+                      <span class="bm-row-desc">{{ item.description }}</span>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+
+            @if (getHiddenItemsCount(drag.cat.id) > 0) {
+              <div class="bm-expand-btn">
+                <span>展开其余 {{ getHiddenItemsCount(drag.cat.id) }} 条</span>
+              </div>
+            } @else if (!isSearching && expandedCategoryIds.has(drag.cat.id) && getFilteredItemsForCategory(drag.cat.id).length > collapsedLimit) {
+              <div class="bm-expand-btn">
+                <span>收起</span>
+              </div>
+            }
+          </div>
+
+          <footer class="bm-card-foot">
+            <div class="bm-quick-trigger">
+              <svg viewBox="0 0 14 14" fill="none">
+                <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+              </svg>
+              <span>添加链接</span>
+            </div>
+          </footer>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- 共享右键菜单 -->
+  <ng-template #sharedCtxMenu>
+    <context-menu [menuData]="ctxMenuData"/>
+  </ng-template>
+
+  <!-- 精选分类图标模板 -->
+  <ng-template #catIconTpl let-name>
+    @switch (name) {
+      @case ('inbox') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M3 10.5 4.8 4.2A1.5 1.5 0 0 1 6.24 3.1h5.52a1.5 1.5 0 0 1 1.44 1.1L15 10.5v3.2a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 13.7v-3.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+          <path d="M3 10.5h3.6l1.1 1.8h2.6l1.1-1.8H15" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('bolt') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M10.1 2.2 4.3 10h4.3l-.7 5.8L13.7 8H9.4l.7-5.8Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('code') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="m6.2 5.5-3.4 3.5 3.4 3.5M11.8 5.5l3.4 3.5-3.4 3.5M10 3.8 8 14.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('spark') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M9 2.5 10.7 7.3 15.5 9l-4.8 1.7L9 15.5l-1.7-4.8L2.5 9l4.8-1.7L9 2.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('star') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M9 2.6l1.95 3.95 4.35.63-3.15 3.07.75 4.33L9 12.53l-3.9 2.05.75-4.33L2.7 7.18l4.35-.63L9 2.6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('globe') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="6.2" stroke="currentColor" stroke-width="1.4"/>
+          <ellipse cx="9" cy="9" rx="2.9" ry="6.2" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M3.1 7h11.8M3.1 11h11.8" stroke="currentColor" stroke-width="1.25"/>
+        </svg>
+      }
+      @case ('book') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M3.2 4.2A1.6 1.6 0 0 1 4.8 2.6h9.4v12.8H4.8a1.6 1.6 0 0 1-1.6-1.6V4.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M6.2 2.6v12.8M8.8 6.4h3.2M8.8 9.2h2.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+        </svg>
+      }
+      @case ('tool') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M11.6 3.3a3.6 3.6 0 0 0-4.4 4.9L3.4 12a1.4 1.4 0 1 0 2 2l3.8-3.8a3.6 3.6 0 0 0 4.9-4.4l-2 2-1.8-.5-.5-1.8 1.8-2.2Z" stroke="currentColor" stroke-width="1.38" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('palette') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M9 2.8a6.2 6.2 0 1 0 0 12.4h1a1.5 1.5 0 0 0 1.2-2.4 1.4 1.4 0 0 1 1.1-2.2h1.2A1.7 1.7 0 0 0 15.2 9 6.2 6.2 0 0 0 9 2.8Z" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="6.4" cy="7.6" r=".85" fill="currentColor"/>
+          <circle cx="9.2" cy="5.8" r=".85" fill="currentColor"/>
+          <circle cx="12" cy="7.4" r=".85" fill="currentColor"/>
+        </svg>
+      }
+      @case ('folder') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M2.8 5.2A1.5 1.5 0 0 1 4.3 3.7h3l1.4 1.5h5a1.5 1.5 0 0 1 1.5 1.5v6.6a1.5 1.5 0 0 1-1.5 1.5H4.3a1.5 1.5 0 0 1-1.5-1.5V5.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+      }
+      @case ('heart') {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M9 14.8S3.2 11.2 3.2 6.9A3.2 3.2 0 0 1 9 4.9a3.2 3.2 0 0 1 5.8 2c0 4.3-5.8 7.9-5.8 7.9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+      }
+      @default {
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M5 3.6A1.6 1.6 0 0 1 6.6 2h4.8A1.6 1.6 0 0 1 13 3.6v12l-4-2.55L5 15.6v-12Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+        </svg>
+      }
+    }
+  </ng-template>
+
+  <!-- 弹窗：新建 / 编辑分类（轻量设计） -->
+  @if (categoryModalOpen) {
+    <easy-dialog [title]="editingCategoryId ? '编辑分类' : '新建分类'" [width]="400" (closeEvent)="categoryModalOpen = false">
+      <div class="bm-modal">
+        <div class="bm-modal-content">
+          <!-- 图标预览 + 分类名称同行 -->
+          <div class="bm-hero-input-row">
+            <span class="bm-hero-icon" [style.color]="getColorHex(catFormColor)">
+              <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: catFormIcon}"></ng-container>
+            </span>
+            <input
+              type="text"
+              class="bm-hero-input"
+              placeholder="分类名称，如 AI 工具、常用"
+              [(ngModel)]="catFormName"
+              (keydown.enter)="saveCategoryModal()"
+              autofocus
+            />
+          </div>
+
+          <!-- 单行色点 -->
+          <div class="bm-inline-section">
+            <span class="bm-inline-label">颜色</span>
+            <div class="bm-color-dots">
+              @for (c of colorOptions; track c.key) {
+                <button
+                  type="button"
+                  class="bm-color-dot-btn"
+                  [class.is-active]="catFormColor === c.key"
+                  [style.--dot-color]="c.hex"
+                  [title]="c.label"
+                  (click)="catFormColor = c.key"
+                ></button>
+              }
+            </div>
+          </div>
+
+          <!-- 无框轻图标行 -->
+          <div class="bm-inline-section is-top">
+            <span class="bm-inline-label">图标</span>
+            <div class="bm-icon-strip">
+              @for (ico of iconOptions; track ico.key) {
+                <button
+                  type="button"
+                  class="bm-icon-pick"
+                  [class.is-active]="catFormIcon === ico.key"
+                  [style.--pick-accent]="getColorHex(catFormColor)"
+                  [title]="ico.label"
+                  (click)="catFormIcon = ico.key"
+                >
+                  <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: ico.key}"></ng-container>
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (service.spaces.length > 0) {
+            <div class="bm-inline-section">
+              <span class="bm-inline-label">视图</span>
+              <select class="bm-input bm-select bm-input-sm" [(ngModel)]="catFormSpaceId">
+                <option value="">不限（仅在「全部」显示）</option>
+                @for (sp of service.spaces; track trackById($index, sp)) {
+                  <option [value]="sp.id">{{ sp.name }}</option>
+                }
+              </select>
+            </div>
+          }
+
+          <label class="bm-switch-line">
+            <span>置顶在看板前面</span>
+            <span class="bm-switch" [class.is-on]="catFormPinned">
+              <input type="checkbox" [(ngModel)]="catFormPinned"/>
+              <span class="bm-switch-thumb"></span>
+            </span>
+          </label>
+        </div>
+
+        <div class="bm-modal-foot">
+          @if (editingCategoryId) {
+            <button
+              type="button"
+              class="bm-link-danger"
+              (click)="deleteEditingCategory()"
+            >删除分类</button>
+          }
+          <div class="bm-modal-foot-right">
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="categoryModalOpen = false">取消</button>
+            <button type="button" class="bm-btn bm-btn-primary" [disabled]="!catFormName.trim()" (click)="saveCategoryModal()">
+              {{ editingCategoryId ? '保存' : '创建' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </easy-dialog>
+  }
+
+  <!-- 弹窗：删除非空分类确认 -->
+  @if (deleteCategoryTarget; as delCat) {
+    <easy-dialog title="删除分类" [width]="400" (closeEvent)="deleteCategoryTarget = null">
+      <div class="bm-modal">
+        <div class="bm-modal-content">
+          <p class="bm-confirm-desc">
+            「<strong>{{ delCat.name }}</strong>」下还有 <strong>{{ deleteCategoryItemCount }}</strong> 条链接：
+          </p>
+
+          <select class="bm-input bm-select bm-input-sm" [(ngModel)]="deleteCategoryMoveToId">
+            @for (c of otherCategoriesForMove; track trackById($index, c)) {
+              <option [value]="c.id">将链接转移到「{{ c.name }}」</option>
+            }
+            <option value="">同时永久删除这些链接</option>
+          </select>
+        </div>
+
+        <div class="bm-modal-foot">
+          <div class="bm-modal-foot-right">
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="deleteCategoryTarget = null">取消</button>
+            <button type="button" class="bm-btn bm-btn-danger" (click)="confirmDeleteCategory()">确认删除</button>
+          </div>
+        </div>
+      </div>
+    </easy-dialog>
+  }
+
+  <!-- 弹窗：新建 / 编辑书签（轻量设计） -->
+  @if (itemModalOpen) {
+    <easy-dialog [title]="editingItemId ? '编辑链接' : '添加链接'" [width]="430" (closeEvent)="itemModalOpen = false">
+      <div class="bm-modal">
+        <div class="bm-modal-content">
+          <!-- URL + 轻内联抓取 -->
+          <div class="bm-input-with-action">
+            <input
+              type="text"
+              class="bm-input bm-input-sm"
+              placeholder="网址，例如 https://github.com"
+              [(ngModel)]="itemFormUrl"
+              (keydown.enter)="saveItemModal()"
+              autofocus
+            />
+            <button
+              type="button"
+              class="bm-inline-action"
+              [disabled]="!itemFormUrl.trim() || itemMetaLoading"
+              (click)="fetchItemFormMeta()"
+            >
+              @if (itemMetaLoading) {
+                <span class="bm-mini-spinner"></span>
+              } @else {
+                <span>抓取</span>
+              }
+            </button>
+          </div>
+
+          <!-- 标题（内嵌 Favicon） -->
+          <div class="bm-input-with-prefix">
+            @if (itemFormFavicon) {
+              <img class="bm-form-fav" [src]="itemFormFavicon" alt=""/>
+            }
+            <input
+              type="text"
+              class="bm-input bm-input-sm"
+              [class.has-prefix]="!!itemFormFavicon"
+              placeholder="标题（留空会自动抓取）"
+              [(ngModel)]="itemFormTitle"
+              (keydown.enter)="saveItemModal()"
+            />
+          </div>
+
+          <!-- 分类 + 置顶 同行 -->
+          <div class="bm-two-col">
+            <select class="bm-input bm-select bm-input-sm" [(ngModel)]="itemFormCategoryId">
+              @for (c of service.categories; track trackById($index, c)) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select>
+            <label class="bm-pin-pill" [class.is-on]="itemFormPinned">
+              <input type="checkbox" [(ngModel)]="itemFormPinned" hidden/>
+              <span>★ 置顶</span>
+            </label>
+          </div>
+
+          <!-- 备注 -->
+          <input
+            type="text"
+            class="bm-input bm-input-sm"
+            placeholder="一句话备注（可选）"
+            [(ngModel)]="itemFormNote"
+            (keydown.enter)="saveItemModal()"
+          />
+
+          @if (itemFormShowDesc) {
+            <textarea
+              class="bm-input bm-textarea"
+              rows="2"
+              placeholder="网页简介（可选）"
+              [(ngModel)]="itemFormDescription"
+            ></textarea>
+          } @else {
+            <button type="button" class="bm-text-toggle" (click)="itemFormShowDesc = true">
+              + 添加简介
+            </button>
+          }
+        </div>
+
+        <div class="bm-modal-foot">
+          @if (editingItemId) {
+            <button
+              type="button"
+              class="bm-link-danger"
+              (click)="service.deleteItem(editingItemId!); itemModalOpen = false"
+            >删除</button>
+          }
+          <div class="bm-modal-foot-right">
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="itemModalOpen = false">取消</button>
+            <button
+              type="button"
+              class="bm-btn bm-btn-primary"
+              [disabled]="!itemFormUrl.trim() || !itemFormCategoryId"
+              (click)="saveItemModal()"
+            >{{ editingItemId ? '保存' : '添加' }}</button>
+          </div>
+        </div>
+      </div>
+    </easy-dialog>
+  }
+
+  <!-- 弹窗：新建 / 编辑视图（轻量设计） -->
+  @if (spaceModalOpen) {
+    <easy-dialog [title]="editingSpaceId ? '编辑视图' : '新建视图'" [width]="360" (closeEvent)="spaceModalOpen = false">
+      <div class="bm-modal">
+        <div class="bm-modal-content">
+          <input
+            type="text"
+            class="bm-input bm-input-sm"
+            placeholder="视图名称，如 工作、学习"
+            [(ngModel)]="spaceFormName"
+            (keydown.enter)="saveSpaceModal()"
+            autofocus
+          />
+
+          <div class="bm-inline-section">
+            <span class="bm-inline-label">颜色</span>
+            <div class="bm-color-dots">
+              @for (c of colorOptions; track c.key) {
+                <button
+                  type="button"
+                  class="bm-color-dot-btn"
+                  [class.is-active]="spaceFormColor === c.key"
+                  [style.--dot-color]="c.hex"
+                  [title]="c.label"
+                  (click)="spaceFormColor = c.key"
+                ></button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="bm-modal-foot">
+          <div class="bm-modal-foot-right">
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="spaceModalOpen = false">取消</button>
+            <button type="button" class="bm-btn bm-btn-primary" [disabled]="!spaceFormName.trim()" (click)="saveSpaceModal()">保存</button>
+          </div>
+        </div>
+      </div>
+    </easy-dialog>
+  }
+
+  <!-- 弹窗：Chrome 同步 & HTML 导入导出 -->
+  @if (syncModalOpen) {
+    <easy-dialog title="书签同步与导入导出" [width]="560" (closeEvent)="syncModalOpen = false">
+      <div class="bm-modal">
+        <div class="bm-modal-content">
+          <div class="bm-seg-tabs">
+            <button type="button" class="bm-seg-tab" [class.is-active]="syncModalTab === 'chrome'" (click)="syncModalTab = 'chrome'">
+              本机 Chrome 同步
+            </button>
+            <button type="button" class="bm-seg-tab" [class.is-active]="syncModalTab === 'html'" (click)="syncModalTab = 'html'">
+              HTML 导入 / 导出
+            </button>
+          </div>
+
+          <div class="bm-field">
+            <label class="bm-label">同步 / 导入到的视图</label>
+            <select class="bm-input bm-select" [(ngModel)]="syncTargetSpaceId">
+              <option value="">不限视图（展示在「全部」）</option>
+              @for (sp of service.spaces; track trackById($index, sp)) {
+                <option [value]="sp.id">{{ sp.name }}</option>
+              }
+            </select>
+          </div>
+
+          @if (syncModalTab === 'chrome') {
+            <p class="bm-sync-hint">
+              直接读取本机 Google Chrome 已同步到本地的书签文件，每个 Chrome 文件夹自动映射为一张分类卡片；重复同步只增量更新，不会覆盖你的个人备注与卡片样式。
+            </p>
+
+            @if (chromeLoading) {
+              <div class="bm-sync-loading">
+                <span class="bm-mini-spinner"></span>
+                <span>正在扫描本机 Chrome 账号配置…</span>
+              </div>
+            } @else if (chromeProfiles.length === 0) {
+              <div class="bm-sync-empty">
+                未检测到本机 Google Chrome 书签文件，你也可以切换到「HTML 导入 / 导出」导入任意浏览器导出的书签。
+              </div>
+            } @else {
+              <div class="bm-profile-list">
+                @for (p of chromeProfiles; track p.profileDir) {
+                  <div class="bm-profile-item">
+                    <div class="bm-profile-info">
+                      <div class="bm-profile-name">
+                        <strong>{{ p.displayName }}</strong>
+                        <span class="bm-profile-dir">{{ p.profileDir }}</span>
+                      </div>
+                      <div class="bm-profile-sub">
+                        @if (p.email) {
+                          <span>{{ p.email }}</span>
+                          <span>·</span>
+                        }
+                        <span>共 {{ p.bookmarkCount }} 条书签</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="bm-btn bm-btn-primary"
+                      [disabled]="!!chromeSyncingDir || p.bookmarkCount === 0"
+                      (click)="syncChromeProfile(p)"
+                    >
+                      {{ chromeSyncingDir === p.profileDir ? '同步中…' : '立即同步' }}
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          } @else {
+            <div class="bm-html-panel">
+              <div class="bm-html-actions">
+                <label class="bm-btn bm-btn-ghost bm-file-btn">
+                  选择 .html 书签文件
+                  <input type="file" accept=".html,.htm" (change)="onHtmlFileSelected($event)" hidden/>
+                </label>
+                <button type="button" class="bm-btn bm-btn-ghost" (click)="runHtmlExport()">
+                  导出当前全部书签 (.html)
+                </button>
+              </div>
+              <textarea
+                class="bm-input bm-textarea bm-html-area"
+                rows="5"
+                placeholder="选择浏览器导出的书签 HTML 文件，或直接把 HTML 内容粘贴到这里…"
+                [(ngModel)]="htmlImportText"
+              ></textarea>
+            </div>
+          }
+
+          @if (lastImportReport; as rep) {
+            <div class="bm-report-banner">
+              同步结果：新增分类 <strong>{{ rep.addedCategories }}</strong> 个 · 新增书签 <strong>{{ rep.addedItems }}</strong> 条 · 更新 <strong>{{ rep.updatedItems }}</strong> 条 · 已存在跳过 {{ rep.skippedItems }} 条
+            </div>
+          }
+        </div>
+
+        <div class="bm-modal-foot">
+          <button
+            type="button"
+            class="bm-btn bm-btn-ghost"
+            [disabled]="service.faviconQueueRunning"
+            (click)="service.startFaviconQueue(true, true)"
+          >
+            @if (service.faviconQueueRunning) {
+              <span class="bm-mini-spinner"></span>
+              <span>正在补全图标 ({{ service.faviconQueueDone }}/{{ service.faviconQueueTotal }})</span>
+            } @else {
+              <span>补全缺失图标</span>
+            }
+          </button>
+          <div class="bm-modal-foot-right">
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="syncModalOpen = false">关闭</button>
+            @if (syncModalTab === 'html') {
+              <button
+                type="button"
+                class="bm-btn bm-btn-primary"
+                [disabled]="!htmlImportText.trim() || htmlImporting"
+                (click)="runHtmlImport()"
+              >{{ htmlImporting ? '导入中…' : '开始导入为分类卡片' }}</button>
+            }
+          </div>
+        </div>
+      </div>
+    </easy-dialog>
+  }
+
+  <!-- 轻提示 Toast -->
+  @if (service.toast; as t) {
+    <div class="bm-toast" [class.is-success]="t.tone === 'success'" [class.is-error]="t.tone === 'error'">
+      {{ t.text }}
+    </div>
+  }
+</div>

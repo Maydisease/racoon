@@ -1,0 +1,12 @@
+<div class="easy-component-tooltip"
+     [class.placement-top]="placement === 'top'"
+     [class.placement-bottom]="placement === 'bottom'">
+  <div class="warp">
+    <div class="content">{{text}}</div>
+    <div class="footer">
+      <easy-button [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onCancel.emit()">cancel</easy-button>
+      <easy-button style="margin-left: 5px;" [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onConfirm.emit()">ok</easy-button>
+    </div>
+  </div>
+  <div class="mark" [style.left]="arrowLeft !== null ? arrowLeft + 'px' : '20px'"></div>
+</div>

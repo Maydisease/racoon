@@ -1,0 +1,248 @@
+<div class="set-shell">
+  <!-- 一级导航：顶部模块级 Tabs -->
+  <header class="set-topbar" data-tauri-drag-region>
+    <div class="set-brand" data-tauri-drag-region>
+      <span class="brand-ico" aria-hidden="true">
+        <svg viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="2.6" stroke="currentColor" stroke-width="1.5" />
+          <path d="M9 2.2v1.6M9 14.2v1.6M2.2 9h1.6M14.2 9h1.6M4.2 4.2l1.15 1.15M12.65 12.65 13.8 13.8M13.8 4.2l-1.15 1.15M5.35 12.65 4.2 13.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+        </svg>
+      </span>
+      <span class="brand-text">偏好设置</span>
+    </div>
+
+    <nav class="set-top-tabs" aria-label="设置模块分类">
+      @for (mod of moduleGroups; track mod.key) {
+        <button
+          type="button"
+          class="set-top-tab"
+          [class.active]="mod.key === activeModuleKey"
+          (click)="selectModule(mod.key)"
+        >
+          <span class="tab-ico" aria-hidden="true">
+            @switch (mod.key) {
+              @case ('common') {
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.35" />
+                  <rect x="9" y="2.2" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.35" />
+                  <rect x="2.2" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.35" />
+                  <rect x="9" y="9" width="4.8" height="4.8" rx="1.3" stroke="currentColor" stroke-width="1.35" />
+                </svg>
+              }
+              @case ('note') {
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="3" y="2.2" width="10" height="11.6" rx="2" stroke="currentColor" stroke-width="1.35" />
+                  <path d="M5.5 5.8h5M5.5 8.4h5M5.5 11h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                </svg>
+              }
+              @case ('whiteboard') {
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="2" y="2.5" width="12" height="9.2" rx="1.8" stroke="currentColor" stroke-width="1.35" />
+                  <path d="M5.5 13.8h5M8 11.7v2.1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                  <circle cx="5.8" cy="7.1" r="1.15" fill="currentColor" />
+                  <path d="M8.4 6.2h3.1M8.4 8.2h2.2" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+                </svg>
+              }
+              @case ('vault') {
+                <svg viewBox="0 0 16 16" fill="none">
+                  <rect x="3.2" y="7" width="9.6" height="6.8" rx="1.8" stroke="currentColor" stroke-width="1.35" />
+                  <path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                  <circle cx="8" cy="10.4" r="1" fill="currentColor" />
+                </svg>
+              }
+            }
+          </span>
+          <span>{{ mod.label }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="set-top-spacer" data-tauri-drag-region></div>
+  </header>
+
+  <!-- 下方两栏主体：左侧二级菜单 + 右侧内容画布 -->
+  <div class="set-body">
+    <aside class="set-sidebar" aria-label="子配置导航">
+      <div class="side-group-head">
+        <div class="side-group-title">{{ activeModule.label }}设置</div>
+        <div class="side-group-desc">{{ activeModule.summary }}</div>
+      </div>
+
+      <div class="side-nav-list">
+        @for (item of activeModule.items; track item.key) {
+          <button
+            type="button"
+            class="side-nav-item"
+            [class.active]="item.key === activeItemKey"
+            (click)="selectItem(item.key)"
+          >
+            <span class="nav-ico" aria-hidden="true">
+              @switch (item.icon) {
+                @case ('llm') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M8 2.2 9.4 6 13.2 7.4 9.4 8.8 8 12.6 6.6 8.8 2.8 7.4 6.6 6 8 2.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <circle cx="12.5" cy="3.4" r="1" fill="currentColor" />
+                  </svg>
+                }
+                @case ('cloud_sync') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M4.6 12.2h7.1a2.5 2.5 0 0 0 .4-4.96A3.7 3.7 0 0 0 5 6.3a2.8 2.8 0 0 0-.4 5.9Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                  </svg>
+                }
+                @case ('backup') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <ellipse cx="8" cy="4.2" rx="4.8" ry="1.8" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M3.2 4.2v7.6c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8V4.2" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M3.2 8c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8" stroke="currentColor" stroke-width="1.2" />
+                  </svg>
+                }
+                @case ('app_update') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M8 2.6v7.4M5.3 7.4 8 10.1l2.7-2.7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M3.2 12.8h9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                  </svg>
+                }
+                @case ('md_reader') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M2.5 8S4.6 4.2 8 4.2 13.5 8 13.5 8 11.4 11.8 8 11.8 2.5 8 2.5 8Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                    <circle cx="8" cy="8" r="1.7" stroke="currentColor" stroke-width="1.3" />
+                  </svg>
+                }
+                @case ('note_audit') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                    <circle cx="6" cy="4.5" r="1.5" fill="#191B20" stroke="currentColor" stroke-width="1.3" />
+                    <circle cx="10.5" cy="8" r="1.5" fill="#191B20" stroke="currentColor" stroke-width="1.3" />
+                    <circle cx="5.2" cy="11.5" r="1.5" fill="#191B20" stroke="currentColor" stroke-width="1.3" />
+                  </svg>
+                }
+                @case ('tags') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M2.8 8.3V3.8a1 1 0 0 1 1-1h4.5l5 5a1 1 0 0 1 0 1.4l-4.1 4.1a1 1 0 0 1-1.4 0l-5-5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <circle cx="5.8" cy="5.8" r="1" fill="currentColor" />
+                  </svg>
+                }
+                @case ('quick_sticky') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M3 3.2A1.2 1.2 0 0 1 4.2 2h7.6A1.2 1.2 0 0 1 13 3.2V10l-3.2 3.2H4.2A1.2 1.2 0 0 1 3 12V3.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M9.8 13.2V10H13" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                  </svg>
+                }
+                @case ('voice') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <rect x="5.8" y="2.2" width="4.4" height="7" rx="2.2" stroke="currentColor" stroke-width="1.35" />
+                    <path d="M3.6 7.8a4.4 4.4 0 0 0 8.8 0M8 12.2v2M6 14.2h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                  </svg>
+                }
+                @case ('amap') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M8 13.8s4.2-3.6 4.2-7a4.2 4.2 0 1 0-8.4 0c0 3.4 4.2 7 4.2 7Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                    <circle cx="8" cy="6.8" r="1.45" stroke="currentColor" stroke-width="1.3" />
+                  </svg>
+                }
+                @case ('security') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <path d="M8 2.2 13 4.2v3.6c0 3.1-2.1 5.1-5 6.1-2.9-1-5-3-5-6.1V4.2L8 2.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M6 8.2l1.4 1.4L10.3 6.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                }
+                @case ('vault_browser') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" />
+                    <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M8 5.9h5.1M6.2 9.1 3.6 4.6M9.8 9.1l-2.5 4.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                  </svg>
+                }
+                @case ('vault_backup') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <ellipse cx="8" cy="4.2" rx="4.8" ry="1.8" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M3.2 4.2v7.6c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8V4.2" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M3.2 8c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8" stroke="currentColor" stroke-width="1.2" />
+                  </svg>
+                }
+              }
+            </span>
+            <span class="nav-text">
+              <span class="nav-label">
+                {{ item.label }}
+                @if (item.key === 'llm') {
+                  <i class="nav-status-dot" [class.ok]="llmConfigured" [title]="llmConfigured ? '已配置' : '未配置'"></i>
+                }
+                @if (item.key === 'cloud_sync') {
+                  <i class="nav-status-dot" [class.ok]="cloudSyncConfigured" [title]="cloudSyncConfigured ? '已部署' : '未部署'"></i>
+                }
+                @if (item.key === 'app_update' && appUpdater.hasAvailableUpdate) {
+                  <i class="nav-status-dot ok" title="发现新版本"></i>
+                }
+              </span>
+              <span class="nav-desc">{{ item.desc }}</span>
+            </span>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <main class="set-content">
+      <div class="set-content-inner">
+        <div class="set-crumb-head">
+          <div class="set-crumb">
+            <span>{{ activeModule.label }}</span>
+            <span class="crumb-sep">/</span>
+            <strong>{{ activeSubItem.label }}</strong>
+          </div>
+          <div class="set-crumb-desc">{{ activeSubItem.desc }}</div>
+        </div>
+
+        <div class="set-panel-stage">
+          @switch (activeItemKey) {
+            @case ('llm') {
+              <app-llm />
+            }
+            @case ('cloud_sync') {
+              <app-cloud-sync-setting (statusChanged)="cloudSyncConfigured = $event" />
+            }
+            @case ('backup') {
+              <app-output />
+            }
+            @case ('app_update') {
+              <app-update-setting />
+            }
+            @case ('md_reader') {
+              <app-md-reader-setting />
+            }
+            @case ('note_audit') {
+              <app-note-audit-setting (goToLlmTab)="navigateToItem('llm')" />
+            }
+            @case ('tags') {
+              <div class="set-plain-card">
+                <div class="pc-title">笔记智能标签与向量索引</div>
+                <div class="pc-sub">基于已配置的向量服务，为现有笔记批量生成向量与标签数据。</div>
+                <div class="pc-actions">
+                  <easy-button #createNoteTagsBtnRef (click)="createNoteTags()">生成标签</easy-button>
+                </div>
+              </div>
+            }
+            @case ('quick_sticky') {
+              <app-quick-sticky-setting />
+            }
+            @case ('voice') {
+              <app-voice-setting />
+            }
+            @case ('amap') {
+              <app-amap-setting />
+            }
+            @case ('security') {
+              <vault-settings section="security" />
+            }
+            @case ('vault_browser') {
+              <vault-settings section="browser" />
+            }
+            @case ('vault_backup') {
+              <vault-settings section="backup" />
+            }
+          }
+        </div>
+      </div>
+    </main>
+  </div>
+</div>

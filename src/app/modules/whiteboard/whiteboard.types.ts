@@ -1,0 +1,559 @@
+export type WhiteboardNodeType =
+  | 'sticky'
+  | 'text'
+  | 'shape'
+  | 'image'
+  | 'markdown'
+  | 'link'
+  | 'frame'
+  | 'note_ref'
+  | 'checklist'
+  | 'code'
+  | 'file'
+  | 'map'
+  | 'table'
+  | 'timeline'
+  | 'embed';
+
+export type StickyColorKey = 'amber' | 'rose' | 'mint' | 'sky' | 'violet' | 'slate';
+export type ShapeKind = 'rounded' | 'rect' | 'ellipse' | 'diamond' | 'pill';
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
+export type EdgeStyleKind = 'curve' | 'straight' | 'orthogonal';
+export type TextAlign = 'left' | 'center' | 'right';
+export type VerticalAlign = 'top' | 'middle' | 'bottom';
+
+export interface StickyAttachment {
+  assetId: string;
+  name: string;
+  naturalWidth?: number;
+  naturalHeight?: number;
+}
+
+export interface StickyVoiceClip {
+  assetId: string;
+  durationMs: number;
+  createdAt: number;
+  engine?: string;
+}
+
+export interface StickyNodeData {
+  text: string;
+  color: StickyColorKey;
+  fontSize: number;
+  textAlign?: TextAlign;
+  verticalAlign?: VerticalAlign;
+  attachments?: StickyAttachment[];
+  voiceClips?: StickyVoiceClip[];
+}
+
+export interface TextNodeData {
+  text: string;
+  fontSize: number;
+  fontWeight: 'normal' | 'bold';
+  color: string;
+  align: TextAlign;
+  verticalAlign?: VerticalAlign;
+}
+
+export interface ShapeNodeData {
+  shape: ShapeKind;
+  text: string;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  strokeStyle: 'solid' | 'dashed';
+  fontSize: number;
+  textColor: string;
+  textAlign?: TextAlign;
+  verticalAlign?: VerticalAlign;
+}
+
+export interface ImageNodeData {
+  assetId: string;
+  name: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  rounded: boolean;
+  shadow: boolean;
+}
+
+export interface MarkdownNodeData {
+  title: string;
+  markdown: string;
+  accent: string;
+}
+
+export interface LinkNodeData {
+  url: string;
+  title: string;
+  note: string;
+  accent: string;
+}
+
+export interface FrameNodeData {
+  title: string;
+  tint: string;
+  border: string;
+  accent: string;
+}
+
+export interface NoteRefNodeData {
+  noteId: number;
+  noteHash: string;
+  title: string;
+  excerpt: string;
+  updatedAt: number;
+  accent: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface ChecklistNodeData {
+  title: string;
+  accent: string;
+  items: ChecklistItem[];
+}
+
+export interface CodeNodeData {
+  title: string;
+  language: string;
+  code: string;
+  accent: string;
+}
+
+export interface FileNodeData {
+  name: string;
+  path: string;
+  size: number;
+  ext: string;
+  isDir?: boolean;
+  note: string;
+  accent: string;
+}
+
+export type MapStyleKind = 'dark' | 'normal' | 'whitesmoke' | 'darkblue' | 'satellite';
+
+export interface MapMarkerItem {
+  id: string;
+  lng: number;
+  lat: number;
+  title: string;
+  note?: string;
+  color: string;
+  createdAt: number;
+}
+
+export interface MapPathItem {
+  id: string;
+  kind: 'polyline' | 'polygon';
+  title: string;
+  color: string;
+  points: Array<[number, number]>;
+  createdAt: number;
+}
+
+export interface MapNodeData {
+  title: string;
+  accent: string;
+  center: [number, number];
+  zoom: number;
+  mapStyle: MapStyleKind;
+  showTraffic?: boolean;
+  markers: MapMarkerItem[];
+  paths: MapPathItem[];
+}
+
+export type TableColumnType = 'text' | 'number' | 'tag' | 'check';
+
+export interface TableColumnDef {
+  id: string;
+  name: string;
+  type: TableColumnType;
+  width?: number;
+}
+
+export interface TableRowItem {
+  id: string;
+  cells: Record<string, string>;
+}
+
+export interface TableNodeData {
+  title: string;
+  accent: string;
+  columns: TableColumnDef[];
+  rows: TableRowItem[];
+  showSummary?: boolean;
+}
+
+export type TimelineOrientation = 'vertical' | 'horizontal';
+export type TimelineItemStatus = 'todo' | 'doing' | 'done';
+
+export interface TimelineItem {
+  id: string;
+  date: string;
+  title: string;
+  detail?: string;
+  status: TimelineItemStatus;
+  color: string;
+}
+
+export interface TimelineNodeData {
+  title: string;
+  accent: string;
+  orientation: TimelineOrientation;
+  items: TimelineItem[];
+}
+
+export interface EmbedNodeData {
+  title: string;
+  url: string;
+  accent: string;
+  description?: string;
+  imageUrl?: string;
+  blockedReason?: string;
+}
+
+export interface WhiteboardEmbedProbe {
+  embeddable: boolean;
+  blockReason: string;
+  finalUrl: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+}
+
+export type WhiteboardNodeData =
+  | StickyNodeData
+  | TextNodeData
+  | ShapeNodeData
+  | ImageNodeData
+  | MarkdownNodeData
+  | LinkNodeData
+  | FrameNodeData
+  | NoteRefNodeData
+  | ChecklistNodeData
+  | CodeNodeData
+  | FileNodeData
+  | MapNodeData
+  | TableNodeData
+  | TimelineNodeData
+  | EmbedNodeData
+  | Record<string, any>;
+
+export interface WhiteboardNode<T = any> {
+  id: string;
+  type: WhiteboardNodeType | string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  locked?: boolean;
+  groupId?: string;
+  data: T;
+}
+
+export interface WhiteboardEdge {
+  id: string;
+  fromNodeId: string;
+  fromAnchor: AnchorSide;
+  toNodeId: string;
+  toAnchor: AnchorSide;
+  style: EdgeStyleKind;
+  color: string;
+  strokeWidth: number;
+  dashed: boolean;
+  arrowEnd: boolean;
+  label?: string;
+}
+
+export interface StrokePoint {
+  x: number;
+  y: number;
+}
+
+export interface WhiteboardStroke {
+  id: string;
+  tool: 'pen' | 'highlighter';
+  color: string;
+  width: number;
+  opacity: number;
+  points: StrokePoint[];
+}
+
+export interface WhiteboardViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface WhiteboardDoc {
+  version: number;
+  nodes: WhiteboardNode[];
+  edges: WhiteboardEdge[];
+  strokes: WhiteboardStroke[];
+  settings: {
+    showGrid: boolean;
+  };
+}
+
+export const QUICK_STICKY_BOARD_ID = '__quick_sticky_board__';
+
+export interface WhiteboardSummary {
+  id: string;
+  title: string;
+  kind?: 'normal' | 'quick_sticky' | string;
+  pinned: boolean;
+  node_count: number;
+  thumbnail: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface QuickStickyNodeData {
+  id: string;
+  text: string;
+  color: StickyColorKey;
+  font_size: number;
+  attachments?: StickyAttachment[];
+  voice_clips?: StickyVoiceClip[];
+}
+
+export interface QuickStickyNodeSummary extends QuickStickyNodeData {
+  title: string;
+}
+
+export interface QuickStickyShortcutConfig {
+  enabled: boolean;
+  shortcut: string;
+}
+
+export interface WhiteboardRecord extends WhiteboardSummary {
+  viewport_json: string;
+  doc_json: string;
+}
+
+export interface WhiteboardAssetMeta {
+  asset_id: string;
+  mime: string;
+  byte_size: number;
+}
+
+export interface WhiteboardAssetData {
+  asset_id: string;
+  mime: string;
+  base64: string;
+}
+
+export interface WhiteboardGcResult {
+  scanned: number;
+  removed: number;
+  freed_bytes: number;
+}
+
+export interface WhiteboardSearchHit {
+  boardId: string;
+  boardTitle: string;
+  isQuickSticky: boolean;
+  nodeId: string | null;
+  nodeType: string;
+  matchSource: 'board' | 'text' | 'ocr' | string;
+  snippet: string;
+  updatedAt: number;
+}
+
+export interface WhiteboardTransferResult {
+  movedCount: number;
+  targetBoardId: string;
+  targetBoardTitle: string;
+  sourceNodeCount: number;
+  targetNodeCount: number;
+}
+
+export interface WhiteboardSnapshotSummary {
+  id: string;
+  boardId: string;
+  label: string;
+  nodeCount: number;
+  createdAt: number;
+}
+
+export interface WhiteboardExportPackageResult {
+  savedPath: string;
+  assetCount: number;
+  byteSize: number;
+}
+
+export interface WhiteboardLinkMeta {
+  title: string;
+  description: string;
+}
+
+export interface WhiteboardLocalFileMeta {
+  name: string;
+  path: string;
+  size: number;
+  ext: string;
+  isDir: boolean;
+  exists: boolean;
+}
+
+export interface StickyPalette {
+  key: StickyColorKey;
+  label: string;
+  bg: string;
+  border: string;
+  fold: string;
+  text: string;
+  swatch: string;
+}
+
+export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
+  amber: {
+    key: 'amber',
+    label: '暖黄',
+    bg: 'linear-gradient(160deg, #3D331B 0%, #312814 100%)',
+    border: 'rgba(245, 198, 86, .34)',
+    fold: 'rgba(245, 198, 86, .24)',
+    text: '#FDF2D0',
+    swatch: '#F0BC4A',
+  },
+  rose: {
+    key: 'rose',
+    label: '玫粉',
+    bg: 'linear-gradient(160deg, #3E212B 0%, #301922 100%)',
+    border: 'rgba(244, 122, 158, .34)',
+    fold: 'rgba(244, 122, 158, .24)',
+    text: '#FCE2EA',
+    swatch: '#F27D9E',
+  },
+  mint: {
+    key: 'mint',
+    label: '薄荷',
+    bg: 'linear-gradient(160deg, #1B362E 0%, #152B24 100%)',
+    border: 'rgba(78, 212, 166, .34)',
+    fold: 'rgba(78, 212, 166, .24)',
+    text: '#D8F8EC',
+    swatch: '#4AD2A2',
+  },
+  sky: {
+    key: 'sky',
+    label: '天蓝',
+    bg: 'linear-gradient(160deg, #1B2E42 0%, #152435 100%)',
+    border: 'rgba(92, 184, 246, .36)',
+    fold: 'rgba(92, 184, 246, .24)',
+    text: '#DCEEFF',
+    swatch: '#5CB8F6',
+  },
+  violet: {
+    key: 'violet',
+    label: '丁香',
+    bg: 'linear-gradient(160deg, #2D2442 0%, #231C35 100%)',
+    border: 'rgba(167, 139, 250, .36)',
+    fold: 'rgba(167, 139, 250, .24)',
+    text: '#EAE3FF',
+    swatch: '#A78BFA',
+  },
+  slate: {
+    key: 'slate',
+    label: '石墨',
+    bg: 'linear-gradient(160deg, #272B35 0%, #1F232C 100%)',
+    border: 'rgba(164, 180, 206, .28)',
+    fold: 'rgba(164, 180, 206, .2)',
+    text: '#E6ECF5',
+    swatch: '#8A9AB5',
+  },
+};
+
+export const FRAME_PALETTES = [
+  {label: '石墨', tint: 'rgba(148, 163, 184, 0.06)', border: 'rgba(148, 163, 184, 0.28)', accent: '#94A3B8'},
+  {label: '天蓝', tint: 'rgba(92, 184, 246, 0.07)', border: 'rgba(92, 184, 246, 0.34)', accent: '#5CB8F6'},
+  {label: '薄荷', tint: 'rgba(74, 210, 162, 0.07)', border: 'rgba(74, 210, 162, 0.34)', accent: '#4AD2A2'},
+  {label: '琥珀', tint: 'rgba(245, 184, 65, 0.07)', border: 'rgba(245, 184, 65, 0.34)', accent: '#F5B841'},
+  {label: '玫粉', tint: 'rgba(244, 114, 155, 0.07)', border: 'rgba(244, 114, 155, 0.34)', accent: '#F4729B'},
+  {label: '紫罗兰', tint: 'rgba(167, 139, 250, 0.08)', border: 'rgba(167, 139, 250, 0.34)', accent: '#A78BFA'},
+];
+
+export const SHAPE_SWATCHES = [
+  {label: '半透明', fill: 'rgba(35, 42, 56, 0.72)', stroke: '#60A5FA'},
+  {label: '天蓝', fill: 'rgba(56, 139, 253, 0.22)', stroke: '#5CB8F6'},
+  {label: '薄荷', fill: 'rgba(16, 185, 129, 0.2)', stroke: '#4AD2A2'},
+  {label: '琥珀', fill: 'rgba(245, 158, 11, 0.2)', stroke: '#F5B841'},
+  {label: '玫红', fill: 'rgba(244, 63, 94, 0.2)', stroke: '#F4729B'},
+  {label: '紫罗兰', fill: 'rgba(139, 92, 246, 0.22)', stroke: '#A78BFA'},
+  {label: '纯框', fill: 'transparent', stroke: '#CBD5E1'},
+];
+
+export const EDGE_COLORS = [
+  '#7FA6D8',
+  '#5CB8F6',
+  '#4AD2A2',
+  '#F5B841',
+  '#F4729B',
+  '#A78BFA',
+  '#E2E8F0',
+];
+
+export const TEXT_COLORS = [
+  '#EDF2FA',
+  '#93C5FD',
+  '#6EE7B7',
+  '#FCD34D',
+  '#F9A8D4',
+  '#C4B5FD',
+  '#94A3B8',
+];
+
+export const PEN_COLORS = [
+  '#F43F5E',
+  '#F59E0B',
+  '#38BDF8',
+  '#34D399',
+  '#A78BFA',
+  '#F8FAFC',
+];
+
+export const CODE_LANGUAGES = [
+  'typescript',
+  'javascript',
+  'rust',
+  'python',
+  'go',
+  'sql',
+  'bash',
+  'json',
+  'css',
+  'html',
+];
+
+export interface MigratedFlowchartItem {
+  flowchartId: number;
+  flowchartKey: string;
+  boardId: string;
+  title: string;
+  nodeCount: number;
+  edgeCount: number;
+  status: 'migrated' | 'updated' | 'skipped' | string;
+}
+
+export interface FlowchartMigrationReport {
+  totalFlowcharts: number;
+  migratedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  items: MigratedFlowchartItem[];
+}
+
+export function createEmptyDoc(): WhiteboardDoc {
+  return {
+    version: 1,
+    nodes: [],
+    edges: [],
+    strokes: [],
+    settings: {showGrid: true},
+  };
+}

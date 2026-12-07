@@ -1,0 +1,185 @@
+<div #canvasShellRef class="vault-canvas" [class.import-open]="importPanel.open">
+  <div class="titlebar-drag" data-tauri-drag-region></div>
+  <div class="surface" #surfaceRef [cdkContextMenuTriggerFor]="canvasMenu">
+    <canvas #canvasRef></canvas>
+    <canvas #resizeCanvasRef hidden></canvas>
+    <div class="viewport" #viewportRef>
+      @for (lift of lifts; track lift.key) {
+        <div
+          class="lift"
+          [class.leaving]="lift.leaving"
+          [class.selected]="isCardSelected(lift.item.id)"
+          [style.--l]="lift.left"
+          [style.--t]="lift.top"
+          [style.--h]="lift.height"
+          [style.background]="lift.card.color"
+          [style.--card]="lift.card.color"
+        >
+          <div class="head">
+            <button
+              class="avatar"
+              type="button"
+              title="查看详情"
+              [attr.aria-label]="'查看详情：' + lift.item.title"
+              [disabled]="lift.leaving"
+              (click)="$event.detail === 0 && vault.select(lift.item.id)"
+            >{{ lift.card.initial }}</button>
+            <span class="title">{{ lift.title }}</span>
+            @if (lift.item.favorite) {
+              <span class="fav"><vault-icon class="fluid filled" name="star"/></span>
+            }
+            @if (lift.secrets) {
+              <button class="act eye" [title]="lift.revealed ? '隐藏' : '显示明文'" (click)="toggleReveal(lift)">
+                <vault-icon class="fluid" [name]="lift.revealed ? 'eye-off' : 'eye'"/>
+              </button>
+            }
+          </div>
+          @for (row of lift.rows; track $index) {
+            <div class="row" [class.dim]="row.dim">
+              <span class="label">{{ row.label }}</span>
+              <span class="value">
+                @for (line of row.shown; track $index) {
+                  <span class="line">{{ line }}</span>
+                }
+              </span>
+              @if (row.source; as source) {
+                <span class="lift-actions">
+                  @if (source.url) {
+                    <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
+                      <vault-icon class="fluid" name="external"/>
+                    </button>
+                  }
+                  <button class="act" [title]="'复制' + source.copy" (click)="copyRow(lift, row)">
+                    <vault-icon class="fluid" name="copy"/>
+                  </button>
+                </span>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+    @if (vault.loading) {
+      <div class="empty">
+        <span class="spinner"></span>
+        <p>正在解密并加载条目…</p>
+      </div>
+    } @else if (!vault.visibleItems.length) {
+      <div class="empty">
+        <span class="glyph"><vault-icon name="key" [size]="30"/></span>
+        <p>{{ emptyText }}</p>
+      </div>
+    }
+  </div>
+
+  <div #toolbarRef class="toolbar">
+    <div class="search">
+      <vault-icon class="search-icon" name="search" [size]="14"/>
+      <input
+        #searchRef
+        placeholder="搜索标题、用户名、网址或字段"
+        [value]="searchText"
+        (input)="onSearch(searchRef.value)"
+        (keydown.escape)="onSearchEscape($event)"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      @if (searchText) {
+        <button
+          type="button"
+          class="clear"
+          title="清空搜索"
+          aria-label="清空搜索"
+          (mousedown)="$event.preventDefault()"
+          (click)="clearSearch()"
+        >
+          <vault-icon name="close" [size]="10"/>
+        </button>
+      } @else {
+        <kbd class="kbd">⌘F</kbd>
+      }
+    </div>
+    <span class="scope">{{ title }}<b>{{ vault.loading ? '…' : vault.visibleItems.length }}</b></span>
+    @if (isTrash && vault.counts.trash) {
+      <button class="tool danger" [popConfirm]="'永久删除回收站中的全部条目？此操作无法撤销。'" (confirmHandle)="vault.emptyTrash()">清空</button>
+    }
+    <button class="tool" [disabled]="!vault.visibleItems.length" (click)="arrange()">
+      <vault-icon name="grid" [size]="13"/>
+      整理
+    </button>
+    <button class="tool primary" (click)="create()">
+      <vault-icon name="plus" [size]="14"/>
+      新建
+    </button>
+    <button #importDock class="import-dock" type="button"
+            [title]="selectedItems.length ? '展开属性面板' : '展开文本导入'"
+            [attr.aria-label]="selectedItems.length ? '展开属性面板' : '展开文本导入'"
+            aria-controls="vault-import-panel" [attr.aria-expanded]="importPanel.open"
+            [class.docked]="!importPanel.open" [class.moving]="importPanel.moving"
+            [attr.tabindex]="importPanel.open || importPanel.moving ? -1 : 0"
+            [attr.aria-hidden]="importPanel.open || importPanel.moving ? 'true' : null"
+            (click)="importPanel.togglePanel()">
+      <vault-icon [name]="selectedItems.length ? 'sliders' : 'text-import'" [size]="17"/>
+    </button>
+  </div>
+
+  <vault-import #importPanel [canvas]="this" [dock]="importDock"/>
+
+  <div class="controls">
+    <button [popHover]="'缩小'" (click)="zoomBy(0.8)">
+      <vault-icon name="minus" [size]="14"/>
+    </button>
+    <button class="zoom" [popHover]="'缩放到 100%'" (click)="resetZoom()"><span #zoomRef>100%</span></button>
+    <button [popHover]="'放大'" (click)="zoomBy(1.25)">
+      <vault-icon name="plus" [size]="14"/>
+    </button>
+    <i></i>
+    <button [popHover]="'适应画布'" (click)="fitView()">
+      <vault-icon name="maximize" [size]="14"/>
+    </button>
+  </div>
+</div>
+
+@if (batchConfirm; as confirm) {
+  <easy-dialog [title]="batchDialogTitle" [width]="440" [dismissible]="!batchBusy" (closeEvent)="cancelBatchConfirm()">
+    <div class="batch-confirm">
+      <div class="confirm-body">
+        <span class="confirm-glyph" [class.restore]="confirm.kind === 'restore'">
+          <vault-icon [name]="confirm.kind === 'restore' ? 'restore' : 'trash'" [size]="20"/>
+        </span>
+        <div class="confirm-copy">
+          @switch (confirm.kind) {
+            @case ('trash') {
+              <p class="confirm-lead">确定删除已框选的 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
+              <p class="confirm-sub">包含 {{ batchPreviewNames }}。删除后条目将移入回收站，仍可在左侧“回收站”中恢复。</p>
+            }
+            @case ('deleteForever') {
+              <p class="confirm-lead">确定永久删除这 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
+              <p class="confirm-sub">包含 {{ batchPreviewNames }}。永久删除后密文将被彻底清除，此操作无法撤销。</p>
+            }
+            @case ('restore') {
+              <p class="confirm-lead">确定恢复已选中的 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
+              <p class="confirm-sub">包含 {{ batchPreviewNames }}。恢复后条目将回到密码库。</p>
+            }
+          }
+        </div>
+      </div>
+      <div class="confirm-foot">
+        <button type="button" class="pill-btn" [disabled]="batchBusy" (click)="cancelBatchConfirm()">取消</button>
+        @if (confirm.kind === 'restore') {
+          <button type="button" class="pill-btn primary" [disabled]="batchBusy" (click)="confirmBatchAction()">
+            {{ batchBusy ? '恢复中…' : '确认恢复（' + confirm.items.length + ' 项）' }}
+          </button>
+        } @else {
+          <button type="button" class="pill-btn danger" [disabled]="batchBusy" (click)="confirmBatchAction()">
+            {{ batchBusy ? '删除中…' : (confirm.kind === 'deleteForever' ? '永久删除（' : '确认删除（') + confirm.items.length + ' 项）' }}
+          </button>
+        }
+      </div>
+    </div>
+  </easy-dialog>
+}
+
+<ng-template #canvasMenu>
+  <context-menu [menuData]="menuData"/>
+</ng-template>

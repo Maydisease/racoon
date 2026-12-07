@@ -1,0 +1,1518 @@
+import {AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import type * as monaco from "monaco-editor";
+import {NgZone} from '@angular/core';
+import {ChangeDetectorRef} from '@angular/core';
+import {loadMonaco, MonacoNamespace} from "../../../share/utils/monaco-loader";
+import {ActivatedRoute, Router} from "@angular/router";
+import {CdkOverlayOrigin} from "@angular/cdk/overlay";
+import {CONTENT_MODE, ModeSwitchOrigin, ModeSwitchPayload, NoteService} from "../note.service";
+import {LIST_DATA_TYPE, ListBarService} from "../listBar/listBar.service";
+import {db, NoteItem} from "../../../share/services/db.service";
+import {getTocTickAt, MarkdownService, MarkdownTocItem, MarkdownTocList} from "../../../share/services/markdown.service";
+import {EditorService} from "../../../share/services/editor.service";
+import {SEARCH_MODE, SearchPanelService} from "../searchPanel/searchPanel.service";
+import {ImagePanelMangeService} from "../imagePanelManage/imagePanelMange.service";
+import {EditorToolService} from "../editorTools/editorTool.service";
+import {DiffContentPanelComponent, DiffContentTargetData} from "./diffContentPanel/diffContentPanel.component";
+import {MarkdownComponent, MarkdownSearchOverview} from "./markdown/markdown.component";
+import {SearchMinimapComponent} from "../shared/search-minimap/search-minimap.component";
+import {HashUtil} from "../../../share/utils/hash.util";
+import {Invoke} from "../../../share/services/invokeInterface.service";
+import {AsyncNoteToMainThreadService} from "../../../share/services/asyncNoteToMainThread.service";
+import {NoteReaderService} from "../reader/note-reader.service";
+import {Subscription} from "rxjs";
+import {listen, TauriEvent, UnlistenFn} from "@tauri-apps/api/event";
+import {advanceOfflineNoteYjsState, CollabManagerService, CollabStatusSnapshot} from "../../../share/services/collab";
+import {NoteCollabAdapter, NoteCollabPeerView} from "../shared/note-collab.adapter";
+import {NoteIndexCollabService} from "../shared/note-index-collab.service";
+
+type IOverlayWidget = monaco.editor.IOverlayWidget;
+type EditorInst = monaco.editor.IStandaloneCodeEditor;
+type IModelDeltaDecoration = monaco.editor.IModelDeltaDecoration;
+type IEditorDecorationsCollection = monaco.editor.IEditorDecorationsCollection;
+
+@Component({
+  selector: '',
+  templateUrl: 'content.component.html',
+  styleUrls: ['./content.component.scss'],
+})
+
+export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
+
+  public editor?: EditorInst;
+  public noteItem: null | NoteItem = null;
+  public title?: string;
+  public unListenRef?: UnlistenFn;
+  public isOpenDiffContentPanel = false;
+  public activeDiffOrigin?: CdkOverlayOrigin;
+  public diffList: DiffContentTargetData = [];
+  public tocItems: MarkdownTocList = [];
+  public visibleTocTicks: MarkdownTocItem[] = [];
+  public visibleTocPanelItems: MarkdownTocItem[] = [];
+  public activeTocId = 0;
+  public activeTickIndex = 0;
+  public isTocOpen = false;
+  public isTocVirtualized = false;
+  public tocVirtualTotalHeight = 0;
+  public tocVirtualOffsetY = 0;
+  public isScrolledDown = false;
+  public isEditorScrolledDown = false;
+  public hasMoreBelow = false;
+  public showReadingProgress = false;
+  public readingPercent = 0;
+  public readingPercentLabel = '0%';
+  public searchOverview: MarkdownSearchOverview | null = null;
+  public currentScrollRatio = 0;
+  public currentViewportRatio = 0.08;
+  private tocVirtualStart = -1;
+  private tocVirtualEnd = -1;
+  private lastScrollRatio = 0;
+  @ViewChild('tocListRef') tocListRef?: ElementRef<HTMLElement>;
+  @ViewChild('searchMinimapRef') searchMinimapRef?: SearchMinimapComponent;
+  @ViewChild('tocRailTrackRef') tocRailTrackRef?: ElementRef<HTMLElement>;
+  @ViewChild('tocRailFillRef') tocRailFillRef?: ElementRef<HTMLElement>;
+  @ViewChild('tocRailDotRef') tocRailDotRef?: ElementRef<HTMLElement>;
+  public isApertureRunning = false;
+  public deferEditReveal = false;
+  public suppressIrisTransition = true;
+
+  public placeholderWidget: null | IOverlayWidget = null;
+  public decorationsCollection: null | IEditorDecorationsCollection = null;
+  @ViewChild('contentStageRef') contentStageRef?: ElementRef<HTMLElement>;
+  @ViewChild('editorWrapperRef') editorWrapperRef?: ElementRef<HTMLElement>;
+  @ViewChild('editorContainer') editorContainer?: ElementRef;
+  @ViewChild('previewContainerRef') previewContainerRef?: ElementRef<HTMLElement>;
+  @ViewChild('progressTrackRef') progressTrackRef?: ElementRef<HTMLElement>;
+  @ViewChild('progressBarRef') progressBarRef?: ElementRef<HTMLElement>;
+  @ViewChild('progressTipRef') progressTipRef?: ElementRef<HTMLElement>;
+  @ViewChild('markdownCompRef') markdownCompRef?: MarkdownComponent;
+  @ViewChild('diffContentPanelRef') diffContentPanelRef?: DiffContentPanelComponent;
+
+  constructor(
+    public router: Router,
+    private cdr: ChangeDetectorRef,
+    private zone: NgZone,
+    public activatedRoute: ActivatedRoute,
+    public noteService: NoteService,
+    public listBarService: ListBarService,
+    public markdownService: MarkdownService,
+    public editorService: EditorService,
+    public editorToolService: EditorToolService,
+    public searchPanelService: SearchPanelService,
+    public imagePanelManageService: ImagePanelMangeService,
+    public asyncNoteToMainThreadService: AsyncNoteToMainThreadService,
+    private readerService: NoteReaderService,
+    private collabManager: CollabManagerService,
+    private noteIndexCollab: NoteIndexCollabService,
+  ) {
+  }
+
+  public collabPeers: NoteCollabPeerView[] = [];
+  public collabStatus: CollabStatusSnapshot | null = null;
+  private noteCollab: NoteCollabAdapter | null = null;
+
+  get isTrashNote(): boolean {
+    return this.listBarService.activeTab === LIST_DATA_TYPE.DEL;
+  }
+
+  private subs = new Subscription();
+  private monacoApi?: MonacoNamespace;
+  private editorCreatingPromise: Promise<void> | null = null;
+  private editorSyncedNoteId: number | null = null;
+  private editorSyncedContent: string | null = null;
+  private editorSearchMatches: monaco.editor.FindMatch[] = [];
+  private pendingJumpLine: number | null = null;
+  private saveDebounceTimer: any = null;
+  private loadSeq = 0;
+  private scrollRafId = 0;
+  private lastScrollTop = 0;
+  private scrollDirAccum = 0;
+  private editorLastScrollTop = 0;
+  private editorScrollAccum = 0;
+  private unbindPreviewScroll?: () => void;
+  private unbindEditorPaste?: () => void;
+  private rippleSeq = 0;
+  private rippleCleanupTimer: any = null;
+  private idleWarmupTimer: any = null;
+  private layoutSettleTimer: any = null;
+
+  private parseParamId(rawId: string | undefined): number | null {
+    if (!rawId) {
+      return null;
+    }
+    const normalized = rawId.startsWith('lastWeek_') ? rawId.slice('lastWeek_'.length) : rawId;
+    const num = Number(normalized);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  }
+
+  ngOnInit() {
+    // 路由参数变更时立即同步切换（无 100ms 延迟、不重复触发两次）
+    this.subs.add(
+      this.activatedRoute.params.subscribe((params) => {
+        const id = this.parseParamId(params['id']);
+        if (!id) {
+          return;
+        }
+        const queryParams = this.activatedRoute.snapshot.queryParams;
+        const isContentPreview = Number(queryParams['isContentPreview']);
+        const navState = this.router.getCurrentNavigation()?.extras?.state || window.history.state;
+        let mode: CONTENT_MODE | undefined = Number.isNaN(isContentPreview) ? CONTENT_MODE.IS_PREVIEW : isContentPreview;
+        if (navState && navState['isContentEdit']) {
+          mode = CONTENT_MODE.IS_EDIT;
+        }
+        this.updateRouterInit(id, mode);
+      })
+    );
+
+    // 侧栏重命名当前已打开笔记时同步标题
+    this.subs.add(
+      this.noteService.noteTitleUpdatedEvent.subscribe(({id, title, updateDate}) => {
+        if (this.noteItem && this.noteItem.id === id) {
+          this.noteItem.title = title;
+          this.noteItem.updateDate = updateDate;
+          this.title = title;
+          this.noteCollab?.applyLocalTitle(title);
+          this.cdr.markForCheck();
+        }
+      })
+    );
+
+    // 删除日志事件，跳至/note 默认页
+    this.subs.add(
+      this.noteService.deleteNoteItemEvent.subscribe((deleteId) => {
+        const currentId = this.parseParamId(this.activatedRoute.snapshot.params['id']);
+        if (deleteId === currentId) {
+          this.router.navigate(['/note']);
+        }
+      })
+    );
+
+    // 预览 / 编辑模式切换事件（带水波纹蒙版扩散过渡）
+    this.subs.add(
+      this.noteService.contentModeChangeEvent.subscribe((payload) => {
+        this.noteService.setTopBarAutoHidden(false);
+        this.runModeRippleTransition(payload);
+      })
+    );
+
+    this.subs.add(
+      this.noteService.requestOpenDiffEvent.subscribe((origin: CdkOverlayOrigin) => {
+        this.openDiffFromOrigin(origin);
+        this.cdr.markForCheck();
+      })
+    );
+
+    this.subs.add(
+      this.noteService.immersiveSettingChangeEvent.subscribe(() => {
+        this.cdr.markForCheck();
+        this.scheduleEditorLayoutSettle();
+      })
+    );
+
+    this.subs.add(
+      this.noteService.zenModeChangeEvent.subscribe(() => {
+        this.scheduleEditorLayoutSettle();
+      })
+    );
+
+    // 搜索事件，设置高亮关键字
+    this.subs.add(
+      this.searchPanelService.searchContentEvent.subscribe(() => {
+        this.setEditorSearchKeyword(this.searchPanelService.keyword, true);
+      })
+    );
+
+    // 搜索上下跳转事件
+    this.subs.add(
+      this.searchPanelService.searchStepEvent.subscribe(() => {
+        this.stepEditorSearchMatch();
+      })
+    );
+
+    // 搜索模式发生了变更
+    this.subs.add(
+      this.searchPanelService.searchModeEvent.subscribe(() => {
+        if (this.searchPanelService.searchMode === SEARCH_MODE.GLOBAL) {
+          this.unsetEditorSearchKeyword();
+        }
+      })
+    );
+  }
+
+  async updateRouterInit(id: number, mode?: CONTENT_MODE) {
+    this.cancelActiveRipple();
+    clearTimeout(this.idleWarmupTimer);
+    this.suppressIrisTransition = true;
+    this.deferEditReveal = false;
+
+    // 切换笔记前先落盘上一篇尚未防抖完成的编辑内容
+    if (this.noteItem && this.noteItem.id !== id) {
+      this.flushPendingEditorSave();
+    }
+
+    const seq = ++this.loadSeq;
+    let noteItem = this.noteService.getByIdNoteItem(id);
+    if (!noteItem || noteItem.__contentDeferred) {
+      noteItem = await db.get('note', id);
+      if (seq !== this.loadSeq || !noteItem) {
+        return;
+      }
+      this.noteService.updateNodeVisitCount(id);
+    }
+
+    this.noteItem = noteItem;
+    this.title = noteItem.title;
+    this.searchOverview = null;
+
+    if (mode === CONTENT_MODE.IS_PREVIEW) {
+      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
+    } else if (mode === CONTENT_MODE.IS_EDIT) {
+      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_EDIT;
+    }
+
+    this.updateStageMaxRadius();
+    this.initPreviewContainerScrollPos();
+    this.cdr.detectChanges();
+
+    if (this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
+      this.syncEditorWithCurrentNote(false);
+    } else {
+      // 预览态不再后台预加载 Monaco，彻底避免仅阅读时白白占用 60~300MB 内存；
+      // 若之前曾编辑过超大文档，切换回预览其他笔记时立即释放旧大文档的 Monaco 模型
+      this.releaseHugeEditorModelIfNeeded();
+    }
+
+    this.startNoteCollab(noteItem);
+
+    this.zone.runOutsideAngular(() => {
+      requestAnimationFrame(() => {
+        if (seq === this.loadSeq) {
+          this.suppressIrisTransition = false;
+        }
+      });
+    });
+  }
+
+  private releaseHugeEditorModelIfNeeded(thresholdChars = 160_000) {
+    if (!this.editor) {
+      return;
+    }
+    const curLen = this.editorSyncedContent?.length ?? this.editor.getModel()?.getValueLength() ?? 0;
+    if (curLen <= thresholdChars) {
+      return;
+    }
+    this.unsetEditorSearchKeyword();
+    this.editorSyncedNoteId = null;
+    this.editorSyncedContent = null;
+    const oldModel = this.editor.getModel();
+    if (this.monacoApi) {
+      const emptyModel = this.monacoApi.editor.createModel('', 'markdown');
+      this.editor.setModel(emptyModel);
+      oldModel?.dispose();
+    } else {
+      this.editor.setValue('');
+    }
+  }
+
+  private updateStageMaxRadius() {
+    const stageEl = this.contentStageRef?.nativeElement;
+    if (!stageEl) {
+      return;
+    }
+    const w = stageEl.clientWidth || window.innerWidth;
+    const h = stageEl.clientHeight || window.innerHeight;
+    const maxRadius = Math.ceil(Math.hypot(w, h)) + 8;
+    stageEl.style.setProperty('--iris-max-r', `${maxRadius}px`);
+  }
+
+  private scheduleEditorLayoutSettle() {
+    this.updateStageMaxRadius();
+    this.resizeEditorLayout();
+    clearTimeout(this.layoutSettleTimer);
+    this.zone.runOutsideAngular(() => {
+      this.layoutSettleTimer = setTimeout(() => {
+        this.layoutSettleTimer = null;
+        this.updateStageMaxRadius();
+        this.editor?.layout();
+      }, 270);
+    });
+  }
+
+  private cancelActiveRipple() {
+    this.rippleSeq++;
+    if (this.rippleCleanupTimer) {
+      clearTimeout(this.rippleCleanupTimer);
+      this.rippleCleanupTimer = null;
+    }
+    this.isApertureRunning = false;
+    this.deferEditReveal = false;
+  }
+
+  private async runModeRippleTransition(payload?: ModeSwitchPayload) {
+    clearTimeout(this.idleWarmupTimer);
+    const nextMode = this.noteService.isContentPreviewMode;
+    const prevMode = payload?.prevMode ?? (nextMode === CONTENT_MODE.IS_EDIT ? CONTENT_MODE.IS_PREVIEW : CONTENT_MODE.IS_EDIT);
+
+    if (!this.noteItem || prevMode === nextMode) {
+      return;
+    }
+
+    this.cancelActiveRipple();
+    const seq = this.rippleSeq;
+    this.suppressIrisTransition = false;
+    this.updateStageMaxRadius();
+
+    if (nextMode === CONTENT_MODE.IS_EDIT) {
+      this.editorLastScrollTop = this.editor?.getScrollTop() ?? 0;
+      this.editorScrollAccum = 0;
+      this.isEditorScrolledDown = this.editorLastScrollTop > 18;
+
+      const desired = this.noteItem.content ?? '';
+      const needsSync =
+        !this.editor ||
+        this.editorSyncedNoteId !== this.noteItem.id ||
+        this.editorSyncedContent !== desired ||
+        this.pendingJumpLine !== null;
+
+      if (needsSync) {
+        // 首次冷启动或带行号跳转时：先保持 0px 遮罩完成排版定位，下一帧立即从左上角满帧展开
+        this.deferEditReveal = true;
+        this.isApertureRunning = true;
+        this.cdr.detectChanges();
+        await this.syncEditorWithCurrentNote(false);
+        if (seq !== this.rippleSeq) {
+          return;
+        }
+        this.noteCollab?.notifyModeChange(true);
+        requestAnimationFrame(() => {
+          if (seq !== this.rippleSeq) {
+            return;
+          }
+          this.deferEditReveal = false;
+          this.cdr.detectChanges();
+          this.scheduleApertureSettle(seq, 390, true);
+        });
+      } else {
+        // 常规已预热路径（99% 场景）：零 JS 排版开销，点击同一帧直接触发 CSS 硬件遮罩从左上角 (0,0) 向右下角丝滑扩散
+        this.deferEditReveal = false;
+        this.isApertureRunning = true;
+        if (this.editor && this.monacoApi) {
+          this.noteCollab?.attachMonaco(this.editor, this.monacoApi);
+        }
+        this.noteCollab?.notifyModeChange(true);
+        this.cdr.markForCheck();
+        this.scheduleApertureSettle(seq, 390, true);
+      }
+    } else {
+      // 切回预览：从右下角向左上角 (0,0) 顺滑收拢闭合
+      this.deferEditReveal = false;
+      this.isApertureRunning = true;
+      this.flushPendingEditorSave();
+      this.noteCollab?.notifyModeChange(false);
+      this.cdr.markForCheck();
+      this.scheduleApertureSettle(seq, 350, false);
+    }
+  }
+
+  private scheduleApertureSettle(seq: number, delayMs: number, focusEditorAtEnd: boolean) {
+    this.zone.runOutsideAngular(() => {
+      this.rippleCleanupTimer = setTimeout(() => {
+        if (seq !== this.rippleSeq) {
+          return;
+        }
+        this.rippleCleanupTimer = null;
+        this.zone.run(() => {
+          this.isApertureRunning = false;
+          if (focusEditorAtEnd && this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
+            this.editor?.focus();
+          } else if (!focusEditorAtEnd && this.noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW) {
+            this.releaseHugeEditorModelIfNeeded();
+            this.syncScrollMetrics();
+          }
+          this.cdr.markForCheck();
+        });
+      }, delayMs);
+    });
+  }
+
+  private syncEditorWithCurrentNote(focusEditor: boolean): Promise<void> {
+    if (!this.noteItem) {
+      return Promise.resolve();
+    }
+    const applyAfterReady = () => {
+      if (this.editor && this.monacoApi) {
+        this.noteCollab?.attachMonaco(this.editor, this.monacoApi);
+      }
+      this.setEditorSearchKeyword(this.searchPanelService.keyword, false);
+      this.editor?.layout();
+      if (this.pendingJumpLine !== null && this.editor) {
+        const targetLine = this.pendingJumpLine;
+        this.pendingJumpLine = null;
+        const model = this.editor.getModel();
+        if (model) {
+          const lineNumber = Math.min(Math.max(1, targetLine), model.getLineCount());
+          const maxCol = model.getLineMaxColumn(lineNumber);
+          this.editor.setPosition({lineNumber, column: maxCol});
+          this.editor.revealLineInCenter(lineNumber, this.monacoApi?.editor.ScrollType.Immediate ?? 1);
+          if (focusEditor) {
+            this.editor.focus();
+          }
+          return;
+        }
+      }
+      if (focusEditor) {
+        this.editor?.focus();
+      }
+    };
+    if (!this.editor) {
+      return new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          this.createEditor().then(() => {
+            applyAfterReady();
+            resolve();
+          });
+        });
+      });
+    }
+    const desired = this.noteItem.content ?? '';
+    if (this.editorSyncedNoteId !== this.noteItem.id || this.editorSyncedContent !== desired) {
+      this.editorSyncedNoteId = this.noteItem.id ?? null;
+      this.editorSyncedContent = desired;
+      this.editor.setValue(desired);
+      if (this.placeholderWidget && desired.length) {
+        this.editor.removeOverlayWidget(this.placeholderWidget);
+        this.placeholderWidget = null;
+      }
+    }
+    applyAfterReady();
+    return Promise.resolve();
+  }
+
+  initPreviewContainerScrollPos() {
+    this.lastScrollTop = 0;
+    this.lastScrollRatio = 0;
+    this.scrollDirAccum = 0;
+    this.isScrolledDown = false;
+    this.showReadingProgress = false;
+    this.readingPercent = 0;
+    this.readingPercentLabel = '0%';
+    this.tocVirtualStart = -1;
+    this.tocVirtualEnd = -1;
+    this.tocVirtualOffsetY = 0;
+    this.activeTocId = 0;
+    this.activeTickIndex = 0;
+    this.noteService.setTopBarAutoHidden(false);
+    this.applyProgressVisuals(0, 0);
+    if (this.tocListRef?.nativeElement) {
+      this.tocListRef.nativeElement.scrollTop = 0;
+    }
+    if (this.previewContainerRef) {
+      const previewContainerEle = this.previewContainerRef.nativeElement;
+      previewContainerEle.scrollTop = 0;
+      this.zone.runOutsideAngular(() => {
+        requestAnimationFrame(() => this.syncScrollMetrics());
+      });
+    }
+  }
+
+  private applyProgressVisuals(ratio: number, scrollTop: number) {
+    const trackEl = this.progressTrackRef?.nativeElement;
+    const barEl = this.progressBarRef?.nativeElement;
+    const tipEl = this.progressTipRef?.nativeElement;
+    const hasProgress = scrollTop > 6 && ratio > 0;
+
+    if (barEl) {
+      const trackW = trackEl?.clientWidth || window.innerWidth || 1280;
+      const barPx = hasProgress ? Math.max(36, ratio * trackW) : 0;
+      const visualRatio = trackW > 0 ? Math.min(1, barPx / trackW) : ratio;
+      barEl.style.transform = `scaleX(${visualRatio.toFixed(4)})`;
+      if (tipEl) {
+        const tipX = Math.max(0, Math.min(trackW - 24, barPx - 24));
+        tipEl.style.transform = `translate3d(${tipX.toFixed(1)}px, 0, 0)`;
+        tipEl.style.opacity = hasProgress ? '1' : '0';
+      }
+    }
+
+    const railTrack = this.tocRailTrackRef?.nativeElement;
+    const railFill = this.tocRailFillRef?.nativeElement;
+    const railDot = this.tocRailDotRef?.nativeElement;
+    if (railFill) {
+      const railRatio = hasProgress ? Math.max(0.015, ratio) : ratio;
+      railFill.style.transform = `scaleY(${railRatio.toFixed(4)})`;
+    }
+    if (railDot && railTrack) {
+      const railH = railTrack.clientHeight || 200;
+      const dotY = Math.max(0, Math.min(railH - 6, ratio * (railH - 6)));
+      railDot.style.transform = `translate3d(0, ${dotY.toFixed(1)}px, 0)`;
+    }
+  }
+
+  ngAfterViewInit() {
+    this.updateStageMaxRadius();
+    const scroller = this.previewContainerRef?.nativeElement;
+    if (!scroller) {
+      return;
+    }
+    this.zone.runOutsideAngular(() => {
+      const onScroll = () => {
+        if (this.scrollRafId) {
+          return;
+        }
+        this.scrollRafId = requestAnimationFrame(() => {
+          this.scrollRafId = 0;
+          this.syncScrollMetrics();
+        });
+      };
+      const onWinResize = () => {
+        this.editor?.layout();
+      };
+      scroller.addEventListener('scroll', onScroll, {passive: true});
+      window.addEventListener('resize', onWinResize, {passive: true});
+      this.unbindPreviewScroll = () => {
+        scroller.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onWinResize);
+      };
+      requestAnimationFrame(() => {
+        this.suppressIrisTransition = false;
+        this.syncScrollMetrics();
+      });
+    });
+  }
+
+  private syncScrollMetrics(skipHydrate = false) {
+    const scroller = this.previewContainerRef?.nativeElement;
+    if (!scroller) {
+      return;
+    }
+    if (!skipHydrate) {
+      this.markdownCompRef?.ensureSectionsForViewport(scroller);
+    }
+    const scrollTop = Math.max(0, scroller.scrollTop);
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
+    const viewportRatio = scroller.scrollHeight > 0 ? Math.min(1, scroller.clientHeight / scroller.scrollHeight) : 1;
+    this.lastScrollRatio = ratio;
+    this.currentScrollRatio = ratio;
+    this.currentViewportRatio = viewportRatio;
+    this.searchMinimapRef?.updateViewportMetrics(ratio, viewportRatio);
+
+    this.applyProgressVisuals(ratio, scrollTop);
+
+    const delta = scrollTop - this.lastScrollTop;
+    this.lastScrollTop = scrollTop;
+
+    let nextAutoHide = this.noteService.isTopBarAutoHidden;
+    if (scrollTop <= 48) {
+      this.scrollDirAccum = 0;
+      nextAutoHide = false;
+    } else if (delta > 0) {
+      this.scrollDirAccum = Math.max(0, this.scrollDirAccum) + delta;
+      if (scrollTop > 88 && this.scrollDirAccum > 28) {
+        nextAutoHide = true;
+      }
+    } else if (delta < 0) {
+      this.scrollDirAccum = Math.min(0, this.scrollDirAccum) + delta;
+      if (this.scrollDirAccum < -22) {
+        nextAutoHide = false;
+      }
+    }
+
+    const nextScrolledDown = scrollTop > 18;
+    const nextHasMoreBelow = maxScroll > 24 && scrollTop < maxScroll - 24;
+    const nextShowProgress = maxScroll > 60 && scrollTop > 6;
+    const nextPercent = Math.round(ratio * 100);
+    const nextPercentLabel =
+      scrollTop <= 0 || ratio <= 0
+        ? '0%'
+        : ratio >= 0.9995
+          ? '100%'
+          : ratio * 100 < 10 || this.tocItems.length > 500
+            ? `${Math.max(0.1, Math.round(ratio * 1000) / 10).toFixed(1)}%`
+            : `${nextPercent}%`;
+    const nextActiveTocId = this.tocItems.length >= 2 && this.markdownCompRef
+      ? this.markdownCompRef.getActiveTocId(scroller)
+      : 0;
+
+    const stateChanged =
+      nextAutoHide !== this.noteService.isTopBarAutoHidden ||
+      nextScrolledDown !== this.isScrolledDown ||
+      nextHasMoreBelow !== this.hasMoreBelow ||
+      nextShowProgress !== this.showReadingProgress ||
+      nextActiveTocId !== this.activeTocId ||
+      nextPercentLabel !== this.readingPercentLabel;
+
+    this.readingPercent = nextPercent;
+
+    if (stateChanged) {
+      this.zone.run(() => {
+        this.noteService.setTopBarAutoHidden(nextAutoHide);
+        this.isScrolledDown = nextScrolledDown;
+        this.hasMoreBelow = nextHasMoreBelow;
+        this.showReadingProgress = nextShowProgress;
+        this.readingPercentLabel = nextPercentLabel;
+        this.activeTocId = nextActiveTocId;
+        this.syncActiveTickIndex();
+        this.cdr.markForCheck();
+      });
+    }
+  }
+
+  public trackTocItem(_index: number, item: MarkdownTocItem): number {
+    return item.id;
+  }
+
+  onTocChange(items: MarkdownTocList) {
+    this.tocItems = items;
+    if (items.length <= 28) {
+      this.visibleTocTicks = items.slice(0, items.length);
+    } else {
+      const sampled: MarkdownTocItem[] = [];
+      const last = items.length - 1;
+      for (let i = 0; i < 28; i++) {
+        const tick = getTocTickAt(items, Math.round((i * last) / 27));
+        if (tick) {
+          sampled.push(tick);
+        }
+      }
+      this.visibleTocTicks = sampled;
+    }
+    this.isTocVirtualized = items.length > 120;
+    this.tocVirtualTotalHeight = this.isTocVirtualized ? items.length * 31 : 0;
+    this.tocVirtualStart = -1;
+    this.tocVirtualEnd = -1;
+    this.tocVirtualOffsetY = 0;
+    this.activeTocId = 0;
+    this.syncActiveTickIndex();
+    if (!this.isTocVirtualized) {
+      this.visibleTocPanelItems = items.slice(0, items.length);
+    } else {
+      this.updateTocVirtualSlice(0, true);
+    }
+    this.zone.runOutsideAngular(() => {
+      requestAnimationFrame(() => this.syncScrollMetrics());
+    });
+  }
+
+  private syncActiveTickIndex() {
+    const total = this.tocItems.length;
+    if (!total) {
+      this.activeTickIndex = 0;
+      return;
+    }
+    const clampedId = Math.min(Math.max(0, this.activeTocId), total - 1);
+    if (total <= 28) {
+      this.activeTickIndex = clampedId;
+    } else {
+      const tocRatio = total > 1 ? clampedId / (total - 1) : 0;
+      const blendedRatio = this.lastScrollRatio > 0 ? this.lastScrollRatio : tocRatio;
+      this.activeTickIndex = Math.min(27, Math.max(0, Math.round(blendedRatio * 27)));
+    }
+  }
+
+  private updateTocVirtualSlice(scrollTop: number, force = false) {
+    const total = this.tocItems.length;
+    if (!this.isTocVirtualized) {
+      if (force || this.visibleTocPanelItems.length !== total) {
+        this.visibleTocPanelItems = this.tocItems.slice(0, total);
+      }
+      return;
+    }
+    const rowH = 31;
+    const overscan = 8;
+    const listH = this.tocListRef?.nativeElement?.clientHeight || 390;
+    const clampedTop = Math.max(0, Math.min(Math.max(0, this.tocVirtualTotalHeight - listH), scrollTop));
+    const start = Math.max(0, Math.floor(clampedTop / rowH) - overscan);
+    const visibleCount = Math.ceil(listH / rowH) + overscan * 2;
+    const end = Math.min(total, start + visibleCount);
+    if (!force && start === this.tocVirtualStart && end === this.tocVirtualEnd) {
+      return;
+    }
+    this.tocVirtualStart = start;
+    this.tocVirtualEnd = end;
+    this.tocVirtualOffsetY = start * rowH;
+    this.visibleTocPanelItems = this.tocItems.slice(start, end);
+  }
+
+  onTocListScroll() {
+    if (!this.isTocVirtualized) {
+      return;
+    }
+    const listEl = this.tocListRef?.nativeElement;
+    if (listEl) {
+      this.updateTocVirtualSlice(listEl.scrollTop);
+    }
+  }
+
+  onTocEnter() {
+    this.isTocOpen = true;
+    this.syncActiveTickIndex();
+    this.centerTocListOnActive();
+  }
+
+  private centerTocListOnActive() {
+    const listEl = this.tocListRef?.nativeElement;
+    if (this.isTocVirtualized) {
+      const rowH = 31;
+      const listH = listEl?.clientHeight || 390;
+      const activeIdx = Math.min(Math.max(0, this.activeTocId), Math.max(0, this.tocItems.length - 1));
+      const targetTop = Math.max(
+        0,
+        Math.min(
+          Math.max(0, this.tocVirtualTotalHeight - listH),
+          Math.round(activeIdx * rowH - listH / 2 + rowH / 2),
+        ),
+      );
+      this.updateTocVirtualSlice(targetTop, true);
+      this.cdr.detectChanges();
+      if (listEl) {
+        listEl.scrollTop = targetTop;
+      }
+      return;
+    }
+    this.cdr.detectChanges();
+    this.zone.runOutsideAngular(() => {
+      requestAnimationFrame(() => {
+        const el = this.tocListRef?.nativeElement;
+        const activeBtn = el?.querySelector<HTMLElement>('.toc-item.active');
+        if (el && activeBtn) {
+          el.scrollTop = Math.max(0, activeBtn.offsetTop - el.clientHeight / 2 + activeBtn.offsetHeight / 2);
+        }
+      });
+    });
+  }
+
+  jumpTocList(mode: 'top' | 'current' | 'bottom', event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    const listEl = this.tocListRef?.nativeElement;
+    if (!listEl || !this.tocItems.length) {
+      return;
+    }
+    if (mode === 'current') {
+      this.centerTocListOnActive();
+      return;
+    }
+    const targetTop = mode === 'top' ? 0 : Math.max(0, this.tocVirtualTotalHeight - (listEl.clientHeight || 390));
+    if (this.isTocVirtualized) {
+      this.updateTocVirtualSlice(targetTop, true);
+      this.cdr.detectChanges();
+    }
+    listEl.scrollTop = targetTop;
+  }
+
+  onTocLeave() {
+    this.isTocOpen = false;
+  }
+
+  onSearchOverviewChange(overview: MarkdownSearchOverview | null) {
+    this.searchOverview = overview;
+    this.cdr.markForCheck();
+  }
+
+  onMinimapJumpToMatch(globalIdx: number) {
+    if (!this.markdownCompRef) {
+      return;
+    }
+    this.markdownCompRef.jumpToSearchMatch(globalIdx);
+    this.syncScrollMetrics(true);
+    this.zone.runOutsideAngular(() => {
+      requestAnimationFrame(() => this.syncScrollMetrics());
+    });
+    this.cdr.markForCheck();
+  }
+
+  onMinimapScrubToRatio(ratio: number) {
+    const scroller = this.previewContainerRef?.nativeElement;
+    if (!scroller) {
+      return;
+    }
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = Math.round(Math.min(1, Math.max(0, ratio)) * maxScroll);
+    this.syncScrollMetrics();
+  }
+
+  jumpToHeading(tocId: number) {
+    const scroller = this.previewContainerRef?.nativeElement;
+    if (!scroller || !this.markdownCompRef) {
+      return;
+    }
+    this.activeTocId = tocId;
+    this.markdownCompRef.scrollToTocHeading(tocId, scroller);
+    this.syncScrollMetrics();
+    this.zone.runOutsideAngular(() => {
+      requestAnimationFrame(() => this.syncScrollMetrics());
+    });
+  }
+
+  // 首先，创建一个用于覆盖层的函数
+  createOverlayWidget(editor: EditorInst, text: string) {
+    let overlayWidget = {
+      getId: function () {
+        return 'my.overlay.widget';
+      },
+      getDomNode: function () {
+        let domNode = document.createElement('div');
+        domNode.innerHTML = text;
+        domNode.style.color = '#999'; // 设置为你想要的颜色
+        domNode.style.position = 'absolute';
+        domNode.style.top = '160px'; // 根据需要调整位置
+        domNode.style.left = '70px'; // 根据需要调整位置
+        domNode.style.right = 'none'; // 根据需要调整位置
+        domNode.style.paddingTop = '20px'; // 根据需要调整位置
+        domNode.style.pointerEvents = 'none'; // 根据需要调整位置
+        return domNode;
+      },
+      getPosition: () => {
+        return {
+          preference: this.monacoApi?.editor.OverlayWidgetPositionPreference.TOP_CENTER ?? 1
+        };
+      }
+    };
+    editor.addOverlayWidget(overlayWidget);
+    return overlayWidget;
+  }
+
+
+  unsetEditorSearchKeyword() {
+    this.editorSearchMatches = [];
+    if (this.editor && this.decorationsCollection) {
+      this.decorationsCollection.clear();
+    }
+  }
+
+  setEditorSearchKeyword(searchKeyword: string = this.searchPanelService.keyword, revealMatch = false) {
+    this.unsetEditorSearchKeyword();
+    if (
+      !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
+        this.searchPanelService.searchMode === SEARCH_MODE.CONTENT)
+    ) {
+      return;
+    }
+
+    if (searchKeyword === "") {
+      this.searchPanelService.findKeywordMarkCount = 0;
+      this.searchPanelService.currentMatchIndex = 0;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (!this.editor) {
+      return;
+    }
+
+    const model = this.editor.getModel();
+    if (!model) {
+      return;
+    }
+    const matches = model.findMatches(searchKeyword, false, false, false, null, false);
+    this.editorSearchMatches = matches;
+    this.searchPanelService.findKeywordMarkCount = matches.length;
+    if (matches.length === 0 || this.searchPanelService.currentMatchIndex >= matches.length || this.searchPanelService.currentMatchIndex < 0) {
+      this.searchPanelService.currentMatchIndex = 0;
+    }
+    this.applyEditorMatchDecorations(revealMatch);
+    this.cdr.markForCheck();
+  }
+
+  private applyEditorMatchDecorations(revealActive: boolean) {
+    if (!this.editor) {
+      return;
+    }
+    const activeIdx = this.searchPanelService.currentMatchIndex;
+    const overviewLane = this.monacoApi?.editor.OverviewRulerLane.Full ?? 7;
+    const decorations: IModelDeltaDecoration[] = this.editorSearchMatches.map((match, idx) => {
+      const isCur = idx === activeIdx;
+      return {
+        range: match.range,
+        options: {
+          className: isCur
+            ? 'search-keyword-highlight search-keyword-highlight-current'
+            : 'search-keyword-highlight',
+          overviewRuler: {
+            color: isCur ? '#FFF0C2' : 'rgba(255, 174, 53, 0.82)',
+            position: overviewLane,
+          },
+        },
+      };
+    });
+
+    if (this.decorationsCollection) {
+      this.decorationsCollection.set(decorations);
+    } else {
+      this.decorationsCollection = this.editor.createDecorationsCollection(decorations);
+    }
+
+    if (revealActive && this.editorSearchMatches.length > 0) {
+      const target = this.editorSearchMatches[activeIdx] || this.editorSearchMatches[0];
+      if (target) {
+        this.editor.revealRangeInCenter(target.range, this.monacoApi?.editor.ScrollType.Smooth ?? 0);
+      }
+    }
+  }
+
+  private stepEditorSearchMatch() {
+    if (
+      !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
+        this.searchPanelService.searchMode === SEARCH_MODE.CONTENT &&
+        this.editor &&
+        this.editorSearchMatches.length > 0)
+    ) {
+      return;
+    }
+    this.applyEditorMatchDecorations(true);
+    this.cdr.markForCheck();
+  }
+
+  resizeEditorLayout() {
+    requestAnimationFrame(() => {
+      this.editor && this.editor.layout();
+    });
+  }
+
+  async createEditor() {
+    if (!this.editorContainer) {
+      return;
+    }
+
+    if (this.editor) {
+      const desired = this.noteItem?.content ?? '';
+      this.editorSyncedNoteId = this.noteItem?.id ?? null;
+      this.editorSyncedContent = desired;
+      this.editor.setValue(desired);
+      if (this.placeholderWidget && desired.length) {
+        this.editor.removeOverlayWidget(this.placeholderWidget);
+        this.placeholderWidget = null;
+      }
+      return;
+    }
+
+    if (this.editorCreatingPromise) {
+      return this.editorCreatingPromise;
+    }
+
+    this.editorCreatingPromise = (async () => {
+      const monaco = await loadMonaco();
+      this.monacoApi = monaco;
+      if (!this.editorContainer || this.editor) {
+        return;
+      }
+
+      (monaco.languages as any).typescript?.typescriptDefaults?.setDiagnosticsOptions({
+        noSemanticValidation: true,
+        noSyntaxValidation: true
+      });
+
+      (monaco.languages as any).typescript?.javascriptDefaults?.setDiagnosticsOptions({
+        noSemanticValidation: true,
+        noSyntaxValidation: true,
+      });
+
+      (monaco.languages as any).css?.scssDefaults?.setOptions({
+        validate: false
+      });
+
+      (monaco.languages as any).css?.lessDefaults?.setOptions({
+        validate: false
+      });
+
+      monaco.editor.defineTheme('myCustomTheme', {
+        base: 'vs-dark',
+        inherit: true,
+        rules: [],
+        colors: {
+          'editor.background': '#15171E',
+          'editor.lineHighlightBackground': '#1D202A',
+          'editor.lineHighlightBorder': '#00000000',
+          'editorLineNumber.foreground': '#465063',
+          'editorLineNumber.activeForeground': '#8FA3BE',
+          'editorWhitespace.foreground': '#323846',
+          'scrollbarSlider.background': '#FFFFFF14',
+          'scrollbarSlider.hoverBackground': '#FFFFFF24',
+          'scrollbarSlider.activeBackground': '#FFFFFF30',
+        }
+      });
+
+      monaco.editor.setTheme('myCustomTheme');
+
+      const initialContent = this.noteItem?.content ?? '';
+      this.editorSyncedNoteId = this.noteItem?.id ?? null;
+      this.editorSyncedContent = initialContent;
+
+      this.editor = monaco.editor.create(this.editorContainer.nativeElement, {
+        value: initialContent,
+        language: 'markdown',
+        theme: 'myCustomTheme',
+        dragAndDrop: true,
+        wordWrap: "on",
+        renderWhitespace: 'none',
+        renderLineHighlight: 'line',
+        renderFinalNewline: 'dimmed',
+        minimap: {enabled: false},
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
+        scrollBeyondLastLine: false,
+        glyphMargin: false,
+        folding: false,
+        lineNumbersMinChars: 3,
+        lineDecorationsWidth: 8,
+        fontSize: 15,
+        lineHeight: 27,
+        automaticLayout: false,
+        dropIntoEditor: {
+          enabled: true
+        },
+        padding: {
+          top: 72,
+          bottom: 120,
+        },
+        unicodeHighlight: {
+          ambiguousCharacters: false,
+        },
+      });
+
+      this.zone.runOutsideAngular(() => {
+        this.editor!.onDidScrollChange((e) => {
+          if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
+            return;
+          }
+          const top = Math.max(0, e.scrollTop);
+          const delta = top - this.editorLastScrollTop;
+          this.editorLastScrollTop = top;
+
+          let nextAutoHide = this.noteService.isTopBarAutoHidden;
+          if (top <= 42) {
+            this.editorScrollAccum = 0;
+            nextAutoHide = false;
+          } else if (delta > 0) {
+            this.editorScrollAccum = Math.max(0, this.editorScrollAccum) + delta;
+            if (top > 76 && this.editorScrollAccum > 24) {
+              nextAutoHide = true;
+            }
+          } else if (delta < 0) {
+            this.editorScrollAccum = Math.min(0, this.editorScrollAccum) + delta;
+            if (this.editorScrollAccum < -18) {
+              nextAutoHide = false;
+            }
+          }
+
+          const nextScrolled = top > 18;
+          if (nextAutoHide !== this.noteService.isTopBarAutoHidden || nextScrolled !== this.isEditorScrolledDown) {
+            this.zone.run(() => {
+              this.isEditorScrolledDown = nextScrolled;
+              this.noteService.setTopBarAutoHidden(nextAutoHide);
+              this.cdr.markForCheck();
+            });
+          }
+        });
+      });
+
+      this.editorToolService.loadActions(this.editor, monaco);
+
+      const placeholderText = "Start typing your journal entry...";
+      if (!initialContent.length) {
+        this.placeholderWidget = this.createOverlayWidget(this.editor, placeholderText);
+      }
+
+      this.editorService.editorInst = this.editor;
+      this.editor.onDidChangeModelContent((event) => {
+        const model = this.editor!.getModel();
+        const currentValue = model ? model.getValue() : '';
+        if (currentValue.length === 0) {
+          if (!this.placeholderWidget) {
+            this.placeholderWidget = this.createOverlayWidget(this.editor!, placeholderText);
+          }
+        } else if (this.placeholderWidget) {
+          this.editor!.removeOverlayWidget(this.placeholderWidget);
+          this.placeholderWidget = null;
+        }
+
+        if (!event.isFlush && this.noteItem) {
+          const fromRemote = Boolean(this.noteCollab?.isApplyingRemote);
+          this.noteItem.content = currentValue;
+          this.editorSyncedNoteId = this.noteItem.id ?? null;
+          this.editorSyncedContent = currentValue;
+          if (!fromRemote) {
+            this.noteCollab?.handleLocalMonacoChange(event);
+          }
+          this.scheduleEditorSave(this.noteItem, currentValue);
+          this.setEditorSearchKeyword(this.searchPanelService.keyword, false);
+        }
+      });
+
+      const domNode = this.editor.getDomNode();
+
+      const onEditorPaste = async (ev: ClipboardEvent) => {
+        const items = ev.clipboardData?.items;
+        if (!items || !items.length) {
+          return;
+        }
+        const imageFiles: File[] = [];
+        const stamp = Date.now();
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.kind === 'file' && item.type.startsWith('image/')) {
+            const rawFile = item.getAsFile();
+            if (!rawFile) {
+              continue;
+            }
+            const ext = (rawFile.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            const namedFile = (!rawFile.name || rawFile.name === 'image.png')
+              ? new File([rawFile], `paste-${stamp}${imageFiles.length > 0 ? '-' + (imageFiles.length + 1) : ''}.${ext}`, {type: rawFile.type})
+              : rawFile;
+            imageFiles.push(namedFile);
+          }
+        }
+        if (!imageFiles.length) {
+          return;
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
+        const savedFiles = await this.imagePanelManageService.uploadImageFiles(imageFiles);
+        if (savedFiles.length) {
+          this.editorService.fileListToInsertImageList(savedFiles);
+          this.editor?.focus();
+        }
+      };
+      domNode!.addEventListener('paste', onEditorPaste, true);
+      this.unbindEditorPaste = () => domNode?.removeEventListener('paste', onEditorPaste, true);
+
+      domNode!.ondrop = async (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+
+        const dragData = ev.dataTransfer?.getData('txt');
+
+        if (dragData) {
+          let data: any = {};
+          try {
+            data = JSON.parse(dragData);
+          } catch (err) {
+            console.log('err', err)
+          }
+
+          if (data['name'] && data['hash']) {
+            this.editorService.insertImage(data['hash'], data['name']);
+            this.editor?.updateOptions({readOnly: true});
+            setTimeout(() => {
+              this.editor?.updateOptions({readOnly: false});
+            }, 100)
+          }
+        }
+
+
+        if (ev.dataTransfer && ev.dataTransfer?.files && ev.dataTransfer.files.length > 0) {
+          if (this.readerService.hasMarkdownFile(ev.dataTransfer.files)) {
+            this.zone.run(() => {
+              void this.readerService.openFromDroppedFiles(ev.dataTransfer!.files);
+            });
+            return;
+          }
+          this.editorService.fileListToInsertImageList(await this.imagePanelManageService.uploadFileHandle(ev.dataTransfer?.files));
+        }
+      }
+
+      this.unListenRef = await listen(TauriEvent.WINDOW_RESIZED, () => {
+        this.updateStageMaxRadius();
+        this.resizeEditorLayout();
+      });
+    })();
+
+    try {
+      await this.editorCreatingPromise;
+    } finally {
+      this.editorCreatingPromise = null;
+    }
+  }
+
+  async onInlineTitleRename(newTitle: string) {
+    if (this.isTrashNote || !this.noteItem?.id) {
+      return;
+    }
+    const trimmed = newTitle.trim();
+    if (!trimmed || trimmed === this.noteItem.title) {
+      return;
+    }
+    const id = this.noteItem.id;
+    const prevTitle = this.noteItem.title || '';
+    const curContent = this.noteItem.content || '';
+    const now = Date.now();
+    this.title = trimmed;
+    this.noteItem.title = trimmed;
+    this.noteItem.updateDate = now;
+    this.noteCollab?.applyLocalTitle(trimmed);
+    const yjsStateB64 =
+      this.noteCollab?.exportYjsStateB64() ||
+      advanceOfflineNoteYjsState(
+        this.noteItem.yjsStateB64,
+        prevTitle,
+        curContent,
+        trimmed,
+        curContent,
+      );
+    this.noteItem.yjsStateB64 = yjsStateB64;
+    await db.update('note', id, {title: trimmed, updateDate: now, yjsStateB64});
+    await this.noteService.setByIdNoteItem(id, {title: trimmed, updateDate: now, yjsStateB64});
+    this.noteService.noteTitleUpdatedEvent.emit({id, title: trimmed, updateDate: now});
+    this.asyncNoteToMainThreadService.update(this.noteItem);
+    this.noteIndexCollab.publishUpsert(this.noteItem, false);
+    this.cdr.markForCheck();
+  }
+
+  onPreviewMarkdownMutate(nextMarkdown: string) {
+    if (this.isTrashNote || !this.noteItem) {
+      return;
+    }
+    this.noteItem.content = nextMarkdown;
+    this.noteCollab?.applyLocalContentSnapshot(nextMarkdown);
+    if (this.editor && this.editorSyncedNoteId === this.noteItem.id) {
+      this.editorSyncedContent = nextMarkdown;
+      this.editor.setValue(nextMarkdown);
+    }
+    this.scheduleEditorSave(this.noteItem, nextMarkdown);
+  }
+
+  onJumpToEditLine(payload: { line: number; clientX: number; clientY: number }) {
+    if (this.isTrashNote || !this.noteItem) {
+      return;
+    }
+    this.pendingJumpLine = Math.max(1, Math.floor(payload.line));
+    if (this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
+      this.syncEditorWithCurrentNote(true);
+    } else {
+      this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT, {
+        clientX: payload.clientX,
+        clientY: payload.clientY,
+      });
+    }
+  }
+
+  async generateTags(note_hash: string, content: string) {
+
+    const payload = {
+      note_hash,
+      content: this.markdownService.getPlaintext(`${content}`).replace(/#/g, '')
+    }
+
+    Invoke.send<any, any>('note_tags_generate_tags', payload).then((response) => {
+      const [err, data] = response;
+    });
+  }
+
+
+  generateTagsTimer: any = null;
+  private pendingSaveTarget: { note: NoteItem; content: string } | null = null;
+
+  private scheduleEditorSave(note: NoteItem, content: string) {
+    this.pendingSaveTarget = {note, content};
+    clearTimeout(this.saveDebounceTimer);
+    this.saveDebounceTimer = setTimeout(() => {
+      this.flushPendingEditorSave();
+    }, 200);
+  }
+
+  private flushPendingEditorSave() {
+    clearTimeout(this.saveDebounceTimer);
+    this.saveDebounceTimer = null;
+    const pending = this.pendingSaveTarget;
+    if (!pending) {
+      return;
+    }
+    this.pendingSaveTarget = null;
+    this.persistNoteContent(pending.note, pending.content);
+  }
+
+  async persistNoteContent(targetNote: NoteItem, content: string, explicitYjsStateB64?: string) {
+    const {desc, thumbHash} = await this.markdownService.getInfo(content);
+    const curTitle = targetNote.title || '';
+    const prevContent = targetNote.content || '';
+    const activeCollabYjs =
+      this.noteCollab && this.noteCollab.noteHash === (targetNote.hash || '').trim()
+        ? this.noteCollab.exportYjsStateB64()
+        : null;
+    const yjsStateB64 =
+      explicitYjsStateB64 ||
+      activeCollabYjs ||
+      advanceOfflineNoteYjsState(
+        targetNote.yjsStateB64,
+        curTitle,
+        prevContent,
+        curTitle,
+        content,
+      );
+
+    const payload: NoteItem = {
+      content,
+      contentHash: HashUtil.get(content),
+      desc,
+      thumbHash,
+      updateDate: Date.now(),
+      yjsStateB64,
+    };
+
+    if (!targetNote.hash || !targetNote.hash.trim()) {
+      payload.hash = HashUtil.create();
+    }
+
+    await db.update('note', targetNote.id!, payload);
+    this.asyncNoteToMainThreadService.update({
+      ...targetNote,
+      ...payload
+    });
+    await this.noteService.setByIdNoteItem(targetNote.id!, payload);
+    targetNote.content = content;
+    targetNote.desc = desc;
+    targetNote.thumbHash = thumbHash;
+    targetNote.yjsStateB64 = yjsStateB64;
+    if (payload.hash) {
+      targetNote.hash = payload.hash;
+    }
+
+    clearTimeout(this.generateTagsTimer);
+    this.generateTagsTimer = setTimeout(() => {
+      if (targetNote.hash && content) {
+        this.generateTags(targetNote.hash, content);
+      }
+    }, 600);
+  }
+
+  private stopNoteCollab(): void {
+    this.noteCollab?.destroy();
+    this.noteCollab = null;
+    this.collabPeers = [];
+    this.collabStatus = null;
+  }
+
+  private startNoteCollab(note: NoteItem): void {
+    const hash = (note.hash || '').trim();
+    if (this.isTrashNote || !hash) {
+      this.stopNoteCollab();
+      return;
+    }
+    if (this.noteCollab?.noteHash === hash) {
+      if (this.editor && this.monacoApi) {
+        this.noteCollab.attachMonaco(this.editor, this.monacoApi);
+      }
+      return;
+    }
+
+    this.stopNoteCollab();
+    const adapter = new NoteCollabAdapter(
+      this.collabManager,
+      hash,
+      note.title || '',
+      note.content || '',
+      {
+        onStatusChange: (status) => {
+          this.zone.run(() => {
+            this.collabStatus = status;
+            this.cdr.markForCheck();
+          });
+        },
+        onPeersChange: (peers) => {
+          this.zone.run(() => {
+            this.collabPeers = peers;
+            this.cdr.markForCheck();
+          });
+        },
+        onRemoteContent: (nextContent) => {
+          this.zone.run(() => {
+            if (!this.noteItem || this.noteItem.hash !== hash) return;
+            this.noteItem.content = nextContent;
+            this.editorSyncedContent = nextContent;
+            this.scheduleEditorSave(this.noteItem, nextContent);
+            this.cdr.markForCheck();
+          });
+        },
+        onRemoteTitle: (nextTitle) => {
+          this.zone.run(() => {
+            if (!this.noteItem || this.noteItem.hash !== hash || !this.noteItem.id) return;
+            const trimmed = nextTitle.trim();
+            if (!trimmed || trimmed === this.noteItem.title) return;
+            const now = Date.now();
+            this.title = trimmed;
+            this.noteItem.title = trimmed;
+            this.noteItem.updateDate = now;
+            const yjsStateB64 = this.noteCollab?.exportYjsStateB64() || undefined;
+            if (yjsStateB64) {
+              this.noteItem.yjsStateB64 = yjsStateB64;
+            }
+            void db.update('note', this.noteItem.id, { title: trimmed, updateDate: now, ...(yjsStateB64 ? { yjsStateB64 } : {}) });
+            void this.noteService.setByIdNoteItem(this.noteItem.id, { title: trimmed, updateDate: now, ...(yjsStateB64 ? { yjsStateB64 } : {}) });
+            this.noteService.noteTitleUpdatedEvent.emit({ id: this.noteItem.id, title: trimmed, updateDate: now });
+            this.asyncNoteToMainThreadService.update(this.noteItem);
+            this.cdr.markForCheck();
+          });
+        },
+        onPersistNeeded: (_t, content, yjsStateB64) => {
+          this.zone.run(() => {
+            if (this.noteItem && this.noteItem.hash === hash) {
+              if (yjsStateB64) {
+                this.noteItem.yjsStateB64 = yjsStateB64;
+              }
+              this.scheduleEditorSave(this.noteItem, content);
+            }
+          });
+        },
+      },
+      note.yjsStateB64,
+    );
+
+    this.noteCollab = adapter;
+    if (this.editor && this.monacoApi) {
+      adapter.attachMonaco(this.editor, this.monacoApi);
+    }
+    void adapter.start();
+  }
+
+  public jumpToCollabPeer(peer: NoteCollabPeerView): void {
+    if (!this.noteItem || this.isTrashNote) return;
+    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
+      this.pendingJumpLine = Math.max(1, peer.line);
+      this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT);
+    } else {
+      this.noteCollab?.revealPeer(peer.peerId);
+    }
+  }
+
+  ngOnDestroy() {
+    this.stopNoteCollab();
+    this.cancelActiveRipple();
+    clearTimeout(this.idleWarmupTimer);
+    clearTimeout(this.layoutSettleTimer);
+    this.flushPendingEditorSave();
+    clearTimeout(this.generateTagsTimer);
+    if (this.scrollRafId) {
+      cancelAnimationFrame(this.scrollRafId);
+      this.scrollRafId = 0;
+    }
+    this.unbindPreviewScroll?.();
+    this.unbindEditorPaste?.();
+    this.subs.unsubscribe();
+    this.unsetEditorSearchKeyword();
+    this.unListenRef && this.unListenRef();
+    const editorModel = this.editor?.getModel();
+    this.editor?.dispose();
+    editorModel?.dispose();
+    this.editor = undefined;
+    this.editorSyncedNoteId = null;
+    this.editorSyncedContent = null;
+    this.noteItem = null;
+  }
+
+  openDiffFromOrigin(origin: CdkOverlayOrigin) {
+    this.activeDiffOrigin = origin;
+    if (this.isOpenDiffContentPanel) {
+      return;
+    }
+    this.isOpenDiffContentPanel = true;
+  }
+
+  async searchDiffHandle() {
+    if (this.isOpenDiffContentPanel) {
+      return;
+    }
+    this.isOpenDiffContentPanel = true;
+  }
+
+  protected readonly CONTENT_MODE = CONTENT_MODE;
+}

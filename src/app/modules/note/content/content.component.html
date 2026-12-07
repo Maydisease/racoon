@@ -1,0 +1,184 @@
+<div class="content-wrap">
+  <span class="diff-origin-anchor" #fallbackDiffTrigger="cdkOverlayOrigin" cdkOverlayOrigin></span>
+
+  <div
+    #progressTrackRef
+    class="reading-progress-track"
+    [class.visible]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW && showReadingProgress"
+  >
+    <div #progressBarRef class="reading-progress-bar"></div>
+    <div #progressTipRef class="reading-progress-tip"></div>
+  </div>
+
+  <div #contentStageRef class="container" [class.is-aperture-running]="isApertureRunning">
+    <div
+      class="edge-mist edge-mist-top"
+      [class.is-edit-mist]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT"
+      [class.visible]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW ? isScrolledDown : isEditorScrolledDown"
+    ></div>
+
+    <div
+      class="edge-mist edge-mist-bottom"
+      *ngIf="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+      [class.visible]="hasMoreBelow"
+    ></div>
+
+    <aside
+      class="toc-rail"
+      *ngIf="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW && tocItems.length >= 2"
+      [class.is-open]="isTocOpen"
+      [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
+      (mouseenter)="onTocEnter()"
+      (mouseleave)="onTocLeave()"
+    >
+      <div class="toc-rail-collapsed">
+        <div class="toc-rail-visual">
+          <div class="toc-ticks">
+            <span
+              *ngFor="let item of visibleTocTicks; let idx = index"
+              class="toc-tick"
+              [class.level-1]="item.level === 1"
+              [class.level-2]="item.level === 2"
+              [class.level-3]="item.level >= 3"
+              [class.passed]="idx < activeTickIndex"
+              [class.active]="idx === activeTickIndex"
+            ></span>
+          </div>
+          <div #tocRailTrackRef class="toc-progress-track">
+            <div #tocRailFillRef class="toc-progress-fill"></div>
+            <div #tocRailDotRef class="toc-progress-dot"></div>
+          </div>
+        </div>
+        <span class="toc-rail-percent" [class.visible]="showReadingProgress">{{ readingPercentLabel }}</span>
+      </div>
+
+      <div class="toc-panel">
+        <div class="toc-panel-head">
+          <span class="toc-title">
+            目录大纲<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
+          </span>
+          <span class="toc-percent">{{ readingPercentLabel }}</span>
+        </div>
+        <div #tocListRef class="toc-list" [class.is-virtual]="isTocVirtualized" (scroll)="onTocListScroll()">
+          <ng-container *ngIf="isTocVirtualized; else flatContentTocTpl">
+            <div class="toc-virtual-spacer" [style.height.px]="tocVirtualTotalHeight">
+              <div
+                class="toc-virtual-viewport"
+                [style.transform]="'translate3d(0,' + tocVirtualOffsetY + 'px,0)'"
+              >
+                <button
+                  type="button"
+                  class="toc-item"
+                  *ngFor="let item of visibleTocPanelItems; trackBy: trackTocItem"
+                  [class.level-1]="item.level === 1"
+                  [class.level-2]="item.level === 2"
+                  [class.level-3]="item.level >= 3"
+                  [class.active]="item.id === activeTocId"
+                  (click)="jumpToHeading(item.id)"
+                >
+                  <span class="toc-item-bar"></span>
+                  <span class="toc-item-text">{{ item.text }}</span>
+                </button>
+              </div>
+            </div>
+          </ng-container>
+          <ng-template #flatContentTocTpl>
+            <button
+              type="button"
+              class="toc-item"
+              *ngFor="let item of visibleTocPanelItems; trackBy: trackTocItem"
+              [class.level-1]="item.level === 1"
+              [class.level-2]="item.level === 2"
+              [class.level-3]="item.level >= 3"
+              [class.active]="item.id === activeTocId"
+              (click)="jumpToHeading(item.id)"
+            >
+              <span class="toc-item-bar"></span>
+              <span class="toc-item-text">{{ item.text }}</span>
+            </button>
+          </ng-template>
+        </div>
+        <div class="toc-panel-foot" *ngIf="isTocVirtualized">
+          <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">顶部</button>
+          <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">定位当前</button>
+          <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">底部</button>
+        </div>
+      </div>
+    </aside>
+
+    <div
+      #editorWrapperRef
+      class="editor-container"
+      [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT && !deferEditReveal"
+      [class.no-iris]="suppressIrisTransition"
+      [class.is-wide]="noteService.readingWidth === 'wide'"
+    >
+      <div class="editor" #editorContainer></div>
+    </div>
+
+    <!-- 实时协同在线感知条（直角标签，仅当其他设备同时打开此笔记时显示） -->
+    <div class="collab-presence-dock" *ngIf="collabPeers.length > 0">
+      <button
+        type="button"
+        class="collab-peer-pill"
+        [class.is-typing]="peer.status === 'typing'"
+        [style.--rc-peer-color]="peer.color"
+        *ngFor="let peer of collabPeers"
+        [title]="'点击定位到 ' + peer.deviceName + ' 所在第 ' + peer.line + ' 行'"
+        (click)="jumpToCollabPeer(peer)"
+      >
+        <span class="cpp-sq" [style.background]="peer.color"></span>
+        <span class="cpp-name">{{ peer.deviceName }}</span>
+        <span class="cpp-line">L{{ peer.line }}</span>
+        <span class="cpp-meta">{{ peer.status === 'typing' ? '输入中' : '查看中' }}</span>
+      </button>
+    </div>
+    <search-minimap
+      #searchMinimapRef
+      *ngIf="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+      [overview]="searchOverview"
+      [scrollRatio]="currentScrollRatio"
+      [viewportRatio]="currentViewportRatio"
+      (jumpToMatch)="onMinimapJumpToMatch($event)"
+      (scrubToRatio)="onMinimapScrubToRatio($event)"
+    ></search-minimap>
+
+    <div
+      #previewContainerRef
+      class="preview-container"
+      [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW && !isApertureRunning"
+      [class.has-lightbox]="noteService.isImageLightboxOpen"
+      [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
+    >
+      <markdown-component
+        #markdownCompRef
+        [noteId]="noteItem?.id"
+        [noteItem]="noteItem"
+        [markdown]="noteItem?.content!"
+        [title]="title"
+        [readonlyNote]="isTrashNote"
+        [active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+        (diffClick)="openDiffFromOrigin($event)"
+        (tocChange)="onTocChange($event)"
+        (titleRename)="onInlineTitleRename($event)"
+        (jumpToEditLine)="onJumpToEditLine($event)"
+        (markdownMutate)="onPreviewMarkdownMutate($event)"
+        (searchOverviewChange)="onSearchOverviewChange($event)"
+      ></markdown-component>
+    </div>
+  </div>
+</div>
+
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOffsetY]="10"
+  [cdkConnectedOverlayOrigin]="activeDiffOrigin || fallbackDiffTrigger"
+  [cdkConnectedOverlayOpen]="isOpenDiffContentPanel"
+>
+  <diff-content-panel
+    #diffContentPanelRef
+    (closeEvent)="isOpenDiffContentPanel = false"
+    [noteItem]="noteItem"
+    [target]="diffList"/>
+</ng-template>

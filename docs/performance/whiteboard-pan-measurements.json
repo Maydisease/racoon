@@ -1,0 +1,2951 @@
+{
+  "checkpoint": "a41d6228e73a43eb634c912de77e21e4f47e1a29",
+  "runs": {
+    "before": {
+      "builtin-diagram": {
+        "displayRefresh": false,
+        "fixture": "diagram",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 16,
+          "dpr": 2,
+          "height": 1228,
+          "nodes": 16,
+          "transform": "translate(699px, 430px) scale(0.84)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 638.5600000000001
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.75449131479324,
+                "frames": 293,
+                "maxMs": 17.83841708675027,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.590291978791356
+              },
+              "cards": {
+                "fps": 58.90979689224065,
+                "frames": 161,
+                "maxMs": 28.217583196237683,
+                "over20Ms": 25,
+                "over33Ms": 0,
+                "p95Ms": 26.42449992708862
+              },
+              "motion": {
+                "fps": 58.90979689224065,
+                "frames": 161,
+                "maxMs": 28.217583196237683,
+                "over20Ms": 25,
+                "over33Ms": 0,
+                "p95Ms": 26.42449992708862
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 59.98659517426273,
+              "frames": 180,
+              "maxMs": 20.000000000000018,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 17.999999999999794
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010170419700444,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.42367447383876,
+                "frames": 292,
+                "maxMs": 18.274666042998433,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.329291854053736
+              },
+              "cards": {
+                "fps": 59.44242726315665,
+                "frames": 162,
+                "maxMs": 27.67958282493055,
+                "over20Ms": 22,
+                "over33Ms": 0,
+                "p95Ms": 26.103459065780044
+              },
+              "motion": {
+                "fps": 59.44242726315665,
+                "frames": 162,
+                "maxMs": 27.67958282493055,
+                "over20Ms": 22,
+                "over33Ms": 0,
+                "p95Ms": 26.103459065780044
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.006704659738524,
+              "frames": 180,
+              "maxMs": 20.000000000000462,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 17.999999999999794
+            },
+            "repeatNumber": 1,
+            "seconds": 3.000423208111897,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.6449426096269,
+                "frames": 287,
+                "maxMs": 18.875624984502792,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.534958077594638
+              },
+              "cards": {
+                "fps": 57.249709276932144,
+                "frames": 157,
+                "maxMs": 37.68816706724465,
+                "over20Ms": 25,
+                "over33Ms": 2,
+                "p95Ms": 26.714832987636328
+              },
+              "motion": {
+                "fps": 57.249709276932144,
+                "frames": 157,
+                "maxMs": 37.68816706724465,
+                "over20Ms": 25,
+                "over33Ms": 2,
+                "p95Ms": 26.714832987636328
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.28131279303418,
+              "frames": 181,
+              "maxMs": 19.000000000000128,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.000000000001236
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001068582991138,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.36648490848238,
+                "frames": 289,
+                "maxMs": 17.69545814022422,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.370875105261803
+              },
+              "cards": {
+                "fps": 54.51138243134246,
+                "frames": 149,
+                "maxMs": 38.8500839471817,
+                "over20Ms": 37,
+                "over33Ms": 6,
+                "p95Ms": 28.789832955226302
+              },
+              "motion": {
+                "fps": 54.51138243134246,
+                "frames": 149,
+                "maxMs": 38.8500839471817,
+                "over20Ms": 37,
+                "over33Ms": 6,
+                "p95Ms": 28.789832955226302
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.18054162487463,
+              "frames": 181,
+              "maxMs": 19.999999999999574,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0008839999791235,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.57691096098223,
+                "frames": 286,
+                "maxMs": 22.81933301128447,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 12.179957935586572
+              },
+              "cards": {
+                "fps": 59.273451991622544,
+                "frames": 162,
+                "maxMs": 30.124957906082273,
+                "over20Ms": 34,
+                "over33Ms": 0,
+                "p95Ms": 26.218042010441422
+              },
+              "motion": {
+                "fps": 59.273451991622544,
+                "frames": 162,
+                "maxMs": 30.124957906082273,
+                "over20Ms": 34,
+                "over33Ms": 0,
+                "p95Ms": 26.218042010441422
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.020006668889586,
+              "frames": 181,
+              "maxMs": 21.999999999998465,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 3,
+            "seconds": 3.000841249944642,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 101.36822553569492,
+                "frames": 278,
+                "maxMs": 19.541834015399218,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 17.287292052060366
+              },
+              "cards": {
+                "fps": 56.00901240224845,
+                "frames": 153,
+                "maxMs": 40.18966690637171,
+                "over20Ms": 34,
+                "over33Ms": 9,
+                "p95Ms": 35.05429206416011
+              },
+              "motion": {
+                "fps": 56.00901240224845,
+                "frames": 153,
+                "maxMs": 40.18966690637171,
+                "over20Ms": 34,
+                "over33Ms": 9,
+                "p95Ms": 35.05429206416011
+              }
+            },
+            "endTransform": "translate3d(699px, 430px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 59.926347505858686,
+              "frames": 180,
+              "maxMs": 19.999999999999574,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.000000000003013
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001074875006452,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 430px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1228
+        ]
+      },
+      "builtin-dense": {
+        "displayRefresh": false,
+        "fixture": "dense",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 0,
+          "dpr": 2,
+          "height": 1229,
+          "nodes": 1000,
+          "transform": "translate(987px, 590px) scale(0.84)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 639.08
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.01853991722554,
+                "frames": 288,
+                "maxMs": 17.2884170897305,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.070416007190943
+              },
+              "cards": {
+                "fps": 59.87335583759519,
+                "frames": 163,
+                "maxMs": 53.34291700273752,
+                "over20Ms": 31,
+                "over33Ms": 1,
+                "p95Ms": 26.603000005707145
+              },
+              "motion": {
+                "fps": 59.87335583759519,
+                "frames": 163,
+                "maxMs": 53.34291700273752,
+                "over20Ms": 31,
+                "over33Ms": 1,
+                "p95Ms": 26.603000005707145
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.12024048096192,
+              "frames": 181,
+              "maxMs": 36.99999999999992,
+              "over20Ms": 1,
+              "over33Ms": 1,
+              "p95Ms": 17.999999999999794
+            },
+            "repeatNumber": 1,
+            "seconds": 3.000137000111863,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 358
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 103.44982545072601,
+                "frames": 283,
+                "maxMs": 19.580458058044314,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.703000102192163
+              },
+              "cards": {
+                "fps": 58.007179959340355,
+                "frames": 158,
+                "maxMs": 75.9954999666661,
+                "over20Ms": 33,
+                "over33Ms": 3,
+                "p95Ms": 27.70133293233812
+              },
+              "motion": {
+                "fps": 58.007179959340355,
+                "frames": 158,
+                "maxMs": 75.9954999666661,
+                "over20Ms": 33,
+                "over33Ms": 3,
+                "p95Ms": 27.70133293233812
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 59.51186894015378,
+              "frames": 179,
+              "maxMs": 70.00000000000028,
+              "over20Ms": 1,
+              "over33Ms": 1,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010752498637885,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 355
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.03334291755037,
+                "frames": 291,
+                "maxMs": 18.433541990816593,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.010250007733703
+              },
+              "cards": {
+                "fps": 58.87797168534143,
+                "frames": 161,
+                "maxMs": 36.940166959539056,
+                "over20Ms": 24,
+                "over33Ms": 2,
+                "p95Ms": 25.38395789451897
+              },
+              "motion": {
+                "fps": 58.87797168534143,
+                "frames": 161,
+                "maxMs": 36.940166959539056,
+                "over20Ms": 24,
+                "over33Ms": 2,
+                "p95Ms": 25.38395789451897
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.16042780748665,
+              "frames": 181,
+              "maxMs": 19.000000000000128,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0005835827905685,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 108.0477834971427,
+                "frames": 296,
+                "maxMs": 17.540749860927463,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 10.904124937951565
+              },
+              "cards": {
+                "fps": 58.075482368709935,
+                "frames": 159,
+                "maxMs": 38.41345803812146,
+                "over20Ms": 21,
+                "over33Ms": 4,
+                "p95Ms": 27.459000004455447
+              },
+              "motion": {
+                "fps": 58.075482368709935,
+                "frames": 159,
+                "maxMs": 38.41345803812146,
+                "over20Ms": 21,
+                "over33Ms": 4,
+                "p95Ms": 27.459000004455447
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.200668896321105,
+              "frames": 181,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0010847500525415,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.78207595845139,
+                "frames": 287,
+                "maxMs": 23.18387501873076,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 12.153625022619963
+              },
+              "cards": {
+                "fps": 59.38255058002617,
+                "frames": 162,
+                "maxMs": 37.91545890271664,
+                "over20Ms": 24,
+                "over33Ms": 1,
+                "p95Ms": 27.10762503556907
+              },
+              "motion": {
+                "fps": 59.38255058002617,
+                "frames": 162,
+                "maxMs": 37.91545890271664,
+                "over20Ms": 24,
+                "over33Ms": 1,
+                "p95Ms": 27.10762503556907
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.120240480961925,
+              "frames": 181,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.000000000003013
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010510000865906,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 107.83771191121369,
+                "frames": 296,
+                "maxMs": 17.988167004659772,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.165625182911754
+              },
+              "cards": {
+                "fps": 58.178237774626545,
+                "frames": 159,
+                "maxMs": 36.86579084023833,
+                "over20Ms": 24,
+                "over33Ms": 3,
+                "p95Ms": 27.336624916642904
+              },
+              "motion": {
+                "fps": 58.178237774626545,
+                "frames": 159,
+                "maxMs": 36.86579084023833,
+                "over20Ms": 24,
+                "over33Ms": 3,
+                "p95Ms": 27.336624916642904
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.200668896321105,
+              "frames": 181,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010680409613997,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1229
+        ]
+      },
+      "builtin-overview": {
+        "displayRefresh": false,
+        "fixture": "overview",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 0,
+          "dpr": 2,
+          "height": 1229,
+          "nodes": 1000,
+          "transform": "translate(987px, 590px) scale(0.3)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 639.08
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 109.0706987473255,
+                "frames": 299,
+                "maxMs": 13.442709110677242,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 10.580833069980145
+              },
+              "cards": {
+                "fps": 59.86375852501673,
+                "frames": 164,
+                "maxMs": 28.03662489168346,
+                "over20Ms": 18,
+                "over33Ms": 0,
+                "p95Ms": 26.562583167105913
+              },
+              "motion": {
+                "fps": 59.86375852501673,
+                "frames": 164,
+                "maxMs": 28.03662489168346,
+                "over20Ms": 18,
+                "over33Ms": 0,
+                "p95Ms": 26.562583167105913
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 59.986595174262725,
+              "frames": 180,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.999999999999794
+            },
+            "repeatNumber": 1,
+            "seconds": 3.000870957970619,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 107.03707033830676,
+                "frames": 293,
+                "maxMs": 18.889416940510273,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.38912490569055
+              },
+              "cards": {
+                "fps": 47.248040065131825,
+                "frames": 129,
+                "maxMs": 202.74629187770188,
+                "over20Ms": 17,
+                "over33Ms": 4,
+                "p95Ms": 26.87483304180205
+              },
+              "motion": {
+                "fps": 58.3217994553971,
+                "frames": 159,
+                "maxMs": 36.80666699074209,
+                "over20Ms": 18,
+                "over33Ms": 3,
+                "p95Ms": 26.4652909245342
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.006704659738524,
+              "frames": 180,
+              "maxMs": 20.999999999999908,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 17.000000000001236
+            },
+            "repeatNumber": 1,
+            "seconds": 3.001105709001422,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.8383723394352,
+                "frames": 293,
+                "maxMs": 18.455500015988946,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.483207810670137
+              },
+              "cards": {
+                "fps": 58.90877476076448,
+                "frames": 161,
+                "maxMs": 40.78345885500312,
+                "over20Ms": 26,
+                "over33Ms": 2,
+                "p95Ms": 27.04620803706348
+              },
+              "motion": {
+                "fps": 58.90877476076448,
+                "frames": 161,
+                "maxMs": 40.78345885500312,
+                "over20Ms": 26,
+                "over33Ms": 2,
+                "p95Ms": 27.04620803706348
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.18054162487463,
+              "frames": 181,
+              "maxMs": 19.000000000000128,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0011422079987824,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 102.77468798906943,
+                "frames": 282,
+                "maxMs": 20.120125031098723,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 16.92941691726446
+              },
+              "cards": {
+                "fps": 45.47172548155266,
+                "frames": 124,
+                "maxMs": 206.86870790086687,
+                "over20Ms": 27,
+                "over33Ms": 5,
+                "p95Ms": 28.56854093261063
+              },
+              "motion": {
+                "fps": 56.56239023315087,
+                "frames": 154,
+                "maxMs": 45.28908315114677,
+                "over20Ms": 34,
+                "over33Ms": 4,
+                "p95Ms": 28.168000048026443
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.200668896321105,
+              "frames": 181,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0011106659658253,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 101.95273566032448,
+                "frames": 279,
+                "maxMs": 19.89441690966487,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 17.417333088815212
+              },
+              "cards": {
+                "fps": 57.404125650983275,
+                "frames": 157,
+                "maxMs": 35.68737511523068,
+                "over20Ms": 27,
+                "over33Ms": 3,
+                "p95Ms": 29.593915911391377
+              },
+              "motion": {
+                "fps": 57.404125650983275,
+                "frames": 157,
+                "maxMs": 35.68737511523068,
+                "over20Ms": 27,
+                "over33Ms": 3,
+                "p95Ms": 29.593915911391377
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 60.220809635329594,
+              "frames": 181,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 18.000000000000682
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001079082954675,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.92004066889145,
+                "frames": 287,
+                "maxMs": 19.129166146740317,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.129582930356264
+              },
+              "cards": {
+                "fps": 48.91397995106299,
+                "frames": 133,
+                "maxMs": 190.54466695524752,
+                "over20Ms": 20,
+                "over33Ms": 3,
+                "p95Ms": 26.299166027456522
+              },
+              "motion": {
+                "fps": 60.030793576304575,
+                "frames": 163,
+                "maxMs": 29.272249899804592,
+                "over20Ms": 22,
+                "over33Ms": 0,
+                "p95Ms": 25.79679200425744
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 60.06006006006006,
+              "frames": 181,
+              "maxMs": 19.000000000001904,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.000000000003013
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0001162909902632,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1229
+        ]
+      },
+      "external-diagram": {
+        "displayRefresh": false,
+        "fixture": "diagram",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 16,
+          "dpr": 1,
+          "height": 1410,
+          "nodes": 16,
+          "transform": "translate(870px, 493px) scale(0.84)",
+          "width": 2476,
+          "x": 1445.8000000000002,
+          "y": 733.2
+        },
+        "scale": 1,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.43505258137567,
+                "frames": 195,
+                "maxMs": 16.69437508098781,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.664624981582165
+              },
+              "cards": {
+                "fps": 71.4245677931008,
+                "frames": 194,
+                "maxMs": 16.69437508098781,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.664624981582165
+              },
+              "motion": {
+                "fps": 71.4245677931008,
+                "frames": 194,
+                "maxMs": 16.69437508098781,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.664624981582165
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75.01674480910918,
+              "frames": 225,
+              "maxMs": 17.000000000000348,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.99999999999968
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010804999619722,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.11394263276884,
+                "frames": 195,
+                "maxMs": 16.33149990811944,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.563166001811624
+              },
+              "cards": {
+                "fps": 70.3652897945185,
+                "frames": 192,
+                "maxMs": 27.984041953459382,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 15.595000004395843
+              },
+              "motion": {
+                "fps": 70.3652897945185,
+                "frames": 192,
+                "maxMs": 27.984041953459382,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 15.595000004395843
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.01674480910918,
+              "frames": 225,
+              "maxMs": 16.000000000000014,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.99999999999968
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010461669880897,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.31579917371887,
+                "frames": 195,
+                "maxMs": 16.33670786395669,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.294000040739775
+              },
+              "cards": {
+                "fps": 71.31383783899457,
+                "frames": 194,
+                "maxMs": 16.33670786395669,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.294000040739775
+              },
+              "motion": {
+                "fps": 71.31383783899457,
+                "frames": 194,
+                "maxMs": 16.33670786395669,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.294000040739775
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75,
+              "frames": 226,
+              "maxMs": 19.000000000000128,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.999999999998792
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001121541019529,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.18597952065758,
+                "frames": 195,
+                "maxMs": 16.384209040552378,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.524708898738027
+              },
+              "cards": {
+                "fps": 69.3305645394091,
+                "frames": 189,
+                "maxMs": 28.28508405946195,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 15.753249870613217
+              },
+              "motion": {
+                "fps": 69.3305645394091,
+                "frames": 189,
+                "maxMs": 28.28508405946195,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 15.753249870613217
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.05003335557035,
+              "frames": 226,
+              "maxMs": 15.000000000000568,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.000000000002899
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001080875052139,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.26306497671774,
+                "frames": 195,
+                "maxMs": 16.394542064517736,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.448208898305893
+              },
+              "cards": {
+                "fps": 71.27104600952212,
+                "frames": 194,
+                "maxMs": 16.394542064517736,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.448208898305893
+              },
+              "motion": {
+                "fps": 71.27104600952212,
+                "frames": 194,
+                "maxMs": 16.394542064517736,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.448208898305893
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75.2256770310932,
+              "frames": 226,
+              "maxMs": 16.00000000000179,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.000000000002899
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001059291185811,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.28709088351876,
+                "frames": 195,
+                "maxMs": 17.22041703760624,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.11545805260539
+              },
+              "cards": {
+                "fps": 69.79458311749505,
+                "frames": 190,
+                "maxMs": 29.533250024542212,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.322125051170588
+              },
+              "motion": {
+                "fps": 69.79458311749505,
+                "frames": 190,
+                "maxMs": 29.533250024542212,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.322125051170588
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.22567703109328,
+              "frames": 226,
+              "maxMs": 16.00000000000179,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 15.000000000000568
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010926669929177,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Q27P10",
+        "screenMaxHz": 75,
+        "windowSize": [
+          2560,
+          1410
+        ]
+      }
+    },
+    "after": {
+      "builtin-diagram": {
+        "displayRefresh": true,
+        "fixture": "diagram",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 16,
+          "dpr": 2,
+          "height": 1230,
+          "nodes": 16,
+          "transform": "translate(699px, 431px) scale(0.84)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 639.6
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.73885129925651,
+                "frames": 292,
+                "maxMs": 18.014000030234456,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 10.925750015303493
+              },
+              "cards": {
+                "fps": 74.79727207934208,
+                "frames": 203,
+                "maxMs": 26.383375050500035,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.550667144358158
+              },
+              "motion": {
+                "fps": 74.79727207934208,
+                "frames": 203,
+                "maxMs": 26.383375050500035,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.550667144358158
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.04001333777927,
+              "frames": 361,
+              "maxMs": 12.9999999999999,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.999999999999787
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010733329690993,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.96184228184204,
+                "frames": 293,
+                "maxMs": 17.99608301371336,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.705791810527444
+              },
+              "cards": {
+                "fps": 74.22843309368275,
+                "frames": 203,
+                "maxMs": 27.378041995689273,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.11774999462068
+              },
+              "motion": {
+                "fps": 74.22843309368275,
+                "frames": 203,
+                "maxMs": 27.378041995689273,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.11774999462068
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.00000000000004,
+              "frames": 361,
+              "maxMs": 11.00000000000012,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.999999999999787
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010376658756286,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 107.76365508530803,
+                "frames": 295,
+                "maxMs": 19.320332910865545,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.139624984934926
+              },
+              "cards": {
+                "fps": 74.46414525355385,
+                "frames": 202,
+                "maxMs": 28.816625010222197,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 18.969415919855237
+              },
+              "motion": {
+                "fps": 74.46414525355385,
+                "frames": 202,
+                "maxMs": 28.816625010222197,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 18.969415919855237
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.24048096192385,
+              "frames": 361,
+              "maxMs": 11.000000000001009,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.999999999999787
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0008115409873426,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 108.00358451156258,
+                "frames": 295,
+                "maxMs": 18.758292077109218,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.43629103899002
+              },
+              "cards": {
+                "fps": 73.58706140084458,
+                "frames": 200,
+                "maxMs": 28.091124957427382,
+                "over20Ms": 6,
+                "over33Ms": 0,
+                "p95Ms": 19.13137501105666
+              },
+              "motion": {
+                "fps": 73.58706140084458,
+                "frames": 200,
+                "maxMs": 28.091124957427382,
+                "over20Ms": 6,
+                "over33Ms": 0,
+                "p95Ms": 19.13137501105666
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.2932355881373,
+              "frames": 362,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.999999999999787
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001100125024095,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 106.14859806227044,
+                "frames": 291,
+                "maxMs": 18.336334032937884,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.735833017155528
+              },
+              "cards": {
+                "fps": 74.60309454311982,
+                "frames": 204,
+                "maxMs": 27.94658299535513,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 18.98250007070601
+              },
+              "motion": {
+                "fps": 74.60309454311982,
+                "frames": 204,
+                "maxMs": 27.94658299535513,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 18.98250007070601
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 119.74649766511003,
+              "frames": 360,
+              "maxMs": 21.000000000000796,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 3,
+            "seconds": 3.00108641711995,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.5903395568586,
+                "frames": 287,
+                "maxMs": 20.215708063915372,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 11.893916875123978
+              },
+              "cards": {
+                "fps": 73.61346394152254,
+                "frames": 201,
+                "maxMs": 29.93479184806347,
+                "over20Ms": 9,
+                "over33Ms": 0,
+                "p95Ms": 19.937959033995867
+              },
+              "motion": {
+                "fps": 73.61346394152254,
+                "frames": 201,
+                "maxMs": 29.93479184806347,
+                "over20Ms": 9,
+                "over33Ms": 0,
+                "p95Ms": 19.937959033995867
+              }
+            },
+            "endTransform": "translate3d(699px, 431px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.33333333333333,
+              "frames": 362,
+              "maxMs": 14.000000000002899,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 10.000000000001563
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001311333151534,
+            "sentEvents": 360,
+            "startTransform": "translate(699px, 431px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1230
+        ]
+      },
+      "builtin-dense": {
+        "displayRefresh": true,
+        "fixture": "dense",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 0,
+          "dpr": 2,
+          "height": 1229,
+          "nodes": 1000,
+          "transform": "translate(987px, 590px) scale(0.84)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 639.08
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.52994949449729,
+                "frames": 289,
+                "maxMs": 18.3765001129359,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.542459018528461
+              },
+              "cards": {
+                "fps": 74.24495157015953,
+                "frames": 203,
+                "maxMs": 28.827083064243197,
+                "over20Ms": 15,
+                "over33Ms": 0,
+                "p95Ms": 20.327334059402347
+              },
+              "motion": {
+                "fps": 74.24495157015953,
+                "frames": 203,
+                "maxMs": 28.827083064243197,
+                "over20Ms": 15,
+                "over33Ms": 0,
+                "p95Ms": 20.327334059402347
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.02674690738884,
+              "frames": 360,
+              "maxMs": 11.00000000000012,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 1,
+            "seconds": 3.001077374909073,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.31996920699744,
+                "frames": 286,
+                "maxMs": 18.13033316284418,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.061750050634146
+              },
+              "cards": {
+                "fps": 74.93059735402264,
+                "frames": 205,
+                "maxMs": 23.366417037323117,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.462875090539455
+              },
+              "motion": {
+                "fps": 74.93059735402264,
+                "frames": 205,
+                "maxMs": 23.366417037323117,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.462875090539455
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.20033388981632,
+              "frames": 361,
+              "maxMs": 12.000000000000455,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010703748557717,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 103.8345097291255,
+                "frames": 285,
+                "maxMs": 19.407334038987756,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.956792091950774
+              },
+              "cards": {
+                "fps": 73.40385048327661,
+                "frames": 201,
+                "maxMs": 29.091332806274295,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 19.732458982616663
+              },
+              "motion": {
+                "fps": 73.40385048327661,
+                "frames": 201,
+                "maxMs": 29.091332806274295,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 19.732458982616663
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.12012012012012,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0010691669303924,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.7212214057558,
+                "frames": 287,
+                "maxMs": 14.14437498897314,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.004999909549952
+              },
+              "cards": {
+                "fps": 74.27177352329421,
+                "frames": 203,
+                "maxMs": 27.719374978914857,
+                "over20Ms": 6,
+                "over33Ms": 0,
+                "p95Ms": 19.481166964396834
+              },
+              "motion": {
+                "fps": 74.27177352329421,
+                "frames": 203,
+                "maxMs": 27.719374978914857,
+                "over20Ms": 6,
+                "over33Ms": 0,
+                "p95Ms": 19.481166964396834
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.04001333777931,
+              "frames": 361,
+              "maxMs": 11.000000000001009,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001062958035618,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.1588571605016,
+                "frames": 285,
+                "maxMs": 19.688749918714166,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 12.333917198702693
+              },
+              "cards": {
+                "fps": 73.59285289227637,
+                "frames": 201,
+                "maxMs": 31.515917042270303,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 19.62329214438796
+              },
+              "motion": {
+                "fps": 73.59285289227637,
+                "frames": 201,
+                "maxMs": 31.515917042270303,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 19.62329214438796
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010977499186993,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.95563712056344,
+                "frames": 290,
+                "maxMs": 17.067124834284186,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.79191586561501
+              },
+              "cards": {
+                "fps": 74.42545790571666,
+                "frames": 202,
+                "maxMs": 26.87458391301334,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.065124914050102
+              },
+              "motion": {
+                "fps": 74.42545790571666,
+                "frames": 202,
+                "maxMs": 26.87458391301334,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.065124914050102
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.04001333777917,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001167583046481,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.84)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1229
+        ]
+      },
+      "builtin-overview": {
+        "displayRefresh": true,
+        "fixture": "overview",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 0,
+          "dpr": 2,
+          "height": 1229,
+          "nodes": 1000,
+          "transform": "translate(987px, 590px) scale(0.3)",
+          "width": 1972,
+          "x": 1168.6000000000001,
+          "y": 639.08
+        },
+        "scale": 2,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 103.85520391909523,
+                "frames": 284,
+                "maxMs": 20.46325011178851,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 12.433166848495603
+              },
+              "cards": {
+                "fps": 74.2226869827436,
+                "frames": 202,
+                "maxMs": 27.36095804721117,
+                "over20Ms": 7,
+                "over33Ms": 0,
+                "p95Ms": 19.737042021006346
+              },
+              "motion": {
+                "fps": 74.2226869827436,
+                "frames": 202,
+                "maxMs": 27.36095804721117,
+                "over20Ms": 7,
+                "over33Ms": 0,
+                "p95Ms": 19.737042021006346
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.02674690738884,
+              "frames": 360,
+              "maxMs": 10.000000000000675,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 1,
+            "seconds": 3.0010968330316246,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 104.82663424825145,
+                "frames": 287,
+                "maxMs": 19.830916076898575,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.899624951183796
+              },
+              "cards": {
+                "fps": 58.84337102794887,
+                "frames": 161,
+                "maxMs": 200.26816707104445,
+                "over20Ms": 5,
+                "over33Ms": 3,
+                "p95Ms": 19.512749975547194
+              },
+              "motion": {
+                "fps": 73.92198485386076,
+                "frames": 202,
+                "maxMs": 22.11733302101493,
+                "over20Ms": 3,
+                "over33Ms": 0,
+                "p95Ms": 19.38604097813368
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.02674690738881,
+              "frames": 360,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 1,
+            "seconds": 3.000841625034809,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.20749613354162,
+                "frames": 288,
+                "maxMs": 12.62374990619719,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.58074988052249
+              },
+              "cards": {
+                "fps": 74.30638029116056,
+                "frames": 203,
+                "maxMs": 28.3037091139704,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.05620819889009
+              },
+              "motion": {
+                "fps": 74.30638029116056,
+                "frames": 203,
+                "maxMs": 28.3037091139704,
+                "over20Ms": 5,
+                "over33Ms": 0,
+                "p95Ms": 19.05620819889009
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0002534580416977,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.48725786718376,
+                "frames": 288,
+                "maxMs": 18.51920783519745,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.731458827853203
+              },
+              "cards": {
+                "fps": 59.355789695490266,
+                "frames": 162,
+                "maxMs": 193.03770805709064,
+                "over20Ms": 6,
+                "over33Ms": 3,
+                "p95Ms": 19.567917101085186
+              },
+              "motion": {
+                "fps": 74.10256974405928,
+                "frames": 202,
+                "maxMs": 27.403583051636815,
+                "over20Ms": 3,
+                "over33Ms": 0,
+                "p95Ms": 19.137625116854906
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.04001333777931,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 2,
+            "seconds": 3.001087584067136,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.78919630626889,
+                "frames": 290,
+                "maxMs": 17.130875028669834,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.70754199847579
+              },
+              "cards": {
+                "fps": 74.60115597403727,
+                "frames": 204,
+                "maxMs": 28.97970797494054,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 18.892667023465037
+              },
+              "motion": {
+                "fps": 74.60115597403727,
+                "frames": 204,
+                "maxMs": 28.97970797494054,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 18.892667023465037
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "slow",
+            "raf": {
+              "fps": 120.08005336891256,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001064332900569,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 105.70062656336778,
+                "frames": 289,
+                "maxMs": 17.802749993279576,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 11.843666899949312
+              },
+              "cards": {
+                "fps": 60.27841230615524,
+                "frames": 164,
+                "maxMs": 188.0634999834001,
+                "over20Ms": 5,
+                "over33Ms": 3,
+                "p95Ms": 19.326708978042006
+              },
+              "motion": {
+                "fps": 74.33104830390921,
+                "frames": 202,
+                "maxMs": 28.103833086788654,
+                "over20Ms": 3,
+                "over33Ms": 0,
+                "p95Ms": 19.155916990712285
+              }
+            },
+            "endTransform": "translate3d(987px, 590px, 0px) scale(0.3)",
+            "mode": "fast",
+            "raf": {
+              "fps": 120.04001333777931,
+              "frames": 361,
+              "maxMs": 10.000000000001563,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 9.000000000000341
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010734170209616,
+            "sentEvents": 360,
+            "startTransform": "translate(987px, 590px) scale(0.3)",
+            "wheelDeltaX": 15840,
+            "wheelDeltaY": 6480,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Built-in Retina Display",
+        "screenMaxHz": 120,
+        "windowSize": [
+          2056,
+          1229
+        ]
+      },
+      "external-diagram": {
+        "displayRefresh": true,
+        "fixture": "diagram",
+        "inputHz": 120,
+        "probe": {
+          "domNodes": 16,
+          "dpr": 1,
+          "height": 1410,
+          "nodes": 16,
+          "transform": "translate(870px, 493px) scale(0.84)",
+          "width": 2476,
+          "x": 1445.8000000000002,
+          "y": 733.2
+        },
+        "scale": 1,
+        "scenarios": [
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.26248806279038,
+                "frames": 196,
+                "maxMs": 16.402832930907607,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.762707917019725
+              },
+              "cards": {
+                "fps": 70.51804132511982,
+                "frames": 193,
+                "maxMs": 28.134459163993597,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 15.853040851652622
+              },
+              "motion": {
+                "fps": 70.51804132511982,
+                "frames": 193,
+                "maxMs": 28.134459163993597,
+                "over20Ms": 2,
+                "over33Ms": 0,
+                "p95Ms": 15.853040851652622
+              }
+            },
+            "endTransform": "translate3d(874px, 495px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75.01674480910917,
+              "frames": 225,
+              "maxMs": 15.000000000000568,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 15.000000000000568
+            },
+            "repeatNumber": 1,
+            "seconds": 3.001080875052139,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 70.91151590920339,
+                "frames": 195,
+                "maxMs": 17.02370890416205,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.760165872052312
+              },
+              "cards": {
+                "fps": 68.34267378682587,
+                "frames": 187,
+                "maxMs": 28.346791164949536,
+                "over20Ms": 7,
+                "over33Ms": 0,
+                "p95Ms": 16.568457940593362
+              },
+              "motion": {
+                "fps": 68.34267378682587,
+                "frames": 187,
+                "maxMs": 28.346791164949536,
+                "over20Ms": 7,
+                "over33Ms": 0,
+                "p95Ms": 16.568457940593362
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.0167448091092,
+              "frames": 225,
+              "maxMs": 16.99999999999946,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.99999999999968
+            },
+            "repeatNumber": 1,
+            "seconds": 3.00107733393088,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.80128152010873,
+                "frames": 197,
+                "maxMs": 16.541624907404184,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.481125097721815
+              },
+              "cards": {
+                "fps": 70.3207176970887,
+                "frames": 192,
+                "maxMs": 30.500915832817554,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.709874918684363
+              },
+              "motion": {
+                "fps": 70.3207176970887,
+                "frames": 192,
+                "maxMs": 30.500915832817554,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.709874918684363
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75.05003335557039,
+              "frames": 226,
+              "maxMs": 16.000000000000014,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 14.999999999998792
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0011272919364274,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.9435485362131,
+                "frames": 197,
+                "maxMs": 16.85741590335965,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 14.971125172451138
+              },
+              "cards": {
+                "fps": 69.01734176482556,
+                "frames": 188,
+                "maxMs": 28.249334078282118,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 15.837749931961298
+              },
+              "motion": {
+                "fps": 69.01734176482556,
+                "frames": 188,
+                "maxMs": 28.249334078282118,
+                "over20Ms": 8,
+                "over33Ms": 0,
+                "p95Ms": 15.837749931961298
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.07507507507503,
+              "frames": 226,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 15.000000000000568
+            },
+            "repeatNumber": 2,
+            "seconds": 3.0004876249004155,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.67334487926934,
+                "frames": 196,
+                "maxMs": 16.820500139147043,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.417207963764668
+              },
+              "cards": {
+                "fps": 71.30085705520536,
+                "frames": 194,
+                "maxMs": 28.971249936148524,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 15.417207963764668
+              },
+              "motion": {
+                "fps": 71.30085705520536,
+                "frames": 194,
+                "maxMs": 28.971249936148524,
+                "over20Ms": 1,
+                "over33Ms": 0,
+                "p95Ms": 15.417207963764668
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "slow",
+            "raf": {
+              "fps": 75.02500833611207,
+              "frames": 226,
+              "maxMs": 15.000000000000568,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 15.000000000000568
+            },
+            "repeatNumber": 3,
+            "seconds": 3.0010870420373976,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 1440,
+            "wheelDeltaY": 720,
+            "wheelEvents": 360
+          },
+          {
+            "capture": {
+              "capture": {
+                "fps": 71.74741708132737,
+                "frames": 196,
+                "maxMs": 16.372584039345384,
+                "over20Ms": 0,
+                "over33Ms": 0,
+                "p95Ms": 15.322166960686445
+              },
+              "cards": {
+                "fps": 70.26850056320819,
+                "frames": 191,
+                "maxMs": 28.811583062633872,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.750916907563806
+              },
+              "motion": {
+                "fps": 70.26850056320819,
+                "frames": 191,
+                "maxMs": 28.811583062633872,
+                "over20Ms": 4,
+                "over33Ms": 0,
+                "p95Ms": 15.750916907563806
+              }
+            },
+            "endTransform": "translate3d(870px, 493px, 0px) scale(0.84)",
+            "mode": "fast",
+            "raf": {
+              "fps": 75.02500833611207,
+              "frames": 226,
+              "maxMs": 18.000000000000682,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 15.000000000000568
+            },
+            "repeatNumber": 3,
+            "seconds": 3.001085374969989,
+            "sentEvents": 360,
+            "startTransform": "translate(870px, 493px) scale(0.84)",
+            "wheelDeltaX": 7920,
+            "wheelDeltaY": 3960,
+            "wheelEvents": 360
+          }
+        ],
+        "screen": "Q27P10",
+        "screenMaxHz": 75,
+        "windowSize": [
+          2560,
+          1410
+        ]
+      }
+    }
+  },
+  "isolatedTauri": {
+    "builtin": {
+      "builtin": true,
+      "displayID": 1,
+      "leftWhiteboard": true,
+      "probe": {
+        "dpr": 2,
+        "height": 1227,
+        "scale": "translate(699px, 429px) scale(0.84)",
+        "width": 1972,
+        "x": 1168.6000000000001,
+        "y": 638.0400000000001
+      },
+      "rafAfterLeaving": {
+        "fps": 119.85018726591784,
+        "frames": 97,
+        "maxMs": 9.99999999999801,
+        "over20Ms": 0,
+        "over33Ms": 0,
+        "p95Ms": 9.000000000000341
+      },
+      "scenarios": [
+        {
+          "capture": {
+            "capture": {
+              "fps": 103.7506720585205,
+              "frames": 285,
+              "maxMs": 20.056874956935644,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 12.581082992255688
+            },
+            "cards": {
+              "fps": 73.49251254506139,
+              "frames": 200,
+              "maxMs": 29.78737512603402,
+              "over20Ms": 9,
+              "over33Ms": 0,
+              "p95Ms": 19.972207956016064
+            },
+            "motion": {
+              "fps": 73.49251254506139,
+              "frames": 200,
+              "maxMs": 29.78737512603402,
+              "over20Ms": 9,
+              "over33Ms": 0,
+              "p95Ms": 19.972207956016064
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 120.00000000000001,
+            "frames": 355,
+            "maxMs": 10.999999999999677,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.000000000000341
+          },
+          "wheelEvents": 218
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 104.00176702341103,
+              "frames": 285,
+              "maxMs": 19.00212513282895,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 16.79670810699463
+            },
+            "cards": {
+              "fps": 70.91025017007928,
+              "frames": 194,
+              "maxMs": 28.400833951309323,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 26.620249962434173
+            },
+            "motion": {
+              "fps": 70.91025017007928,
+              "frames": 194,
+              "maxMs": 28.400833951309323,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 26.620249962434173
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 119.99999999999997,
+            "frames": 358,
+            "maxMs": 10.000000000001563,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.999999999999787
+          },
+          "wheelEvents": 216
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 103.93009383772073,
+              "frames": 284,
+              "maxMs": 20.399583969265223,
+              "over20Ms": 2,
+              "over33Ms": 0,
+              "p95Ms": 13.199333101511002
+            },
+            "cards": {
+              "fps": 73.31203302742439,
+              "frames": 200,
+              "maxMs": 31.891084043309093,
+              "over20Ms": 8,
+              "over33Ms": 0,
+              "p95Ms": 19.50170798227191
+            },
+            "motion": {
+              "fps": 73.31203302742439,
+              "frames": 200,
+              "maxMs": 31.891084043309093,
+              "over20Ms": 8,
+              "over33Ms": 0,
+              "p95Ms": 19.50170798227191
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 119.98663101604282,
+            "frames": 360,
+            "maxMs": 10.000000000001563,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.999999999999787
+          },
+          "wheelEvents": 221
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 105.24217646784669,
+              "frames": 289,
+              "maxMs": 19.81112500652671,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 12.076166924089193
+            },
+            "cards": {
+              "fps": 71.13002370955473,
+              "frames": 195,
+              "maxMs": 28.78612489439547,
+              "over20Ms": 14,
+              "over33Ms": 0,
+              "p95Ms": 25.223500095307827
+            },
+            "motion": {
+              "fps": 71.13002370955473,
+              "frames": 195,
+              "maxMs": 28.78612489439547,
+              "over20Ms": 14,
+              "over33Ms": 0,
+              "p95Ms": 25.223500095307827
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 120.01340931947702,
+            "frames": 359,
+            "maxMs": 10.000000000001563,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.000000000000341
+          },
+          "wheelEvents": 215
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 102.8542732067369,
+              "frames": 282,
+              "maxMs": 20.059417001903057,
+              "over20Ms": 1,
+              "over33Ms": 0,
+              "p95Ms": 16.86637499369681
+            },
+            "cards": {
+              "fps": 71.23832062447921,
+              "frames": 195,
+              "maxMs": 32.113166991621256,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 21.33749984204769
+            },
+            "motion": {
+              "fps": 71.23832062447921,
+              "frames": 195,
+              "maxMs": 32.113166991621256,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 21.33749984204769
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 120.0536552649229,
+            "frames": 359,
+            "maxMs": 10.999999999999233,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.99999999999801
+          },
+          "wheelEvents": 216
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 105.03353475714519,
+              "frames": 287,
+              "maxMs": 19.225083058699965,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 12.041584122925997
+            },
+            "cards": {
+              "fps": 69.67724059625385,
+              "frames": 190,
+              "maxMs": 38.37350010871887,
+              "over20Ms": 18,
+              "over33Ms": 2,
+              "p95Ms": 26.159374974668026
+            },
+            "motion": {
+              "fps": 69.67724059625385,
+              "frames": 190,
+              "maxMs": 38.37350010871887,
+              "over20Ms": 18,
+              "over33Ms": 2,
+              "p95Ms": 26.159374974668026
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 120.493991989319,
+            "frames": 362,
+            "maxMs": 10.000000000001563,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 9.99999999999801
+          },
+          "wheelEvents": 214
+        }
+      ],
+      "window": [
+        363,
+        1479,
+        2056,
+        1227
+      ]
+    },
+    "external": {
+      "builtin": false,
+      "displayID": 4,
+      "leftWhiteboard": true,
+      "probe": {
+        "dpr": 1,
+        "height": 1227,
+        "scale": "translate(699px, 429px) scale(0.84)",
+        "width": 1972,
+        "x": 1168.6000000000001,
+        "y": 638.0400000000001
+      },
+      "rafAfterLeaving": {
+        "fps": 75.1231527093595,
+        "frames": 62,
+        "maxMs": 15.000000000000568,
+        "over20Ms": 0,
+        "over33Ms": 0,
+        "p95Ms": 15.000000000000568
+      },
+      "scenarios": [
+        {
+          "capture": {
+            "capture": {
+              "fps": 102.68815480439399,
+              "frames": 282,
+              "maxMs": 17.194207990542054,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 13.322083977982402
+            },
+            "cards": {
+              "fps": 74.64526950760232,
+              "frames": 204,
+              "maxMs": 28.20370811969042,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 20.126332994550467
+            },
+            "motion": {
+              "fps": 74.64526950760232,
+              "frames": 204,
+              "maxMs": 28.20370811969042,
+              "over20Ms": 11,
+              "over33Ms": 0,
+              "p95Ms": 20.126332994550467
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 75,
+            "frames": 223,
+            "maxMs": 15.000000000000568,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.99999999999968
+          },
+          "wheelEvents": 223
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 99.07956546385866,
+              "frames": 272,
+              "maxMs": 17.74250017479062,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 13.802208006381989
+            },
+            "cards": {
+              "fps": 71.41246570765678,
+              "frames": 195,
+              "maxMs": 27.32337499037385,
+              "over20Ms": 14,
+              "over33Ms": 0,
+              "p95Ms": 21.247917087748647
+            },
+            "motion": {
+              "fps": 71.41246570765678,
+              "frames": 195,
+              "maxMs": 27.32337499037385,
+              "over20Ms": 14,
+              "over33Ms": 0,
+              "p95Ms": 21.247917087748647
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 75.01674480910916,
+            "frames": 225,
+            "maxMs": 16.000000000000014,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.99999999999968
+          },
+          "wheelEvents": 220
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 100.85819630401254,
+              "frames": 276,
+              "maxMs": 18.52987497113645,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 13.571416027843952
+            },
+            "cards": {
+              "fps": 73.96421920633202,
+              "frames": 202,
+              "maxMs": 27.63733291067183,
+              "over20Ms": 15,
+              "over33Ms": 0,
+              "p95Ms": 20.32154193148017
+            },
+            "motion": {
+              "fps": 73.96421920633202,
+              "frames": 202,
+              "maxMs": 27.63733291067183,
+              "over20Ms": 15,
+              "over33Ms": 0,
+              "p95Ms": 20.32154193148017
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 74.99163039839303,
+            "frames": 225,
+            "maxMs": 15.000000000000568,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.000000000001123
+          },
+          "wheelEvents": 225
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 99.88323631665703,
+              "frames": 274,
+              "maxMs": 17.7760838996619,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 13.70329107157886
+            },
+            "cards": {
+              "fps": 72.57765178276937,
+              "frames": 198,
+              "maxMs": 28.892249800264835,
+              "over20Ms": 21,
+              "over33Ms": 0,
+              "p95Ms": 22.974542109295726
+            },
+            "motion": {
+              "fps": 72.57765178276937,
+              "frames": 198,
+              "maxMs": 28.892249800264835,
+              "over20Ms": 21,
+              "over33Ms": 0,
+              "p95Ms": 22.974542109295726
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 74.99163039839303,
+            "frames": 225,
+            "maxMs": 15.000000000000568,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.999999999998792
+          },
+          "wheelEvents": 223
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 99.79006482298414,
+              "frames": 273,
+              "maxMs": 15.10866591706872,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 13.698041904717684
+            },
+            "cards": {
+              "fps": 73.23820258463789,
+              "frames": 200,
+              "maxMs": 27.779457857832313,
+              "over20Ms": 17,
+              "over33Ms": 0,
+              "p95Ms": 21.010416094213724
+            },
+            "motion": {
+              "fps": 73.23820258463789,
+              "frames": 200,
+              "maxMs": 27.779457857832313,
+              "over20Ms": 17,
+              "over33Ms": 0,
+              "p95Ms": 21.010416094213724
+            }
+          },
+          "mode": "slow",
+          "raf": {
+            "fps": 75.00840901446344,
+            "frames": 224,
+            "maxMs": 15.000000000000568,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.000000000002899
+          },
+          "wheelEvents": 224
+        },
+        {
+          "capture": {
+            "capture": {
+              "fps": 95.808286886449,
+              "frames": 263,
+              "maxMs": 18.63737520761788,
+              "over20Ms": 0,
+              "over33Ms": 0,
+              "p95Ms": 17.143625067546964
+            },
+            "cards": {
+              "fps": 67.00708042891387,
+              "frames": 183,
+              "maxMs": 37.99858316779137,
+              "over20Ms": 28,
+              "over33Ms": 1,
+              "p95Ms": 27.83895912580192
+            },
+            "motion": {
+              "fps": 67.00708042891387,
+              "frames": 183,
+              "maxMs": 37.99858316779137,
+              "over20Ms": 28,
+              "over33Ms": 1,
+              "p95Ms": 27.83895912580192
+            }
+          },
+          "mode": "fast",
+          "raf": {
+            "fps": 75.01674480910926,
+            "frames": 225,
+            "maxMs": 15.000000000000568,
+            "over20Ms": 0,
+            "over33Ms": 0,
+            "p95Ms": 14.000000000002899
+          },
+          "wheelEvents": 221
+        }
+      ],
+      "window": [
+        363,
+        30,
+        2056,
+        1227
+      ]
+    }
+  },
+  "visual": {
+    "diagram": {
+      "pngSizes": [
+        [
+          4112,
+          2454
+        ],
+        [
+          4112,
+          2454
+        ]
+      ],
+      "comparedPixels": 7267500,
+      "differentPixels": 0,
+      "windowCoordinates": {
+        "x": 175,
+        "y": 220,
+        "width": 3825,
+        "height": 1900
+      }
+    },
+    "dense": {
+      "pngSizes": [
+        [
+          4112,
+          2458
+        ],
+        [
+          4112,
+          2458
+        ]
+      ],
+      "comparedPixels": 7267500,
+      "differentPixels": 0,
+      "windowCoordinates": {
+        "x": 175,
+        "y": 220,
+        "width": 3825,
+        "height": 1900
+      }
+    },
+    "overview": {
+      "pngSizes": [
+        [
+          4112,
+          2458
+        ],
+        [
+          4112,
+          2458
+        ]
+      ],
+      "comparedPixels": 7267500,
+      "differentPixels": 0,
+      "windowCoordinates": {
+        "x": 175,
+        "y": 220,
+        "width": 3825,
+        "height": 1900
+      }
+    }
+  },
+  "interactions": {
+    "anchorError": 0.35532774036038495,
+    "gridBitmapStable": true,
+    "gridHidden": true,
+    "gridRestored": true,
+    "handPanDelta": [
+      112,
+      56
+    ],
+    "zoomAfterPinch": 0.969272,
+    "zoomBefore": 0.84
+  }
+}

@@ -1,0 +1,98 @@
+@import "../../../../custom-scrollbar";
+
+:host {
+  .table {
+    width: 100%;
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+    background: RGBA(50, 50, 50, 0.8);
+    box-shadow: 0 2px 3px RGBA(0, 0, 0, 0.3);
+
+    &:before {
+      content: "";
+      width: calc(100% - 2px);
+      height: calc(100% - 2px);
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      border-radius: 5px;
+      border: 1px solid RGBA(255, 255, 255, .05);
+    }
+
+    .head,
+    .body {
+      width: 100%;
+      display: flex;
+
+      .row {
+        flex: 1;
+        display: flex;
+      }
+
+      .column {
+        min-width: 180px;
+        padding: 5px 10px;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+      }
+    }
+
+    .head {
+      background: RGBA(0, 0, 0, 0.2);
+
+      .column {
+        padding: 8px 10px;
+      }
+    }
+
+    .body {
+      max-height: 220px;
+      overflow: auto;
+      padding: 0;
+      box-sizing: border-box;
+      flex-direction: column;
+      @include custom-scrollbar();
+
+      .row {
+        .column {
+          color: #777;
+
+          &.action {
+            cursor: pointer;
+            color: RGBA(83, 155, 245, .5);
+
+            span {
+              margin-right: 10px;
+
+              &:hover {
+                color: RGBA(83, 155, 245, .8);
+              }
+            }
+          }
+
+        }
+
+        &:last-child {
+          .column {
+            border-bottom: none;
+          }
+        }
+
+        &:nth-child(even) {
+          background: RGBA(255, 255, 255, .015);
+        }
+
+        &:hover {
+          background: RGBA(83, 155, 245, 0.2);
+
+          .column:not(.action) {
+            color: #CCC;
+          }
+        }
+      }
+    }
+  }
+}

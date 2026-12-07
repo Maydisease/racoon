@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Racoon 密码库 · 指纹自动填充",
+  "short_name": "Racoon Vault",
+  "version": "1.0.0",
+  "description": "连接本地 Racoon 密码库，在网页登录框通过 macOS Touch ID 指纹安全自动填充账号、密码与 2FA 验证码（无需辅助功能权限，明文永不落盘）",
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_title": "Racoon 指纹自动填充",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "48": "icon-48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:47891/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

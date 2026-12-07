@@ -1,0 +1,25 @@
+<div
+  class="easy-component-select"
+  [class.active]="isOpen()"
+  [cdkMenuTriggerFor]="menu"
+  (cdkMenuClosed)="menuStateHandle(false)"
+  (cdkMenuOpened)="menuStateHandle(true)"
+  [cdkMenuPosition]="positions"
+>
+  <div class="label">
+    <div class="text">{{ this.name() }}</div>
+    <div class="icon" [class.active]="isOpen()">
+      <easy-icon [padding]="0" type="down"/>
+    </div>
+  </div>
+
+  <ng-template #menu>
+    <select-base-list
+      [data]="data"
+      [activeCode]="code()"
+      [injectEvent]="injectEvent"
+    />
+  </ng-template>
+</div>
+
+

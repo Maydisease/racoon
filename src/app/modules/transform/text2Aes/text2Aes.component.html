@@ -1,0 +1,89 @@
+<div class="module-container">
+
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>AES 的加密与解密 | AES在密码学中又称Rijndael加密法，为比利时密码学家Joan Daemen和Vincent Rijmen所设计</p>
+    </div>
+  </div>
+
+  <div class="actions">
+    <div class="action">
+      <div class="label">加密模式</div>
+      <easy-select
+        [defaultCode]="form.mode"
+        [data]="modeEnums"
+        (change)="modeChangeHandle($event)"
+      />
+    </div>
+    @if (form.mode === 'cbc') {
+      <div class="action">
+        <div class="label">填充模式</div>
+        <easy-select
+          [defaultCode]="form.paddingMode"
+          [data]="paddingEnums"
+          (change)="paddingChangeHandle($event)"
+        />
+      </div>
+    }
+    <div class="action">
+      <div class="label">密钥长度</div>
+      <easy-select
+        [defaultCode]="form.keyLength"
+        [data]="keyLengthEnums"
+        (change)="keyLengthChangeHandle($event)"
+      />
+    </div>
+    <div class="action">
+      <div class="label">输出类型</div>
+      <easy-select
+        [defaultCode]="form.outputFormat"
+        [data]="outputFormatEnums"
+        (change)="outputFormatChangeHandle($event)"
+      />
+    </div>
+  </div>
+  <div class="actions">
+    <div class="action">
+      <div class="label">秘钥</div>
+      <easy-input
+        [defaultValue]="form.key"
+        (inputChange)="keyChangeHandle($event)"
+        [width]="400"
+        [actionText]="'生成'"
+        (actionEvent)="createKeyRandomHandle()"
+      />
+    </div>
+    <div class="action">
+      <div class="label">{{ form.mode === 'gcm' ? 'Nonce' : '偏移量' }}</div>
+      <easy-input
+        [defaultValue]="form.iv"
+        (inputChange)="ivChangeHandle($event)"
+        [width]="280"
+        [actionText]="'生成'"
+        (actionEvent)="createIVRandomHandle()"
+      />
+    </div>
+  </div>
+  <div class="actions">
+    <div class="action">
+      <easy-button type="primary" (click)="runEncodeHandle()">执行加密</easy-button>
+    </div>
+    <div class="action">
+      <easy-button (click)="runDecodeHandle()">执行解密</easy-button>
+    </div>
+  </div>
+  <div class="group">
+    <div class="h4">
+      <span>输入内容</span>
+      <div class="len">[{{ contentLen }}]</div>
+    </div>
+    <easy-editor (change)="contentUpdateChange()" [autoHeight]="true" language="txt" #inputContentEditRef></easy-editor>
+  </div>
+  <div class="group">
+    <div class="h4">
+      <span>输出内容</span>
+      <div class="len">[{{ resultContentLen }}]</div>
+    </div>
+    <easy-editor language="txt" #outputContentEditRef></easy-editor>
+  </div>
+</div>

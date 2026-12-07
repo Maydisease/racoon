@@ -1,0 +1,17 @@
+<div class="module-container">
+
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>对比两个文本，并展示差异化内容</p>
+    </div>
+  </div>
+
+  <div class="horizontal-layout">
+    <easy-editor
+      [isDiffMode]="true"
+      [language]="'markdown'"
+      [autoHeight]="true" #originalRef
+      (change)="originalChangeHandle()"
+    />
+  </div>
+</div>

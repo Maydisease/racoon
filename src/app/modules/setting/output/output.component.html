@@ -1,0 +1,504 @@
+<div class="bk-root">
+  @if (loading) {
+    <div class="bk-card bk-loading">正在加载备份数据…</div>
+  } @else if (loadError) {
+    <div class="bk-card">
+      <div class="callout error">{{ loadError }}</div>
+      <div>
+        <button type="button" class="btn" (click)="refreshAll()">重试</button>
+      </div>
+    </div>
+  } @else if (overview) {
+    <!-- ==================== 仅在触发同步安全拦截时才展示 ==================== -->
+    @if (activeSafetyAlert; as alert) {
+      <div class="bk-card alert-card">
+        <div class="alert-title">{{ alert.title }}</div>
+        <div class="alert-sub">{{ alert.summary }}</div>
+        <div class="alert-actions">
+          <button
+            type="button"
+            class="btn primary sm"
+            [disabled]="resolvingAlert"
+            (click)="resolveSafetyAlert('override_cloud')"
+          >
+            {{ resolvingAlert ? '处理中…' : '以本地覆盖云端' }}
+          </button>
+          @if (alert.kind !== 'cloud_reset') {
+            <button
+              type="button"
+              class="btn sm"
+              [disabled]="resolvingAlert"
+              (click)="resolveSafetyAlert('approve_once')"
+            >
+              允许本次同步
+            </button>
+          }
+          <button
+            type="button"
+            class="btn ghost sm"
+            [disabled]="resolvingAlert"
+            (click)="resolveSafetyAlert('dismiss')"
+          >
+            忽略
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (bannerOk) {
+      <div class="callout ok banner-row">
+        <span>✓ {{ bannerOk }}</span>
+        @if (lastRestoreResp) {
+          <button type="button" class="btn sm primary" (click)="reloadWindow()">刷新界面</button>
+        }
+      </div>
+    }
+    @if (bannerError) {
+      <div class="callout error">✕ {{ bannerError }}</div>
+    }
+
+    <!-- ==================== 卡片 1：当前数据与一键备份 ==================== -->
+    <div class="bk-card">
+      <div class="hero-top">
+        <div class="hero-title-group">
+          <span class="card-title">完整备份</span>
+          <span class="hero-size mono">{{ formatBytes(overview.live_stats.total_logical_bytes) }}</span>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn sm" [disabled]="importingBundle" (click)="importBundle()">
+            {{ importingBundle ? '导入中…' : '导入' }}
+          </button>
+          <button type="button" class="btn sm" (click)="openBackupDir()">打开目录</button>
+          <button
+            type="button"
+            class="btn primary sm"
+            [disabled]="creatingBackup"
+            (click)="createBackupNow()"
+          >
+            @if (creatingBackup) {
+              <span class="mini-spin"></span>
+              备份中…
+            } @else {
+              立即备份
+            }
+          </button>
+        </div>
+      </div>
+
+      <div class="module-grid">
+        <div class="mod-tile">
+          <div class="mod-ico note" aria-hidden="true">
+            <svg viewBox="0 0 18 18" fill="none">
+              <rect x="3.2" y="2.4" width="11.6" height="13.2" rx="2.2" stroke="currentColor" stroke-width="1.45" />
+              <path d="M6 6.5h6M6 9.3h6M6 12.1h3.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="mod-body">
+            <div class="mod-label">笔记</div>
+            <div class="mod-val">{{ overview.live_stats.note_count }} <span class="mod-unit">篇</span></div>
+            @if (overview.live_stats.note_asset_count > 0) {
+              <div class="mod-sub">{{ overview.live_stats.note_asset_count }} 附件</div>
+            }
+          </div>
+        </div>
+
+        <div class="mod-tile">
+          <div class="mod-ico wb" aria-hidden="true">
+            <svg viewBox="0 0 18 18" fill="none">
+              <rect x="2.2" y="2.8" width="13.6" height="10.2" rx="2" stroke="currentColor" stroke-width="1.45" />
+              <path d="M6 15.2h6M9 13v2.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              <circle cx="6.5" cy="7.8" r="1.2" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="mod-body">
+            <div class="mod-label">白板</div>
+            <div class="mod-val">{{ overview.live_stats.whiteboard_count }} <span class="mod-unit">块</span></div>
+            @if (overview.live_stats.whiteboard_asset_count > 0) {
+              <div class="mod-sub">{{ overview.live_stats.whiteboard_asset_count }} 附件</div>
+            }
+          </div>
+        </div>
+
+        <div class="mod-tile">
+          <div class="mod-ico bm" aria-hidden="true">
+            <svg viewBox="0 0 18 18" fill="none">
+              <path d="M4.2 3.2A1.4 1.4 0 0 1 5.6 1.8h6.8a1.4 1.4 0 0 1 1.4 1.4v12.4L9 12.6l-4.8 3V3.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="mod-body">
+            <div class="mod-label">书签</div>
+            <div class="mod-val">{{ overview.live_stats.bookmark_count }} <span class="mod-unit">条</span></div>
+          </div>
+        </div>
+
+        <div class="mod-tile">
+          <div class="mod-ico vault" aria-hidden="true">
+            <svg viewBox="0 0 18 18" fill="none">
+              <rect x="3.5" y="7.8" width="11" height="7.6" rx="2" stroke="currentColor" stroke-width="1.45" />
+              <path d="M6 7.8V5.6a3 3 0 0 1 6 0v2.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+              <circle cx="9" cy="11.6" r="1.1" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="mod-body">
+            <div class="mod-label">密码库</div>
+            <div class="mod-val">{{ overview.live_stats.vault_item_count }} <span class="mod-unit">条</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="path-bar">
+        <span class="path-label">位置</span>
+        <span class="path-val mono" [title]="overview.effective_backup_dir">{{ overview.effective_backup_dir }}</span>
+        <button type="button" class="link-btn" (click)="chooseCustomBackupDir()">更改</button>
+        @if (overview.config.custom_dir) {
+          <button type="button" class="link-btn muted" (click)="resetBackupDirToDefault()">默认</button>
+        }
+      </div>
+    </div>
+
+    <!-- ==================== 卡片 2：自动保护（两个简洁开关，即切即存） ==================== -->
+    <div class="bk-card switch-card">
+      <button
+        type="button"
+        role="switch"
+        [attr.aria-checked]="autoEnabled"
+        class="switch-item"
+        [disabled]="togglingAuto"
+        (click)="toggleAutoBackup()"
+      >
+        <div class="sw-copy">
+          <div class="sw-title">自动备份</div>
+          <div class="sw-sub">数据变更并稳定后自动保留历史版本</div>
+        </div>
+        <span class="pill-switch" [class.on]="autoEnabled">
+          <span class="pill-knob"></span>
+        </span>
+      </button>
+
+      @if (cloudEnabled) {
+        <div class="row-divider"></div>
+
+        <button
+          type="button"
+          role="switch"
+          [attr.aria-checked]="guardEnabled"
+          class="switch-item"
+          [disabled]="togglingGuard"
+          (click)="toggleSafetyGuard()"
+        >
+          <div class="sw-copy">
+            <div class="sw-title">同步异常保护</div>
+            <div class="sw-sub">云端批量删除或异常重置时自动暂停，保护本地数据</div>
+          </div>
+          <span class="pill-switch" [class.on]="guardEnabled">
+            <span class="pill-knob"></span>
+          </span>
+        </button>
+      }
+    </div>
+
+    <!-- ==================== 卡片 3：备份历史 ==================== -->
+    <div class="bk-card">
+      <div class="list-head">
+        <span class="card-title">备份历史</span>
+        <span class="list-meta mono">
+          {{ overview.snapshots.length }} 份 · 占用 {{ formatBytes(overview.total_backup_disk_bytes) }}
+        </span>
+      </div>
+
+      @if (overview.snapshots.length === 0) {
+        <div class="empty-state">暂无备份，点击上方「立即备份」创建第一份完整加密备份。</div>
+      } @else {
+        <div class="snap-list">
+          @for (snap of overview.snapshots; track snap.id) {
+            <div class="snap-row">
+              <div class="snap-info">
+                <div class="snap-top">
+                  <span class="snap-time">{{ formatTime(snap.created_at) }}</span>
+                  <span class="badge sm" [ngClass]="kindBadgeClass(snap.kind)">{{ kindLabel(snap.kind) }}</span>
+                  @if (displaySnapNote(snap); as note) {
+                    <span class="snap-note">{{ note }}</span>
+                  }
+                </div>
+                <div class="snap-sub">
+                  <span>笔记 {{ snap.stats.note_count }}</span>
+                  <span class="sep">·</span>
+                  <span>白板 {{ snap.stats.whiteboard_count }}</span>
+                  <span class="sep">·</span>
+                  <span>书签 {{ snap.stats.bookmark_count }}</span>
+                  <span class="sep">·</span>
+                  <span>密码 {{ snap.stats.vault_item_count }}</span>
+                  <span class="sep">·</span>
+                  <span class="mono">{{ formatBytes(snap.logical_bytes) }}</span>
+                </div>
+              </div>
+
+              <div class="snap-actions">
+                <button
+                  type="button"
+                  class="btn sm ghost"
+                  [disabled]="exportingId === snap.id"
+                  (click)="exportSnapshot(snap)"
+                >
+                  {{ exportingId === snap.id ? '导出中…' : '导出' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn sm accent-outline"
+                  (click)="openRestoreModal(snap)"
+                >
+                  恢复
+                </button>
+                @if (confirmDeleteId !== snap.id) {
+                  <button
+                    type="button"
+                    class="btn sm danger-text"
+                    (click)="confirmDeleteId = snap.id"
+                  >
+                    删除
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn sm danger"
+                    [disabled]="deletingId === snap.id"
+                    (click)="deleteSnapshot(snap)"
+                  >
+                    {{ deletingId === snap.id ? '…' : '确认' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn sm ghost"
+                    (click)="confirmDeleteId = ''"
+                  >
+                    取消
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- ==================== 卡片 4：云端 R2 每日密文快照（仅开启云端且启用 R2 时展示） ==================== -->
+    @if (cloudR2SnapshotsReady) {
+      <div class="bk-card">
+        <div class="hero-top">
+          <div class="hero-title-group">
+            <span class="card-title">云端每日快照</span>
+            @if (r2Snapshots) {
+              <span class="list-meta mono">
+                {{ r2Snapshots.snapshots.length }} 份 · {{ formatBytes(r2Snapshots.total_bytes) }}
+              </span>
+            }
+          </div>
+          <div class="hero-actions">
+            <button type="button" class="btn sm ghost" [disabled]="r2Loading" (click)="refreshR2Snapshots()">
+              {{ r2Loading ? '刷新中…' : '刷新' }}
+            </button>
+            <button
+              type="button"
+              class="btn sm"
+              [disabled]="r2Creating"
+              (click)="createR2SnapshotNow()"
+            >
+              {{ r2Creating ? '创建中…' : '立即快照' }}
+            </button>
+          </div>
+        </div>
+
+        @if (r2Error) {
+          <div class="callout error">{{ r2Error }}</div>
+        } @else if (r2Loading && !r2Snapshots) {
+          <div class="empty-state">正在读取云端 R2 快照…</div>
+        } @else if (!r2Snapshots || r2Snapshots.snapshots.length === 0) {
+          <div class="empty-state">
+            每日自动将云端密文备份到 R2（滚动保留 30 天），当前暂无云端快照。
+          </div>
+        } @else {
+          <div class="snap-list">
+            @for (snap of r2Snapshots.snapshots; track snap.id) {
+              <div class="snap-row">
+                <div class="snap-info">
+                  <div class="snap-top">
+                    <span class="snap-time">{{ formatTime(snap.created_at) }}</span>
+                    <span class="badge sm" [ngClass]="kindBadgeClass(snap.kind)">{{ kindLabel(snap.kind) }}</span>
+                  </div>
+                  <div class="snap-sub">
+                    <span>笔记 {{ snap.counts.note }}</span>
+                    <span class="sep">·</span>
+                    <span>白板 {{ snap.counts.whiteboard }}</span>
+                    <span class="sep">·</span>
+                    <span>书签 {{ snap.counts.bookmark }}</span>
+                    <span class="sep">·</span>
+                    <span>密码 {{ snap.counts.vault }}</span>
+                    <span class="sep">·</span>
+                    <span class="mono">{{ formatBytes(snap.size_bytes) }}</span>
+                  </div>
+                </div>
+
+                <div class="snap-actions">
+                  @if (r2ConfirmRestoreId !== snap.id) {
+                    <button
+                      type="button"
+                      class="btn sm accent-outline"
+                      [disabled]="r2RestoringId === snap.id"
+                      (click)="r2ConfirmRestoreId = snap.id; r2ConfirmDeleteId = ''"
+                    >
+                      {{ r2RestoringId === snap.id ? '恢复中…' : '回滚云端' }}
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn sm primary"
+                      [disabled]="r2RestoringId === snap.id"
+                      (click)="restoreR2Snapshot(snap)"
+                    >
+                      确认回滚
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm ghost"
+                      (click)="r2ConfirmRestoreId = ''"
+                    >
+                      取消
+                    </button>
+                  }
+
+                  @if (r2ConfirmDeleteId !== snap.id) {
+                    <button
+                      type="button"
+                      class="btn sm danger-text"
+                      (click)="r2ConfirmDeleteId = snap.id; r2ConfirmRestoreId = ''"
+                    >
+                      删除
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn sm danger"
+                      [disabled]="r2DeletingId === snap.id"
+                      (click)="deleteR2Snapshot(snap)"
+                    >
+                      {{ r2DeletingId === snap.id ? '…' : '确认' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm ghost"
+                      (click)="r2ConfirmDeleteId = ''"
+                    >
+                      取消
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ==================== 旧版 .bin 清理（仅存在时显示） ==================== -->
+    @if (overview.legacy_bin_files.length > 0) {
+      <div class="bk-card legacy-card">
+        <button type="button" class="legacy-toggle" (click)="showLegacyBins = !showLegacyBins">
+          <span class="lt-title">
+            {{ overview.legacy_bin_files.length }} 个旧版 .bin 文件（{{ formatBytes(overview.legacy_bin_total_bytes) }}）
+          </span>
+          <span class="lt-arrow">{{ showLegacyBins ? '收起' : '清理' }}</span>
+        </button>
+
+        @if (showLegacyBins) {
+          <div class="legacy-list">
+            @for (item of overview.legacy_bin_files; track item.filename) {
+              <div class="legacy-row">
+                <span class="mono">{{ item.filename }}</span>
+                <span class="lr-size mono">{{ formatBytes(item.size) }}</span>
+                <button
+                  type="button"
+                  class="btn sm danger-text"
+                  [disabled]="deletingLegacyName === item.filename"
+                  (click)="deleteLegacyBin(item.filename)"
+                >
+                  删除
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  }
+</div>
+
+<!-- ==================== 简洁恢复确认弹层 ==================== -->
+@if (restoreTarget; as target) {
+  <div class="bk-modal-backdrop" (click)="closeRestoreModal()">
+    <div class="bk-modal" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">恢复此备份</div>
+          <div class="modal-sub">{{ formatTime(target.created_at) }}</div>
+        </div>
+        <button type="button" class="modal-close" (click)="closeRestoreModal()" [disabled]="restoring">✕</button>
+      </div>
+
+      <div class="compare-grid">
+        <div class="cg-head">数据</div>
+        <div class="cg-head">当前</div>
+        <div class="cg-head">恢复后</div>
+
+        <div class="cg-k">笔记</div>
+        <div class="cg-v mono">{{ overview?.live_stats?.note_count ?? 0 }}</div>
+        <div class="cg-v mono hi">{{ target.stats.note_count }}</div>
+
+        <div class="cg-k">白板</div>
+        <div class="cg-v mono">{{ overview?.live_stats?.whiteboard_count ?? 0 }}</div>
+        <div class="cg-v mono hi">{{ target.stats.whiteboard_count }}</div>
+
+        <div class="cg-k">书签</div>
+        <div class="cg-v mono">{{ overview?.live_stats?.bookmark_count ?? 0 }}</div>
+        <div class="cg-v mono hi">{{ target.stats.bookmark_count }}</div>
+
+        <div class="cg-k">密码库</div>
+        <div class="cg-v mono">{{ overview?.live_stats?.vault_item_count ?? 0 }}</div>
+        <div class="cg-v mono hi">{{ target.stats.vault_item_count }}</div>
+
+        <div class="cg-k">附件</div>
+        <div class="cg-v mono">{{ totalLiveAssets }}</div>
+        <div class="cg-v mono hi">{{ target.stats.note_asset_count + target.stats.whiteboard_asset_count }}</div>
+      </div>
+
+      <div class="modal-options">
+        <label class="chk-row">
+          <input type="checkbox" [(ngModel)]="restoreCreateSafety" [disabled]="restoring" />
+          <span>恢复前先自动备份当前数据</span>
+        </label>
+
+        @if (cloudConfiguredAndReady) {
+          <label class="chk-row">
+            <input type="checkbox" [(ngModel)]="restoreOverrideCloud" [disabled]="restoring" />
+            <span>恢复后同步覆盖云端</span>
+          </label>
+        }
+      </div>
+
+      @if (restoreError) {
+        <div class="callout error">✕ {{ restoreError }}</div>
+      }
+
+      <div class="modal-footer">
+        <button type="button" class="btn ghost sm" [disabled]="restoring" (click)="closeRestoreModal()">取消</button>
+        <button type="button" class="btn primary sm" [disabled]="restoring" (click)="confirmRestore()">
+          @if (restoring) {
+            <span class="mini-spin"></span>
+            恢复中…
+          } @else {
+            确认恢复
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

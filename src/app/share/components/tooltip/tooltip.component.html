@@ -1,0 +1,8 @@
+<div class="easy-component-tooltip"
+     [class.placement-top]="placement === 'top'"
+     [class.placement-bottom]="placement === 'bottom'">
+  <div class="warp">
+    <div class="p" *ngFor="let item of contentList">{{item}}</div>
+  </div>
+  <div class="mark" [style.left]="arrowLeft !== null ? arrowLeft + 'px' : '50%'"></div>
+</div>

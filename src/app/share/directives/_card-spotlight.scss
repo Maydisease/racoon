@@ -1,0 +1,75 @@
+@mixin card-spotlight {
+  // 1px 黑曜石切面边缘受光（随鼠标靠近平滑点亮当前与邻近石板边缘）
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    background: radial-gradient(
+      230px circle at var(--mx, -999px) var(--my, -999px),
+      rgba(255, 248, 236, .42) 0%,
+      rgba(202, 218, 242, .18) 36%,
+      rgba(164, 184, 214, .05) 60%,
+      transparent 78%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    transition: opacity .26s ease;
+  }
+
+  // 黑曜石表面极柔和宽域漫散射提灯（宽衰减冷玉漫光 + 极克制的暖白灯芯）
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    background:
+      radial-gradient(
+        450px circle at var(--mx, -999px) var(--my, -999px),
+        rgba(222, 233, 248, .105) 0%,
+        rgba(198, 214, 236, .056) 26%,
+        rgba(166, 184, 212, .022) 54%,
+        transparent 80%
+      ),
+      radial-gradient(
+        190px circle at var(--mx, -999px) var(--my, -999px),
+        rgba(255, 249, 238, .062) 0%,
+        rgba(232, 238, 248, .022) 48%,
+        transparent 76%
+      );
+    transition: opacity .28s ease;
+  }
+
+  &[data-lit="hover"] {
+    &::before {
+      opacity: 1;
+    }
+
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &[data-lit="near"] {
+    &::before {
+      opacity: .72;
+    }
+
+    &::after {
+      opacity: .42;
+    }
+  }
+}

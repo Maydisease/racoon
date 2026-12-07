@@ -1,0 +1,124 @@
+@import "../vault-ui";
+
+:host {
+  @include v-reset;
+}
+
+:host {
+  flex: 1;
+  min-width: 0;
+
+  .setup-screen {
+    @include v-auth-screen;
+    position: relative;
+  }
+
+  .titlebar-drag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 36px;
+    z-index: 3;
+  }
+
+  .card {
+    width: 440px;
+  }
+
+  .badge {
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: $v-accent;
+    border-radius: 16px;
+    background: rgba($v-accent, .12);
+    border: 1px solid rgba($v-accent, .35);
+
+    &.ok {
+      color: $v-ok;
+      background: rgba($v-ok, .1);
+      border-color: rgba($v-ok, .35);
+    }
+  }
+
+  .strength {
+    margin-top: 8px;
+  }
+
+  .check {
+    margin: 14px 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    color: $v-text-dim;
+
+    input {
+      width: 15px;
+      height: 15px;
+      accent-color: $v-accent;
+    }
+  }
+
+  .message.soft {
+    color: $v-warn;
+  }
+
+  .facts {
+    margin-top: 10px;
+    padding-top: 14px;
+    list-style: none;
+    font-size: 12px;
+    line-height: 1.7;
+    color: $v-text-faint;
+    border-top: 1px solid $v-hairline;
+
+    li {
+      padding-left: 12px;
+      position: relative;
+
+      &::before {
+        content: "";
+        width: 4px;
+        height: 4px;
+        position: absolute;
+        left: 0;
+        top: 8px;
+        border-radius: 50%;
+        background: $v-text-faint;
+      }
+    }
+  }
+
+  .recovery-key {
+    margin-bottom: 14px;
+    padding: 18px 16px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px 8px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .28);
+    border: 1px dashed rgba($v-ok, .45);
+
+    span {
+      font-family: $v-mono;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-align: center;
+      color: #F0F1F3;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
+
+  .ghost {
+    @include v-button;
+    width: 100%;
+  }
+}

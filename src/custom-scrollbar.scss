@@ -1,0 +1,32 @@
+@mixin custom-scrollbar {
+  &::-webkit-scrollbar {
+    width: 10px;
+    border-radius: 5px;
+    padding-right: 10px;
+  }
+
+  &::-webkit-scrollbar-track {
+    border-radius: 5px;
+    background: RGBA(255, 255, 255, 0);
+    transition: all, .3s;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 5px;
+    background: RGBA(255, 255, 255, 0);
+  }
+
+  &:hover {
+    &::-webkit-scrollbar-thumb {
+      background: #555;
+    }
+  }
+
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &:hover::-webkit-scrollbar-track {
+    background: RGBA(0, 0, 0, 0);
+  }
+
+}

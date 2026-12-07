@@ -1,0 +1,15 @@
+<div
+  class="easy-component-input"
+  [class.is-focus]="isFocus()"
+  [style.width]="(width || 120) + 'px'"
+>
+  <input #inputRef (blur)="isFocus.set(false)" (focus)="isFocus.set(true)" (keyup)="changeHandle($event)"/>
+  <div class="extension">
+    <div class="len">
+      {{ len() }}
+    </div>
+    @if (actionText) {
+      <div class="button" (click)="actionEventHandle()">{{ actionText }}</div>
+    }
+  </div>
+</div>

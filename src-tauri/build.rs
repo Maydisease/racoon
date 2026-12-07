@@ -1,0 +1,73 @@
+use std::env;
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    #[cfg(target_os = "macos")]
+    compile_macos_voice_bridge();
+
+    tauri_build::build()
+}
+
+#[cfg(target_os = "macos")]
+fn compile_macos_voice_bridge() {
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let swift_src = manifest_dir.join("swift/voice_bridge.swift");
+    println!("cargo:rerun-if-changed={}", swift_src.display());
+
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let lib_path = out_dir.join("libracoon_voice.a");
+
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".to_string());
+    let swift_arch = if arch == "aarch64" { "arm64" } else { "x86_64" };
+    let target = format!("{}-apple-macosx13.0", swift_arch);
+
+    let status = Command::new("swiftc")
+        .args([
+            "-O",
+            "-emit-library",
+            "-static",
+            "-parse-as-library",
+            "-target",
+            &target,
+            "-o",
+        ])
+        .arg(&lib_path)
+        .arg(&swift_src)
+        .status()
+        .expect("failed to invoke swiftc for voice_bridge.swift");
+
+    if !status.success() {
+        panic!("swiftc failed compiling {}", swift_src.display());
+    }
+
+    println!("cargo:rustc-link-search=native={}", out_dir.display());
+    println!("cargo:rustc-link-lib=static=racoon_voice");
+
+    // System Swift runtime & Apple frameworks
+    println!("cargo:rustc-link-search=native=/usr/lib/swift");
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+
+    // Also add Xcode toolchain swift/macosx search path if present
+    if let Ok(output) = Command::new("xcrun")
+        .args(["--find", "swiftc"])
+        .output()
+    {
+        if output.status.success() {
+            let swiftc_path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if let Some(toolchain_usr) = PathBuf::from(swiftc_path)
+                .parent()
+                .and_then(|p| p.parent())
+            {
+                let swift_lib = toolchain_usr.join("lib/swift/macosx");
+                if swift_lib.exists() {
+                    println!("cargo:rustc-link-search=native={}", swift_lib.display());
+                }
+            }
+        }
+    }
+
+    for fw in ["Speech", "AVFoundation", "AVFAudio", "CoreMedia", "CoreAudio", "Foundation"] {
+        println!("cargo:rustc-link-lib=framework={}", fw);
+    }
+}

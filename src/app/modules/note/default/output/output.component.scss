@@ -1,0 +1,47 @@
+:host {
+  width: 100%;
+  .area-output {
+    .item {
+
+      width: 100%;
+      margin-bottom: 25px;
+
+      * {
+        user-select: auto;
+      }
+
+      .title {
+        font-size: 16px;
+        margin-bottom: 10px;
+        font-weight: bold;
+        color: RGBA(83, 155, 245, 1);
+      }
+
+      .desc {
+        color: #999;
+        margin-bottom: 10px;
+        word-break: break-all;
+      }
+
+      .action {
+        font-size: 14px;
+
+        button {
+          border: none;
+          background: none;
+        }
+      }
+
+      .widget {
+        margin-bottom: 8px;
+
+        .label {
+          font-size: 14px;
+          font-weight: bold;
+          margin-bottom: 10px;
+        }
+      }
+    }
+  }
+}
+

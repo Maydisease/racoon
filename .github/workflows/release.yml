@@ -1,0 +1,187 @@
+name: Build & Publish macOS Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without v prefix (e.g. 2.35.0); defaults to tauri.conf.json'
+        required: false
+        default: ''
+      notes:
+        description: 'Release notes shown in the desktop updater'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish-macos:
+    name: macOS Apple Silicon (aarch64)
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20 & Yarn
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      - name: Setup Rust stable (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Resolve release version
+        id: meta
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            VER="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER=$(node -p "require('./src-tauri/tauri.conf.json').package.version")
+          fi
+          VER="${VER#v}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          echo "Building Racoon v${VER}"
+
+      - name: Sync version files to release version
+        shell: bash
+        run: node scripts/bump-version.mjs "${{ steps.meta.outputs.version }}"
+
+      - name: Install frontend dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build Tauri macOS release bundle
+        run: yarn tauri-build
+
+      - name: Package .app.tar.gz, sign with Ed25519 & generate latest.json
+        id: pkg
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_NOTES_INPUT: ${{ inputs.notes }}
+          RELEASE_REPO: Maydisease/racoon-releases
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/racoon-release"
+          mkdir -p "${OUT_DIR}"
+
+          APP_DIR="src-tauri/target/release/bundle/macos"
+          DMG_DIR="src-tauri/target/release/bundle/dmg"
+          TAR_NAME="racoon-darwin-aarch64.app.tar.gz"
+          DMG_SRC=$(ls "${DMG_DIR}"/*.dmg | head -n 1)
+          DMG_NAME="racoon_${RELEASE_VERSION}_aarch64.dmg"
+
+          # Package racoon.app preserving symlinks, permissions & macOS bundle layout
+          COPYFILE_DISABLE=1 /usr/bin/tar -C "${APP_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" racoon.app
+          cp "${DMG_SRC}" "${OUT_DIR}/${DMG_NAME}"
+
+          # Build release notes from git log since previous tag if not provided manually
+          if [ -n "${RELEASE_NOTES_INPUT}" ]; then
+            NOTES="${RELEASE_NOTES_INPUT}"
+          else
+            PREV_TAG=$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null || true)
+            if [ -n "${PREV_TAG}" ]; then
+              NOTES=$(git log --pretty=format:"- %s" "${PREV_TAG}..HEAD" | head -n 30)
+            else
+              NOTES="Racoon Desktop v${RELEASE_VERSION} 正式发布"
+            fi
+          fi
+          export COMPUTED_NOTES="${NOTES}"
+
+          # Compute SHA-256 & Ed25519 signature over raw 32-byte SHA-256 digest
+          OUT_DIR="${OUT_DIR}" TAR_NAME="${TAR_NAME}" DMG_NAME="${DMG_NAME}" node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const outDir = process.env.OUT_DIR;
+            const tarName = process.env.TAR_NAME;
+            const dmgName = process.env.DMG_NAME;
+            const ver = process.env.RELEASE_VERSION;
+            const tag = process.env.RELEASE_TAG;
+            const repo = process.env.RELEASE_REPO;
+            const privPem = process.env.UPDATE_SIGNING_KEY;
+            if (!privPem || !privPem.includes("PRIVATE KEY")) {
+              throw new Error("Missing UPDATE_SIGNING_KEY secret");
+            }
+            const tarBuf = fs.readFileSync(`${outDir}/${tarName}`);
+            const sha256Buf = crypto.createHash("sha256").update(tarBuf).digest();
+            const sha256Hex = sha256Buf.toString("hex");
+            const sigB64 = crypto.sign(null, sha256Buf, privPem).toString("base64");
+
+            const baseDl = `https://github.com/${repo}/releases/download/${tag}`;
+            const manifest = {
+              version: ver,
+              pub_date: new Date().toISOString(),
+              notes: process.env.COMPUTED_NOTES || `Racoon Desktop v${ver}`,
+              release_url: `https://github.com/${repo}/releases/tag/${tag}`,
+              platforms: {
+                "darwin-aarch64": {
+                  url: `${baseDl}/${tarName}`,
+                  dmg_url: `${baseDl}/${dmgName}`,
+                  sha256: sha256Hex,
+                  size: tarBuf.length,
+                  ed25519_sig: sigB64,
+                },
+              },
+            };
+            fs.writeFileSync(`${outDir}/latest.json`, JSON.stringify(manifest, null, 2));
+            fs.writeFileSync(`${outDir}/RELEASE_NOTES.md`, manifest.notes + "\n");
+            console.log("Generated latest.json:", JSON.stringify(manifest, null, 2));
+          '
+
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          echo "tar_name=${TAR_NAME}" >> "$GITHUB_OUTPUT"
+          echo "dmg_name=${DMG_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed release to Maydisease/racoon-releases
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PUBLISHER_TOKEN }}
+          RELEASE_REPO: Maydisease/racoon-releases
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          OUT_DIR: ${{ steps.pkg.outputs.out_dir }}
+          TAR_NAME: ${{ steps.pkg.outputs.tar_name }}
+          DMG_NAME: ${{ steps.pkg.outputs.dmg_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${RELEASE_TAG}" --repo "${RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" \
+              "${OUT_DIR}/${TAR_NAME}" \
+              "${OUT_DIR}/${DMG_NAME}" \
+              "${OUT_DIR}/latest.json" \
+              --repo "${RELEASE_REPO}" --clobber
+            gh release edit "${RELEASE_TAG}" \
+              --repo "${RELEASE_REPO}" \
+              --title "Racoon v${RELEASE_VERSION}" \
+              --notes-file "${OUT_DIR}/RELEASE_NOTES.md" \
+              --latest
+          else
+            gh release create "${RELEASE_TAG}" \
+              "${OUT_DIR}/${TAR_NAME}" \
+              "${OUT_DIR}/${DMG_NAME}" \
+              "${OUT_DIR}/latest.json" \
+              --repo "${RELEASE_REPO}" \
+              --title "Racoon v${RELEASE_VERSION}" \
+              --notes-file "${OUT_DIR}/RELEASE_NOTES.md" \
+              --latest
+          fi

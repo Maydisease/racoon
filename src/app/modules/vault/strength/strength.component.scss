@@ -1,0 +1,57 @@
+@import "../vault-ui";
+
+:host {
+  display: block;
+
+  .strength {
+    --strength-color: #{$v-text-faint};
+    height: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+
+    &[data-score="0"], &[data-score="1"] {
+      --strength-color: #{$v-danger};
+    }
+
+    &[data-score="2"] {
+      --strength-color: #{$v-warn};
+    }
+
+    &[data-score="3"] {
+      --strength-color: #B5D56A;
+    }
+
+    &[data-score="4"] {
+      --strength-color: #{$v-ok};
+    }
+
+    .bar {
+      width: 84px;
+      display: flex;
+      gap: 3px;
+
+      i {
+        flex: 1;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, .1);
+        transition: background .2s;
+
+        &.on {
+          background: var(--strength-color);
+        }
+      }
+    }
+
+    .label {
+      font-weight: 600;
+      color: var(--strength-color);
+    }
+
+    .time {
+      color: $v-text-faint;
+    }
+  }
+}

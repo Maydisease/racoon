@@ -1,0 +1,57 @@
+:host {
+  display: contents;
+
+  .zen-edge-sensor {
+    position: fixed;
+    left: 0;
+    top: 52px;
+    bottom: 0;
+    width: 14px;
+    z-index: 44;
+    display: flex;
+    align-items: center;
+
+    .edge-pill {
+      width: 3px;
+      height: 56px;
+      margin-left: 3px;
+      border-radius: 999px;
+      background: rgba(121, 192, 255, .18);
+      opacity: .45;
+      transition: opacity .2s ease, height .2s ease, background-color .2s ease;
+    }
+
+    &:hover .edge-pill {
+      height: 84px;
+      opacity: 1;
+      background: rgba(121, 192, 255, .65);
+    }
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding-top: 0;
+    position: relative;
+    box-sizing: border-box;
+    flex-direction: column;
+    overflow: hidden;
+    display: flex;
+    background: #232732;
+
+    .zen-drag-strip {
+      position: fixed;
+      top: 0;
+      left: calc(260px + var(--module-bar-width, 84px));
+      width: calc(100% - 260px - var(--module-bar-width, 84px));
+      height: 36px;
+      z-index: 9;
+
+      &.clear-offset {
+        left: 0;
+        width: 100%;
+      }
+    }
+  }
+}

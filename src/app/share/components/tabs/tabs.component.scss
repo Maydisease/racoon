@@ -1,0 +1,91 @@
+:host {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .tabs {
+    display: inline-flex;
+    position: relative;
+
+    .border {
+      width: calc(100% - 2px);
+      height: calc(100% - 2px);
+      position: absolute;
+      display: flex;
+      left: 0;
+      top: 0;
+      border-radius: 5px;
+      border: 1px solid #57606a;
+    }
+
+    .wrap {
+      display: flex;
+      position: relative;
+
+
+      &.small {
+        .tab {
+          padding: 2px 6px;
+
+          &.active {
+            &:last-child {
+              border-radius: 0 5px 5px 0;
+              padding-right: 5px;
+            }
+          }
+        }
+      }
+
+      &.large {
+        .tab {
+          padding: 4px 12px;
+          &.active {
+            &:last-child {
+              border-radius: 0 5px 5px 0;
+              padding-right: 11px;
+            }
+          }
+        }
+      }
+
+      .tab {
+        color: #999;
+        cursor: pointer;
+        font-family: Arial, sans-serif;
+        padding: 4px 12px;
+        border-top: 1px solid RGBA(83, 155, 245, 0);
+        border-bottom: 1px solid RGBA(83, 155, 245, 0);
+        border-left: 1px solid #57606a;
+
+        &:hover {
+          background: RGBA(83, 155, 245, .2);
+        }
+
+        &.active {
+          color: RGBA(83, 155, 245, 1);
+          border: 1px solid RGBA(83, 155, 245, 1);
+          background: RGBA(83, 155, 245, .3);
+
+          &:last-child {
+            border-radius: 0 5px 5px 0;
+            padding-right: 11px;
+          }
+        }
+
+        &.active + .tab {
+          border-left: none;
+        }
+
+        &:first-child {
+          border-radius: 5px 0 0 5px;
+        }
+
+        &:last-child {
+          border-radius: 0 5px 5px 0;
+        }
+      }
+    }
+
+  }
+}

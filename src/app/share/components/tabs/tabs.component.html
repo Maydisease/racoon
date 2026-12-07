@@ -1,0 +1,28 @@
+<div class="tabs-container">
+  <div class="tabs">
+    <div class="border">
+
+    </div>
+    <div class="wrap"
+         [class.small]="size === 'small'"
+         [class.large]="size === 'large'"
+    >
+      @for (tab of tabs; track tab.value) {
+        <div
+          class="tab"
+          [class.active]="activeTab === tab.value"
+          (click)="selectTabHandle(tab)"
+        >{{ tab.label }}
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="content">
+    <ng-container *ngFor="let container of tabsContainers">
+      <div *ngIf="shouldShow(container)">
+        <ng-container *ngTemplateOutlet="container.template"></ng-container>
+      </div>
+    </ng-container>
+  </div>
+</div>

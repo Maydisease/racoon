@@ -1,0 +1,45 @@
+<div class="module-container">
+
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>将URL 特殊符号编码, 以便在 URL 中安全传输</p>
+    </div>
+  </div>
+
+  <div class="actions">
+    <div class="action">
+      <easy-button type="primary" (click)="runEncodeHandle()">执行编码</easy-button>
+    </div>
+
+    <div class="action">
+      <easy-button (click)="runDecodeHandle()">执行解码</easy-button>
+    </div>
+
+    <div class="action">
+      <easy-button (click)="reverseHandle()">互相调换</easy-button>
+    </div>
+
+  </div>
+  <div class="group">
+    <div class="h4">
+      <span>输入内容</span>
+      <span class="len" *ngIf="runContentLen">[{{ runContentLen }}]</span>
+    </div>
+    <easy-editor #runEditorRef (change)="runEditorChange()"></easy-editor>
+  </div>
+
+  <div class="group">
+    <div class="h4">
+      <span>输出内容</span>
+      <span class="len" *ngIf="resultContentLen">[{{ resultContentLen }}]</span>
+    </div>
+    <easy-editor #resultEditorRef (change)="resultEditorChange()"></easy-editor>
+  </div>
+
+  <div class="result">
+    @if (resultTips) {
+      <p>结果: <span>{{ resultTips }}</span></p>
+      <p>时间: {{ resultTime | date: "yyyy-MM-dd HH:ss:mm" }}</p>
+    }
+  </div>
+</div>

@@ -1,0 +1,48 @@
+<div
+  class="tools-bar"
+  [class.hidden]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+>
+  <div class="wrap">
+    <div
+      class="action heading"
+      [popHover]="this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_1_TEXT).desc"
+      [cdkMenuTriggerFor]="menu"
+    >
+      <span>h1</span>
+    </div>
+    <div
+      [popHover]="config.tooltip"
+      class="action"
+      *ngFor="let config of configList"
+      (click)="config.handle()"
+    >
+      <easy-icon [type]="config.iconName" [size]="18" [padding]="3"></easy-icon>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div
+      class="action clear-hover fullscreen"
+      [popHover]="this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_CHANGE_FULLSCREEN_MODE).desc"
+      (click)="fullscreenHandle()"
+    >
+      <easy-icon
+        [size]="18"
+        [padding]="3"
+        [active]="isFullscreen"
+        [type]="isFullscreen ? 'edit-tool-min-screen' : 'edit-tool-max-screen'"
+      ></easy-icon>
+    </div>
+  </div>
+</div>
+
+<ng-template #menu>
+  <div class="editor-dropdown-menu-list" cdkMenu>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(1)">h1</button>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(2)">h2</button>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(3)">h3</button>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(4)">h4</button>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(5)">H6</button>
+    <button class="menu-item" cdkMenuItem (click)="editorService.insertHeadingText(6)">H5</button>
+  </div>
+</ng-template>

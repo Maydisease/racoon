@@ -1,0 +1,1615 @@
+<div class="cs-root">
+  @if (loading) {
+    <div class="cs-card cs-loading">正在读取云同步配置…</div>
+  } @else {
+    <!-- ==================== 顶部总开关：一键切换有云端 / 纯本地 ==================== -->
+    <div class="cs-card cloud-master-card">
+      <button
+        type="button"
+        role="switch"
+        [attr.aria-checked]="cloudEnabled"
+        class="cloud-master-btn"
+        [disabled]="togglingCloudEnabled"
+        (click)="toggleCloudEnabled()"
+      >
+        <div class="cm-copy">
+          <div class="cm-title">开启云端同步</div>
+          <div class="cm-sub">
+            {{ cloudEnabled ? '已开启 · 多端加密同步与实时协同' : '已关闭 · 当前纯本地运行，已断开所有云端连接' }}
+          </div>
+        </div>
+        <span class="pill-switch" [class.on]="cloudEnabled">
+          <span class="pill-knob"></span>
+        </span>
+      </button>
+    </div>
+
+    @if (cloudEnabled) {
+    @if (status?.configured && !wizardActive) {
+    <!-- ==================== 已部署：卡片 1 - 云端节点与 Web 版 ==================== -->
+    <div class="cs-card hero-card">
+      <div class="hero-top">
+        <div class="hero-title-wrap">
+          <span class="badge ok">Cloudflare 已连接</span>
+          @if (hasUpgradeAvailable) {
+            <span class="badge warn">发现云端新版 v{{ status!.bundled_version }}（含完整 Web 版与额度熔断）</span>
+          }
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn primary" (click)="openExternal(status!.endpoint_url)">
+            打开 Web 版 ↗
+          </button>
+          <button type="button" class="btn" (click)="copyEndpoint(status!.endpoint_url)">
+            {{ copiedTip ? '已复制 ✓' : '复制地址' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="endpoint-box">
+        <span class="endpoint-label">专属 Web 与手机端同步节点地址（浏览器打开即可用）</span>
+        <div class="endpoint-url">{{ status!.endpoint_url }}</div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-k">Cloudflare 账号</span>
+          <span class="meta-v">{{ status!.account_name || status!.account_id || '外部节点连接' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-k">存储模式</span>
+          <span class="meta-v">
+            {{ status!.r2_enabled ? 'D1 数据库 + R2 附件桶（完整版）' : '纯 D1 数据库（轻量版）' }}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-k">Worker 服务 / 版本</span>
+          <span class="meta-v mono">{{ status!.worker_name }} · v{{ status!.deployed_version || '1.0.0' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-k">最近部署时间</span>
+          <span class="meta-v">{{ formatTime(status!.last_deployed_at) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-k">管理令牌状态</span>
+          <span class="meta-v">
+            @if (status!.has_saved_token) {
+              已加密保存（<span class="mono">{{ status!.saved_token_hint }}</span>）
+            } @else {
+              未保存（用完即焚，更安全）
+            }
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-k">同步安全模型</span>
+          <span class="meta-v">端到端零知识加密（PBKDF2 + AES-256-GCM）</span>
+        </div>
+      </div>
+
+      @if (healthReport) {
+        <div class="callout" [class.ok]="healthReport.ok" [class.error]="!healthReport.ok">
+          @if (healthReport.ok) {
+            <span>
+              ✓ {{ healthReport.message }} · Worker v{{ healthReport.version || '1.0.0' }} ·
+              {{ healthReport.has_r2 ? 'R2 已就绪' : '纯 D1 模式' }} ·
+              同步版本号 #{{ healthReport.latest_rev }}
+            </span>
+          } @else {
+            <span>✕ {{ healthReport.message }}</span>
+          }
+        </div>
+      }
+      @if (healthError) {
+        <div class="callout error">{{ healthError }}</div>
+      }
+
+      @if (hasUpgradeAvailable && status!.account_id) {
+        <div class="callout" style="display:flex;flex-direction:column;gap:6px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.26);color:#E0F2FE;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span>
+              <strong>发现云端可升级版本：</strong>
+              <span class="mono">v{{ status!.deployed_version }} → v{{ status!.bundled_version }}</span>
+            </span>
+            <span style="font-size:11.5px;opacity:.82;">仅更新 Worker 与静态 PWA，不触碰 D1/R2 加密数据</span>
+          </div>
+          @if (status!.r2_enabled) {
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;user-select:none;">
+              <input type="checkbox" [(ngModel)]="upgradeAutoSnapshot" />
+              <span>升级前自动创建 R2 保护快照（异常时可在下方「历史快照」一键回滚）</span>
+            </label>
+          }
+        </div>
+      }
+
+      @if (preUpgradeSnapshotNote) {
+        <div class="callout ok">{{ preUpgradeSnapshotNote }}</div>
+      }
+
+      @if (showUpgradeTokenBox) {
+        <div class="inline-upgrade-box">
+          <div class="iub-title">当前未保存管理令牌，粘贴临时 Cloudflare API 令牌以一键升级云端 Worker：</div>
+          <div class="iub-row">
+            <input
+              type="password"
+              class="cs-input"
+              placeholder="粘贴具备 Workers / D1 权限的 API 令牌"
+              [(ngModel)]="upgradeTempToken"
+            />
+            <button
+              type="button"
+              class="btn primary"
+              [disabled]="!upgradeTempToken.trim()"
+              (click)="triggerUpgradeDeploy()"
+            >
+              开始升级
+            </button>
+            <button type="button" class="btn ghost" (click)="showUpgradeTokenBox = false">取消</button>
+          </div>
+        </div>
+      }
+
+      <div class="dash-footer">
+        <div class="dash-left-btns">
+          <button type="button" class="btn" [disabled]="healthLoading" (click)="testHealth()">
+            {{ healthLoading ? '检测中…' : '测试连通性' }}
+          </button>
+          @if (status!.account_id) {
+            <button
+              type="button"
+              class="btn"
+              [class.primary]="hasUpgradeAvailable"
+              (click)="triggerUpgradeDeploy()"
+            >
+              {{ hasUpgradeAvailable ? '一键升级到 v' + status!.bundled_version : '一键重新部署' }}
+            </button>
+          }
+          <button type="button" class="btn" (click)="startWizard()">重新运行配置向导</button>
+        </div>
+
+        <div class="dash-right-btns">
+          @if (!confirmDisconnect) {
+            <button type="button" class="btn danger-text" (click)="confirmDisconnect = true">
+              断开连接
+            </button>
+          } @else {
+            <span class="confirm-hint">仅清除本地记录，不删云端数据：</span>
+            <button type="button" class="btn danger" [disabled]="disconnecting" (click)="doDisconnect()">
+              {{ disconnecting ? '断开中…' : '确认断开' }}
+            </button>
+            <button type="button" class="btn ghost" (click)="confirmDisconnect = false">取消</button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 卡片 2 - 端到端加密双向同步 ==================== -->
+    <div class="cs-card sync-card">
+      <div class="card-head-row">
+        <div>
+          <div class="card-title">端到端加密双向同步</div>
+          <div class="card-sub">
+            将本地笔记、书签、加密图片（R2）与密码库（解锁状态下）增量加密同步到你的 Cloudflare 节点，并在 Web / 手机端纯内存解密读写。
+          </div>
+        </div>
+        @if (status!.sync_initialized) {
+          <button
+            type="button"
+            class="btn primary"
+            [disabled]="syncing || !!quota?.stop_loss_active"
+            (click)="runSyncNow()"
+          >
+            {{ syncing ? '正在加密同步…' : '立即双向同步' }}
+          </button>
+        }
+      </div>
+
+      @if (!status!.sync_initialized) {
+        <div class="sync-setup-box">
+          <div class="ssb-desc">
+            首次使用请设置一枚<strong>云同步主密码</strong>（如果云端已在另一台 Mac 初始化过，输入同一枚主密码即可解锁关联）。该密码绝不上传 Cloudflare，浏览器/手机端访问 Web 版时也用同一密码在内存解密。
+          </div>
+          <div class="ssb-inputs">
+            <div class="pwd-wrap">
+              <input
+                [type]="showSyncPass ? 'text' : 'password'"
+                class="cs-input"
+                placeholder="输入云同步主密码（至少 6 位）"
+                [(ngModel)]="syncPassInput"
+              />
+              <button type="button" class="eye-btn" (click)="showSyncPass = !showSyncPass">
+                {{ showSyncPass ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <input
+              [type]="showSyncPass ? 'text' : 'password'"
+              class="cs-input"
+              placeholder="再次确认主密码（新节点建议填写，已有节点可留空）"
+              [(ngModel)]="syncPassConfirm"
+              (keydown.enter)="setupSyncEncryption()"
+            />
+          </div>
+          <div class="ssb-actions">
+            <button
+              type="button"
+              class="btn primary"
+              [disabled]="settingUpSync || syncPassInput.trim().length < 6"
+              (click)="setupSyncEncryption()"
+            >
+              {{ settingUpSync ? '正在派生密钥并初始化…' : '启用端到端加密同步' }}
+            </button>
+          </div>
+          @if (syncSetupError) {
+            <div class="callout error">{{ syncSetupError }}</div>
+          }
+        </div>
+      } @else {
+        <div class="sync-status-strip">
+          <div class="ss-item">
+            <span class="ss-k">加密状态</span>
+            <span class="ss-v ok-text">已就绪（零知识 E2EE）</span>
+          </div>
+          <div class="ss-item">
+            <span class="ss-k">云端版本号</span>
+            <span class="ss-v mono">rev #{{ status!.last_sync_rev }}</span>
+          </div>
+          <div class="ss-item">
+            <span class="ss-k">最近同步</span>
+            <span class="ss-v">{{ formatTime(status!.last_sync_at) }}</span>
+          </div>
+        </div>
+
+        <!-- 后台自动增量同步开关（自定义胶囊拨动） -->
+        <div class="auto-sync-bar">
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="status!.auto_sync_enabled"
+            class="switch-row"
+            [disabled]="togglingAutoSync"
+            (click)="toggleAutoSync()"
+          >
+            <span class="pill-switch" [class.on]="status!.auto_sync_enabled">
+              <span class="pill-knob"></span>
+            </span>
+            <div class="asb-text">
+              <div class="asb-title">
+                后台自动增量同步
+                @if (!status!.auto_sync_enabled) {
+                  <span class="badge neutral sm">已关闭 · 纯本地离线</span>
+                } @else if (status!.auto_sync_paused_reason) {
+                  <span class="badge warn sm">异常已自动暂停</span>
+                } @else {
+                  <span class="badge ok sm">守护中</span>
+                }
+              </div>
+              <div class="asb-desc">
+                编辑防抖 8 秒自动增量推送；每 2 分钟零写入探活拉取远端变更；断网指数退避，云端关闭或超止损线自动熔断休眠，绝不影响本地离线使用。
+              </div>
+            </div>
+          </button>
+        </div>
+
+        @if (status!.safety_guard_alert; as guardAlert) {
+          <div class="callout error pause-callout" style="flex-direction: column; align-items: stretch; gap: 10px;">
+            <div class="pc-text">
+              <div class="pc-title">🛡 {{ guardAlert.title }}</div>
+              <div class="pc-detail">{{ guardAlert.summary }}</div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <button
+                type="button"
+                class="btn sm primary"
+                [disabled]="resolvingSafetyAlert"
+                (click)="resolveSafetyAlert('override_cloud')"
+              >
+                {{ resolvingSafetyAlert ? '正在执行…' : '拒绝云端异常 · 以本地覆盖云端' }}
+              </button>
+              @if (guardAlert.kind !== 'cloud_reset') {
+                <button
+                  type="button"
+                  class="btn sm"
+                  [disabled]="resolvingSafetyAlert"
+                  (click)="resolveSafetyAlert('approve_once')"
+                >
+                  确认是我本人操作 · 备份后放行本次同步
+                </button>
+              }
+              <button
+                type="button"
+                class="btn sm ghost"
+                [disabled]="resolvingSafetyAlert"
+                (click)="resolveSafetyAlert('dismiss')"
+              >
+                暂不处理
+              </button>
+            </div>
+          </div>
+        } @else if (status!.auto_sync_paused_reason) {
+          <div class="callout warn pause-callout">
+            <div class="pc-text">
+              <div class="pc-title">
+                @if (status!.auto_sync_paused_kind === 'cloud_gone') {
+                  云端节点不可用，自动同步已安全暂停（本地数据完好）
+                } @else if (status!.auto_sync_paused_kind === 'stop_loss') {
+                  触发免费额度止损熔断，自动同步已暂停
+                } @else if (status!.auto_sync_paused_kind === 'safety_guard') {
+                  已触发同步安全门槛熔断，自动同步已暂停
+                } @else if (status!.auto_sync_paused_kind === 'restore_guard') {
+                  已从本地快照恢复数据，后台自动同步已保护性暂停
+                } @else if (status!.auto_sync_paused_kind === 'auth_failed') {
+                  云端密钥校验异常，自动同步已暂停
+                } @else {
+                  网络连续异常，后台同步已进入休眠保护
+                }
+              </div>
+              <div class="pc-detail">{{ status!.auto_sync_paused_reason }}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              @if (status!.auto_sync_paused_kind === 'restore_guard') {
+                <button
+                  type="button"
+                  class="btn sm primary"
+                  [disabled]="resolvingSafetyAlert"
+                  (click)="resolveSafetyAlert('override_cloud')"
+                >
+                  {{ resolvingSafetyAlert ? '正在覆盖…' : '以本地覆盖云端' }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn sm"
+                [class.primary]="status!.auto_sync_paused_kind !== 'restore_guard'"
+                [disabled]="togglingAutoSync"
+                (click)="resumeAutoSync()"
+              >
+                恢复自动同步
+              </button>
+            </div>
+          </div>
+        } @else if (status!.consecutive_failures > 0 && status!.auto_sync_enabled) {
+          <div class="callout warn">
+            临时网络或代理异常（第 {{ status!.consecutive_failures }}/5 次），后台已启用指数退避保护
+            @if (status!.next_retry_in_secs) {
+              ，将在约 {{ status!.next_retry_in_secs }} 秒后静默重试
+            }
+            ；本地编辑完全不受影响。
+          </div>
+        }
+
+        @if (syncing && syncProgress) {
+          <div class="sync-live-panel">
+            <div class="slp-head">
+              <div class="slp-left">
+                <span class="mini-spin"></span>
+                <span class="slp-label">{{ syncProgress.label }}</span>
+              </div>
+              <span class="slp-pct mono">{{ syncProgress.pct }}%</span>
+            </div>
+            <div class="slp-track">
+              <div
+                class="slp-fill"
+                [style.width.%]="syncProgress.pct < 3 ? 3 : syncProgress.pct"
+              ></div>
+            </div>
+            <div class="slp-meta">
+              <span class="slp-detail">{{ syncProgress.detail }}</span>
+              <span class="slp-counts mono">
+                ↓ {{ syncProgress.pulled }} · ↑ {{ syncProgress.pushed }}
+                @if (syncProgress.assets_total > 0) {
+                  · 附件 {{ syncProgress.assets_done }}/{{ syncProgress.assets_total }}
+                }
+                · 网页端实时感知中
+              </span>
+            </div>
+          </div>
+        }
+
+        @if (syncReport && syncReport.ok) {
+          <div class="callout ok">✓ {{ syncReport.message }}</div>
+        } @else if (syncError) {
+          <div class="callout error">✕ {{ syncError }}</div>
+        } @else if (status!.last_sync_summary) {
+          <div class="callout neutral">{{ status!.last_sync_summary }}</div>
+        }
+      }
+    </div>
+
+    <!-- ==================== 卡片 3 - Cloudflare 免费额度进度条与止损熔断 ==================== -->
+    <div class="cs-card quota-card">
+      <div class="card-head-row">
+        <div class="card-head-text">
+          <div class="card-title">
+            Cloudflare 免费额度护盾与止损熔断
+            @if (quota) {
+              @if (quota.stop_loss_active) {
+                <span class="badge danger-b">已熔断止损</span>
+              } @else if (quota.warn_active) {
+                <span class="badge warn">已达预警线</span>
+              } @else {
+                <span class="badge ok">安全 · 0 费用</span>
+              }
+            }
+          </div>
+          <div class="card-sub">
+            Cloudflare 免费额度超限后会按量计费。开启止损熔断后，任意指标达到设定百分比，Worker 边缘会直接拦截写入与同步（HTTP 429），严防产生费用。
+          </div>
+        </div>
+        <button type="button" class="btn sm head-action-btn" [disabled]="quotaLoading" (click)="refreshQuota()">
+          {{ quotaLoading ? '刷新中…' : '刷新实时用量' }}
+        </button>
+      </div>
+
+      @if (quotaError) {
+        <div class="callout warn">{{ quotaError }}</div>
+      }
+
+      @if (quota) {
+        @if (quota.stop_loss_active) {
+          <div class="callout error">
+            ⛔ 已触发止损熔断（阈值 {{ quota.policy.stop_pct }}%）：
+            @for (tm of quota.tripped_metrics; track tm.id) {
+              <strong>{{ tm.label }} ({{ tm.pct }}%)</strong>
+            }
+            已达到止损线，Cloudflare Worker 已自动暂停所有同步操作，等待 UTC 周期重置或调高阈值后恢复。
+          </div>
+        } @else if (quota.warn_active) {
+          <div class="callout warn">
+            ⚠️ 当前最高免费额度占用已达 <strong>{{ quota.max_pct }}%</strong>（已超过 {{ quota.policy.warn_pct }}% 预警线，距离 {{ quota.policy.stop_pct }}% 硬熔断还有缓冲空间）。
+          </div>
+        }
+
+        <div class="quota-bars">
+          @for (m of quota.metrics; track m.id) {
+            <div class="q-row">
+              <div class="q-head">
+                <div class="q-label-wrap">
+                  <span class="q-label">{{ m.label }}</span>
+                  <span class="q-period-pill">{{ formatQuotaPeriodShort(m.period) }}</span>
+                </div>
+                <div class="q-nums mono">
+                  <span class="q-used">{{ formatQuotaValue(m, m.used) }}</span>
+                  <span class="q-sep">/</span>
+                  <span class="q-lim">{{ formatQuotaValue(m, m.limit) }}</span>
+                  <strong class="q-pct" [class]="'st-' + m.status">{{ m.pct }}%</strong>
+                </div>
+              </div>
+              <div class="q-track">
+                <!-- 止损区斜纹警示底色 -->
+                <div
+                  class="q-stop-zone"
+                  [style.left.%]="stopPctInput"
+                  [style.width.%]="100 - stopPctInput"
+                ></div>
+                <!-- 实际使用进度条 -->
+                <div
+                  class="q-fill"
+                  [class]="'st-' + m.status"
+                  [style.width.%]="m.pct > 0 ? (m.pct < 1 ? 1 : m.pct) : 0"
+                ></div>
+                <!-- 实时联动预警刻度与止损刻度 -->
+                <div
+                  class="q-tick warn-tick"
+                  [style.left.%]="warnPctInput"
+                  [title]="'预警线 ' + warnPctInput + '%'"
+                ></div>
+                <div
+                  class="q-tick stop-tick"
+                  [style.left.%]="stopPctInput"
+                  [title]="'止损熔断线 ' + stopPctInput + '%'"
+                ></div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="quota-legend">
+          <span><i class="leg-dot ok"></i> 安全区 (0–{{ warnPctInput }}%)</span>
+          <span><i class="leg-dot warn"></i> 预警区 ({{ warnPctInput }}–{{ stopPctInput }}%)</span>
+          <span><i class="leg-dot stop"></i> 熔断禁行区 ({{ stopPctInput }}–100%)</span>
+          <span class="mono" style="margin-left:auto;">UTC {{ quota.day_utc }} · {{ quota.record_count }} 条密文 / {{ quota.asset_count }} 个附件</span>
+        </div>
+
+        <!-- 全自研阈值配置区（零原生 range / checkbox） -->
+        <div class="quota-policy-box">
+          <!-- 3 列等宽快捷策略卡片 -->
+          <div class="qp-preset-grid">
+            @for (p of quotaPresets; track p.id) {
+              <button
+                type="button"
+                class="qp-preset-card"
+                [class.active]="isQuotaPresetActive(p.warn, p.stop)"
+                (click)="applyQuotaPreset(p.warn, p.stop)"
+              >
+                <span class="qpc-title">{{ p.title }}</span>
+                <span class="qpc-sub mono">{{ p.sub }}</span>
+              </button>
+            }
+          </div>
+
+          <!-- 统一三段式双滑块标尺（纯自定义交互） -->
+          <div class="ruler-section">
+            <div class="ruler-header">
+              <div class="rh-item">
+                <span class="rh-dot warn"></span>
+                <span class="rh-name">预警线</span>
+                <div class="stepper-ctrl">
+                  <button type="button" class="st-btn" (click)="nudgeQuota('warn', -5)" title="-5%">−</button>
+                  <span class="st-val mono amber-txt">{{ warnPctInput }}%</span>
+                  <button type="button" class="st-btn" (click)="nudgeQuota('warn', 5)" title="+5%">+</button>
+                </div>
+              </div>
+
+              <div class="rh-item">
+                <span class="rh-dot stop"></span>
+                <span class="rh-name">硬熔断止损线</span>
+                <div class="stepper-ctrl">
+                  <button type="button" class="st-btn" (click)="nudgeQuota('stop', -5)" title="-5%">−</button>
+                  <span class="st-val mono red-txt">{{ stopPctInput }}%</span>
+                  <button type="button" class="st-btn" (click)="nudgeQuota('stop', 5)" title="+5%">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ruler-stage">
+              <div
+                #quotaRulerTrack
+                class="ruler-track"
+                [class.dragging]="draggingHandle !== null"
+                (pointerdown)="onRulerTrackPointerDown($event)"
+              >
+                <div class="rt-seg safe" [style.width.%]="warnPctInput"></div>
+                <div
+                  class="rt-seg warn"
+                  [style.left.%]="warnPctInput"
+                  [style.width.%]="stopPctInput - warnPctInput"
+                ></div>
+                <div
+                  class="rt-seg stop"
+                  [style.left.%]="stopPctInput"
+                  [style.width.%]="100 - stopPctInput"
+                ></div>
+
+                <!-- 自定义琥珀预警手柄 -->
+                <div
+                  role="slider"
+                  tabindex="0"
+                  aria-label="预警阈值"
+                  [attr.aria-valuenow]="warnPctInput"
+                  class="ruler-handle warn"
+                  [class.active]="draggingHandle === 'warn'"
+                  [style.left.%]="warnPctInput"
+                  (pointerdown)="startHandleDrag('warn', $event)"
+                  (keydown)="onHandleKeydown('warn', $event)"
+                >
+                  <span class="rh-bubble mono">{{ warnPctInput }}%</span>
+                </div>
+
+                <!-- 自定义玫瑰红止损手柄 -->
+                <div
+                  role="slider"
+                  tabindex="0"
+                  aria-label="硬熔断止损阈值"
+                  [attr.aria-valuenow]="stopPctInput"
+                  class="ruler-handle stop"
+                  [class.active]="draggingHandle === 'stop'"
+                  [style.left.%]="stopPctInput"
+                  (pointerdown)="startHandleDrag('stop', $event)"
+                  (keydown)="onHandleKeydown('stop', $event)"
+                >
+                  <span class="rh-bubble mono">{{ stopPctInput }}%</span>
+                </div>
+              </div>
+
+              <div class="ruler-scale mono">
+                <span>0%</span>
+                <span>20%</span>
+                <span>40%</span>
+                <span>60%</span>
+                <span>80%</span>
+                <span>100%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 自定义胶囊开关 + 保存按钮 -->
+          <div class="qp-bottom">
+            <button
+              type="button"
+              role="switch"
+              [attr.aria-checked]="hardStopInput"
+              class="switch-row"
+              (click)="hardStopInput = !hardStopInput; quotaSaveMsg = ''"
+            >
+              <span class="pill-switch" [class.on]="hardStopInput">
+                <span class="pill-knob"></span>
+              </span>
+              <span class="switch-text">
+                达到止损线时由 Cloudflare Worker 边缘硬熔断（返回 HTTP 429 暂停同步，确保绝不收费）
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="btn primary sm"
+              [disabled]="savingQuotaPolicy"
+              (click)="saveQuotaPolicy()"
+            >
+              {{ savingQuotaPolicy ? '保存中…' : (isQuotaPolicyDirty ? '保存止损策略 *' : '保存止损策略') }}
+            </button>
+          </div>
+
+          @if (quotaSaveMsg) {
+            <div class="callout ok">{{ quotaSaveMsg }}</div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- ==================== 设备双向证书（mTLS 零信任门禁） ==================== -->
+    @if (status?.sync_initialized) {
+      <div class="cs-card mtls-card">
+        <div class="card-head-row">
+          <div class="card-head-text">
+            <div class="card-title">
+              <span>设备双向证书（mTLS）</span>
+              @if (mtlsState?.strict_mode) {
+                <span class="badge ok">严格门禁已开启</span>
+              } @else if (mtlsState?.hostname_mtls_enabled) {
+                <span class="badge warn">兼容观察模式</span>
+              } @else {
+                <span class="badge neutral">未启用</span>
+              }
+              @if (mtlsState?.current_mtls?.verified) {
+                <span class="badge ok">本机握手已验证 ✓</span>
+              } @else if (mtlsState?.has_desktop_cert) {
+                <span class="badge neutral">Mac 本机已持证</span>
+              }
+            </div>
+            <div class="card-sub">
+              为每台设备独立签发 ECDSA P-256 客户端证书（存入 iOS 系统钥匙串，清缓存永久不变），通过 Cloudflare 边缘 TLS 握手强验真身份并支持单设备一键吊销。
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="btn ghost sm head-action-btn"
+            [disabled]="mtlsLoading"
+            (click)="refreshMtlsState()"
+          >
+            {{ mtlsLoading ? '刷新中…' : '刷新状态' }}
+          </button>
+        </div>
+
+        @if (mtlsError) {
+          <div class="callout error">
+            <span>{{ mtlsError }}</span>
+            @if (mtlsNeedsSslPermission) {
+              <button
+                type="button"
+                class="btn accent-outline sm"
+                style="margin-top:8px;"
+                (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
+              >
+                前往 Cloudflare 重新生成含 SSL 权限的令牌 ↗
+              </button>
+            } @else if (mtlsBlockedByStrictSelf) {
+              <button
+                type="button"
+                class="btn accent-outline sm"
+                style="margin-top:8px;"
+                [disabled]="mtlsTogglingStrict"
+                (click)="disableStrictModeRecovery()"
+              >
+                {{ mtlsTogglingStrict ? '正在关闭严格门禁…' : '临时关闭严格门禁（以便重新签发 Mac 证书）' }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (mtlsSuccessMsg) {
+          <div class="callout ok">{{ mtlsSuccessMsg }}</div>
+        }
+
+        @if (mtlsState && (!mtlsState.hostname_mtls_enabled || !mtlsState.has_desktop_cert)) {
+          <div class="mtls-setup-bar">
+            <div class="msb-info">
+              <div class="msb-title">
+                @if (!mtlsState.hostname_mtls_enabled) {
+                  第一步：为域名 {{ mtlsState.custom_domain || status?.endpoint_url }} 开启 Cloudflare mTLS
+                } @else {
+                  为当前 Mac 桌面端签发专属客户端证书
+                }
+              </div>
+              <div class="msb-desc">
+                私钥在本地生成绝不上传，仅发送 CSR 由你的 Cloudflare 托管 CA 签发（免费版支持 100 张设备证书）。
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn primary sm"
+              [disabled]="mtlsEnabling || mtlsIssuingDesktop"
+              (click)="!mtlsState.hostname_mtls_enabled ? enableMtlsHostname() : issueDesktopMtlsCert()"
+            >
+              @if (mtlsEnabling || mtlsIssuingDesktop) {
+                处理中…
+              } @else if (!mtlsState.hostname_mtls_enabled) {
+                一键开启并签发 Mac 证书
+              } @else {
+                签发 Mac 本机证书
+              }
+            </button>
+          </div>
+        }
+
+        @if (mtlsState?.hostname_check_error && !mtlsError) {
+          <div class="callout warn">
+            <div>{{ mtlsState?.hostname_check_error }}</div>
+            <button
+              type="button"
+              class="btn accent-outline sm"
+              style="margin-top:8px;"
+              (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
+            >
+              前往 Cloudflare 补充 SSL 权限 ↗
+            </button>
+          </div>
+        }
+
+        <!-- 签发新设备证书表单（二维码 + 6 位一次性提取码） -->
+        <div class="mtls-issue-box">
+          <div class="mib-head">签发新设备证书（手机扫码安装 .mobileconfig）</div>
+          <div class="mib-row">
+            <input
+              class="cs-input mib-name"
+              placeholder="设备备注名，例如 iPhone-主力机"
+              [(ngModel)]="mtlsDeviceLabel"
+              (keydown.enter)="issueDeviceMtlsCert()"
+            />
+            <select class="cs-select mib-days" [(ngModel)]="mtlsValidityDays">
+              <option [ngValue]="365">有效期 1 年</option>
+              <option [ngValue]="1095">有效期 3 年</option>
+              <option [ngValue]="3650">有效期 10 年</option>
+            </select>
+            <button
+              type="button"
+              class="btn primary sm"
+              [disabled]="mtlsIssuingDevice || !mtlsDeviceLabel.trim()"
+              (click)="issueDeviceMtlsCert()"
+            >
+              {{ mtlsIssuingDevice ? '签发中…' : '生成二维码与提取码' }}
+            </button>
+          </div>
+
+          @if (mtlsActiveIssue) {
+            <div class="mtls-qr-panel">
+              <div class="mqp-left">
+                @if (mtlsQrDataUrl) {
+                  <img class="mqp-qr" [src]="mtlsQrDataUrl" alt="mTLS 领证二维码" />
+                }
+                <div class="mqp-ttl" [class.expired]="mtlsClaimRemainSec <= 0">
+                  @if (mtlsClaimRemainSec > 0) {
+                    剩余 {{ mtlsCountdownText }} · 下载一次即焚
+                  } @else {
+                    二维码已过期，请重新生成
+                  }
+                </div>
+              </div>
+
+              <div class="mqp-right">
+                <div class="mqp-top">
+                  <span class="mqp-dev">设备：<strong>{{ mtlsActiveIssue.label }}</strong></span>
+                  <button type="button" class="link-btn" (click)="dismissMtlsQr()">关闭</button>
+                </div>
+
+                <div class="mqp-pin-box">
+                  <span class="mqp-pin-lbl">6 位一次性提取码</span>
+                  <div class="mqp-pin-val mono">{{ mtlsFormattedPin }}</div>
+                  <div class="mqp-pin-acts">
+                    <button type="button" class="btn ghost sm" (click)="copyMtlsText(mtlsActiveIssue.pin, 'pin')">
+                      {{ mtlsCopiedKey === 'pin' ? '已复制提取码 ✓' : '复制提取码' }}
+                    </button>
+                    <button type="button" class="btn ghost sm" (click)="copyMtlsText(mtlsActiveIssue.claim_url, 'url')">
+                      {{ mtlsCopiedKey === 'url' ? '已复制链接 ✓' : '复制链接' }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mqp-steps">
+                  <div>1. iPhone 相机扫码并用 Safari 打开</div>
+                  <div>2. 输入上方 6 位提取码下载 `.mobileconfig` 描述文件</div>
+                  <div>3. 前往「设置 → 已下载描述文件」输入锁屏密码完成安装</div>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- 已签发证书列表 -->
+        @if (mtlsState && mtlsState.certs.length > 0) {
+          <div class="mtls-cert-list">
+            <div class="mcl-head">
+              <span>已签发设备证书（生效 {{ mtlsActiveCertCount }} / 共 {{ mtlsState.certs.length }} 张，免费上限 100 张）</span>
+              @if (mtlsState.has_desktop_cert) {
+                <button
+                  type="button"
+                  class="link-btn"
+                  [disabled]="mtlsIssuingDesktop"
+                  (click)="issueDesktopMtlsCert()"
+                >
+                  {{ mtlsIssuingDesktop ? '轮换中…' : '轮换本机 Mac 证书' }}
+                </button>
+              }
+            </div>
+
+            @for (cert of mtlsState.certs; track cert.serial) {
+              <div class="mcl-row" [class.revoked]="cert.revoked">
+                <div class="mcl-ico" [class]="'st-' + certUsageState(cert)" [title]="certUsageLabel(cert)" aria-hidden="true">
+                  @if (certUsageState(cert) === 'online' || certUsageState(cert) === 'verified') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                      <path d="m9 12 2 2 4-4"/>
+                    </svg>
+                  } @else if (certUsageState(cert) === 'claimed') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                      <path d="M12 8v5m0 0-2-2m2 2 2-2"/>
+                    </svg>
+                  } @else if (certUsageState(cert) === 'revoked') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                      <path d="m9.5 9.5 5 5m0-5-5 5"/>
+                    </svg>
+                  } @else {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2.5 2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                    </svg>
+                  }
+                </div>
+
+                <div class="mcl-main">
+                  <div class="mcl-title-line">
+                    <span class="mcl-name">{{ cert.label }}</span>
+                    <span class="badge sm" [class.ok]="cert.kind === 'desktop'" [class.neutral]="cert.kind !== 'desktop'">
+                      {{ cert.kind === 'desktop' ? 'Mac 桌面端' : '移动 / Web 端' }}
+                    </span>
+                    @if (cert.serial === mtlsState.desktop_cert_serial) {
+                      <span class="badge ok sm">本机</span>
+                    }
+                    <span
+                      class="badge sm"
+                      [class.ok]="certUsageState(cert) === 'online' || certUsageState(cert) === 'verified'"
+                      [class.warn]="certUsageState(cert) === 'claimed'"
+                      [class.neutral]="certUsageState(cert) === 'unused'"
+                      [class.danger-b]="certUsageState(cert) === 'revoked'"
+                    >
+                      {{ certUsageLabel(cert) }}
+                    </span>
+                  </div>
+                  <div class="mcl-meta mono">
+                    <span>序列号 {{ shortSerial(cert.serial) }}</span>
+                    <span>· 到期 {{ formatTime(cert.expires_at) }}</span>
+                    @if (cert.last_seen_at) {
+                      <span>· 最近活跃 {{ formatTime(cert.last_seen_at) }}{{ cert.last_ip ? ' (' + cert.last_ip + ')' : '' }}</span>
+                    } @else if (cert.claimed_at) {
+                      <span>· 领取于 {{ formatTime(cert.claimed_at) }}</span>
+                    }
+                  </div>
+                </div>
+
+                @if (!cert.revoked) {
+                  <div class="mcl-acts">
+                    <button
+                      type="button"
+                      class="btn ghost sm"
+                      [class.danger-ghost]="isSelfMtlsCert(cert)"
+                      (click)="openRevokeMtlsModal(cert)"
+                    >
+                      吊销
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <!-- 严格门禁模式开关 -->
+        @if (mtlsState) {
+          <div class="mtls-strict-row">
+            <button
+              type="button"
+              role="switch"
+              [attr.aria-checked]="mtlsState.strict_mode"
+              class="switch-row"
+              [disabled]="mtlsTogglingStrict"
+              (click)="toggleMtlsStrictMode()"
+            >
+              <span class="pill-switch" [class.on]="mtlsState.strict_mode">
+                <span class="pill-knob"></span>
+              </span>
+              <span class="switch-text">
+                <strong>严格门禁模式（仅允许持有效客户端证书的设备访问）</strong><br />
+                建议先确认 Mac 和手机端在「在线客户端」列表里均显示「mTLS 已认证」后再开启；开启后未装证书的人连登录页都无法打开（一次性领证链接不受影响）。
+              </span>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- ==================== 云端 R2 与本地孤儿附件清理（零误删保护） ==================== -->
+      @if (status?.r2_enabled) {
+        <div class="cs-card">
+          <div class="card-head-row">
+            <div class="card-head-text">
+              <div class="card-title">
+                <span>云端 R2 与本地孤儿附件清理</span>
+                @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
+                  <span class="badge warn">可释放 {{ formatGcBytes(r2GcPendingBytes) }}</span>
+                } @else if (r2GcReport && !r2GcReport.dry_run && r2GcTotalDeletedCount > 0) {
+                  <span class="badge ok">已释放 {{ formatGcBytes(r2GcTotalFreedBytes) }}</span>
+                } @else if (r2GcReport && r2GcPendingCount === 0 && r2GcReport.orphan_count === 0 && r2GcReport.local_orphan_count === 0) {
+                  <span class="badge ok">无孤儿附件</span>
+                }
+              </div>
+              <div class="card-sub">
+                交叉核验云端 D1 与本地全部活跃笔记、白板、白板快照及大文档溢出引用，自动跳过最近 10 分钟内的新对象，安全回收云端 R2 免费额度及 Mac 本地未引用白板图片缓存。
+              </div>
+            </div>
+
+            <div class="btn-row" style="display:flex;gap:8px;flex-shrink:0;">
+              <button
+                type="button"
+                class="btn ghost sm"
+                [disabled]="r2GcBusy"
+                (click)="runR2OrphanGc(true)"
+              >
+                {{ r2GcBusy ? '扫描中…' : '扫描未引用附件' }}
+              </button>
+              @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
+                <button
+                  type="button"
+                  class="btn primary sm"
+                  [disabled]="r2GcBusy"
+                  (click)="runR2OrphanGc(false)"
+                >
+                  {{ r2GcBusy ? '清理中…' : ('立即清理 (' + r2GcPendingCount + ')') }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="r2GcIncludeLocal"
+            class="switch-row"
+            [disabled]="r2GcBusy"
+            (click)="r2GcIncludeLocal = !r2GcIncludeLocal"
+          >
+            <span class="pill-switch" [class.on]="r2GcIncludeLocal">
+              <span class="pill-knob"></span>
+            </span>
+            <span class="switch-text">同时清理 Mac 本地未引用白板图片缓存</span>
+          </button>
+
+          @if (r2GcError) {
+            <div class="callout error">{{ r2GcError }}</div>
+          }
+          @if (r2GcReport) {
+            <div class="callout" [class.ok]="(r2GcReport.orphan_count === 0 && r2GcReport.local_orphan_count === 0) || !r2GcReport.dry_run" [class.warn]="r2GcReport.dry_run && (r2GcReport.orphan_count > 0 || r2GcReport.local_orphan_count > 0)">
+              <div>{{ r2GcReport.message }}</div>
+              <div class="mono" style="margin-top:6px;font-size:11.5px;opacity:0.82;">
+                云端 R2：共 {{ r2GcReport.total_r2_objects }} 个（{{ formatGcBytes(r2GcReport.total_r2_bytes) }}）
+                · 活跃引用 {{ r2GcReport.referenced_count }}
+                · 孤儿 {{ r2GcReport.orphan_count }} 个（{{ formatGcBytes(r2GcReport.orphan_bytes) }}）
+                @if (!r2GcReport.dry_run && r2GcReport.deleted_count > 0) {
+                  · 已删 {{ r2GcReport.deleted_count }} 个（释放 {{ formatGcBytes(r2GcReport.freed_bytes) }}）
+                }
+              </div>
+              <div class="mono" style="margin-top:4px;font-size:11.5px;opacity:0.82;">
+                Mac 本地白板缓存：共 {{ r2GcReport.local_wb_assets_total }} 个（{{ formatGcBytes(r2GcReport.local_wb_assets_bytes) }}）
+                · 未引用孤儿 {{ r2GcReport.local_orphan_count }} 个（{{ formatGcBytes(r2GcReport.local_orphan_bytes) }}）
+                @if (!r2GcReport.dry_run && r2GcReport.local_deleted_count > 0) {
+                  · 已删 {{ r2GcReport.local_deleted_count }} 个（释放 {{ formatGcBytes(r2GcReport.local_freed_bytes) }}）
+                }
+                @if (r2GcReport.skipped_recent_count > 0) {
+                  · 10分钟宽限保护 {{ r2GcReport.skipped_recent_count }}
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  } @else {
+    <!-- ==================== 4 步极简安装向导 ==================== -->
+    <div class="cs-card wizard-card">
+      <div class="wiz-head">
+        <div>
+          <div class="wiz-title">Cloudflare 云同步与专属 Web 版向导</div>
+          <div class="wiz-sub">
+            把 Racoon 后端与 Web 应用一键部署到你自己的 Cloudflare 账号（免费额度即可运行，自带止损熔断保护），所有笔记、密码与书签在本地端到端加密后才上传，真正做到零知识、私有可控。
+          </div>
+        </div>
+        @if (status?.configured) {
+          <button type="button" class="btn ghost" (click)="cancelWizard()">返回已连接面板</button>
+        }
+      </div>
+
+      <!-- 4 步进度条 -->
+      <div class="stepper" role="list">
+        <div class="step-pill" [class.active]="currentStep === 1" [class.done]="currentStep > 1">
+          <span class="step-num">{{ currentStep > 1 ? '✓' : '1' }}</span>
+          <span class="step-label">令牌与权限检测</span>
+        </div>
+        <div class="step-line" [class.done]="currentStep > 1"></div>
+        <div class="step-pill" [class.active]="currentStep === 2" [class.done]="currentStep > 2">
+          <span class="step-num">{{ currentStep > 2 ? '✓' : '2' }}</span>
+          <span class="step-label">域名与存储</span>
+        </div>
+        <div class="step-line" [class.done]="currentStep > 2"></div>
+        <div class="step-pill" [class.active]="currentStep === 3" [class.done]="currentStep > 3">
+          <span class="step-num">{{ currentStep > 3 ? '✓' : '3' }}</span>
+          <span class="step-label">一键自动部署</span>
+        </div>
+        <div class="step-line" [class.done]="currentStep > 3"></div>
+        <div class="step-pill" [class.active]="currentStep === 4">
+          <span class="step-num">4</span>
+          <span class="step-label">部署完成</span>
+        </div>
+      </div>
+
+      <!-- ==================== Step 1: Token & Preflight ==================== -->
+      @if (currentStep === 1) {
+        <div class="step-body">
+          <div class="token-guide-box">
+            <div class="tg-left">
+              <div class="tg-title">还没有专用 Cloudflare API 令牌？</div>
+              <div class="tg-desc">
+                点击右侧按钮会直接打开 Cloudflare 令牌创建页并<strong>自动勾选好最小必要权限</strong>：拉到页面底部点「继续以显示摘要」→「创建令牌」，复制后粘贴到下方即可。
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn accent-outline"
+              (click)="openExternal(status?.token_template_url)"
+            >
+              前往 Cloudflare 生成令牌 ↗
+            </button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">
+              Cloudflare API 令牌
+              <span class="label-hint">支持用户令牌（User Token）与账号令牌（cfat_ 开头）</span>
+            </label>
+            <div class="token-input-row">
+              <div class="pwd-wrap">
+                <input
+                  [type]="showToken ? 'text' : 'password'"
+                  class="cs-input"
+                  placeholder="粘贴 Cloudflare API Token…"
+                  [(ngModel)]="tokenInput"
+                  (keydown.enter)="runPreflight()"
+                />
+                <button
+                  type="button"
+                  class="eye-btn"
+                  (click)="showToken = !showToken"
+                  [title]="showToken ? '隐藏' : '显示'"
+                >
+                  {{ showToken ? '隐藏' : '显示' }}
+                </button>
+              </div>
+              <button
+                type="button"
+                class="btn primary"
+                [disabled]="preflightLoading || !tokenInput.trim()"
+                (click)="runPreflight(null, false)"
+              >
+                {{ preflightLoading ? '体检中…' : '检测令牌与权限' }}
+              </button>
+              @if (status?.has_saved_token) {
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="preflightLoading"
+                  (click)="runPreflight(null, true)"
+                >
+                  用已保存令牌检测
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (preflightError) {
+            <div class="callout error">{{ preflightError }}</div>
+          }
+
+          @if (preflight && preflight.token_valid) {
+            <div class="preflight-panel">
+              <div class="pf-top-bar">
+                <div class="pf-identity">
+                  <span class="badge ok">令牌有效</span>
+                  <span class="pf-kind">
+                    {{ preflight.token_kind === 'account' ? '账号级令牌 (Account Token)' : '用户级令牌 (User Token)' }}
+                  </span>
+                  @if (preflight.token_expires_on) {
+                    <span class="pf-exp">有效期至 {{ preflight.token_expires_on }}</span>
+                  }
+                </div>
+
+                @if (preflight.accounts.length > 1) {
+                  <div class="pf-account-select">
+                    <label>目标账号</label>
+                    <select
+                      class="cs-select"
+                      [ngModel]="selectedAccountId"
+                      (ngModelChange)="onAccountChange($event)"
+                    >
+                      @for (acc of preflight.accounts; track acc.id) {
+                        <option [value]="acc.id">{{ acc.name }}</option>
+                      }
+                    </select>
+                  </div>
+                } @else if (preflight.selected_account_name) {
+                  <div class="pf-account-single">账号：{{ preflight.selected_account_name }}</div>
+                }
+              </div>
+
+              <!-- 权限与资源体检清单 -->
+              <div class="check-list">
+                @for (item of preflight.checks; track item.id) {
+                  <div class="check-row" [class]="'st-' + item.status">
+                    <span class="chk-icon">
+                      @if (item.status === 'ok') { ✓ }
+                      @else if (item.status === 'warn') { ! }
+                      @else { ✕ }
+                    </span>
+                    <div class="chk-main">
+                      <div class="chk-head">
+                        <span class="chk-label">{{ item.label }}</span>
+                        @if (item.required) {
+                          <span class="req-tag">必需</span>
+                        } @else {
+                          <span class="opt-tag">可选</span>
+                        }
+                        @if (item.missing_permission) {
+                          <span class="perm-pill">缺少：{{ item.missing_permission }}</span>
+                        }
+                      </div>
+                      <div class="chk-detail">{{ item.detail }}</div>
+                    </div>
+                    @if (item.action_url && item.action_label) {
+                      <button
+                        type="button"
+                        class="btn sm"
+                        (click)="openExternal(item.action_url)"
+                      >
+                        {{ item.action_label }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- 检测到已有部署：支持直接连接 -->
+              @if (preflight.existing.worker_exists && preflight.existing.recommended_url) {
+                <div class="existing-banner">
+                  <div class="eb-text">
+                    <div class="eb-title">检测到该账号下已部署过 Racoon Cloud</div>
+                    <div class="eb-desc">
+                      当前节点地址：<span class="mono">{{ preflight.existing.recommended_url }}</span>。你可以直接连接此节点，或点击「下一步」升级/修改域名配置。
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn primary sm"
+                    [disabled]="quickConnectLoading"
+                    (click)="quickConnectDetected()"
+                  >
+                    {{ quickConnectLoading ? '连接中…' : '直接连接已有节点' }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          <div class="step-footer">
+            <button
+              type="button"
+              class="link-btn"
+              (click)="showManualConnect = !showManualConnect"
+            >
+              {{ showManualConnect ? '收起手动连接' : '已在其他电脑部署过？直接填写地址连接' }}
+            </button>
+
+            <button
+              type="button"
+              class="btn primary"
+              [disabled]="!canProceedToStep2"
+              (click)="goToStep2()"
+            >
+              下一步：选择域名与存储 →
+            </button>
+          </div>
+
+          @if (showManualConnect) {
+            <div class="manual-connect-box">
+              <div class="mc-title">连接已有的 Racoon Cloud 节点（适用于第二台 Mac）</div>
+              <div class="mc-row">
+                <input
+                  class="cs-input"
+                  placeholder="https://racoon.yourdomain.com"
+                  [(ngModel)]="manualEndpointUrl"
+                  (keydown.enter)="connectManualEndpoint()"
+                />
+                <button
+                  type="button"
+                  class="btn primary"
+                  [disabled]="manualConnecting || !manualEndpointUrl.trim()"
+                  (click)="connectManualEndpoint()"
+                >
+                  {{ manualConnecting ? '验证中…' : '验证并连接' }}
+                </button>
+              </div>
+              @if (manualConnectError) {
+                <div class="callout error">{{ manualConnectError }}</div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ==================== Step 2: Domain & Storage ==================== -->
+      @if (currentStep === 2 && preflight) {
+        <div class="step-body">
+          <div class="section-block">
+            <div class="sec-title">1. 选择 Web 版访问域名</div>
+
+            <div class="mode-grid">
+              <button
+                type="button"
+                class="mode-card"
+                [class.selected]="domainMode === 'custom'"
+                [class.disabled]="!preflight.zones.length || !preflight.custom_domain_ready"
+                (click)="selectDomainMode('custom')"
+              >
+                <div class="mc-head">
+                  <span class="radio-dot"></span>
+                  <span class="mc-name">绑定自定义子域名</span>
+                  <span class="badge ok sm">推荐</span>
+                </div>
+                <div class="mc-desc">
+                  @if (preflight.zones.length && preflight.custom_domain_ready) {
+                    检测到 {{ preflight.zones.length }} 个 Cloudflare 域名，自动创建专属子域名并签发免费 HTTPS 证书，不影响主站和其他服务。
+                  } @else if (!preflight.zones.length) {
+                    当前账号暂无托管域名，请改用下方免费 workers.dev 域名。
+                  } @else {
+                    当前令牌缺少 DNS / Workers Routes 权限，无法绑定自定义域名。
+                  }
+                </div>
+              </button>
+
+              <button
+                type="button"
+                class="mode-card"
+                [class.selected]="domainMode === 'workers_dev'"
+                (click)="selectDomainMode('workers_dev')"
+              >
+                <div class="mc-head">
+                  <span class="radio-dot"></span>
+                  <span class="mc-name">使用免费 *.workers.dev</span>
+                  <span class="badge neutral sm">免域名</span>
+                </div>
+                <div class="mc-desc">
+                  无需自备域名，开箱即用。部署后可随时再切换到自己的域名。
+                </div>
+              </button>
+            </div>
+
+            @if (domainMode === 'custom' && preflight.zones.length) {
+              <div class="subdomain-box">
+                <label class="field-label">自定义子域名（将实时检测 DNS 冲突，绝不覆盖已有站点）</label>
+                <div class="subdomain-builder">
+                  <span class="scheme-prefix">https://</span>
+                  <input
+                    class="cs-input sub-input"
+                    placeholder="racoon"
+                    [(ngModel)]="subdomainInput"
+                    (ngModelChange)="onZoneOrSubdomainChange()"
+                  />
+                  <span class="dot-sep">.</span>
+                  <select
+                    class="cs-select zone-select"
+                    [(ngModel)]="selectedZoneId"
+                    (ngModelChange)="onZoneOrSubdomainChange()"
+                  >
+                    @for (z of preflight.zones; track z.id) {
+                      <option [value]="z.id">{{ z.name }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="dns-probe-line">
+                  @if (subdomainChecking) {
+                    <span class="probe checking">正在检测 DNS 记录占用情况…</span>
+                  } @else if (subdomainResult) {
+                    <span class="probe" [class]="'st-' + subdomainResult.status">
+                      @if (subdomainResult.status === 'available' || subdomainResult.status === 'reusable') {
+                        ✓ {{ subdomainResult.detail }}
+                      } @else {
+                        ✕ {{ subdomainResult.detail }}
+                      }
+                    </span>
+                  }
+                </div>
+              </div>
+            }
+
+            <div class="preview-bar">
+              <span class="pv-k">部署后的专属 Web 地址</span>
+              <span class="pv-v mono">{{ previewEndpointUrl }}</span>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="sec-title">2. 加密附件与图片存储（Cloudflare R2）</div>
+            @if (preflight.r2_ready) {
+              <button
+                type="button"
+                role="switch"
+                [attr.aria-checked]="useR2"
+                class="toggle-card custom-toggle"
+                (click)="useR2 = !useR2"
+              >
+                <span class="pill-switch" [class.on]="useR2">
+                  <span class="pill-knob"></span>
+                </span>
+                <div class="tc-text">
+                  <div class="tc-title">启用 R2 同步加密图片与附件（免费 10GB / 月）</div>
+                  <div class="tc-desc">
+                    笔记内嵌图片与白板资源将以端到端加密的密文块存入你的 R2 桶（racoon-sync-assets），关闭则仅同步文本、密码与书签。
+                  </div>
+                </div>
+              </button>
+            } @else if (preflight.r2_not_enabled) {
+              <div class="callout warn r2-callout">
+                <div class="r2-text">
+                  <div class="r2-t">你的账号尚未开通 R2（免费 10GB 需在 Cloudflare 后台确认开通一次）</div>
+                  <div class="r2-d">
+                    你可以现在直接用「纯 D1 模式」完成部署（完全免费、免绑卡，可同步全部密码库、书签与笔记正文），以后开通 R2 后再一键升级即可。
+                  </div>
+                </div>
+                <div class="r2-btns">
+                  <button
+                    type="button"
+                    class="btn sm"
+                    (click)="openExternal('https://dash.cloudflare.com/' + selectedAccountId + '/r2/overview')"
+                  >
+                    去开通免费 R2 ↗
+                  </button>
+                  <button
+                    type="button"
+                    class="btn sm"
+                    [disabled]="preflightLoading"
+                    (click)="recheckR2Activation()"
+                  >
+                    {{ preflightLoading ? '检测中…' : '我已开通，重检' }}
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="callout neutral">
+                当前令牌未授予 R2 权限，将使用「纯 D1 模式」部署（支持全部笔记正文、密码库、书签同步）。
+              </div>
+            }
+          </div>
+
+          <div class="section-block">
+            <div class="sec-title">3. 管理令牌安全选项</div>
+            <button
+              type="button"
+              role="switch"
+              [attr.aria-checked]="saveToken"
+              class="toggle-card custom-toggle"
+              (click)="saveToken = !saveToken"
+            >
+              <span class="pill-switch" [class.on]="saveToken">
+                <span class="pill-knob"></span>
+              </span>
+              <div class="tc-text">
+                <div class="tc-title">本地加密保存此 API 令牌（方便后续一键升级云端 Web 版）</div>
+                <div class="tc-desc">
+                  保存在本地 SQLCipher 加密库中。若你更偏好「用完即焚」，关闭后部署完成即自动丢弃令牌，平时数据同步不需要管理令牌。
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div class="step-footer">
+            <button type="button" class="btn" (click)="backToStep1()">← 返回上一步</button>
+            <button
+              type="button"
+              class="btn primary"
+              [disabled]="!canStartDeploy"
+              (click)="startDeploy()"
+            >
+              开始一键部署到 Cloudflare →
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- ==================== Step 3: 6-Step Live Pipeline ==================== -->
+      @if (currentStep === 3) {
+        <div class="step-body">
+          <div class="pipeline-head">
+            <div class="pl-title">
+              {{ deployError ? '部署中断，请查看下方诊断信息' : '正在自动编排 Cloudflare 云端资源…' }}
+            </div>
+            <div class="pl-sub">全程通过 Cloudflare 官方 API 幂等执行，通常耗时 10–25 秒，请保持窗口开启。</div>
+          </div>
+
+          <div class="pipeline-list">
+            @for (st of deploySteps; track st.id) {
+              <div class="pipe-row" [class]="'st-' + st.status">
+                <div class="pipe-ico">
+                  @if (st.status === 'done') { ✓ }
+                  @else if (st.status === 'skipped') { – }
+                  @else if (st.status === 'error') { ✕ }
+                  @else if (st.status === 'running') {
+                    <span class="mini-spin"></span>
+                  } @else {
+                    {{ st.step }}
+                  }
+                </div>
+                <div class="pipe-main">
+                  <div class="pipe-label">{{ st.label }}</div>
+                  <div class="pipe-detail">{{ st.detail }}</div>
+                </div>
+              </div>
+            }
+          </div>
+
+          @if (deployError) {
+            <div class="callout error">{{ deployError }}</div>
+            <div class="step-footer">
+              <button type="button" class="btn" (click)="currentStep = 2">← 返回修改配置</button>
+              <button type="button" class="btn primary" (click)="startDeploy()">重试部署</button>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ==================== Step 4: Success ==================== -->
+      @if (currentStep === 4 && deployResult) {
+        <div class="step-body success-body">
+          <div class="success-badge-row">
+            <span class="success-ico">✓</span>
+            <div>
+              <div class="success-title">部署完成！你的私有 Racoon 云端已上线</div>
+              <div class="success-sub">{{ deployResult.health_note }}</div>
+            </div>
+          </div>
+
+          <div class="endpoint-box highlight">
+            <span class="endpoint-label">专属 Web 与云同步节点地址</span>
+            <div class="endpoint-url">{{ deployResult.endpoint_url }}</div>
+            <div class="endpoint-btns">
+              <button
+                type="button"
+                class="btn primary"
+                (click)="openExternal(deployResult.endpoint_url)"
+              >
+                在浏览器打开 Web 版 ↗
+              </button>
+              <button
+                type="button"
+                class="btn"
+                (click)="copyEndpoint(deployResult.endpoint_url)"
+              >
+                {{ copiedTip ? '已复制 ✓' : '复制地址' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="step-footer right-only">
+            <button type="button" class="btn primary" (click)="finishWizard()">
+              完成并进入云同步面板
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+    }
+  }
+  }
+
+  <!-- ==================== 吊销设备证书 · 极简二次确认弹窗 ==================== -->
+  @if (mtlsRevokeModalCert; as cert) {
+    <div
+      class="mtls-revoke-backdrop"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="isSelfMtlsCert(cert) ? '吊销本机证书' : '吊销设备证书'"
+      (click)="closeRevokeMtlsModal()"
+    >
+      <div class="mtls-revoke-pop" (click)="$event.stopPropagation()">
+        <div class="mrp-head">
+          <div class="mrp-title">{{ isSelfMtlsCert(cert) ? '吊销本机证书' : '吊销设备证书' }}</div>
+          <button
+            type="button"
+            class="mrp-close"
+            [disabled]="!!mtlsRevokingSerial"
+            (click)="closeRevokeMtlsModal()"
+            aria-label="关闭"
+          >✕</button>
+        </div>
+
+        <p class="mrp-desc">
+          @if (isSelfMtlsCert(cert)) {
+            吊销 <strong>{{ cert.label }}</strong> 后，当前 Mac 将立即失去云端门禁凭证（数据不会丢失）。如只需换新证书，可<button type="button" class="mrp-inline-link" [disabled]="!!mtlsRevokingSerial" (click)="switchToRotateDesktopCert()">改为轮换本机证书</button>。
+          } @else {
+            吊销 <strong>{{ cert.label }}</strong> 后，该设备将立即失去云端访问权限（数据不受影响）。
+          }
+        </p>
+
+        <div class="mrp-confirm-box">
+          <div class="mrp-confirm-lbl">
+            <span>请输入 <code class="mrp-code">{{ mtlsRevokeExpectedPhrase(cert) }}</code></span>
+            @if (mtlsRevokePhraseMatched) {
+              <span class="mrp-match">✓</span>
+            }
+          </div>
+          <input
+            type="text"
+            class="cs-input mrp-input"
+            [class.matched]="mtlsRevokePhraseMatched"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            placeholder="输入上方确认口令…"
+            [disabled]="!!mtlsRevokingSerial"
+            [(ngModel)]="mtlsRevokeInput"
+            (keydown.enter)="mtlsRevokePhraseMatched && confirmRevokeMtlsCert()"
+          />
+        </div>
+
+        @if (mtlsRevokeModalError) {
+          <div class="mrp-err">{{ mtlsRevokeModalError }}</div>
+        }
+
+        <div class="mrp-foot">
+          <button
+            type="button"
+            class="btn ghost sm"
+            [disabled]="!!mtlsRevokingSerial"
+            (click)="closeRevokeMtlsModal()"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="btn danger sm mrp-submit"
+            [disabled]="!mtlsRevokePhraseMatched || !!mtlsRevokingSerial"
+            (click)="confirmRevokeMtlsCert()"
+          >
+            @if (mtlsRevokingSerial) {
+              {{ mtlsRevokeRequiresTouchId ? '验证中…' : '吊销中…' }}
+            } @else if (mtlsRevokeRequiresTouchId) {
+              <svg class="mrp-btn-fp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+                <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+                <path d="M2 12a10 10 0 0 1 18-6"/>
+                <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+              </svg>
+              <span>Touch ID 吊销</span>
+            } @else {
+              确认吊销
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

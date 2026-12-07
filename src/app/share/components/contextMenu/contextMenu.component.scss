@@ -1,0 +1,109 @@
+:host {
+  display: contents;
+
+  .context-menu-container {
+    min-width: 148px;
+    max-width: 260px;
+    width: max-content;
+    padding: 5px;
+    position: relative;
+    box-sizing: border-box;
+    border-radius: 13.5px;
+    background: rgba(38, 38, 41, .72);
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .25),
+      0 0 0 0.5px rgba(0, 0, 0, .88),
+      0 8px 24px rgba(0, 0, 0, .28),
+      0 2px 6px rgba(0, 0, 0, .18);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+    transform-origin: top left;
+    animation: macos-menu-in .1s cubic-bezier(.2, .8, .2, 1);
+
+    @keyframes macos-menu-in {
+      from {
+        opacity: 0;
+        transform: scale(.96);
+      }
+    }
+
+    .separator {
+      height: 1px;
+      margin: 5px 10px;
+      background: rgba(255, 255, 255, .13);
+    }
+
+    .menu-item {
+      width: 100%;
+      height: 24px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 8.5px;
+      background: none;
+      outline: none;
+      cursor: default;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      text-align: left;
+      color: rgba(255, 255, 255, .89);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 430;
+      line-height: 1;
+      letter-spacing: 0;
+
+      &.with-icon {
+        padding: 0 12px 0 10px;
+      }
+
+      .menu-icon {
+        width: 16px;
+        height: 16px;
+        flex: 0 0 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: inherit;
+
+        svg {
+          width: 14px;
+          height: 14px;
+          display: block;
+        }
+      }
+
+      .menu-label {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      &.highlighted {
+        color: #FFFFFF;
+        background: rgba(46, 140, 226, .92);
+      }
+
+      &.danger {
+        color: #FF5B57;
+
+        &.highlighted {
+          color: #FFFFFF;
+          background: rgba(224, 62, 56, .92);
+        }
+      }
+
+      &.disabled,
+      &:disabled {
+        color: rgba(255, 255, 255, .3);
+        pointer-events: none;
+      }
+    }
+  }
+}

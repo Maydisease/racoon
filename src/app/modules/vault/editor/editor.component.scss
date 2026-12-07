@@ -1,0 +1,403 @@
+@import "../vault-ui";
+
+:host {
+  @include v-reset;
+}
+
+:host {
+  display: block;
+
+  .vault-editor {
+    @include v-base;
+    max-height: min(720px, calc(100vh - 150px));
+    display: flex;
+    flex-direction: column;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 22px 18px;
+    overflow-y: auto;
+    @include custom-scrollbar;
+  }
+
+  .hero {
+    padding: 0 2px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .avatar {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    font-weight: 600;
+    color: #FFF;
+    border-radius: 50%;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    background:
+      radial-gradient(90% 70% at 30% 18%, rgba(255, 255, 255, .14), transparent 62%),
+      hsla(var(--hue), 68%, 52%, .8);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .14),
+      inset 0 -10px 14px -8px rgba(0, 0, 0, .45),
+      0 8px 18px rgba(0, 0, 0, .3);
+    transition: background .25s;
+
+    &.blank {
+      color: rgba(255, 255, 255, .45);
+      background:
+        radial-gradient(90% 70% at 30% 18%, rgba(255, 255, 255, .08), transparent 62%),
+        rgba(255, 255, 255, .08);
+    }
+  }
+
+  .title-input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    color: #F4F5F7;
+    border: none;
+    outline: none;
+    background: none;
+    caret-color: $v-accent;
+    user-select: text;
+    -webkit-user-select: text;
+
+    &::placeholder {
+      font-weight: 500;
+      color: rgba(255, 255, 255, .26);
+    }
+  }
+
+  .round {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, .5);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .08);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    transition: color .15s, background .15s;
+
+    &:hover {
+      color: #FFF;
+      background: rgba(255, 255, 255, .16);
+    }
+
+    &.on {
+      color: $v-warn;
+      background: rgba($v-warn, .16);
+    }
+  }
+
+  .group {
+    margin-bottom: 12px;
+    overflow: hidden;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .055);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  }
+
+  .line {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 10px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background .15s;
+
+    & + .line {
+      border-top: 1px solid rgba(255, 255, 255, .06);
+    }
+
+    &:focus-within {
+      background: rgba($v-accent, .09);
+
+      .lead, label {
+        color: $v-accent;
+      }
+    }
+
+    .lead {
+      color: rgba(255, 255, 255, .38);
+      transition: color .15s;
+    }
+
+    label {
+      width: 60px;
+      flex-shrink: 0;
+      font-size: 13px;
+      color: rgba(255, 255, 255, .56);
+      transition: color .15s;
+    }
+
+    .grow {
+      flex: 1;
+      min-width: 0;
+    }
+
+    &.top {
+      align-items: flex-start;
+
+      .lead, label {
+        padding-top: 14px;
+      }
+    }
+
+    &.slim {
+      min-height: 30px;
+      padding: 0 14px 10px 109px;
+      border-top: none;
+    }
+
+    &.block {
+      display: block;
+      padding: 10px;
+    }
+
+    &.add {
+      font-size: 13px;
+      text-align: left;
+      color: rgba(255, 255, 255, .56);
+
+      &:hover {
+        color: $v-accent;
+        background: rgba(255, 255, 255, .04);
+
+        .lead {
+          color: $v-accent;
+        }
+      }
+    }
+
+    &.adds {
+      gap: 18px;
+    }
+  }
+
+  .plain {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0;
+    color: #ECEDEF;
+    border: none;
+    outline: none;
+    background: none;
+    user-select: text;
+    -webkit-user-select: text;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, .26);
+    }
+
+    &.mono {
+      font-family: $v-mono;
+      font-size: 13px;
+
+      &::placeholder {
+        font-family: $v-font;
+        font-size: 14px;
+      }
+    }
+
+    &.name {
+      flex: 0 0 120px;
+    }
+
+    &.area {
+      height: 96px;
+      padding: 12px 0;
+      line-height: 1.6;
+      resize: none;
+      display: block;
+    }
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, .1);
+  }
+
+  .mini {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, .45);
+    border-radius: 50%;
+    transition: color .15s, background .15s;
+
+    &:hover {
+      color: #FFF;
+      background: rgba(255, 255, 255, .12);
+    }
+
+    &.on {
+      color: $v-accent;
+    }
+
+    &.danger:hover {
+      color: $v-danger;
+      background: rgba($v-danger, .16);
+    }
+  }
+
+  .pill {
+    height: 28px;
+    padding: 0 12px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, .8);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .1);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    transition: color .15s, background .15s;
+
+    &:hover {
+      color: #FFF;
+      background: rgba(255, 255, 255, .18);
+    }
+
+    &.on {
+      color: #FFF;
+      background: rgba($v-accent, .45);
+    }
+  }
+
+  .add-inline {
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, .56);
+
+    &:hover {
+      color: $v-accent;
+    }
+  }
+
+  .tag-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    .tag {
+      height: 26px;
+      padding: 0 5px 0 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #DCE9FF;
+      border-radius: 13px;
+      background: rgba($v-accent, .26);
+      box-shadow: inset 0 0 0 1px rgba($v-accent, .35);
+
+      button {
+        width: 16px;
+        height: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+
+        &:hover {
+          background: rgba(255, 255, 255, .25);
+        }
+      }
+    }
+
+    input {
+      flex: 1;
+      min-width: 130px;
+      height: 26px;
+      padding: 0;
+      color: #ECEDEF;
+      border: none;
+      outline: none;
+      background: none;
+
+      &::placeholder {
+        color: rgba(255, 255, 255, .26);
+      }
+    }
+  }
+
+  .foot {
+    height: 64px;
+    flex-shrink: 0;
+    padding: 0 20px 0 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-top: 1px solid rgba(255, 255, 255, .07);
+
+    .error {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      color: #FF8F88;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .pill-btn {
+    height: 36px;
+    min-width: 84px;
+    padding: 0 20px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, .88);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .1);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
+    transition: background .15s, opacity .15s;
+
+    &:hover {
+      background: rgba(255, 255, 255, .18);
+    }
+
+    &.primary {
+      color: #FFF;
+      background: linear-gradient(180deg, #3F6ADC, #2E51BC);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, .12), 0 6px 16px rgba(46, 81, 188, .24);
+
+      &:hover {
+        background: linear-gradient(180deg, #456FE3, #3760D6);
+      }
+    }
+
+    &[disabled] {
+      opacity: .45;
+      pointer-events: none;
+    }
+  }
+}

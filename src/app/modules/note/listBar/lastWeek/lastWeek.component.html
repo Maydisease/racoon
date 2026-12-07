@@ -1,0 +1,34 @@
+<div class="note-list last-week">
+  <div class="category">
+    <span>Visits Week</span>
+    <span class="count">({{ lastWeekNoteList.length }})</span>
+    <span class="spacer"></span>
+    <div class="action" [ngClass]="{'open': openState}">
+      <easy-icon color="#999" type="down" (click)="openState = !openState"/>
+    </div>
+  </div>
+  <div class="wrap" [ngClass]="{'open': openState}">
+    <div
+      class="list"
+      (mousemove)="listMousemoveHandle($event)"
+    >
+      @for (note of lastWeekNoteList; track note.lastVisitDate) {
+        <div
+          [routerLink]="['/note', 'lastWeek_' + note.id]"
+          [queryParams]="{ isContentPreview: 1}"
+          [routerLinkActive]="'active'"
+          (contextmenu)="noteListItemContextMenuHandle(note)"
+          [cdkContextMenuTriggerFor]="context_menu"
+          class="item">
+          <span class="title">{{ note.title }}</span>
+        </div>
+      } @empty {
+        <div class="empty">No data.</div>
+      }
+    </div>
+  </div>
+</div>
+
+<ng-template #context_menu>
+  <context-menu (menuPanelCloseEvent)="menuPanelCloseEventHandle()" [menuData]="$any(contextMenuConfig)"/>
+</ng-template>

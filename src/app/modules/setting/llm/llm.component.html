@@ -1,0 +1,65 @@
+<div class="area llm">
+  <!-- 通用对话大模型配置（OpenAI 兼容，供笔记 AI 体检与后续 AI 能力复用） -->
+  <div class="chat-card">
+    <div class="chat-head">
+      <div>
+        <div class="chat-title">全局通用大模型（OpenAI 兼容接口）</div>
+        <div class="chat-sub">供「笔记 AI 体检」、「密码箱文本导入」等全应用 AI 功能共用，一处配置全局生效；支持 DeepSeek、OpenAI、硅基流动或本地 Ollama（本地地址自动跳过系统代理）。</div>
+      </div>
+    </div>
+
+    <div class="provider-pills">
+      @for (p of providerPresets; track p.label) {
+        <button type="button" class="p-pill" (click)="applyProviderPreset(p)">
+          {{ p.label }}
+        </button>
+      }
+    </div>
+
+    <div class="chat-field">
+      <label class="chat-label">Base URL</label>
+      <input
+        class="chat-input"
+        placeholder="https://api.deepseek.com/v1"
+        [(ngModel)]="chatBaseUrl"
+      />
+    </div>
+
+    <div class="chat-field">
+      <label class="chat-label">模型名称（Model）</label>
+      <input
+        class="chat-input"
+        placeholder="deepseek-chat / gpt-4o-mini / qwen2.5:7b"
+        [(ngModel)]="chatModel"
+      />
+    </div>
+
+    <div class="chat-field">
+      <label class="chat-label">
+        API Key
+        @if (hasSavedApiKey) {
+          <span class="saved-tag">已安全保存（{{ apiKeyMasked }}），留空则保持不变</span>
+        }
+      </label>
+      <input
+        type="password"
+        class="chat-input"
+        [placeholder]="hasSavedApiKey ? '留空保持原 Key，或粘贴新 Key 覆盖' : '请输入 API Key（本地 Ollama 可留空）'"
+        [(ngModel)]="chatApiKeyInput"
+      />
+    </div>
+
+    <div class="chat-actions">
+      <button type="button" class="c-btn primary" [disabled]="chatSaving" (click)="saveChatConfig()">
+        {{ chatSaving ? '保存中…' : '保存模型配置' }}
+      </button>
+      <button type="button" class="c-btn" [disabled]="chatTesting" (click)="testChatConfig()">
+        {{ chatTesting ? '测试中…' : '测试连接' }}
+      </button>
+    </div>
+
+    @if (chatMsg) {
+      <div class="chat-msg" [class.error]="chatMsgError">{{ chatMsg }}</div>
+    }
+  </div>
+</div>

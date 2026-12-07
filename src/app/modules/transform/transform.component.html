@@ -1,0 +1,14 @@
+<div class="module-transform-page-container">
+  <div class="main-top-drag" data-tauri-drag-region></div>
+  <div class="sidebar">
+    <div class="sidebar-drag" data-tauri-drag-region></div>
+    <div class="list">
+      @for (item of transformList; track item.value) {
+        <div class="item" [routerLink]="[item.value]" [routerLinkActive]="'active'"><span>{{ item.label }}</span></div>
+      }
+    </div>
+  </div>
+  <div class="main">
+    <router-outlet></router-outlet>
+  </div>
+</div>

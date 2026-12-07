@@ -1,0 +1,74 @@
+<div class="module-container">
+
+  <div class="feature-desc">
+    <div class="wrap" [class.hide]="!descShowState">
+      <p>该功能支持生成针对 macOS 应用的专用 .icns 图标文件。<br/>.icns 文件包含多种尺寸的图标，确保在不同的显示场景（如
+        Dock
+        栏）下均能呈现最佳效果。<br/>常用的图标尺寸包括：
+        16x16、
+        32x32、
+        64x64、
+        128x128、
+        512x512。<br/>
+        用户可以提供一张 1024x1024 或 512x512 像素的图片（32位 PNG 格式），本功能将自动转换成包含所有必要尺寸的 .icns
+        文件，以便在
+        macOS 系统上使用。 </p>
+    </div>
+  </div>
+
+  <div class="icon-info">
+    <div class="preview">
+
+    </div>
+    <div class="upload">
+      <easy-button [type]="!isSelectedFile && !transformDone ? 'primary' : 'normal'" [padding]="0">
+        <input (change)="uploadFileHandle($event)" type="file" accept=".jpg, .jpeg, .png"/>
+        <div class="label-v">选择图片</div>
+      </easy-button>
+    </div>
+    <div class="submit" [style.margin-left]="'10px'">
+      <easy-button [type]="isSelectedFile &&  !transformDone ? 'primary' : 'normal'" [disable]="!isSelectedFile"
+                   #startToIconBtnRef (click)="submitHandle()">开始转换
+      </easy-button>
+    </div>
+    <div class="output" [style.margin-left]="'10px'">
+      <easy-button [type]="transformDone ? 'primary' : 'normal'" [disable]="!outputAddress"
+                   (click)="openOutputFolder()">打开目录
+      </easy-button>
+    </div>
+  </div>
+
+  <div class="icon-list">
+    @for (item of dataList; track item.size) {
+      <div class="item">
+        <div class="label" [class.active]="item.url">{{ item.size + 'x' + item.size }}</div>
+        <div class="image">
+          @if (item.url) {
+            <img [alt]="item.size + 'x' + item.size + '@2'" [src]="item.url"/>
+          } @else {
+            <div class="empty">
+              <easy-icon [color]="'#555'" [size]="50" type="image"/>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  <div class="icon-list">
+    @for (item of dataList2x; track item.size) {
+      <div class="item">
+        <div class="label" [class.active]="item.url">{{ item.size + 'x' + item.size + '@2' }}</div>
+        <div class="image">
+          @if (item.url) {
+            <img [alt]="item.size + 'x' + item.size + '@2'" [src]="item.url"/>
+          } @else {
+            <div class="empty">
+              <easy-icon [color]="'#555'" [size]="50" type="image"/>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+</div>

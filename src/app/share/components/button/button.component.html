@@ -1,0 +1,16 @@
+<div
+  [ngClass]="{'easy-component-button': true, 'is-loading': isLoading, 'active': isLoading}"
+  [class.include-icon]="iconType"
+  [class.danger]="type === TYPE.danger"
+  [class.primary]="type === TYPE.primary"
+  [class.disable]="disable"
+  [style.padding-left]="$padding + 'px'"
+  [style.padding-right]="$padding + 'px'"
+  [popConfirm]="secTip"
+  (click)="clickHandle()"
+  (confirmHandle)="secTip ? confirmHandle($event) : emptyHandle()"
+>
+  <div [ngClass]="$classNames">
+    <ng-content></ng-content>
+  </div>
+</div>

@@ -1,0 +1,55 @@
+<div class="setup-screen">
+  <div class="titlebar-drag" data-tauri-drag-region></div>
+  @if (vault.pendingRecoveryKey) {
+    <div class="card recovery">
+      <div class="badge ok">
+        <vault-icon name="shield-check" [size]="26"/>
+      </div>
+      <h1>请保存恢复密钥</h1>
+      <p class="lead">忘记主密码时，这是找回数据的唯一办法。它只显示这一次，请抄写或打印后离线保存，不要存在这台电脑上。</p>
+      <div class="recovery-key">
+        @for (group of recoveryGroups; track $index) {
+          <span>{{ group }}</span>
+        }
+      </div>
+      <button class="ghost" (click)="copyRecoveryKey()">
+        <vault-icon name="copy" [size]="14"/>
+        复制恢复密钥
+      </button>
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="savedConfirmed"/>
+        <span>我已将恢复密钥保存在安全的地方</span>
+      </label>
+      <button class="submit primary" [disabled]="!savedConfirmed" (click)="finish()">进入密码库</button>
+    </div>
+  } @else {
+    <div class="card">
+      <div class="badge">
+        <vault-icon name="key" [size]="26"/>
+      </div>
+      <h1>创建密码库</h1>
+      <p class="lead">设置一个主密码来加密你的全部账号。它不会被保存在任何地方，所以请务必记住。</p>
+      <div class="row">
+        <div class="row-label">主密码</div>
+        <vault-secret-input [autofocus]="true" [value]="password" (valueChange)="setPassword($event)"/>
+        <vault-strength class="strength" [strength]="strength.value"/>
+      </div>
+      <div class="row">
+        <div class="row-label">再次输入主密码</div>
+        <vault-secret-input [(value)]="confirmPassword" (enter)="create()"/>
+      </div>
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="withRecovery"/>
+        <span>同时生成恢复密钥（推荐）</span>
+      </label>
+      <button class="submit primary" [disabled]="!canCreate" (click)="create()">
+        {{ busy ? '正在创建…' : '创建密码库' }}
+      </button>
+      <div class="message" [class.soft]="!error">{{ error || hint }}</div>
+      <ul class="facts">
+        <li>数据只保存在本机，使用 Argon2id 和 XChaCha20-Poly1305 加密</li>
+        <li>忘记主密码且没有恢复密钥时，数据将无法解开</li>
+      </ul>
+    </div>
+  }
+</div>

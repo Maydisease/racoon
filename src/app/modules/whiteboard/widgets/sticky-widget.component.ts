@@ -1,0 +1,544 @@
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+  ViewChild,
+} from '@angular/core';
+import {
+  STICKY_PALETTES,
+  StickyAttachment,
+  StickyNodeData,
+  StickyVoiceClip,
+  WhiteboardNode,
+} from '../whiteboard.types';
+import {WhiteboardAssetService} from '../whiteboard-asset.service';
+import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+
+const STICKY_PREVIEW_CHUNK = 9000;
+
+@Component({
+  selector: 'wb-sticky-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div
+      class="wb-sticky"
+      [class.has-attachments]="attachments.length > 0 || voiceClips.length > 0"
+      [style.background]="palette.bg"
+      [style.border-color]="palette.border"
+      [style.color]="palette.text"
+    >
+      <div class="sticky-fold" [style.background]="palette.fold"></div>
+      <div class="sticky-content-area" [style.justify-content]="verticalAlignCss">
+        <div
+          *ngIf="editing; else viewTpl"
+          class="sticky-edit-wrap"
+          [style.font-size.px]="node.data.fontSize || 15"
+        >
+          <div
+            class="sticky-mirror"
+            aria-hidden="true"
+            [style.text-align]="node.data.textAlign || 'left'"
+          >{{ (node.data.text || '') + '\u200B' }}</div>
+          <textarea
+            #editorRef
+            class="sticky-editor"
+            rows="1"
+            [style.font-size.px]="node.data.fontSize || 15"
+            [style.text-align]="node.data.textAlign || 'left'"
+            [value]="node.data.text || ''"
+            placeholder="输入便签内容..."
+            (mousedown)="$event.stopPropagation()"
+            (pointerdown)="$event.stopPropagation()"
+            (wheel)="$event.stopPropagation()"
+            (paste)="onEditorPaste($event)"
+            (input)="onInput($event)"
+            (keydown)="onKeyDown($event)"
+            (blur)="editingChange.emit(false)"
+          ></textarea>
+        </div>
+        <ng-template #viewTpl>
+          <div
+            class="sticky-text"
+            [class.empty]="!node.data.text && attachments.length === 0"
+            [style.font-size.px]="node.data.fontSize || 15"
+            [style.text-align]="node.data.textAlign || 'left'"
+            (scroll)="onViewScroll($event)"
+          >{{ displayText }}</div>
+        </ng-template>
+      </div>
+
+      <div
+        *ngIf="voiceClips.length > 0"
+        class="sticky-voice-wrap"
+      >
+        <wb-voice-clip-strip
+          [clips]="voiceClips"
+          [removable]="selected || editing"
+          (removeClip)="onRemoveVoiceClip($event)"
+        ></wb-voice-clip-strip>
+      </div>
+
+      <div
+        *ngIf="attachments.length > 0"
+        class="sticky-attach-strip"
+        (mousedown)="$event.stopPropagation()"
+        (pointerdown)="$event.stopPropagation()"
+        (dblclick)="$event.stopPropagation()"
+        (wheel)="$event.stopPropagation()"
+      >
+        <div
+          *ngFor="let att of attachments; let i = index; trackBy: trackByAtt"
+          class="sticky-thumb"
+          [attr.title]="att.name || '图片附件'"
+        >
+          <img
+            *ngIf="thumbUrls.get(att.assetId) as src; else thumbLoadingTpl"
+            class="sticky-thumb-img"
+            [src]="src"
+            [alt]="att.name || '图片附件'"
+            decoding="async"
+            draggable="false"
+          />
+          <ng-template #thumbLoadingTpl>
+            <div class="sticky-thumb-loading"></div>
+          </ng-template>
+
+          <button
+            type="button"
+            class="sticky-thumb-zoom"
+            title="灯箱查看原图"
+            (click)="onZoomAttachment(att, $event)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="7" cy="7" r="4.1"/>
+              <path d="m10.2 10.2 2.9 2.9"/>
+              <path d="M5.4 7h3.2M7 5.4v3.2" stroke-width="1.4"/>
+            </svg>
+          </button>
+
+          <button
+            *ngIf="selected || editing"
+            type="button"
+            class="sticky-thumb-del"
+            title="移除图片"
+            (click)="onRemoveAttachment(i, $event)"
+          >
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M3 3 9 9M9 3 3 9"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .wb-sticky {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        box-sizing: border-box;
+        border-radius: 12px;
+        border: 1px solid;
+        box-shadow:
+          0 12px 28px rgba(0, 0, 0, .32),
+          0 2px 6px rgba(0, 0, 0, .2),
+          inset 0 1px 0 rgba(255, 255, 255, .1);
+        overflow: hidden;
+        contain: layout style;
+        display: flex;
+        flex-direction: column;
+      }
+      .sticky-content-area {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      .sticky-fold {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 18px;
+        height: 18px;
+        border-top-left-radius: 7px;
+        pointer-events: none;
+      }
+      .sticky-edit-wrap {
+        display: grid;
+        width: 100%;
+        max-height: 100%;
+      }
+      .sticky-text,
+      .sticky-mirror,
+      .sticky-editor {
+        width: 100%;
+        margin: 0;
+        padding: 16px 16px 18px;
+        border: none;
+        box-sizing: border-box;
+        background: transparent;
+        color: inherit;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .wb-sticky.has-attachments .sticky-text,
+      .wb-sticky.has-attachments .sticky-mirror,
+      .wb-sticky.has-attachments .sticky-editor {
+        padding-bottom: 10px;
+      }
+      .sticky-text {
+        max-height: 100%;
+        overflow-y: auto;
+      }
+      .sticky-mirror,
+      .sticky-editor {
+        grid-area: 1 / 1;
+      }
+      .sticky-mirror {
+        visibility: hidden;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .sticky-editor {
+        height: 100%;
+        overflow-y: auto;
+        outline: none;
+        resize: none;
+      }
+      .sticky-text::-webkit-scrollbar,
+      .sticky-editor::-webkit-scrollbar {
+        width: 7px;
+        height: 7px;
+      }
+      .sticky-text::-webkit-scrollbar-track,
+      .sticky-editor::-webkit-scrollbar-track {
+        background: transparent;
+        margin: 8px 0;
+      }
+      .sticky-text::-webkit-scrollbar-thumb,
+      .sticky-editor::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.22);
+        border: 1.5px solid transparent;
+        background-clip: padding-box;
+      }
+      .sticky-text::-webkit-scrollbar-thumb:hover,
+      .sticky-editor::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.38);
+        border: 1.5px solid transparent;
+        background-clip: padding-box;
+      }
+      .sticky-text.empty {
+        opacity: .42;
+      }
+      .sticky-voice-wrap {
+        flex-shrink: 0;
+        margin: 0 18px 8px 12px;
+      }
+      .sticky-attach-strip {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 14px 12px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+      .sticky-attach-strip::-webkit-scrollbar {
+        height: 5px;
+      }
+      .sticky-attach-strip::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .sticky-attach-strip::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.24);
+      }
+      .sticky-thumb {
+        position: relative;
+        width: 50px;
+        height: 50px;
+        flex-shrink: 0;
+        border-radius: 7px;
+        overflow: hidden;
+        background: rgba(0, 0, 0, 0.26);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+      }
+      .sticky-thumb:hover {
+        border-color: rgba(255, 255, 255, 0.42);
+      }
+      .sticky-thumb:hover .sticky-thumb-zoom,
+      .sticky-thumb:hover .sticky-thumb-del {
+        opacity: 1;
+        transform: scale(1);
+      }
+      .sticky-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .sticky-thumb-loading {
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .sticky-thumb-zoom {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        width: 21px;
+        height: 21px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(14, 17, 24, 0.82);
+        color: #F8FAFC;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        opacity: 0;
+        transform: scale(0.88);
+        transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+      }
+      .sticky-thumb-zoom svg {
+        width: 12px;
+        height: 12px;
+      }
+      .sticky-thumb-zoom:hover {
+        background: rgba(59, 130, 246, 0.94);
+        border-color: rgba(255, 255, 255, 0.55);
+      }
+      .sticky-thumb-del {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 17px;
+        height: 17px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(14, 17, 24, 0.72);
+        color: rgba(248, 250, 252, 0.85);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        opacity: 0;
+        transform: scale(0.88);
+        transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+      }
+      .sticky-thumb-del svg {
+        width: 9px;
+        height: 9px;
+      }
+      .sticky-thumb-del:hover {
+        background: rgba(244, 63, 94, 0.9);
+        color: #FFFFFF;
+      }
+    `,
+  ],
+})
+export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNodeData>, OnChanges {
+  @Input() node!: WhiteboardNode<StickyNodeData>;
+  @Input() selected = false;
+  @Input() editing = false;
+  @Output() dataChange = new EventEmitter<Partial<StickyNodeData>>();
+  @Output() editingChange = new EventEmitter<boolean>();
+  @Output() previewImage = new EventEmitter<{assetId: string; url: string; name: string}>();
+
+  @ViewChild('editorRef') editorRef?: ElementRef<HTMLTextAreaElement>;
+
+  thumbUrls = new Map<string, string>();
+  private previewLimit = STICKY_PREVIEW_CHUNK;
+  private lastTextRef = '';
+
+  constructor(
+    private assets: WhiteboardAssetService,
+    private cdr: ChangeDetectorRef,
+  ) {}
+
+  get attachments(): StickyAttachment[] {
+    const list = this.node?.data?.attachments;
+    return Array.isArray(list) ? list : [];
+  }
+
+  get voiceClips(): StickyVoiceClip[] {
+    const list = this.node?.data?.voiceClips;
+    return Array.isArray(list) ? list : [];
+  }
+
+  get displayText(): string {
+    const raw = this.node?.data?.text;
+    if (!raw) {
+      return (this.attachments.length > 0 || this.voiceClips.length > 0) ? '' : '双击输入便签...';
+    }
+    if (raw.length <= this.previewLimit) return raw;
+    return raw.slice(0, this.previewLimit) + '\n…（向下滚动继续加载）';
+  }
+
+  get palette() {
+    return STICKY_PALETTES[this.node?.data?.color] || STICKY_PALETTES.amber;
+  }
+
+  get verticalAlignCss(): string {
+    switch (this.node?.data?.verticalAlign) {
+      case 'middle': return 'center';
+      case 'bottom': return 'flex-end';
+      default: return 'flex-start';
+    }
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    const text = this.node?.data?.text ?? '';
+    if (text !== this.lastTextRef) {
+      this.lastTextRef = text;
+      if (text.length <= STICKY_PREVIEW_CHUNK) {
+        this.previewLimit = STICKY_PREVIEW_CHUNK;
+      }
+    }
+    this.ensureThumbUrls();
+    if (changes['editing']?.currentValue === true) {
+      setTimeout(() => {
+        const el = this.editorRef?.nativeElement;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
+      });
+    }
+  }
+
+  private ensureThumbUrls(): void {
+    for (const att of this.attachments) {
+      if (!att?.assetId || this.thumbUrls.has(att.assetId)) continue;
+      const cached =
+        this.assets.getCachedDisplayUrl(att.assetId) ||
+        this.assets.getCachedUrl(att.assetId);
+      if (cached) {
+        this.thumbUrls.set(att.assetId, cached);
+        continue;
+      }
+      this.assets
+        .resolveDisplayUrl(att.assetId, att.naturalWidth, att.naturalHeight)
+        .then((url) => {
+          this.thumbUrls.set(att.assetId, url);
+          this.cdr.markForCheck();
+        })
+        .catch(() => {});
+    }
+  }
+
+  onViewScroll(event: Event): void {
+    const raw = this.node?.data?.text;
+    if (!raw || raw.length <= this.previewLimit) return;
+    const el = event.currentTarget as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 140) {
+      this.previewLimit += 16000;
+    }
+  }
+
+  onInput(event: Event) {
+    const val = (event.target as HTMLTextAreaElement).value;
+    this.dataChange.emit({text: val});
+  }
+
+  async onEditorPaste(event: ClipboardEvent): Promise<void> {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    const files: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const next = [...this.attachments];
+    let added = false;
+    for (const file of files) {
+      try {
+        const name = file.name && file.name !== 'image.png'
+          ? file.name
+          : `便签图片-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`;
+        const saved = await this.assets.saveBlob(file, name);
+        this.thumbUrls.set(saved.assetId, saved.url);
+        next.push({
+          assetId: saved.assetId,
+          name: saved.name,
+          naturalWidth: saved.naturalWidth,
+          naturalHeight: saved.naturalHeight,
+        });
+        added = true;
+      } catch (err) {
+        console.error('[StickyWidget] paste image failed:', err);
+      }
+    }
+    if (added) {
+      this.dataChange.emit({attachments: next});
+      this.cdr.markForCheck();
+    }
+  }
+
+  async onZoomAttachment(att: StickyAttachment, event: MouseEvent): Promise<void> {
+    event.stopPropagation();
+    try {
+      const url = await this.assets.resolveUrl(att.assetId);
+      this.previewImage.emit({
+        assetId: att.assetId,
+        url,
+        name: att.name || '便签图片',
+      });
+    } catch (err) {
+      console.error('[StickyWidget] open lightbox failed:', err);
+    }
+  }
+
+  onRemoveAttachment(index: number, event: MouseEvent): void {
+    event.stopPropagation();
+    const next = this.attachments.filter((_, i) => i !== index);
+    this.dataChange.emit({attachments: next});
+  }
+
+  onRemoveVoiceClip(index: number): void {
+    const next = this.voiceClips.filter((_, i) => i !== index);
+    this.dataChange.emit({voiceClips: next});
+  }
+
+  trackByAtt(index: number, att: StickyAttachment): string {
+    return `${att.assetId}-${index}`;
+  }
+
+  onKeyDown(event: KeyboardEvent) {
+    event.stopPropagation();
+    if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
+      event.preventDefault();
+      this.editingChange.emit(false);
+    }
+  }
+}

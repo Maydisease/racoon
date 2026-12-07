@@ -1,0 +1,152 @@
+:host {
+  display: contents;
+
+  .module-container {
+    width: 100%;
+    padding: 0 20px 20px 20px;
+    box-sizing: border-box;
+    overflow-y: hidden;
+
+    .feature-desc {
+      width: 100%;
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      color: #999;
+      position: relative;
+      border-bottom: 1px solid RGBA(255, 255, 255, .1);
+
+      .wrap {
+        padding-top: 30px;
+        overflow: hidden;
+        transition: all, .3s;
+      }
+    }
+
+    .actions {
+      display: flex;
+      margin-bottom: 20px;
+
+      .action {
+        margin-right: 10px;
+
+        &.upload {
+          .label-v {
+            pointer-events: none;
+          }
+
+          .input-upload-widget {
+            position: absolute;
+            left: 0;
+            top: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            background: none;
+            font-size: 0;
+          }
+        }
+
+      }
+    }
+
+    .group {
+      width: 100%;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .h4 {
+      color: #999;
+      margin-bottom: 5px;
+      font-weight: bold;
+
+      .len {
+        color: olivedrab;
+        margin-left: 5px;
+      }
+    }
+
+    .result {
+      color: #999;
+    }
+
+    .head {
+      width: 100%;
+      display: flex;
+
+      .images {
+        width: 140px;
+        height: 142px;
+        display: flex;
+        flex-direction: column;
+
+        .wrap {
+          width: 100%;
+          height: 100%;
+          border-radius: 3px;
+          background: #333;
+          position: relative;
+          overflow: hidden;
+          display: flex;
+          padding: 5px;
+          box-sizing: border-box;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 1px 1px 2px RGBA(0, 0, 0, 0.5);
+
+          .text {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            pointer-events: none;
+            color: #999;
+          }
+
+          img {
+            max-width: calc(100% - 20px);
+            max-height: calc(100% - 20px);
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+          }
+        }
+      }
+
+      .info {
+        flex: 1;
+        padding-left: 20px;
+        padding-top: 10px;
+
+        .item {
+          display: flex;
+          margin-bottom: 5px;
+          align-items: center;
+
+          .label {
+            color: #666;
+            width: 100px;
+          }
+
+          .value {
+            color: #ccc;
+
+            i {
+              color: #666;
+              font-style: normal;
+            }
+          }
+        }
+      }
+    }
+
+
+  }
+}

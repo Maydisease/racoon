@@ -1,0 +1,217 @@
+<div class="vault-detail">
+  @if (item; as item) {
+    <div class="head">
+      <div class="avatar" [style.background]="avatarColor(item.title)">{{ avatarInitial(item.title) }}</div>
+      <div class="heading">
+        <div class="title">{{ item.title }}</div>
+        <div class="sub">{{ item.host || '登录账号' }}</div>
+      </div>
+      @if (item.deleted_at === null) {
+        <button
+          class="icon-btn"
+          [class.favorite]="item.favorite"
+          [popHover]="item.favorite ? '取消收藏' : '收藏'"
+          (click)="vault.setFavorite(item.id, !item.favorite)"
+        >
+          <vault-icon name="star" [class.filled]="item.favorite" [size]="16"/>
+        </button>
+        <button class="btn" (click)="vault.startEdit(item.id)">
+          <vault-icon name="edit" [size]="13"/>
+          编辑
+        </button>
+        <button class="icon-btn danger" [popHover]="'移到回收站'" (click)="vault.trash(item.id)">
+          <vault-icon name="trash" [size]="15"/>
+        </button>
+      } @else {
+        <button class="btn" (click)="vault.restore(item.id)">
+          <vault-icon name="restore" [size]="13"/>
+          恢复
+        </button>
+        <button class="btn danger" [popConfirm]="'永久删除后无法恢复，确定继续？'" (confirmHandle)="vault.deleteForever(item.id)">
+          永久删除
+        </button>
+      }
+    </div>
+
+    <div class="body">
+      @if (item.deleted_at !== null) {
+        <div class="banner">
+          <vault-icon name="trash" [size]="14"/>
+          此条目在回收站中，于 {{ item.deleted_at | dateFormat: 'yyyy-MM-dd HH:mm' }} 删除
+        </div>
+      }
+
+      <div class="group">
+        <div class="field">
+          <div class="label">用户名</div>
+          <div class="value selectable">{{ item.username || '—' }}</div>
+          @if (item.username) {
+            <div class="actions">
+              <button class="icon-btn" [popHover]="'复制用户名'" (click)="vault.copy(item.id, 'username', '用户名')">
+                <vault-icon name="copy" [size]="14"/>
+              </button>
+            </div>
+          }
+        </div>
+
+        <div class="field">
+          <div class="label">密码</div>
+          @if (item.has_password) {
+            <div class="value">
+              @if (revealed['password']; as chars) {
+                <span class="chars">@for (char of chars; track $index) {<i [class]="char.kind">{{ char.ch }}</i>}</span>
+              } @else {
+                <span class="dots">••••••••••••</span>
+              }
+              <vault-strength class="strength" [strength]="item.password_strength" [detailed]="false"/>
+            </div>
+            <div class="actions">
+              <button class="icon-btn" [popHover]="revealed['password'] ? '隐藏' : '显示'" (click)="toggleReveal('password')">
+                <vault-icon [name]="revealed['password'] ? 'eye-off' : 'eye'" [size]="14"/>
+              </button>
+              <button class="icon-btn" [popHover]="'复制密码'" (click)="vault.copy(item.id, 'password', '密码')">
+                <vault-icon name="copy" [size]="14"/>
+              </button>
+            </div>
+          } @else {
+            <div class="value muted">未设置</div>
+          }
+        </div>
+
+        @if (item.has_totp && item.deleted_at === null) {
+          <div class="field">
+            <div class="label">两步验证码</div>
+            <div class="value">
+              @if (totp; as totp) {
+                <span class="totp-code">{{ totpDisplay }}</span>
+                <svg class="totp-ring" [class.ending]="totp.remaining <= 5" viewBox="0 0 20 20">
+                  <circle class="track" cx="10" cy="10" r="8"/>
+                  <circle class="progress" cx="10" cy="10" r="8" [style.stroke-dasharray]="ringLength" [style.stroke-dashoffset]="ringOffset"/>
+                </svg>
+                <span class="totp-remaining">{{ totp.remaining }} 秒</span>
+              } @else {
+                <span class="muted">正在生成…</span>
+              }
+            </div>
+            <div class="actions">
+              <button class="icon-btn" [popHover]="'复制验证码'" (click)="vault.copy(item.id, 'totp', '验证码')">
+                <vault-icon name="copy" [size]="14"/>
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (item.urls.length) {
+        <div class="group">
+          @for (url of item.urls; track index; let index = $index) {
+            <div class="field">
+              <div class="label">{{ index === 0 ? '网址' : '' }}</div>
+              <div class="value link selectable" (click)="openUrl(url)">{{ url }}</div>
+              <div class="actions">
+                <button class="icon-btn" [popHover]="'在浏览器中打开'" (click)="openUrl(url)">
+                  <vault-icon name="external" [size]="14"/>
+                </button>
+                <button class="icon-btn" [popHover]="'复制网址'" (click)="vault.copy(item.id, 'url:' + index, '网址')">
+                  <vault-icon name="copy" [size]="14"/>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (item.fields.length) {
+        <div class="group">
+          @for (field of item.fields; track index; let index = $index) {
+            <div class="field">
+              <div class="label">{{ field.label || '自定义字段' }}</div>
+              <div class="value">
+                @if (!field.hidden) {
+                  <span class="selectable">{{ field.value }}</span>
+                } @else {
+                  @if (revealed['field:' + index]; as chars) {
+                    <span class="chars">@for (char of chars; track $index) {<i [class]="char.kind">{{ char.ch }}</i>}</span>
+                  } @else {
+                    <span class="dots">••••••••</span>
+                  }
+                }
+              </div>
+              <div class="actions">
+                @if (field.hidden) {
+                  <button class="icon-btn" [popHover]="revealed['field:' + index] ? '隐藏' : '显示'" (click)="toggleReveal('field:' + index)">
+                    <vault-icon [name]="revealed['field:' + index] ? 'eye-off' : 'eye'" [size]="14"/>
+                  </button>
+                }
+                <button class="icon-btn" [popHover]="'复制'" (click)="vault.copy(item.id, 'field:' + index, field.label || '字段')">
+                  <vault-icon name="copy" [size]="14"/>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (item.notes) {
+        <div class="group">
+          <div class="field tall">
+            <div class="label">备注</div>
+            <div class="value notes selectable">{{ item.notes }}</div>
+          </div>
+        </div>
+      }
+
+      @if (item.tags.length) {
+        <div class="tags">
+          @for (tag of item.tags; track tag) {
+            <span class="tag" (click)="vault.closeDetail(); vault.setFilter({kind: 'tag', tag: tag})">
+              <vault-icon name="tag" [size]="11"/>
+              {{ tag }}
+            </span>
+          }
+        </div>
+      }
+
+      @if (item.history.length) {
+        <div class="history">
+          <button class="history-toggle" (click)="historyOpen = !historyOpen">
+            <vault-icon [name]="historyOpen ? 'chevron-down' : 'chevron-right'" [size]="13"/>
+            密码历史（{{ item.history.length }}）
+          </button>
+          @if (historyOpen) {
+            <div class="group">
+              @for (replacedAt of item.history; track index; let index = $index) {
+                <div class="field">
+                  <div class="label">{{ replacedAt | dateFormat: 'yyyy-MM-dd HH:mm' }}</div>
+                  <div class="value">
+                    @if (revealed['history:' + index]; as chars) {
+                      <span class="chars">@for (char of chars; track $index) {<i [class]="char.kind">{{ char.ch }}</i>}</span>
+                    } @else {
+                      <span class="dots">••••••••••••</span>
+                    }
+                  </div>
+                  <div class="actions">
+                    <button class="icon-btn" [popHover]="revealed['history:' + index] ? '隐藏' : '显示'" (click)="toggleReveal('history:' + index)">
+                      <vault-icon [name]="revealed['history:' + index] ? 'eye-off' : 'eye'" [size]="14"/>
+                    </button>
+                    <button class="icon-btn" [popHover]="'复制'" (click)="vault.copy(item.id, 'history:' + index, '旧密码')">
+                      <vault-icon name="copy" [size]="14"/>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <div class="footnote">
+        <span>创建于 {{ item.created_at | dateFormat: 'yyyy-MM-dd HH:mm' }}</span>
+        <span>修改于 {{ item.updated_at | dateFormat: 'yyyy-MM-dd HH:mm' }}</span>
+        @if (item.password_changed_at) {
+          <span>密码更新于 {{ item.password_changed_at | dateFormat: 'yyyy-MM-dd HH:mm' }}</span>
+        }
+      </div>
+    </div>
+  }
+</div>

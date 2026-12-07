@@ -1,0 +1,102 @@
+<div class="vault-audit">
+  <div class="head" data-tauri-drag-region>
+    <div class="heading">安全审计</div>
+    <span class="spacer" data-tauri-drag-region></span>
+    <button class="btn" [disabled]="loading" (click)="run()">
+      <vault-icon name="refresh" [size]="13"/>
+      {{ loading ? '正在检查…' : '重新检查' }}
+    </button>
+  </div>
+
+  <div class="body">
+    @if (report; as report) {
+      <div class="summary" [class.clean]="issueCount === 0">
+        <div class="verdict">
+          <vault-icon [name]="issueCount === 0 ? 'shield-check' : 'alert'" [size]="22"/>
+          <div>
+            <div class="verdict-title">{{ issueCount === 0 ? '没有发现问题' : '有 ' + issueCount + ' 处需要处理' }}</div>
+            <div class="verdict-sub">已检查 {{ report.total }} 个带密码的条目，检查全程在本机完成</div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat" [class.bad]="report.weak.length">
+            <div class="number">{{ report.weak.length }}</div>
+            <div class="name">弱密码</div>
+          </div>
+          <div class="stat" [class.bad]="reusedCount">
+            <div class="number">{{ reusedCount }}</div>
+            <div class="name">重复使用</div>
+          </div>
+          <div class="stat" [class.warn]="report.old.length">
+            <div class="number">{{ report.old.length }}</div>
+            <div class="name">超过一年未更换</div>
+          </div>
+        </div>
+      </div>
+
+      @if (report.weak.length) {
+        <div class="section">
+          <div class="section-title">弱密码</div>
+          <div class="section-desc">这些密码容易被猜中或被字典破解，建议用生成器换成随机密码。</div>
+          <div class="rows">
+            @for (entry of report.weak; track entry.id) {
+              <div class="entry" (click)="vault.openItem(entry.id)">
+                <div class="avatar" [style.background]="avatarColor(entry.title)">{{ avatarInitial(entry.title) }}</div>
+                <div class="meta">
+                  <div class="title">{{ entry.title }}</div>
+                  <div class="sub">{{ entry.username || '未填写用户名' }}</div>
+                </div>
+                <span class="pill bad">{{ scoreLabel(entry) }}</span>
+                <vault-icon name="chevron-right" [size]="14"/>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (report.reused.length) {
+        <div class="section">
+          <div class="section-title">重复使用的密码</div>
+          <div class="section-desc">同一个密码用在多个账号上，一处泄露就会连带其他账号。</div>
+          @for (group of report.reused; track $index) {
+            <div class="rows grouped">
+              <div class="group-title">{{ group.length }} 个条目使用相同的密码</div>
+              @for (entry of group; track entry.id) {
+                <div class="entry" (click)="vault.openItem(entry.id)">
+                  <div class="avatar" [style.background]="avatarColor(entry.title)">{{ avatarInitial(entry.title) }}</div>
+                  <div class="meta">
+                    <div class="title">{{ entry.title }}</div>
+                    <div class="sub">{{ entry.username || '未填写用户名' }}</div>
+                  </div>
+                  <vault-icon name="chevron-right" [size]="14"/>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (report.old.length) {
+        <div class="section">
+          <div class="section-title">超过一年未更换</div>
+          <div class="section-desc">长期不变的密码暴露时间更长，重要账号建议定期更换。</div>
+          <div class="rows">
+            @for (entry of report.old; track entry.id) {
+              <div class="entry" (click)="vault.openItem(entry.id)">
+                <div class="avatar" [style.background]="avatarColor(entry.title)">{{ avatarInitial(entry.title) }}</div>
+                <div class="meta">
+                  <div class="title">{{ entry.title }}</div>
+                  <div class="sub">{{ entry.username || '未填写用户名' }}</div>
+                </div>
+                <span class="pill warn">{{ entry.password_changed_at | dateFormat: 'yyyy-MM-dd' }}</span>
+                <vault-icon name="chevron-right" [size]="14"/>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    } @else if (loading) {
+      <div class="pending">正在检查全部密码…</div>
+    }
+  </div>
+</div>

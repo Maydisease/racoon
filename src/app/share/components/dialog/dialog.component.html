@@ -1,0 +1,14 @@
+<div class="easy-component-dialog-mask" (mousedown)="maskDownHandle($event)" (mouseup)="maskUpHandle($event)">
+  <div class="easy-component-dialog" [style.width.px]="width" cdkDrag cdkDragBoundary=".easy-component-dialog-mask">
+    <div class="head" cdkDragHandle>
+      <span class="title">{{ title }}</span>
+      <span class="spacer"></span>
+      <span class="close" (click)="closeEvent.emit()">
+        <easy-icon [size]="11" type="close" [padding]="0" [autoColor]="true"></easy-icon>
+      </span>
+    </div>
+    <div class="body">
+      <ng-content></ng-content>
+    </div>
+  </div>
+</div>

@@ -1,1 +1,459 @@
-/* You can add global styles to this file, and also import other style files */
+@import '@angular/cdk/overlay-prebuilt.css';
+
+@import "github-markdown-dark-dimmed";
+@import "github-markdown-light.scss";
+@import "github-markdown.css";
+@import "hljs.dark-dimmed";
+@import "hljs.light";
+
+:root {
+  --module-bar-width: 84px;
+  @include markdownDarkMimmed;
+  @include hljsDarkDimmed;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+
+  &::selection {
+    color: #CCC;
+    background: RGBA(52, 116, 240, 0.5);
+  }
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #1E1F22;
+}
+
+html.is-quick-sticky-window,
+body.is-quick-sticky-window,
+html.is-quick-fill-window,
+body.is-quick-fill-window {
+  background: transparent !important;
+  color-scheme: dark;
+  overflow: hidden;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+}
+
+app-root {
+  display: contents;
+}
+
+
+.racoon-code-render-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 22px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #13161C;
+  border: 1px solid rgba(255, 255, 255, .085);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .045),
+    0 14px 32px rgba(0, 0, 0, .26);
+
+  .tools {
+    .value {
+      display: none;
+    }
+  }
+
+  .code-head-bar {
+    height: 38px;
+    padding: 0 12px 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #181C24;
+    border-bottom: 1px solid rgba(255, 255, 255, .065);
+    user-select: none !important;
+    -webkit-user-select: none !important;
+
+    * {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+
+    .code-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      pointer-events: none;
+    }
+
+    .code-lang-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #58A6FF;
+      opacity: .85;
+      box-shadow: 0 0 8px rgba(88, 166, 255, .5);
+    }
+
+    .code-lang-label {
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: rgba(88, 166, 255, .09);
+      border: 1px solid rgba(88, 166, 255, .18);
+      font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      color: #9EB4D0;
+
+      &::before {
+        content: attr(data-lang);
+      }
+    }
+
+    .code-head-lines {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: #6B778B;
+
+      &::before {
+        content: attr(data-lines);
+      }
+    }
+
+    .code-copy-btn {
+      height: 26px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, .075);
+      background: rgba(255, 255, 255, .035);
+      color: #A2AEBF;
+      font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+
+      svg {
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
+      }
+
+      .icon-check {
+        display: none;
+      }
+
+      .copy-label::before {
+        content: attr(data-copy);
+      }
+
+      &:hover {
+        color: #EDF2F9;
+        background: rgba(255, 255, 255, .085);
+        border-color: rgba(255, 255, 255, .16);
+      }
+
+      &:active {
+        transform: scale(.96);
+      }
+
+      &.is-copied {
+        color: #7EE787;
+        background: rgba(63, 185, 80, .14);
+        border-color: rgba(63, 185, 80, .34);
+
+        .icon-copy {
+          display: none;
+        }
+
+        .icon-check {
+          display: block;
+        }
+
+        .copy-label::before {
+          content: attr(data-copied);
+        }
+      }
+    }
+  }
+
+  > pre.container,
+  > .code-viewport > pre.container {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 18px 22px;
+    background: transparent;
+    border-radius: 0;
+    color: #DBE3EF;
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+    font-size: 13.5px;
+    line-height: 1.64;
+    tab-size: 2;
+    overflow-x: auto;
+
+    &::-webkit-scrollbar {
+      height: 7px;
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, .14);
+      border-radius: 999px;
+
+      &:hover {
+        background: rgba(255, 255, 255, .26);
+      }
+    }
+  }
+
+  &.is-collapsible {
+    .code-viewport {
+      position: relative;
+    }
+
+    .code-collapse-mask {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 80px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(19, 22, 28, 0) 0%, rgba(19, 22, 28, .82) 58%, #13161C 100%);
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+
+    &.is-collapsed {
+      .code-viewport > pre.container {
+        max-height: 480px;
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+
+      .code-collapse-mask {
+        opacity: 1;
+      }
+    }
+
+    &.is-expanded {
+      overflow: visible;
+
+      .code-viewport > pre.container {
+        max-height: none;
+        overflow-x: auto;
+        overflow-y: visible;
+      }
+
+      .code-fold-bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+        border-radius: 0 0 11px 11px;
+        background: rgba(22, 26, 34, .92);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+
+        .fold-label::before {
+          content: attr(data-less);
+        }
+
+        .fold-chevron {
+          transform: rotate(180deg);
+        }
+
+        &:hover .fold-chevron {
+          transform: rotate(180deg) translateY(-1px);
+        }
+      }
+    }
+
+    .code-fold-bar {
+      width: 100%;
+      height: 42px;
+      padding: 0 16px;
+      box-sizing: border-box;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-top: 1px solid rgba(255, 255, 255, .06);
+      background: #161A22;
+      cursor: pointer;
+      outline: none;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      transition: background-color .16s ease;
+
+      * {
+        user-select: none !important;
+        -webkit-user-select: none !important;
+      }
+
+      .fold-pill {
+        height: 26px;
+        padding: 0 15px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: .02em;
+        color: #C7D0DE;
+        background: rgba(255, 255, 255, .065);
+        border: 1px solid rgba(255, 255, 255, .1);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+        transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+      }
+
+      .fold-label::before {
+        content: attr(data-more);
+      }
+
+      .fold-chevron {
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
+        transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+      }
+
+      .fold-meta {
+        position: absolute;
+        right: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        pointer-events: none;
+        font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .fold-match {
+        display: none;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #F5C96B;
+        background: rgba(245, 201, 107, .14);
+        border: 1px solid rgba(245, 201, 107, .24);
+
+        &[data-match]::before {
+          content: attr(data-match);
+        }
+      }
+
+      &[data-has-match="true"] .fold-match {
+        display: inline-flex;
+      }
+
+      &:hover {
+        background: rgba(88, 166, 255, .05);
+
+        .fold-pill {
+          color: #79C0FF;
+          background: rgba(88, 166, 255, .14);
+          border-color: rgba(88, 166, 255, .36);
+          box-shadow: 0 2px 10px rgba(56, 139, 253, .18);
+        }
+
+        .fold-chevron {
+          transform: translateY(1px);
+        }
+      }
+
+      &:focus-visible .fold-pill {
+        box-shadow: 0 0 0 2px rgba(88, 166, 255, .65);
+      }
+    }
+  }
+}
+
+.spacer {
+  flex: 1;
+}
+
+.setting-input {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.setting-textarea {
+  min-height: 60px;
+  resize: none;
+  padding: 10px;
+}
+
+.setting-input,
+.setting-textarea {
+  border-radius: 3px;
+  color: #CCC;
+  width: 100%;
+  background: none;
+  outline: none;
+  box-sizing: border-box;
+  border: 1px solid #444;
+  transition: all, .3s;
+  font-size: 14px;
+  background: RGBA(255, 255, 255, 0.02);
+  word-break: break-all;
+
+  &::placeholder {
+    color: #6E727A;
+  }
+
+  &:focus {
+    color: #EEE;
+    border: 1px solid #466FC2;
+    background: RGBA(255, 255, 255, .05);
+    box-shadow: 0 -2px 20px inset RGBA(0, 0, 0, .2);
+  }
+
+  &[disabled] {
+
+  }
+
+  &.disabled,
+  &[disabled] {
+    color: #999;
+    background: RGBA(255, 255, 255, 0.05);
+    pointer-events: none;
+    user-select: all;
+    border: 1px solid #555;
+  }
+}
+
+
+.auto-text-wrap {
+  word-break: break-all;
+}
+
+.cdk-overlay-container {
+  font-size: 14px;
+}
+
+[class^="codicon-"], [class*="codicon-"] {
+  font-family: "codicon"!important;
+}

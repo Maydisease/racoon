@@ -1,0 +1,12 @@
+<div class="select-base-list" cdkMenu>
+  @for (item of data; track item.code; let index = $index; ) {
+    <div
+      class="menu-item"
+      [class.active]="activeCode === item.code"
+      cdkMenuItem (click)="handle(item, index)"
+    >
+      <span>{{ item.name }}</span>
+    </div>
+    <div class="line"></div>
+  }
+</div>

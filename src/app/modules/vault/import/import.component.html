@@ -1,0 +1,248 @@
+<aside id="vault-import-panel" class="import-panel" aria-labelledby="vault-import-title"
+       [class.compact]="selectionMode" [class.collapsed]="!open && !moving" [class.moving]="moving">
+  <div #glass class="glass" aria-hidden="true"></div>
+  <div #panelContent class="panel-content" [attr.inert]="!open || moving ? '' : null">
+    <header class="panel-head">
+      <span class="panel-glyph" [class.selection]="selectionMode">
+        <vault-icon [name]="selectionMode ? 'sliders' : 'text-import'" [size]="17"/>
+      </span>
+      <h2 id="vault-import-title">{{ selectionMode ? '属性面板' : '文本导入' }}</h2>
+      <button #collapseButton class="icon-btn" type="button"
+              [title]="selectionMode ? '收起属性面板' : '收起文本导入'"
+              [attr.aria-label]="selectionMode ? '收起属性面板' : '收起文本导入'"
+              [disabled]="importingId !== null" (click)="togglePanel()">
+        <vault-icon name="dock-up" [size]="16"/>
+      </button>
+    </header>
+
+    <div #panelScroll class="panel-scroll">
+      @if (selectionMode) {
+        @if (selectionStats; as stats) {
+        <div class="selection-inspector">
+          <section class="selection-summary" aria-label="框选统计">
+            <div class="summary-head">
+              <div class="summary-count">
+                <span class="summary-label">{{ canvas.isTrash ? '回收站已选' : '已框选' }}</span>
+                <strong>{{ selectedCount }}</strong>
+                <span class="summary-unit">项</span>
+              </div>
+              @if (vault.visibleItems.length) {
+                <span class="summary-share">占比 {{ selectionShare }}%</span>
+              }
+            </div>
+
+            <div class="prop-grid">
+              <div class="prop-item">
+                <span>含密码</span>
+                <b>{{ stats.passwords }}</b>
+              </div>
+              <div class="prop-item">
+                <span>两步验证</span>
+                <b>{{ stats.totp }}</b>
+              </div>
+              <div class="prop-item">
+                <span>已收藏</span>
+                <b>{{ stats.favorites }}</b>
+              </div>
+              <div class="prop-item">
+                <span>关联网址</span>
+                <b>{{ stats.withUrl }}</b>
+              </div>
+            </div>
+
+            @if (stats.tags.length) {
+              <div class="prop-tags">
+                <span class="tags-label">标签</span>
+                <span class="tags-value">
+                  @for (tag of stats.tags; track tag.name; let last = $last) {
+                    {{ tag.name }} {{ tag.count }}@if (!last) { · }
+                  }
+                </span>
+              </div>
+            }
+          </section>
+
+          <section class="batch-actions" aria-label="批量操作">
+            @if (canvas.isTrash) {
+              <button type="button" class="batch-delete-btn" [disabled]="canvas.batchBusy"
+                      (click)="canvas.openBatchConfirm('deleteForever')">
+                <vault-icon name="trash" [size]="14"/>
+                批量永久删除（{{ selectedCount }} 项）
+              </button>
+              <div class="batch-sub-actions">
+                <button type="button" class="sub-btn" [disabled]="canvas.batchBusy"
+                        (click)="canvas.openBatchConfirm('restore')">
+                  <vault-icon name="restore" [size]="13"/>
+                  批量恢复
+                </button>
+                <button type="button" class="sub-btn" [disabled]="canvas.batchBusy"
+                        (click)="canvas.clearSelection()">
+                  <vault-icon name="close" [size]="13"/>
+                  取消选择
+                </button>
+              </div>
+            } @else {
+              <button type="button" class="batch-delete-btn" [disabled]="canvas.batchBusy"
+                      (click)="canvas.openBatchConfirm('trash')">
+                <vault-icon name="trash" [size]="14"/>
+                批量删除（{{ selectedCount }} 项）
+              </button>
+              <div class="batch-sub-actions">
+                <button type="button" class="sub-btn" [disabled]="canvas.batchBusy"
+                        (click)="canvas.batchSetFavorite(!stats.allFavorite)">
+                  <vault-icon name="star" [size]="13"/>
+                  {{ stats.allFavorite ? '取消收藏' : '批量收藏' }}
+                </button>
+                <button type="button" class="sub-btn" [disabled]="canvas.batchBusy"
+                        (click)="canvas.clearSelection()">
+                  <vault-icon name="close" [size]="13"/>
+                  取消选择
+                </button>
+              </div>
+            }
+          </section>
+        </div>
+        }
+      }
+
+      <div [hidden]="selectionMode">
+      <form class="compose"
+            [class.warn-ring]="overLimit || (notice?.tone === 'warn' && !generated)"
+            [class.error-ring]="notice?.tone === 'error'"
+            (ngSubmit)="organize()">
+        <label class="sr-only" for="vault-import-text">要整理的文本</label>
+        <textarea #sourceInput id="vault-import-text" name="source" [(ngModel)]="text" (ngModelChange)="onTextEdit($event)"
+                  [readOnly]="organizing || paused || reviews.length > 0" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"
+                  placeholder="粘贴包含账号、密码或网址的文本"></textarea>
+        <div class="compose-actions">
+          @if (apiConfigured === false && !organizing && !paused && !reviews.length) {
+            <button type="button" class="config-hint" (click)="vault.openImportSettings()">
+              <vault-icon name="alert" [size]="12"/>
+              <span>未配置 API Key · 去设置</span>
+            </button>
+          } @else if (paused) {
+            <span class="lock-hint">已暂停，原文已锁定 · <button type="button" class="inline-link" [disabled]="stopping" (click)="stop()">重填</button></span>
+          } @else if (reviews.length && !organizing) {
+            <span class="lock-hint">核对中，原文已锁定 · <button type="button" class="inline-link" [disabled]="stopping" (click)="stop()">重新编辑</button></span>
+          } @else {
+            <span>整理时将输入发送到配置的 API</span>
+          }
+          <button class="primary" type="submit" [disabled]="busy || overLimit || !text.trim() || (!paused && reviews.length > 0)">
+            <vault-icon [name]="organizing ? 'clock' : 'zap'" [size]="13"/>
+            {{ organizing ? '整理中…' : paused ? '继续整理' : '整理' }}
+          </button>
+        </div>
+      </form>
+
+      @if (showProgress) {
+        <div class="import-progress" [class.paused]="paused">
+          <progress [value]="scanned" max="100" aria-label="原文扫描进度"></progress>
+          <div class="progress-summary">
+            <span role="status">
+              @if (paused) {
+                已暂停 · 已扫 {{ scanned }}%@if (generated) { · {{ generated }} 条}
+              } @else if (rechecking && reviews.length) {
+                正在复核@if (waited > 0) { {{ waited }} 秒@if (received) { · {{ received }} 字}}
+              } @else {
+                已扫描 {{ scanned }}% · 已提取 {{ generated }} 条@if (reviews.length) { · {{ reviews.length }} 处待核对}@if (waited > 0) { · {{ rechecking ? '复核中' : '等待响应' }} {{ waited }} 秒@if (received) { · {{ received }} 字}}
+              }
+            </span>
+            <button class="muted-action" type="button" [disabled]="stopping" (click)="stop()">
+              {{ paused ? '放弃' : '停止' }}
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (notice; as banner) {
+        <div class="status" [class]="banner.tone" [attr.role]="banner.tone === 'error' || banner.tone === 'warn' ? 'alert' : 'status'">
+          <span class="status-icon">
+            <vault-icon [name]="noticeIcon(banner.tone)" [size]="15"/>
+          </span>
+          <span class="status-text">{{ banner.text }}</span>
+          @if (banner.action; as act) {
+            <button type="button" class="status-action" [disabled]="stopping" (click)="runNoticeAction(act)">
+              {{ banner.actionLabel }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (reviews.length) {
+        <section class="review-list" aria-label="待核对原文">
+          <div class="review-head">
+            <h3>待核对片段 <span class="review-count">{{ reviews.length }}</span></h3>
+          </div>
+          <p class="review-hint">模型返回异常或内容与原文不符，以下片段未生成卡片。可定位核对后复查，或手动新建。</p>
+          @for (review of reviews; track review.id) {
+            <div class="review-row">
+              <button type="button" class="review-locate" (click)="selectSource(review)">定位原文（{{ review.label }}）</button>
+              <button type="button" class="review-retry" [disabled]="busy || paused" (click)="reviewSource(review)">复查</button>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="drafts" aria-label="待入库卡片">
+        <h3>待入库 <span class="total">{{ drafts.length }}</span></h3>
+        @if (existingDraftIds; as existingIds) {
+        <div class="draft-list">
+          @for (draft of drafts; track draft.id) {
+            <article #draftCard class="draft" [style.--card]="cardColor(draft.item.title)">
+              <div class="draft-head">
+                <span class="initial" aria-hidden="true">{{ avatarInitial(draft.item.title) }}</span>
+                <div class="identity">
+                  <div class="title-line">
+                    <strong [title]="draft.item.title">{{ draft.item.title }}</strong>
+                    @if (existingIds.has(draft.id)) {
+                      <span class="dup-badge" title="密码库中已有同名同账号条目，入库将新增独立卡片">库中已有</span>
+                    }
+                  </div>
+                  @if (draft.item.username) {
+                    <span class="username" [title]="draft.item.username">{{ draft.item.username }}</span>
+                  }
+                </div>
+                <button type="button" class="icon-btn accept" title="入库" [attr.aria-label]="'入库 ' + draft.item.title"
+                        [disabled]="busy || vault.loading" (click)="saveDraft(draft, draftCard)">
+                  <vault-icon [name]="importingId === draft.id ? 'clock' : 'check'" [size]="16"/>
+                </button>
+              </div>
+              <dl class="draft-fields">
+                @for (url of draft.item.urls; track $index) {
+                  <div><dt>网址</dt><dd>{{ url }}</dd></div>
+                }
+                @if (draft.item.password) {
+                  <div><dt>密码</dt><dd class="draft-password">{{ draft.item.password }}</dd></div>
+                }
+                @if (draft.item.totp) {
+                  <div><dt>两步验证</dt><dd>{{ revealedId === draft.id ? draft.item.totp : mask }}</dd></div>
+                }
+                @for (field of draft.item.fields; track $index) {
+                  <div><dt>{{ field.label }}</dt><dd>{{ !field.hidden || revealedId === draft.id ? field.value : mask }}</dd></div>
+                }
+                @if (draft.item.notes) {
+                  <div><dt>备注</dt><dd>{{ draft.item.notes }}</dd></div>
+                }
+                @if (draft.item.tags.length) {
+                  <div><dt>标签</dt><dd>{{ draft.item.tags.join('、') }}</dd></div>
+                }
+              </dl>
+              <div class="draft-actions">
+                @if (hasHiddenFields(draft.item)) {
+                  <button type="button" (click)="revealedId = revealedId === draft.id ? null : draft.id">
+                    {{ revealedId === draft.id ? '隐藏敏感字段' : '显示敏感字段' }}
+                  </button>
+                }
+                <button type="button" [disabled]="busy" (click)="discard(draft.id)">丢弃</button>
+              </div>
+            </article>
+          } @empty {
+            <p class="empty">暂无待入库条目</p>
+          }
+        </div>
+        }
+      </section>
+      </div>
+    </div>
+  </div>
+</aside>

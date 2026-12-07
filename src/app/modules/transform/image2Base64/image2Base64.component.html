@@ -1,0 +1,67 @@
+<div class="module-container">
+
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>图片与base64编码的互相转换</p>
+    </div>
+  </div>
+  <div class="actions">
+    <div class="action upload">
+      <easy-button type="primary" [padding]="0">
+        <input class="input-upload-widget" (change)="fileUploadHandle($event)" type="file" accept=".jpg, .jpeg, .png"/>
+        <div class="label-v">选择图片</div>
+      </easy-button>
+    </div>
+  </div>
+
+
+  <div class="head">
+    <div class="images">
+      <file-drop (uploadFileEvent)="fileUploadHandle($event)">
+        <div class="wrap">
+          @if (imageUrl) {
+            <img [src]="imageUrl" alt=""/>
+          } @else {
+            <easy-icon [disabledAnime]="true" color="RGBA(255,255,255,0.025)" [size]="80" type="image"/>
+            <div class="text">
+              Drag and drop an image here.
+            </div>
+          }
+        </div>
+      </file-drop>
+    </div>
+    <div class="info">
+      @if (imageUrl) {
+        <div class="item">
+          <div class="label">File name</div>
+          <div class="value">{{ imageInfo.fileName }}</div>
+        </div>
+        <div class="item">
+          <div class="label">File Size</div>
+          <div class="value">{{ imageInfo.fileSize }}</div>
+        </div>
+        <div class="item">
+          <div class="label">File Dims</div>
+          <div class="value"> {{ imageInfo.dims.width }} <i>x</i> {{ imageInfo.dims.height }}</div>
+        </div>
+        <div class="item">
+          <div class="label">File Type</div>
+          <div class="value"> {{ imageInfo.fileType }}</div>
+        </div>
+        <div class="item">
+          <div class="label">Base64 Len</div>
+          <div class="value">{{ imageInfo.base64Len }}</div>
+        </div>
+        <div class="item">
+          <div class="label">File Hash</div>
+          <div class="value">{{ imageInfo.fileHash }}</div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="group" style="margin-top: 10px">
+    <easy-editor [height]="570" language="json" #base64StoreRef (change)="resultEditorChange($event)"></easy-editor>
+  </div>
+
+</div>

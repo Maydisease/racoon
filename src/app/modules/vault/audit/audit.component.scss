@@ -1,0 +1,237 @@
+@import "../vault-ui";
+
+:host {
+  @include v-reset;
+}
+
+:host {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+
+  .vault-audit {
+    @include v-base;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: $v-bg;
+  }
+
+  .btn {
+    @include v-button;
+  }
+
+  .head {
+    height: 60px;
+    flex-shrink: 0;
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid $v-line;
+
+    .heading {
+      font-size: 16px;
+      font-weight: 600;
+      color: #F0F1F3;
+      pointer-events: none;
+    }
+
+    .spacer {
+      flex: 1;
+    }
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    padding: 24px 28px 40px;
+    overflow-y: auto;
+    @include custom-scrollbar;
+
+    > * {
+      max-width: 760px;
+    }
+  }
+
+  .summary {
+    margin-bottom: 26px;
+    border-radius: 10px;
+    background: rgba($v-warn, .06);
+    border: 1px solid rgba($v-warn, .28);
+
+    .verdict {
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: $v-warn;
+    }
+
+    .verdict-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #F0F1F3;
+    }
+
+    .verdict-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: $v-text-dim;
+    }
+
+    &.clean {
+      background: rgba($v-ok, .06);
+      border-color: rgba($v-ok, .28);
+
+      .verdict {
+        color: $v-ok;
+      }
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 1px solid $v-hairline;
+    }
+
+    .stat {
+      padding: 16px 20px;
+
+      & + .stat {
+        border-left: 1px solid $v-hairline;
+      }
+
+      .number {
+        font-family: $v-mono;
+        font-size: 26px;
+        font-weight: 600;
+        line-height: 1;
+        color: $v-text-faint;
+      }
+
+      .name {
+        margin-top: 8px;
+        font-size: 12px;
+        color: $v-text-dim;
+      }
+
+      &.bad .number {
+        color: $v-danger;
+      }
+
+      &.warn .number {
+        color: $v-warn;
+      }
+    }
+  }
+
+  .section {
+    margin-bottom: 26px;
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #F0F1F3;
+    }
+
+    .section-desc {
+      margin: 4px 0 12px;
+      font-size: 12px;
+      color: $v-text-dim;
+    }
+  }
+
+  .rows {
+    margin-bottom: 10px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .028);
+    border: 1px solid $v-hairline;
+
+    .group-title {
+      padding: 8px 14px;
+      font-size: 12px;
+      color: $v-danger;
+      background: rgba($v-danger, .07);
+      border-bottom: 1px solid $v-hairline;
+    }
+  }
+
+  .entry {
+    height: 52px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    cursor: pointer;
+    color: $v-text-faint;
+    transition: background .12s;
+
+    & + .entry {
+      border-top: 1px solid $v-hairline;
+    }
+
+    &:hover {
+      color: $v-accent;
+      background: rgba(255, 255, 255, .04);
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: #FFF;
+      border-radius: 7px;
+    }
+
+    .meta {
+      flex: 1;
+      min-width: 0;
+
+      .title, .sub {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .title {
+        color: #EDEEF0;
+      }
+
+      .sub {
+        margin-top: 1px;
+        font-size: 12px;
+        color: $v-text-dim;
+      }
+    }
+
+    .pill {
+      padding: 2px 8px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      border-radius: 10px;
+
+      &.bad {
+        color: $v-danger;
+        background: rgba($v-danger, .12);
+      }
+
+      &.warn {
+        color: $v-warn;
+        background: rgba($v-warn, .12);
+      }
+    }
+  }
+
+  .pending {
+    padding: 80px 0;
+    text-align: center;
+    color: $v-text-faint;
+  }
+}

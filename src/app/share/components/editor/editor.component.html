@@ -1,0 +1,18 @@
+<div
+  class="easy-component-editor"
+  [class.auto-height]="autoHeight"
+  [class.focus]="isFocus"
+  [class.fail]="useState === EASY_EDITOR_USE_STATE.FAIL"
+  [class.success]="useState === EASY_EDITOR_USE_STATE.SUCCESS"
+>
+  <div class="container" [style.height]="(height || 160) + 'px'" #editorContainer>
+
+  </div>
+  <div
+    class="tips"
+    [class.fail]="useState === EASY_EDITOR_USE_STATE.FAIL"
+    [class.success]="useState === EASY_EDITOR_USE_STATE.SUCCESS"
+  >
+    <span>{{tips}}</span>
+  </div>
+</div>

@@ -1,0 +1,179 @@
+use crate::model::note_store::{
+    self, ImageConfigDto, ImageConfigPatchDto, NoteDto, NoteFileDto, NoteFilePatchDto,
+    NotePatchDto, NoteSearchResponse, NoteStoreStatus, NoteVisitDto, NoteVisitPatchDto,
+};
+use crate::services::cloud_sync::scheduler::notify_local_change;
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_status() -> Result<NoteStoreStatus, String> {
+    note_store::get_status()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_note_summaries() -> Result<Vec<NoteDto>, String> {
+    note_store::get_note_summaries()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_all_notes() -> Result<Vec<NoteDto>, String> {
+    note_store::get_all_notes()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn note_store_search_notes(
+    query: String,
+    limit: Option<usize>,
+) -> Result<NoteSearchResponse, String> {
+    let cap = limit.unwrap_or(80);
+    tauri::async_runtime::spawn_blocking(move || note_store::search_notes(&query, cap))
+        .await
+        .map_err(|e| format!("笔记搜索线程执行失败: {}", e))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_note(id: i64) -> Result<Option<NoteDto>, String> {
+    note_store::get_note(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_add_note(payload: NoteDto) -> Result<NoteDto, String> {
+    let res = note_store::add_note(payload)?;
+    notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_update_note(id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
+    let res = note_store::update_note(id, patch)?;
+    notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_delete_note(id: i64, hard: bool) -> Result<bool, String> {
+    let res = note_store::delete_note(id, hard)?;
+    notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_all_files(hashes: Option<Vec<String>>) -> Result<Vec<NoteFileDto>, String> {
+    note_store::get_all_files(hashes)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_file(id: i64) -> Result<Option<NoteFileDto>, String> {
+    note_store::get_file(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_add_file(payload: NoteFileDto) -> Result<NoteFileDto, String> {
+    let res = note_store::add_file(payload)?;
+    notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_update_file(id: i64, patch: NoteFilePatchDto) -> Result<NoteFileDto, String> {
+    note_store::update_file(id, patch)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_delete_file(id: i64, hard: bool) -> Result<bool, String> {
+    let res = note_store::delete_file(id, hard)?;
+    notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_all_image_configs() -> Result<Vec<ImageConfigDto>, String> {
+    note_store::get_all_image_configs()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_image_config(id: i64) -> Result<Option<ImageConfigDto>, String> {
+    note_store::get_image_config(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_add_image_config(payload: ImageConfigDto) -> Result<ImageConfigDto, String> {
+    note_store::add_image_config(payload)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_update_image_config(
+    id: i64,
+    patch: ImageConfigPatchDto,
+) -> Result<ImageConfigDto, String> {
+    note_store::update_image_config(id, patch)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_delete_image_config(id: i64) -> Result<bool, String> {
+    note_store::delete_image_config(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_all_visits() -> Result<Vec<NoteVisitDto>, String> {
+    note_store::get_all_visits()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_get_visit(id: i64) -> Result<Option<NoteVisitDto>, String> {
+    note_store::get_visit(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_add_visit(payload: NoteVisitDto) -> Result<NoteVisitDto, String> {
+    note_store::add_visit(payload)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_update_visit(id: i64, patch: NoteVisitPatchDto) -> Result<NoteVisitDto, String> {
+    note_store::update_visit(id, patch)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_delete_visit(id: i64) -> Result<bool, String> {
+    note_store::delete_visit(id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_begin() -> Result<(), String> {
+    note_store::migrate_begin()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_notes(notes: Vec<NoteDto>) -> Result<usize, String> {
+    note_store::migrate_notes_batch(notes)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_file(file: NoteFileDto) -> Result<String, String> {
+    note_store::migrate_file_one(file)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_image_configs(configs: Vec<ImageConfigDto>) -> Result<usize, String> {
+    note_store::migrate_image_configs_batch(configs)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_visits(visits: Vec<NoteVisitDto>) -> Result<usize, String> {
+    note_store::migrate_visits_batch(visits)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_store_migrate_commit(
+    expected_notes: i64,
+    expected_files: i64,
+    expected_configs: i64,
+    expected_visits: i64,
+) -> Result<NoteStoreStatus, String> {
+    note_store::migrate_commit(
+        expected_notes,
+        expected_files,
+        expected_configs,
+        expected_visits,
+    )
+}

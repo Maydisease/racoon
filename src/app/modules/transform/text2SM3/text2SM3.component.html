@@ -1,0 +1,32 @@
+<div class="module-container">
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>
+        SM3，全称“杂凑密码算法”，是中国国家密码管理局（简称国密）发布的一种密码杂凑算法（也称为哈希算法）。它在设计上借鉴了国际上广泛使用的哈希算法，并根据中国的具体需求进行了定制化。
+      </p>
+    </div>
+  </div>
+  <div class="actions">
+    <div class="action">
+      <easy-button type="primary" (click)="encrypt()">执行转换</easy-button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="h4">
+      <span>输入内容</span>
+    </div>
+    <div class="edit-container">
+      <easy-editor [height]="120" language="txt" #inputContentEditRef></easy-editor>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="h4">
+      <span>输出内容</span>
+    </div>
+    <div class="edit-container">
+      <easy-editor [height]="140" language="txt" #outputContentEditRef></easy-editor>
+    </div>
+  </div>
+</div>

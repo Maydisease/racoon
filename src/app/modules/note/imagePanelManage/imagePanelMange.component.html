@@ -1,0 +1,69 @@
+<div class="easy-component-image-manage" cdkDrag cdkDragBoundary="body">
+  <file-drop (uploadFileEvent)="uploadFileHandle($event)">
+    <div class="head" cdkDragHandle>
+      <span>Images</span>
+      <span class="total" [hidden]="fileList.length === 0">Total <i>{{ fileList.length }}</i></span>
+      <span class="upload">
+        <b>Upload</b>
+        <input type="file" (change)="manualUploadHandle($event)"/>
+      </span>
+      <span class="spacer"></span>
+      <span>
+      <easy-icon (click)="closeEvent.emit()" [size]="14" type="close" [padding]="8"></easy-icon>
+    </span>
+    </div>
+    <div class="list">
+
+      <div class="empty" [hidden]="fileList.length">No image to display...</div>
+      <div class="wrap" [hidden]="!fileList.length">
+        <div
+          class="item"
+          *ngFor="let item of fileList"
+          [cdkContextMenuTriggerFor]="context_menu"
+          (contextmenu)="contextMenuHandle(item)"
+          [class.context-active]="selectedItem?.id === item.id"
+        >
+          <div class="pic">
+            <img [src]="item.url" (dragstart)="dragstartHandle(item, $event)"/>
+          </div>
+          <div class="info">
+            <p class="title">{{ item.name }}</p>
+            <p class="size">{{ item.data.size | prettyBytes }}</p>
+            <div class="action">
+              @if (isContentEdit) {
+                <div class="action-btn">
+                  <easy-button
+                    (onConfirm)="insertHandle(item)"
+                    [size]="BUTTON_SIZE.small" [padding]="0"
+                  >
+                    <easy-icon type="plus" color="#FFF" [padding]="0"></easy-icon>
+                  </easy-button>
+                </div>
+              }
+              <div class="action-btn delete">
+                <easy-button
+                  [secTip]="'Are you sure you want to delete this image?'"
+                  (onConfirm)="deleteHandle(item.id)"
+                  [size]="BUTTON_SIZE.small"
+                  [padding]="0"
+                >
+                  <easy-icon
+                    type="delete"
+                    color="#FFF"
+                    [padding]="0"
+                  ></easy-icon>
+                </easy-button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </file-drop>
+</div>
+
+
+<ng-template #context_menu>
+  <context-menu (menuPanelCloseEvent)="menuPanelCloseEventHandle()" [menuData]="$any(contextMenuConfig)"/>
+</ng-template>

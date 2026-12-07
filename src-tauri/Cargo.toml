@@ -1,0 +1,116 @@
+[package]
+name = "raccon_v3"
+version = "2.35.0"
+description = "A Tauri App"
+authors = ["you"]
+license = ""
+repository = ""
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[build-dependencies]
+tauri-build = { version = "1.5", features = [] }
+
+[dependencies]
+rusqlite = { version = "0.29.0", features = ["bundled-sqlcipher"] }
+window-vibrancy = "0.4.3"
+tokio = { version = "1.35.1", features = ["full"] }
+tauri = { version = "1.5", features = ["fs-all", "dialog-all", "window-hide", "window-unminimize", "window-close", "window-show", "window-minimize", "window-maximize", "window-unmaximize", "window-start-dragging", "global-shortcut-all", "macos-private-api", "shell-open"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_derive = "1.0.197"
+lazy_static = "1.4.0"
+strsim = "0.11.0"
+rand = "0.8.5"
+chrono = "0.4.33"
+icalendar = "0.16.0"
+reqwest = { version = "0.12.15", features = ["json", "cookies", "blocking", "multipart"] }
+tauri-plugin-context-menu = { git = "https://github.com/c2r0b/tauri-plugin-context-menu", branch = "main" }
+
+aes-gcm = "0.11.0-pre.2"
+hex = "0.4.3"
+hex-literal = "0.4.1"
+
+aes = "0.9.0-pre"
+cbc = { version = "0.2.0-pre.2", features = ["alloc"] }
+ecb = { version = "0.1.2", features = ["alloc"] }
+
+jieba-rs = "0.7.0"
+tokenizers = { version = "0.19.1", features = ["http"] }
+regex = "1.10.5"
+rayon = "1.10.0"
+
+icns = "0.3.1"
+image = "0.25.0-preview.0"
+base64 = "0.22.0"
+md5 = "0.7.0"
+tfidf = "0.3.0"
+bincode = "1.3"
+config = "0.14.0"
+stop-words = "0.8.0"
+url = { version = "2.5.2", features = ["default"] }
+bytes = "1.7.1"
+futures = "0.3.31"
+tid-rs = "0.1.1"
+form_urlencoded = "1.2.1"
+serde_urlencoded = "0.7.1"
+
+log = "0.4.22"
+env_logger = "0.11.5"
+
+tracing = "0.1.40"
+tracing-subscriber = "0.3.18"
+block-padding = "0.4.0-rc.2"
+cipher = "0.4.4"
+generic-array = "0.14.7"
+crypto-common = "0.1.6"
+smcrypto = "0.3.1"
+qdrant-client = "1.13.0"
+thiserror = "1.0.69"
+tantivy = "0.24.0"
+crc32fast = "1.4.2"
+anyhow = "1.0.97"
+tonic = "0.12.3"
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+hmac = "0.12.1"
+sha1 = "0.10.6"
+sha2 = "0.10.8"
+ring = "0.17.8"
+data-encoding = "2.11.1"
+zxcvbn = "3.1.1"
+zeroize = { version = "1.8.1", features = ["derive"] }
+
+[dependencies.uuid]
+version = "1.5.0"
+features = [
+    "v4", # Lets you generate random UUIDs
+    "fast-rng", # Use a faster (but still sufficiently random) RNG
+    "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
+]
+
+[features]
+# this feature is used for production builds or when `devPath` points to the filesystem
+# DO NOT REMOVE!!
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+debug = false
+strip = true
+lto = "thin"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block = "0.1.6"
+cocoa = "0.25.0"
+objc = "0.2.7"
+security-framework = "2.11.1"
+
+[dev-dependencies]
+tauri = { version = "1.5", features = ["test"] }

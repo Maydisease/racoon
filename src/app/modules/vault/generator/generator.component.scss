@@ -1,0 +1,118 @@
+@import "../vault-ui";
+
+:host {
+  @include v-reset;
+}
+
+:host {
+  display: block;
+
+  .generator {
+    @include v-base;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, .24);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  }
+
+  .icon-btn {
+    @include v-icon-button;
+  }
+
+  .btn {
+    @include v-button;
+    height: 28px;
+    font-size: 13px;
+    border-radius: 14px;
+  }
+
+  .output {
+    min-height: 44px;
+    padding: 6px 6px 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, .3);
+
+    .chars {
+      @include v-password-chars;
+      flex: 1;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .error {
+      flex: 1;
+      font-size: 13px;
+      color: $v-danger;
+    }
+  }
+
+  .controls {
+    margin: 12px 0;
+  }
+
+  .length {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .caption {
+      font-size: 12px;
+      color: $v-text-dim;
+    }
+
+    input {
+      flex: 1;
+      height: 4px;
+      accent-color: $v-accent;
+      cursor: pointer;
+    }
+
+    .number {
+      width: 26px;
+      font-family: $v-mono;
+      font-size: 13px;
+      text-align: right;
+      color: #F0F1F3;
+    }
+  }
+
+  .toggles {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .toggle {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: $v-text-faint;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, .04);
+    border: 1px solid rgba(255, 255, 255, .09);
+    transition: color .15s, background .15s, border-color .15s;
+
+    &:hover {
+      color: $v-text;
+    }
+
+    &.on {
+      color: $v-accent;
+      background: rgba($v-accent, .14);
+      border-color: rgba($v-accent, .5);
+    }
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+
+    .spacer {
+      flex: 1;
+    }
+  }
+}

@@ -1,0 +1,26 @@
+:host {
+  display: contents;
+
+  .easy-component-icon {
+    padding: 10px;
+    display: flex;
+    cursor: pointer;
+    justify-content: center;
+    align-items: center;
+    color: inherit;
+    transition: all, .3s;
+
+    &.disabled-anime {
+      transition: none;
+    }
+
+    &.disable {
+      pointer-events: none;
+      color: #555;
+    }
+
+    &:not(.disable).active {
+      color: #466FC2;
+    }
+  }
+}

@@ -1,0 +1,36 @@
+<list-bar #listBarRef></list-bar>
+
+<div
+  class="zen-edge-sensor"
+  *ngIf="noteService.isZenMode"
+  (mouseenter)="noteService.openZenDrawerPeek()"
+  (mouseleave)="noteService.scheduleCloseZenDrawerPeek(260)"
+>
+  <span class="edge-pill"></span>
+</div>
+
+<div
+  #mainContainerRef
+  class="main"
+  [class.is-zen]="noteService.isZenMode"
+>
+  <div
+    *ngIf="!isAuditRoute"
+    class="zen-drag-strip"
+    data-tauri-drag-region
+    [class.clear-offset]="isLayoutFullscreenStatus"
+  ></div>
+
+  <note-floating-dock
+    *ngIf="isNoteDetailRoute"
+    #floatingDockRef
+    [clearOffset]="isLayoutFullscreenStatus"
+    [disableEditButton]="disableEditButton"
+    [topEdgeRescueHovered]="isTopZoneHovered"
+    (addNote)="addNoteFromTopBar()"
+  ></note-floating-dock>
+
+  <router-outlet></router-outlet>
+</div>
+
+

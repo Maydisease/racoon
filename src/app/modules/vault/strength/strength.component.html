@@ -1,0 +1,13 @@
+<div class="strength" [attr.data-score]="strength?.score ?? -1">
+  <div class="bar">
+    @for (segment of segments; track segment) {
+      <i [class.on]="strength !== null && (strength.score >= segment || (segment === 1 && strength.score === 0))"></i>
+    }
+  </div>
+  @if (strength) {
+    <span class="label">{{ label }}</span>
+    @if (detailed) {
+      <span class="time">离线破解约需 {{ strength.crack_time }}</span>
+    }
+  }
+</div>

@@ -1,0 +1,72 @@
+{
+  "build": {
+    "beforeDevCommand": "yarn dev",
+    "beforeBuildCommand": "yarn build",
+    "devPath": "http://localhost:4200",
+    "distDir": "../dist/chrome_for_racoon"
+  },
+  "package": {
+    "productName": "racoon",
+    "version": "2.35.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "fs": {
+        "all": true
+      },
+      "dialog": {
+        "all": true
+      },
+      "all": false,
+      "globalShortcut": {
+        "all": true
+      },
+      "shell": {
+        "all": false,
+        "open": true
+      },
+      "window": {
+        "all": false,
+        "close": true,
+        "hide": true,
+        "show": true,
+        "maximize": true,
+        "minimize": true,
+        "unmaximize": true,
+        "unminimize": true,
+        "startDragging": true
+      }
+    },
+    "bundle": {
+      "active": true,
+      "targets": "all",
+      "identifier": "com.medivh-racoon.dev",
+      "icon": [
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ]
+    },
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "fullscreen": false,
+        "resizable": true,
+        "title": "MAIN",
+        "width": 1200,
+        "minWidth": 1200,
+        "height": 800,
+        "minHeight": 800,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "label": "MAIN",
+        "visible": true,
+        "fileDropEnabled": false,
+        "transparent": false,
+        "url": "/index.html"
+      }
+    ],
+    "macOSPrivateApi": true
+  }
+}

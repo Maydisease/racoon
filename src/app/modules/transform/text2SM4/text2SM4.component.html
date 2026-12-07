@@ -1,0 +1,80 @@
+<div class="module-container">
+  <div class="feature-desc">
+    <div class="wrap">
+      <p>
+        SM4，全称“分组密码算法”，是中国国家密码管理局（简称国密）发布的一种对称加密算法。它在设计上借鉴了国际上广泛使用的分组密码算法，并根据中国的具体需求进行了定制化。
+      </p>
+    </div>
+  </div>
+  <div class="actions">
+    <div class="action">
+      <div class="label">加密模式</div>
+      <easy-select
+        [defaultCode]="currentMode"
+        [data]="modeEnums"
+        (change)="modeHandle($event)"
+      />
+    </div>
+
+    <div class="action">
+      <div class="label">输出格式</div>
+      <easy-select
+        [defaultCode]="currentOutputFormat"
+        [data]="outputFormatEnums"
+        (change)="outputFormatHandle($event)"
+      />
+    </div>
+  </div>
+
+  <div class="actions">
+    <div class="action">
+      <div class="label">秘钥</div>
+      <easy-input
+        [defaultValue]="key"
+        (inputChange)="keyChangeHandle($event)"
+        [width]="240"
+        [actionText]="'生成'"
+        (actionEvent)="createKeyRandomHandle()"
+      />
+    </div>
+    @if (currentMode === 'CBC') {
+      <div class="action">
+        <div class="label">偏移量</div>
+        <easy-input
+          [defaultValue]="iv"
+          (inputChange)="ivChangeHandle($event)"
+          [width]="240"
+          [actionText]="'生成'"
+          (actionEvent)="createIVRandomHandle()"
+        />
+      </div>
+    }
+  </div>
+
+  <div class="actions">
+    <div class="action">
+      <easy-button type="primary" (click)="encrypt()">执行加密</easy-button>
+    </div>
+    <div class="action">
+      <easy-button (click)="decrypt()">执行解密</easy-button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="h4">
+      <span>输入内容</span>
+    </div>
+    <div class="edit-container">
+      <easy-editor [height]="120" language="txt" #inputContentEditRef></easy-editor>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="h4">
+      <span>输出内容</span>
+    </div>
+    <div class="edit-container">
+      <easy-editor [height]="140" language="txt" #outputContentEditRef></easy-editor>
+    </div>
+  </div>
+</div>

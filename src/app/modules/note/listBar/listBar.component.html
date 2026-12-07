@@ -1,0 +1,204 @@
+<div
+  class="list-bar"
+  [class.is-delete-list]="listBarService.activeTab === LIST_DATA_TYPE.DEL"
+  [class.hidden]="listBarService.isOpenListBar === LIST_BAR_STATUS.CLOSE && !noteService.isZenMode"
+  [class.zen-drawer]="noteService.isZenMode"
+  [class.zen-peek]="noteService.isZenMode && (noteService.isZenDrawerPeeking || addNameMode || !!contextSelectedNoteItem)"
+  (mouseenter)="onDrawerMouseEnter()"
+  (mouseleave)="onDrawerMouseLeave()"
+>
+
+  <div class="add-name-wrap" [class.active]="addNameMode">
+    <div
+      class="flag"
+      [class.active]="addNameMode"
+      [class.edit]="renameTempNoteId">{{ renameTempNoteId ? 'edit' : 'add' }}
+    </div>
+    <input
+      placeholder="请输入标题"
+      (keyup.enter)="addNameSubmitHandle()"
+      #addNameWrapInputRef
+      (blur)="addNameUpdateHandle($event)"
+    />
+  </div>
+
+  <div class="tabs" data-tauri-drag-region>
+    <span
+      *ngFor="let item of tabsList"
+      [class.active]="!isAuditRoute && item.value === listBarService.activeTab"
+      (click)="changeTabTypeHandle(item)"
+    >
+      {{ item.label }}
+      <i
+        *ngIf="item.showCount && listBarService.getDataTypeCount(item.value) > 0"
+        [popConfirm]="'Are you sure you want to empty the trash can?'"
+        (confirmHandle)="cleanTrashHandle()"
+      >{{ listBarService.getDataTypeCount(item.value) }}</i>
+    </span>
+  </div>
+
+  <div class="note-list-empty" *ngIf="!noteService.noteList.length">
+    {{ listBarService.activeTab === LIST_DATA_TYPE.DEL ? "No deletion note found..." : "No note to display..." }}
+  </div>
+
+  @if (listBarService.activeTab !== LIST_DATA_TYPE.DEL) {
+    <app-last-week></app-last-week>
+  }
+
+  <div class="note-list" *ngIf="noteService.noteList.length">
+    <div class="category">
+      <span>All Logs</span>
+      <span class="count">({{ noteService.noteList.length }})</span>
+    </div>
+    <div class="wrap">
+      <div
+        #noteItemRef
+        class="item"
+        tabindex="-1"
+        [id]="'listBarDateItemId_' + item.id"
+        [class.no-content]="!item.desc"
+        routerLinkActive="active" *ngFor="let item of visibleNoteList; trackBy: trackByNoteId"
+        [routerLink]="['/note', item.id]"
+        [queryParams]="{ isContentPreview: 1}"
+        [routerLinkActiveOptions]="{ exact: false }"
+        [class.context-menu-active]="item.id === contextSelectedNoteItem?.id"
+        (contextmenu)="noteListItemContextMenuHandle(item, $event)"
+        (click)="noteItemClickHandle(item)"
+        (keydown)="onNoteItemKeyDown($event, item)"
+      >
+        <div
+          class="title"
+          (dblclick)="openRenameTempState(item.id, item.title)"
+          [class.unread]="item.unread === 1"
+        >{{ item.title }}
+        </div>
+        <div class="desc-wrap">
+          <div class="thumb" *ngIf="item.thumbUrl">
+            <img [src]="item.thumbUrl" loading="lazy" decoding="async"/>
+          </div>
+          <div class="desc-content" [class.weak]="!item.desc">{{ item.desc || 'No description available...' }}</div>
+        </div>
+        <div
+          class="conflict-action-row"
+          *ngIf="listBarService.activeTab !== LIST_DATA_TYPE.DEL && isConflictCopyTitle(item.title)"
+        >
+          <span class="conflict-badge">冲突副本</span>
+          <button
+            type="button"
+            class="conflict-diff-pill"
+            (click)="$event.stopPropagation(); openNoteConflictDiff(item)"
+            title="对比此冲突副本与原件笔记的差异"
+          >对比差异</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部固定：AI 清理状态与实时扫描进度卡片 -->
+  <div class="audit-dock">
+    <div
+      class="audit-dock-card"
+      [class.active]="isAuditRoute"
+      [class.is-scanning]="auditScanning"
+      (click)="openAuditTab()"
+      title="打开 AI 笔记体检与清理工作台"
+    >
+      <span class="ad-halo" aria-hidden="true"></span>
+      <span class="ad-ring" aria-hidden="true"></span>
+
+      <div class="ad-surface">
+        <span class="ad-sheen" aria-hidden="true"></span>
+
+        <div class="ad-top">
+          <div class="ad-title-wrap">
+            <span class="ad-spark" aria-hidden="true"><i></i><i></i></span>
+            <span class="ad-title">AI 清理</span>
+            <span class="ad-live-dot" *ngIf="auditScanning || auditWorkerRunning"></span>
+          </div>
+
+          <div class="ad-right">
+            <ng-container *ngIf="auditScanning; else idleBadge">
+              <span class="ad-pct">{{ auditScanPercent }}%</span>
+              <button
+                type="button"
+                class="ad-mini-btn stop"
+                (click)="stopAuditScan($event)"
+                title="停止扫描（已扫结果会保留）"
+              >停止</button>
+            </ng-container>
+            <ng-template #idleBadge>
+              <span class="ad-badge rose" *ngIf="auditCleanupCount > 0">
+                待清理 {{ auditCleanupCount }}
+              </span>
+              <span class="ad-badge amber" *ngIf="auditCleanupCount === 0 && auditReviewCount > 0">
+                待整理 {{ auditReviewCount }}
+              </span>
+              <span class="ad-badge mint" *ngIf="auditCleanupCount === 0 && auditReviewCount === 0 && auditScannedCount > 0">
+                状态良好
+              </span>
+              <button
+                type="button"
+                class="ad-mini-btn scan"
+                *ngIf="auditUnscannedCount > 0 || auditTotalCount === 0"
+                (click)="quickStartAuditScan($event)"
+                title="直接开始增量扫描"
+              >扫描</button>
+            </ng-template>
+          </div>
+        </div>
+
+        <div class="ad-sub">
+          <ng-container *ngIf="auditScanning">
+            正在扫描 ({{ auditScanDone }}/{{ auditScanTotal }})<ng-container *ngIf="auditCurrentTitle"> · {{ auditCurrentTitle }}</ng-container>
+          </ng-container>
+          <ng-container *ngIf="!auditScanning && auditWorkerRunning">
+            {{ auditWorkerTask || '后台静默学习习惯中…' }}
+          </ng-container>
+          <ng-container *ngIf="!auditScanning && !auditWorkerRunning && auditTotalCount > 0">
+            已体检 {{ auditScannedCount }}/{{ auditTotalCount }} · 保护 {{ auditProtectedCount }} 篇
+          </ng-container>
+          <ng-container *ngIf="!auditScanning && !auditWorkerRunning && auditTotalCount === 0">
+            点击进入工作台，按个人习惯筛选低质笔记
+          </ng-container>
+        </div>
+
+        <div class="ad-progress-row">
+          <div class="ad-track">
+            <div
+              class="ad-fill"
+              [class.scanning]="auditScanning"
+              [class.complete]="!auditScanning && auditTotalCount > 0 && auditScannedCount >= auditTotalCount"
+              [style.width.%]="auditDisplayPercent"
+            ></div>
+          </div>
+          <span class="ad-ratio">
+            {{ auditScanning ? (auditScanDone + '/' + auditScanTotal) : (auditDisplayPercent + '%') }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<span
+  style="display:none"
+  #listCtxTrigger="cdkContextMenuTriggerFor"
+  [cdkContextMenuTriggerFor]="context_menu"
+  aria-hidden="true"
+></span>
+<ng-template #context_menu>
+  <context-menu (menuPanelCloseEvent)="menuPanelCloseEventHandle()" [menuData]="$any(noteItemContextMenus)"/>
+</ng-template>
+
+<note-conflict-merge
+  [open]="noteConflictModalOpen"
+  [loading]="noteConflictLoading"
+  [resolving]="noteConflictResolving"
+  [errorMessage]="noteConflictError"
+  [copyNote]="noteConflictCopy"
+  [origNote]="noteConflictOrig"
+  [candidateOriginals]="noteConflictCandidates"
+  (closeRequest)="closeNoteConflictDiff()"
+  (selectOriginalRequest)="onSelectConflictOriginal($event)"
+  (resolveRequest)="onResolveConflictMerge($event)"
+></note-conflict-merge>

@@ -1,0 +1,671 @@
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use base64::Engine as _;
+use futures::StreamExt;
+use ring::signature::{UnparsedPublicKey, ED25519};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Manager};
+
+use crate::services::app_db;
+
+pub const RELEASE_REPO: &str = "Maydisease/racoon-releases";
+pub const DEFAULT_MANIFEST_URL: &str =
+    "https://github.com/Maydisease/racoon-releases/releases/latest/download/latest.json";
+pub const DEFAULT_RELEASES_PAGE: &str =
+    "https://github.com/Maydisease/racoon-releases/releases";
+/// 32-byte raw Ed25519 public key used to verify release archive SHA-256 digests signed by GitHub Actions.
+pub const UPDATE_SIGNING_PUBKEY_HEX: &str =
+    "e5d2ba33bb3a2e9f9760d6e071a96f7e9be25856216bbed44bb7429438c4b77a";
+pub const EVENT_APP_UPDATE_PROGRESS: &str = "APP_UPDATE_PROGRESS";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdaterConfig {
+    #[serde(default = "default_true")]
+    pub auto_check: bool,
+    #[serde(default)]
+    pub mirror_prefix: String,
+    #[serde(default)]
+    pub skipped_version: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for UpdaterConfig {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            mirror_prefix: String::new(),
+            skipped_version: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdaterConfigView {
+    pub current_version: String,
+    pub platform: String,
+    pub arch_label: String,
+    pub release_repo: String,
+    pub releases_page_url: String,
+    pub can_self_install: bool,
+    pub running_app_path: Option<String>,
+    pub auto_check: bool,
+    pub mirror_prefix: String,
+    pub skipped_version: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleasePlatformEntry {
+    pub url: String,
+    #[serde(default)]
+    pub dmg_url: Option<String>,
+    pub sha256: String,
+    #[serde(default)]
+    pub size: u64,
+    pub ed25519_sig: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleaseManifest {
+    pub version: String,
+    #[serde(default)]
+    pub pub_date: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub release_url: String,
+    #[serde(default)]
+    pub platforms: std::collections::HashMap<String, ReleasePlatformEntry>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub is_skipped: bool,
+    pub pub_date: String,
+    pub notes: String,
+    pub release_url: String,
+    pub download_url: String,
+    pub dmg_url: Option<String>,
+    pub sha256: String,
+    pub size: u64,
+    pub platform: String,
+    pub can_self_install: bool,
+    pub running_app_path: Option<String>,
+    pub status_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateProgressEvent {
+    pub phase: String, // "checking" | "downloading" | "verifying" | "extracting" | "installing" | "restarting" | "error"
+    pub pct: u8,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub speed_bps: u64,
+    pub message: String,
+}
+
+pub fn current_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+pub fn current_platform_key() -> &'static str {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "darwin-aarch64"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        "darwin-x86_64"
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "unsupported"
+    }
+}
+
+pub fn arch_display_label() -> &'static str {
+    match current_platform_key() {
+        "darwin-aarch64" => "macOS · Apple Silicon (arm64)",
+        "darwin-x86_64" => "macOS · Intel (x64)",
+        _ => "Unsupported",
+    }
+}
+
+pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed);
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+pub fn is_newer_version(latest: &str, current: &str) -> bool {
+    match (parse_semver(latest), parse_semver(current)) {
+        (Some(l), Some(c)) => l > c,
+        _ => false,
+    }
+}
+
+pub fn apply_mirror_url(raw_url: &str, mirror_prefix: &str) -> String {
+    let p = mirror_prefix.trim();
+    if p.is_empty() {
+        return raw_url.to_string();
+    }
+    let normalized = if p.ends_with('/') {
+        p.to_string()
+    } else {
+        format!("{p}/")
+    };
+    format!("{normalized}{raw_url}")
+}
+
+/// Walks up from `current_exe()` to locate the enclosing `.app` bundle (e.g. `/Applications/racoon.app`).
+/// Returns `None` when running an unbundled debug binary under `target/debug/`.
+pub fn detect_running_app_bundle() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    for ancestor in exe.ancestors() {
+        if ancestor
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("app"))
+            .unwrap_or(false)
+        {
+            if ancestor.join("Contents/Info.plist").is_file() {
+                return Some(ancestor.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+fn updater_config_path() -> Result<PathBuf, String> {
+    let dir = app_db::app_dir()?;
+    fs::create_dir_all(&dir).map_err(|e| format!("创建配置目录失败: {e}"))?;
+    Ok(dir.join("updater_config.json"))
+}
+
+pub fn load_config() -> UpdaterConfig {
+    let Ok(path) = updater_config_path() else {
+        return UpdaterConfig::default();
+    };
+    match fs::read_to_string(&path) {
+        Ok(s) => serde_json::from_str::<UpdaterConfig>(&s).unwrap_or_default(),
+        Err(_) => UpdaterConfig::default(),
+    }
+}
+
+pub fn save_config(cfg: &UpdaterConfig) -> Result<(), String> {
+    let path = updater_config_path()?;
+    let val = serde_json::to_string_pretty(cfg).map_err(|e| format!("序列化更新配置失败: {e}"))?;
+    fs::write(&path, val).map_err(|e| format!("保存更新配置失败: {e}"))?;
+    Ok(())
+}
+
+pub fn get_config_view() -> UpdaterConfigView {
+    let cfg = load_config();
+    let app_bundle = detect_running_app_bundle();
+    UpdaterConfigView {
+        current_version: current_version().to_string(),
+        platform: current_platform_key().to_string(),
+        arch_label: arch_display_label().to_string(),
+        release_repo: RELEASE_REPO.to_string(),
+        releases_page_url: DEFAULT_RELEASES_PAGE.to_string(),
+        can_self_install: app_bundle.is_some(),
+        running_app_path: app_bundle.map(|p| p.to_string_lossy().into_owned()),
+        auto_check: cfg.auto_check,
+        mirror_prefix: cfg.mirror_prefix,
+        skipped_version: cfg.skipped_version,
+    }
+}
+
+pub fn verify_ed25519_sig(sha256_bytes: &[u8], sig_b64: &str) -> Result<(), String> {
+    let pub_bytes = hex::decode(UPDATE_SIGNING_PUBKEY_HEX)
+        .map_err(|_| "内置更新公钥格式异常".to_string())?;
+    let sig_bytes = base64::engine::general_purpose::STANDARD
+        .decode(sig_b64.trim())
+        .map_err(|_| "更新包签名编码无效".to_string())?;
+    let verifier = UnparsedPublicKey::new(&ED25519, &pub_bytes);
+    verifier
+        .verify(sha256_bytes, &sig_bytes)
+        .map_err(|_| "更新包 Ed25519 数字签名校验未通过，已中止安装".to_string())
+}
+
+fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent(format!("Racoon/{} ({})", current_version(), current_platform_key()))
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(|e| format!("初始化网络客户端失败: {e}"))
+}
+
+async fn fetch_manifest(cfg: &UpdaterConfig) -> Result<Option<ReleaseManifest>, String> {
+    let client = build_http_client(25)?;
+    let primary_url = apply_mirror_url(DEFAULT_MANIFEST_URL, &cfg.mirror_prefix);
+    let mut resp = client.get(&primary_url).send().await;
+    // If custom mirror fails, transparently fall back to direct GitHub URL
+    if resp.is_err() && !cfg.mirror_prefix.trim().is_empty() {
+        resp = client.get(DEFAULT_MANIFEST_URL).send().await;
+    }
+    let resp = resp.map_err(|e| format!("无法连接更新服务器（可检查网络或配置镜像加速）: {e}"))?;
+    if resp.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        return Err(format!("更新清单拉取失败 (HTTP {})", resp.status().as_u16()));
+    }
+    let manifest = resp
+        .json::<ReleaseManifest>()
+        .await
+        .map_err(|e| format!("更新清单 JSON 解析失败: {e}"))?;
+    Ok(Some(manifest))
+}
+
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    let cfg = load_config();
+    let app_bundle = detect_running_app_bundle();
+    let platform = current_platform_key().to_string();
+    let cur = current_version().to_string();
+
+    let Some(manifest) = fetch_manifest(&cfg).await? else {
+        return Ok(UpdateCheckResult {
+            current_version: cur.clone(),
+            latest_version: cur,
+            has_update: false,
+            is_skipped: false,
+            pub_date: String::new(),
+            notes: String::new(),
+            release_url: DEFAULT_RELEASES_PAGE.to_string(),
+            download_url: String::new(),
+            dmg_url: None,
+            sha256: String::new(),
+            size: 0,
+            platform,
+            can_self_install: app_bundle.is_some(),
+            running_app_path: app_bundle.map(|p| p.to_string_lossy().into_owned()),
+            status_hint: "尚未发布正式线上版本".to_string(),
+        });
+    };
+
+    let entry = manifest
+        .platforms
+        .get(&platform)
+        .ok_or_else(|| format!("最新版本 v{} 暂未包含当前架构（{}）的安装包", manifest.version, platform))?;
+
+    let newer = is_newer_version(&manifest.version, &cur);
+    let skipped = newer && !cfg.skipped_version.is_empty() && cfg.skipped_version == manifest.version;
+
+    Ok(UpdateCheckResult {
+        current_version: cur,
+        latest_version: manifest.version.clone(),
+        has_update: newer,
+        is_skipped: skipped,
+        pub_date: manifest.pub_date,
+        notes: manifest.notes,
+        release_url: if manifest.release_url.is_empty() {
+            format!("{DEFAULT_RELEASES_PAGE}/tag/v{}", manifest.version.trim_start_matches('v'))
+        } else {
+            manifest.release_url
+        },
+        download_url: entry.url.clone(),
+        dmg_url: entry.dmg_url.clone(),
+        sha256: entry.sha256.clone(),
+        size: entry.size,
+        platform,
+        can_self_install: app_bundle.is_some(),
+        running_app_path: app_bundle.map(|p| p.to_string_lossy().into_owned()),
+        status_hint: if newer {
+            format!("发现新版本 v{}", manifest.version)
+        } else {
+            "当前已是最新版本".to_string()
+        },
+    })
+}
+
+fn emit_progress(app: &AppHandle, ev: UpdateProgressEvent) {
+    let _ = app.emit_all(EVENT_APP_UPDATE_PROGRESS, ev);
+}
+
+fn find_extracted_app_bundle(dir: &Path) -> Option<PathBuf> {
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("app"))
+                .unwrap_or(false)
+            && path.join("Contents/Info.plist").is_file()
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn shell_quote(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
+    let target_app = detect_running_app_bundle().ok_or_else(|| {
+        "当前处于本地开发模式（非 .app 安装包），不支持就地自更新，请点击「浏览器下载 DMG」手动安装".to_string()
+    })?;
+
+    emit_progress(
+        &app,
+        UpdateProgressEvent {
+            phase: "checking".into(),
+            pct: 2,
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            speed_bps: 0,
+            message: "正在校验最新版本清单…".into(),
+        },
+    );
+
+    let cfg = load_config();
+    let manifest = fetch_manifest(&cfg)
+        .await?
+        .ok_or_else(|| "尚未发布可用版本".to_string())?;
+    let platform = current_platform_key();
+    let entry = manifest
+        .platforms
+        .get(platform)
+        .ok_or_else(|| format!("最新版本不包含 {platform} 安装包"))?;
+
+    if !is_newer_version(&manifest.version, current_version()) {
+        return Err("当前已是最新版本，无需重复升级".to_string());
+    }
+
+    let now_ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let stage_dir = std::env::temp_dir().join(format!("racoon-update-{now_ts}"));
+    let archive_path = stage_dir.join("update.app.tar.gz");
+    let extract_dir = stage_dir.join("extracted");
+    fs::create_dir_all(&extract_dir).map_err(|e| format!("创建临时升级目录失败: {e}"))?;
+
+    // Stream download with live progress + incremental SHA-256 hashing
+    let client = build_http_client(600)?;
+    let dl_url = apply_mirror_url(&entry.url, &cfg.mirror_prefix);
+    let mut resp = client.get(&dl_url).send().await;
+    if resp.is_err() && !cfg.mirror_prefix.trim().is_empty() {
+        resp = client.get(&entry.url).send().await;
+    }
+    let resp = resp.map_err(|e| {
+        let _ = fs::remove_dir_all(&stage_dir);
+        format!("下载更新包失败: {e}")
+    })?;
+    if !resp.status().is_success() {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(format!("下载更新包失败 (HTTP {})", resp.status().as_u16()));
+    }
+
+    let total_bytes = resp.content_length().unwrap_or(entry.size);
+    let mut file = File::create(&archive_path).map_err(|e| {
+        let _ = fs::remove_dir_all(&stage_dir);
+        format!("创建临时安装包文件失败: {e}")
+    })?;
+    let mut hasher = Sha256::new();
+    let mut downloaded: u64 = 0;
+    let started = Instant::now();
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk_res) = stream.next().await {
+        let chunk = chunk_res.map_err(|e| {
+            let _ = fs::remove_dir_all(&stage_dir);
+            format!("下载中断: {e}")
+        })?;
+        file.write_all(&chunk).map_err(|e| {
+            let _ = fs::remove_dir_all(&stage_dir);
+            format!("写入临时文件失败: {e}")
+        })?;
+        hasher.update(&chunk);
+        downloaded += chunk.len() as u64;
+
+        if last_emit.elapsed() >= Duration::from_millis(120) || downloaded == total_bytes {
+            last_emit = Instant::now();
+            let elapsed = started.elapsed().as_secs_f64().max(0.05);
+            let speed_bps = (downloaded as f64 / elapsed) as u64;
+            let pct = if total_bytes > 0 {
+                ((downloaded as f64 / total_bytes as f64) * 82.0).min(82.0) as u8 + 4
+            } else {
+                40
+            };
+            emit_progress(
+                &app,
+                UpdateProgressEvent {
+                    phase: "downloading".into(),
+                    pct,
+                    downloaded_bytes: downloaded,
+                    total_bytes,
+                    speed_bps,
+                    message: format!("正在下载 v{} 更新包…", manifest.version),
+                },
+            );
+        }
+    }
+    file.flush().map_err(|e| format!("刷新缓存失败: {e}"))?;
+    drop(file);
+
+    // Cryptographic verification: SHA-256 + Ed25519 signature
+    emit_progress(
+        &app,
+        UpdateProgressEvent {
+            phase: "verifying".into(),
+            pct: 88,
+            downloaded_bytes: downloaded,
+            total_bytes,
+            speed_bps: 0,
+            message: "正在校验 SHA-256 与 Ed25519 数字签名…".into(),
+        },
+    );
+    let digest = hasher.finalize();
+    let digest_hex = hex::encode(&digest);
+    if !digest_hex.eq_ignore_ascii_case(entry.sha256.trim()) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err("更新包 SHA-256 完整性校验失败，文件可能已损坏".to_string());
+    }
+    if let Err(sig_err) = verify_ed25519_sig(&digest, &entry.ed25519_sig) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(sig_err);
+    }
+
+    // Extract .app.tar.gz using macOS bsdtar to preserve Mach-O perms, symlinks & bundle attributes
+    emit_progress(
+        &app,
+        UpdateProgressEvent {
+            phase: "extracting".into(),
+            pct: 93,
+            downloaded_bytes: downloaded,
+            total_bytes,
+            speed_bps: 0,
+            message: "签名验证通过，正在解压新版应用…".into(),
+        },
+    );
+    let tar_status = Command::new("/usr/bin/tar")
+        .arg("-xzf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&extract_dir)
+        .status()
+        .map_err(|e| {
+            let _ = fs::remove_dir_all(&stage_dir);
+            format!("调用解压命令失败: {e}")
+        })?;
+    if !tar_status.success() {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err("解压更新包失败".to_string());
+    }
+
+    let staged_app = find_extracted_app_bundle(&extract_dir).ok_or_else(|| {
+        let _ = fs::remove_dir_all(&stage_dir);
+        "更新包中未找到有效的 .app 应用目录".to_string()
+    })?;
+
+    // Verify target parent directory is writable before exiting
+    let target_parent = target_app
+        .parent()
+        .ok_or_else(|| "无法定位应用安装目录".to_string())?;
+    let probe = target_parent.join(format!(".racoon-update-probe-{now_ts}"));
+    if File::create(&probe).is_err() {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(format!(
+            "当前账户无权写入 {}，请改为下载 DMG 手动拖入「应用程序」",
+            target_parent.display()
+        ));
+    }
+    let _ = fs::remove_file(&probe);
+
+    emit_progress(
+        &app,
+        UpdateProgressEvent {
+            phase: "installing".into(),
+            pct: 97,
+            downloaded_bytes: downloaded,
+            total_bytes,
+            speed_bps: 0,
+            message: "正在替换应用并准备自动重启…".into(),
+        },
+    );
+
+    let backup_app = target_parent.join(format!(
+        ".{}.racoon-bak-{}",
+        target_app
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("racoon.app"),
+        now_ts
+    ));
+    let pid = std::process::id();
+    let script = format!(
+        r#"
+PID={pid}
+TARGET={target}
+STAGED={staged}
+BACKUP={backup}
+STAGE_ROOT={stage_root}
+i=0
+while kill -0 "$PID" 2>/dev/null && [ $i -lt 150 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+rm -rf "$BACKUP"
+if mv "$TARGET" "$BACKUP"; then
+  if mv "$STAGED" "$TARGET"; then
+    /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
+    rm -rf "$BACKUP" "$STAGE_ROOT"
+    /usr/bin/open -n "$TARGET"
+  else
+    mv "$BACKUP" "$TARGET" 2>/dev/null || true
+    rm -rf "$STAGE_ROOT"
+  fi
+else
+  rm -rf "$STAGE_ROOT"
+fi
+"#,
+        pid = pid,
+        target = shell_quote(&target_app),
+        staged = shell_quote(&staged_app),
+        backup = shell_quote(&backup_app),
+        stage_root = shell_quote(&stage_dir),
+    );
+
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| {
+            let _ = fs::remove_dir_all(&stage_dir);
+            format!("启动升级替换进程失败: {e}")
+        })?;
+
+    emit_progress(
+        &app,
+        UpdateProgressEvent {
+            phase: "restarting".into(),
+            pct: 100,
+            downloaded_bytes: downloaded,
+            total_bytes,
+            speed_bps: 0,
+            message: format!("升级至 v{} 就绪，应用即将自动重启…", manifest.version),
+        },
+    );
+
+    let app_exit = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(350));
+        app_exit.exit(0);
+    });
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    #[test]
+    fn semver_comparison_handles_v_prefix_and_prerelease() {
+        assert!(is_newer_version("2.36.0", "2.35.0"));
+        assert!(is_newer_version("v2.35.1", "2.35.0"));
+        assert!(is_newer_version("3.0.0", "2.99.99"));
+        assert!(!is_newer_version("2.35.0", "2.35.0"));
+        assert!(!is_newer_version("2.34.9", "2.35.0"));
+    }
+
+    #[test]
+    fn mirror_url_normalizes_trailing_slash() {
+        assert_eq!(
+            apply_mirror_url("https://github.com/a/b", ""),
+            "https://github.com/a/b"
+        );
+        assert_eq!(
+            apply_mirror_url("https://github.com/a/b", "https://ghfast.top"),
+            "https://ghfast.top/https://github.com/a/b"
+        );
+        assert_eq!(
+            apply_mirror_url("https://github.com/a/b", "https://ghfast.top/"),
+            "https://ghfast.top/https://github.com/a/b"
+        );
+    }
+
+    #[test]
+    fn embedded_pubkey_is_valid_32_bytes_and_rejects_bad_sig() {
+        let raw = hex::decode(UPDATE_SIGNING_PUBKEY_HEX).expect("valid hex");
+        assert_eq!(raw.len(), 32);
+        let msg = Sha256::digest(b"sample-archive");
+        let fake_sig = base64::engine::general_purpose::STANDARD.encode([0u8; 64]);
+        assert!(verify_ed25519_sig(&msg, &fake_sig).is_err());
+
+        // Round-trip sanity with a fresh Ed25519 keypair
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let sig = kp.sign(&msg);
+        let verifier = UnparsedPublicKey::new(&ED25519, kp.public_key().as_ref());
+        assert!(verifier.verify(&msg, sig.as_ref()).is_ok());
+    }
+}

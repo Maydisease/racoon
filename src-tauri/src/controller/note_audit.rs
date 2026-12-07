@@ -1,0 +1,401 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tauri::{State, Window};
+
+use crate::model::note_audit::{
+    self, HabitLogRecord, NewFeedbackInput, NoteAuditFeedbackRecord, NoteAuditResultRecord,
+    NoteAuditSettings, NoteLlmConfigStored,
+};
+use crate::services::note_audit::{
+    self as audit_svc, HabitProfile, HabitWorkerStatus, NoteAuditHabitWorkerState,
+    NoteAuditScanItem, NoteAuditScanState,
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteLlmConfigView {
+    pub base_url: String,
+    pub model: String,
+    pub has_api_key: bool,
+    pub api_key_masked: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteLlmConfigInput {
+    pub base_url: String,
+    pub model: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub clear_api_key: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteAuditStateBundle {
+    pub settings: NoteAuditSettings,
+    pub llm_configured: bool,
+    pub llm_model: String,
+    pub results: Vec<NoteAuditResultRecord>,
+    pub feedback: Vec<NoteAuditFeedbackRecord>,
+    pub habit_profile: HabitProfile,
+    pub habit_logs: Vec<HabitLogRecord>,
+    pub worker_status: HabitWorkerStatus,
+}
+
+fn mask_key(key: &str) -> String {
+    let trimmed = key.trim();
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.is_empty() {
+        return String::new();
+    }
+    if chars.len() <= 8 {
+        return "••••••••".to_string();
+    }
+    let head: String = chars.iter().take(4).collect();
+    let tail: String = chars.iter().skip(chars.len() - 4).collect();
+    format!("{head}••••{tail}")
+}
+
+fn build_state_bundle(worker: &NoteAuditHabitWorkerState) -> Result<NoteAuditStateBundle, String> {
+    let settings = note_audit::load_settings()?;
+    let llm = note_audit::load_llm_config()?;
+    let results = note_audit::list_results()?;
+    let feedback = note_audit::list_feedback(80)?;
+    let ai_synthesis = note_audit::load_ai_habit_synthesis().ok().flatten();
+    let muted_traits = note_audit::load_muted_traits().unwrap_or_default();
+    let habit_profile = audit_svc::build_habit_profile(
+        &feedback,
+        &settings.weights,
+        ai_synthesis.as_ref(),
+        &muted_traits,
+    );
+    let habit_logs = note_audit::list_habit_logs(30).unwrap_or_default();
+    let llm_configured = note_audit::is_llm_configured(&llm);
+    Ok(NoteAuditStateBundle {
+        settings,
+        llm_configured,
+        llm_model: llm.model,
+        results,
+        feedback,
+        habit_profile,
+        habit_logs,
+        worker_status: worker.snapshot(),
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_get_state(
+    worker: State<'_, NoteAuditHabitWorkerState>,
+) -> Result<NoteAuditStateBundle, String> {
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_save_settings(
+    worker: State<'_, NoteAuditHabitWorkerState>,
+    settings: NoteAuditSettings,
+) -> Result<NoteAuditStateBundle, String> {
+    note_audit::save_settings(&settings)?;
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_get_llm_config() -> Result<NoteLlmConfigView, String> {
+    let cfg = note_audit::load_llm_config()?;
+    Ok(NoteLlmConfigView {
+        base_url: cfg.base_url,
+        model: cfg.model,
+        has_api_key: !cfg.api_key.trim().is_empty(),
+        api_key_masked: mask_key(&cfg.api_key),
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_save_llm_config(input: NoteLlmConfigInput) -> Result<NoteLlmConfigView, String> {
+    let prev = note_audit::load_llm_config().unwrap_or_default();
+    let next_key = if input.clear_api_key {
+        String::new()
+    } else if !input.api_key.trim().is_empty() {
+        input.api_key.trim().to_string()
+    } else {
+        prev.api_key
+    };
+    let next = NoteLlmConfigStored {
+        base_url: input.base_url.trim().to_string(),
+        model: input.model.trim().to_string(),
+        api_key: next_key,
+    };
+    note_audit::save_llm_config(&next)?;
+    Ok(NoteLlmConfigView {
+        base_url: next.base_url,
+        model: next.model,
+        has_api_key: !next.api_key.trim().is_empty(),
+        api_key_masked: mask_key(&next.api_key),
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn note_audit_test_llm(input: NoteLlmConfigInput) -> Result<String, String> {
+    let prev = note_audit::load_llm_config().unwrap_or_default();
+    let key = if input.clear_api_key {
+        String::new()
+    } else if !input.api_key.trim().is_empty() {
+        input.api_key.trim().to_string()
+    } else {
+        prev.api_key
+    };
+    let cfg = NoteLlmConfigStored {
+        base_url: input.base_url.trim().to_string(),
+        model: input.model.trim().to_string(),
+        api_key: key,
+    };
+    audit_svc::test_llm_connection(&cfg).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn note_audit_start_scan(
+    window: Window,
+    state: State<'_, NoteAuditScanState>,
+    items: Vec<NoteAuditScanItem>,
+    force: bool,
+) -> Result<(), String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut guard = state.cancel_flag.lock().map_err(|_| "状态锁异常".to_string())?;
+        if let Some(prev) = guard.take() {
+            prev.store(true, Ordering::Relaxed);
+        }
+        *guard = Some(cancel.clone());
+    }
+    let cancel_for_task = cancel.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = audit_svc::run_batch_scan(window, items, force, cancel_for_task).await;
+    });
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_cancel_scan(state: State<'_, NoteAuditScanState>) -> Result<(), String> {
+    let mut guard = state.cancel_flag.lock().map_err(|_| "状态锁异常".to_string())?;
+    if let Some(flag) = guard.take() {
+        flag.store(true, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_set_protected(
+    window: Window,
+    worker: State<'_, NoteAuditHabitWorkerState>,
+    note_hash: String,
+    note_id: Option<i64>,
+    protected: bool,
+    title_hint: Option<String>,
+    char_count: Option<i64>,
+    activity: Option<u8>,
+    redundancy: Option<u8>,
+    raw_content: Option<String>,
+) -> Result<NoteAuditStateBundle, String> {
+    note_audit::set_user_protected(&note_hash, note_id, protected)?;
+    if protected {
+        let existing = note_audit::get_result(&note_hash).ok().flatten();
+        let raw_title = title_hint.unwrap_or_default();
+        let raw_body = raw_content.unwrap_or_default();
+        let local = audit_svc::inspect_note_locally(&raw_title, &raw_body);
+        let safe_title: String = if local.is_pure_credential {
+            "[已保护敏感凭据]".to_string()
+        } else {
+            audit_svc::redact_text(&raw_title).chars().take(48).collect()
+        };
+        let safe_excerpt: String = if local.is_pure_credential {
+            String::new()
+        } else {
+            local.redacted_content.chars().take(220).collect()
+        };
+        let detected_traits = if local.is_pure_credential {
+            Vec::new()
+        } else {
+            audit_svc::extract_content_traits(&raw_title, &raw_body)
+        };
+        let has_llm_res = existing
+            .as_ref()
+            .is_some_and(|r| r.analyzed_by == "llm" || r.analyzed_by == "local_secret");
+        let needs_eval = !has_llm_res && !local.is_pure_credential && !local.is_empty_junk && !raw_body.trim().is_empty();
+        let eval_status = if needs_eval {
+            "pending".to_string()
+        } else if has_llm_res {
+            "llm".to_string()
+        } else {
+            "local".to_string()
+        };
+
+        let inserted = note_audit::insert_feedback(&NewFeedbackInput {
+            note_hash: note_hash.clone(),
+            title_hint: safe_title,
+            category: existing
+                .as_ref()
+                .map(|r| r.category.clone())
+                .unwrap_or_else(|| if local.is_pure_credential { "credential".into() } else { "knowledge".into() }),
+            action: "protected".to_string(),
+            char_count: char_count.unwrap_or(raw_body.trim().chars().count() as i64),
+            has_code: existing
+                .as_ref()
+                .map(|r| r.has_code_snippet)
+                .unwrap_or(local.has_code_snippet),
+            irreplaceability: existing.as_ref().map(|r| r.irreplaceability).unwrap_or(82),
+            reusability: existing.as_ref().map(|r| r.reusability).unwrap_or(78),
+            signal: existing.as_ref().map(|r| r.signal).unwrap_or(78),
+            longevity: existing.as_ref().map(|r| r.longevity).unwrap_or(76),
+            redundancy: redundancy.unwrap_or(80),
+            activity: activity.unwrap_or(50),
+            verdict_hint: existing
+                .as_ref()
+                .map(|r| r.verdict.clone())
+                .unwrap_or_else(|| "用户手动设为保护资产".to_string()),
+            content_excerpt: safe_excerpt,
+            raw_content: None,
+            already_audited: has_llm_res,
+            eval_status: Some(eval_status),
+            traits: detected_traits,
+        })?;
+
+        audit_svc::spawn_background_feedback_pipeline(
+            window,
+            (*worker).clone(),
+            inserted.id,
+            needs_eval,
+            raw_title,
+            raw_body,
+            note_hash,
+            "protected".to_string(),
+        );
+    }
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_record_feedback(
+    window: Window,
+    worker: State<'_, NoteAuditHabitWorkerState>,
+    mut input: NewFeedbackInput,
+) -> Result<NoteAuditStateBundle, String> {
+    let raw_title = input.title_hint.clone();
+    let raw_content = input.raw_content.take().unwrap_or_default();
+    let local = audit_svc::inspect_note_locally(&raw_title, &raw_content);
+
+    let mut needs_llm_eval = false;
+    if local.is_pure_credential {
+        input.title_hint = "[已保护敏感凭据]".to_string();
+        input.category = "credential".to_string();
+        input.irreplaceability = 98;
+        input.reusability = 90;
+        input.signal = 92;
+        input.longevity = 88;
+        input.content_excerpt = String::new();
+        input.verdict_hint = "含敏感凭据，仅本地记录（绝不上传云端）".to_string();
+        input.eval_status = Some("local".to_string());
+        let _ = note_audit::insert_habit_log(
+            "skip",
+            "skipped",
+            "敏感凭据本地隔离",
+            "检测到敏感凭据，仅做本地安全记录，未上传云端模型",
+            "local-dlp",
+            0,
+        );
+    } else if local.is_empty_junk && !input.already_audited {
+        input.title_hint = audit_svc::redact_text(&raw_title).chars().take(48).collect();
+        input.category = "junk".to_string();
+        input.irreplaceability = 5;
+        input.reusability = 5;
+        input.signal = 8;
+        input.longevity = 10;
+        input.content_excerpt = String::new();
+        input.verdict_hint = "空白或占位废稿，本地秒判（0 Token）".to_string();
+        input.eval_status = Some("local".to_string());
+        let _ = note_audit::insert_habit_log(
+            "sample_eval",
+            "done",
+            &format!("本地秒判「{}」", input.title_hint),
+            "空白或占位废稿，0 Token 直接记为「空废噪声」样本",
+            "local-fast",
+            0,
+        );
+    } else {
+        input.title_hint = audit_svc::redact_text(&raw_title).chars().take(48).collect();
+        input.verdict_hint = audit_svc::redact_text(&input.verdict_hint)
+            .chars()
+            .take(80)
+            .collect();
+        input.content_excerpt = local.redacted_content.chars().take(240).collect();
+        if input.traits.is_empty() {
+            input.traits = audit_svc::extract_content_traits(&raw_title, &raw_content);
+        }
+        if !input.already_audited && !raw_content.trim().is_empty() {
+            needs_llm_eval = true;
+            input.eval_status = Some("pending".to_string());
+            input.verdict_hint = "等待后台 AI 静默分析内容特征…".to_string();
+        } else if input.already_audited {
+            input.eval_status = Some("llm".to_string());
+        } else {
+            input.eval_status = Some("local".to_string());
+        }
+    }
+
+    let inserted = note_audit::insert_feedback(&input)?;
+
+    // 后台静默补评（若未体检）并按需触发 AI 深度习惯归纳，绝不阻塞前台操作
+    if !local.is_pure_credential {
+        audit_svc::spawn_background_feedback_pipeline(
+            window,
+            (*worker).clone(),
+            inserted.id,
+            needs_llm_eval,
+            raw_title,
+            raw_content,
+            input.note_hash,
+            input.action,
+        );
+    }
+
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_trigger_habit_synthesis(
+    window: Window,
+    worker: State<'_, NoteAuditHabitWorkerState>,
+) -> Result<NoteAuditStateBundle, String> {
+    audit_svc::spawn_manual_habit_synthesis(window, (*worker).clone())?;
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_delete_feedback(
+    worker: State<'_, NoteAuditHabitWorkerState>,
+    id: i64,
+) -> Result<NoteAuditStateBundle, String> {
+    note_audit::delete_feedback(id)?;
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_clear_feedback(
+    worker: State<'_, NoteAuditHabitWorkerState>,
+) -> Result<NoteAuditStateBundle, String> {
+    note_audit::clear_feedback()?;
+    build_state_bundle(&worker)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn note_audit_toggle_muted_trait(
+    worker: State<'_, NoteAuditHabitWorkerState>,
+    trait_key: String,
+    muted: bool,
+) -> Result<NoteAuditStateBundle, String> {
+    note_audit::set_trait_muted(&trait_key, muted)?;
+    build_state_bundle(&worker)
+}

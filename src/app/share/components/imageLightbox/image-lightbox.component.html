@@ -1,0 +1,239 @@
+<!-- 全屏高清图片灯箱（支持触控板阻尼捏合缩放、双指旋转、双指横滑幻灯片、左右切图、超大图 GPU 满帧旋转与复制原图） -->
+<div
+  #lightboxBackdropRef
+  class="img-lightbox-backdrop"
+  *ngIf="lightboxSrc"
+  [style.left.px]="lightboxLeftPx"
+  [style.--lb-left.px]="lightboxLeftPx"
+  (pointerdown)="$event.stopPropagation()"
+  (contextmenu)="onLightboxContextMenu($event)"
+>
+  <!-- 左侧上一张箭头 -->
+  <button
+    type="button"
+    class="lb-nav-btn prev"
+    [disabled]="lightboxImages.length <= 1"
+    [title]="lightboxImages.length > 1 ? '上一张 (← 或双指右滑)' : singleImageHint"
+    (click)="stepLightboxImage(-1, $event)"
+    aria-label="上一张图片"
+  >
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+  <!-- 离场幻灯片残影层（切图时与新图同步反向滑出淡隐，实现完整双图联动过渡） -->
+  <div
+    *ngIf="leavingSlideSrc"
+    #leavingStageRef
+    class="img-lightbox-carrier is-leaving-slide"
+    aria-hidden="true"
+  >
+    <img
+      class="img-lightbox-img"
+      [src]="leavingSlideSrc"
+      alt=""
+      decoding="sync"
+      draggable="false"
+    />
+  </div>
+
+  <!-- 独立 GPU 合成承载层（无缩放阴影重绘，超大图预降采样纹理缓存，旋转/缩放/平移全程 120fps） -->
+  <div
+    #lightboxStageRef
+    class="img-lightbox-carrier"
+    [class.is-dragging]="isLightboxDragging"
+    (mousedown)="onLightboxMouseDown($event)"
+    (dblclick)="resetLightboxZoom($event)"
+  >
+    <div class="img-lightbox-media-box">
+      <img
+        #lightboxImgRef
+        class="img-lightbox-img"
+        [src]="lightboxDisplaySrc || lightboxSrc"
+        [alt]="lightboxAlt"
+        (load)="onLightboxImgLoad($event)"
+        decoding="sync"
+        draggable="false"
+      />
+
+      <!-- macOS Vision 实况文本透明选字层（随图片缩放、平移、旋转 1:1 严丝合缝跟随） -->
+      <div
+        *ngIf="ocrEnabled && ocrRenderedBlocks.length > 0"
+        class="lb-ocr-layer"
+        [class.is-highlighted]="ocrHighlightVisible"
+        [class.is-pulse]="ocrPulseActive"
+      >
+        <div
+          *ngFor="let b of ocrRenderedBlocks; trackBy: trackByOcrBlock"
+          class="lb-ocr-block"
+          [style.left.%]="b.x * 100"
+          [style.top.%]="b.y * 100"
+          [style.width.%]="b.width * 100"
+          [style.height.%]="b.height * 100"
+          [style.font-size.px]="b.fontSizePx"
+          [style.transform]="b.boxTransform"
+          (mousedown)="onOcrTextMouseDown($event)"
+          (dblclick)="$event.stopPropagation()"
+        >
+          <span
+            class="lb-ocr-span"
+            [style.transform]="b.scaleXTransform"
+          >{{ b.text }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧下一张箭头 -->
+  <button
+    type="button"
+    class="lb-nav-btn next"
+    [disabled]="lightboxImages.length <= 1"
+    [title]="lightboxImages.length > 1 ? '下一张 (→ 或双指左滑)' : singleImageHint"
+    (click)="stepLightboxImage(1, $event)"
+    aria-label="下一张图片"
+  >
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+  <!-- 灯箱底部专属毛玻璃胶囊栏 -->
+  <div class="img-lightbox-toolbar" (click)="$event.stopPropagation()">
+    <ng-container *ngIf="lightboxImages.length > 1">
+      <span class="lb-counter">{{ lightboxIndex + 1 }} / {{ lightboxImages.length }}</span>
+      <span class="lb-sep"></span>
+    </ng-container>
+
+    <button
+      type="button"
+      class="lb-icon-btn"
+      title="缩小"
+      (click)="zoomLightboxByFactor(0.8)"
+      aria-label="缩小"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="lb-scale"
+      title="点击复位 100% 与正向角度"
+      (click)="resetLightboxZoom($event)"
+    >
+      {{ lightboxScalePercent }}%
+    </button>
+
+    <button
+      type="button"
+      class="lb-icon-btn"
+      title="放大"
+      (click)="zoomLightboxByFactor(1.25)"
+      aria-label="放大"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <span class="lb-sep"></span>
+
+    <button
+      type="button"
+      class="lb-icon-btn"
+      title="向左逆时针旋转 90° (支持触控板双指旋转)"
+      (click)="rotateLightbox(-90)"
+      aria-label="向左旋转 90 度"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.4 6.2V2.8M3.4 6.2h3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M3.7 6A5.1 5.1 0 1 1 3.3 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="lb-icon-btn"
+      title="向右顺时针旋转 90° (支持触控板双指旋转)"
+      (click)="rotateLightbox(90)"
+      aria-label="向右旋转 90 度"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M12.6 6.2V2.8M12.6 6.2H9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12.3 6a5.1 5.1 0 1 0 .4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <span class="lb-sep"></span>
+
+    <button
+      *ngIf="isTauriOcrSupported"
+      type="button"
+      class="lb-icon-btn lb-ocr-btn"
+      [class.is-scanning]="ocrStatus === 'loading'"
+      [class.is-ready]="ocrStatus === 'done' && ocrBlocks.length > 0 && ocrEnabled"
+      [class.is-highlighted]="ocrEnabled && ocrHighlightVisible && ocrBlocks.length > 0"
+      [disabled]="ocrStatus === 'loading'"
+      [title]="ocrButtonTitle"
+      (click)="toggleOcrHighlight($event)"
+      aria-label="实况文本识别"
+    >
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2.4 5.2V3.6A1.2 1.2 0 0 1 3.6 2.4h1.6M10.8 2.4h1.6a1.2 1.2 0 0 1 1.2 1.2v1.6M13.6 10.8v1.6a1.2 1.2 0 0 1-1.2 1.2h-1.6M5.2 13.6H3.6a1.2 1.2 0 0 1-1.2-1.2v-1.6"/>
+        <path d="M5.2 6h5.6M5.2 8.2h5.6M5.2 10.4h3.6"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="lb-icon-btn"
+      [class.is-copied]="isLightboxImageCopied"
+      title="复制真实图片到剪贴板（已选文字时 ⌘C 复制文字）"
+      (click)="copyCurrentLightboxImage($event)"
+      aria-label="复制图片"
+    >
+      <svg *ngIf="!isLightboxImageCopied" viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="5.2" y="5.2" width="8.2" height="8.2" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.45"/>
+        <path d="M3.6 10.6H3a1.5 1.5 0 0 1-1.5-1.5V3A1.5 1.5 0 0 1 3 1.5h6.1A1.5 1.5 0 0 1 10.6 3v.6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+      </svg>
+      <svg *ngIf="isLightboxImageCopied" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.2 8.4 6.5 11.7l6.3-6.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="lb-icon-btn exit-btn"
+      title="退出图片灯箱 (Esc)"
+      (click)="close()"
+      aria-label="退出图片灯箱"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M5.75 2.75v2.2a.8.8 0 0 1-.8.8h-2.2M10.25 2.75v2.2c0 .44.36.8.8.8h2.2M13.25 10.25h-2.2a.8.8 0 0 0-.8.8v2.2M2.75 10.25h2.2c.44 0 .8.36.8.8v2.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M6.4 6.4l3.2 3.2M9.6 6.4 6.4 9.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- 复用全局通用右键菜单（context-menu），确保复制真实位图 -->
+<span
+  class="lb-ctx-anchor"
+  #lbCtxTrigger="cdkContextMenuTriggerFor"
+  [cdkContextMenuTriggerFor]="lbContextMenuTpl"
+  aria-hidden="true"
+></span>
+<ng-template #lbContextMenuTpl>
+  <context-menu [menuData]="ctxMenuData"/>
+</ng-template>
+
+<!-- 图片复制完成轻提示 -->
+<div class="lb-copy-toast" *ngIf="toastText">
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.2 8.4 6.5 11.7l6.3-6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span>{{ toastText }}</span>
+</div>

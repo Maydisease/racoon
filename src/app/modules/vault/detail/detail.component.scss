@@ -1,0 +1,298 @@
+@import "../vault-ui";
+
+:host {
+  @include v-reset;
+}
+
+:host {
+  display: block;
+
+  .vault-detail {
+    @include v-base;
+    max-height: min(680px, calc(100vh - 150px));
+    display: flex;
+    flex-direction: column;
+  }
+
+  .icon-btn {
+    @include v-icon-button;
+
+    &.favorite {
+      color: $v-warn;
+    }
+  }
+
+  .btn {
+    @include v-button;
+    border-radius: 16px;
+  }
+
+  .icon-btn {
+    border-radius: 50%;
+  }
+
+  .head {
+    min-height: 70px;
+    flex-shrink: 0;
+    padding: 0 24px 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .avatar {
+    width: 46px;
+    height: 46px;
+    flex-shrink: 0;
+    margin-right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 21px;
+    font-weight: 600;
+    color: #FFF;
+    border-radius: 50%;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 12px 14px -8px rgba(255, 255, 255, .5), inset 0 -8px 12px -8px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .3);
+  }
+
+  .heading {
+    flex: 1;
+    min-width: 0;
+
+    .title, .sub {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #F0F1F3;
+    }
+
+    .sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: $v-text-dim;
+    }
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    padding: 6px 24px 24px;
+    overflow-y: auto;
+    @include custom-scrollbar;
+
+    > * {
+      max-width: 720px;
+    }
+  }
+
+  .banner {
+    margin-bottom: 14px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #F1B8B3;
+    border-radius: 6px;
+    background: rgba($v-danger, .12);
+    border: 1px solid rgba($v-danger, .3);
+  }
+
+  .group {
+    margin-bottom: 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .055);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  }
+
+  .field {
+    min-height: 46px;
+    padding: 6px 8px 6px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    & + .field {
+      border-top: 1px solid $v-hairline;
+    }
+
+    &.tall {
+      align-items: flex-start;
+      padding-top: 13px;
+      padding-bottom: 13px;
+    }
+
+    .label {
+      width: 92px;
+      flex-shrink: 0;
+      font-size: 12px;
+      color: $v-text-dim;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .value {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      word-break: break-all;
+
+      &.muted, .muted {
+        color: $v-text-faint;
+      }
+
+      &.link {
+        cursor: pointer;
+        color: $v-accent;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      &.notes {
+        display: block;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    }
+
+    .actions {
+      flex-shrink: 0;
+      display: flex;
+      gap: 2px;
+      opacity: .55;
+      transition: opacity .15s;
+    }
+
+    &:hover .actions {
+      opacity: 1;
+    }
+  }
+
+  .selectable {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .chars {
+    @include v-password-chars;
+  }
+
+  .dots {
+    font-size: 20px;
+    line-height: 20px;
+    letter-spacing: .08em;
+    color: $v-text-dim;
+  }
+
+  .totp-code {
+    font-family: $v-mono;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    font-variant-numeric: tabular-nums;
+    color: #F0F1F3;
+  }
+
+  .totp-ring {
+    width: 20px;
+    height: 20px;
+    transform: rotate(-90deg);
+
+    circle {
+      fill: none;
+      stroke-width: 2.5;
+    }
+
+    .track {
+      stroke: rgba(255, 255, 255, .1);
+    }
+
+    .progress {
+      stroke: $v-accent;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke .3s;
+    }
+
+    &.ending .progress {
+      stroke: $v-danger;
+    }
+  }
+
+  .totp-remaining {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: $v-text-faint;
+  }
+
+  .tags {
+    margin: 4px 0 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    .tag {
+      height: 24px;
+      padding: 0 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      cursor: pointer;
+      color: $v-text-dim;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .05);
+      border: 1px solid $v-hairline;
+
+      &:hover {
+        color: $v-accent;
+        border-color: rgba($v-accent, .5);
+      }
+    }
+  }
+
+  .history {
+    margin-bottom: 14px;
+
+    .history-toggle {
+      height: 28px;
+      margin-bottom: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      color: $v-text-dim;
+
+      &:hover {
+        color: $v-text;
+      }
+    }
+
+    .field .label {
+      width: 128px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .footnote {
+    margin-top: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: $v-text-faint;
+  }
+}

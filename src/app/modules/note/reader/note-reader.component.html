@@ -1,0 +1,331 @@
+<div #overlayHostRef class="md-reader-overlay-host" [class.is-fullscreen]="isFullscreen">
+  <!-- 顶部窗口拖拽条（保持原生 macOS 标题栏拖拽体验） -->
+  <div class="reader-drag-strip" data-tauri-drag-region></div>
+
+  <!-- 左上角返回应用按钮（紧邻红绿灯右侧，点击无损回到原页面现场） -->
+  <button
+    *ngIf="!isLightboxOpen"
+    type="button"
+    class="reader-back-btn"
+    [class.is-fullscreen]="isFullscreen"
+    [popHover]="'Esc · 返回原页面（保留当前状态）'"
+    (click)="returnToApp()"
+    aria-label="返回应用"
+  >
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M9.75 3.5 5.25 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>{{ returnLabel }}</span>
+  </button>
+
+  <div class="reader-wrap">
+    <div #progressTrackRef class="reading-progress-track" [class.visible]="showReadingProgress">
+      <div #progressBarRef class="reading-progress-bar"></div>
+      <div #progressTipRef class="reading-progress-tip"></div>
+    </div>
+
+    <!-- 多文档同时打开时的轻量化切换条（单文档时自动隐藏，保持纯粹沉浸） -->
+    <div class="reader-tabs-bar" *ngIf="docs.length > 1">
+      <div class="reader-tabs-inner">
+        <button
+          type="button"
+          class="reader-tab"
+          *ngFor="let doc of docs"
+          [class.active]="activeDoc?.id === doc.id"
+          [title]="doc.path || doc.fileName"
+          (click)="selectDoc(doc.id)"
+        >
+          <span class="reader-tab-dot"></span>
+          <span class="reader-tab-title">{{ doc.fileName }}</span>
+          <span class="reader-tab-close" (click)="closeDoc(doc.id, $event)" aria-label="关闭文档">×</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="edge-mist edge-mist-top" [class.visible]="isScrolledDown"></div>
+      <div class="edge-mist edge-mist-bottom" [class.visible]="hasMoreBelow"></div>
+
+      <aside
+        class="toc-rail"
+        *ngIf="activeDoc && tocItems.length >= 2"
+        [class.is-open]="isTocOpen"
+        [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
+        (mouseenter)="onTocEnter()"
+        (mouseleave)="onTocLeave()"
+      >
+        <div class="toc-rail-collapsed">
+          <div class="toc-rail-visual">
+            <div class="toc-ticks">
+              <span
+                *ngFor="let item of visibleTocTicks; let idx = index"
+                class="toc-tick"
+                [class.level-1]="item.level === 1"
+                [class.level-2]="item.level === 2"
+                [class.level-3]="item.level >= 3"
+                [class.passed]="idx < activeTickIndex"
+                [class.active]="idx === activeTickIndex"
+              ></span>
+            </div>
+            <div #tocRailTrackRef class="toc-progress-track">
+              <div #tocRailFillRef class="toc-progress-fill"></div>
+              <div #tocRailDotRef class="toc-progress-dot"></div>
+            </div>
+          </div>
+          <span class="toc-rail-percent" [class.visible]="showReadingProgress">{{ readingPercentLabel }}</span>
+        </div>
+
+        <div class="toc-panel">
+          <div class="toc-panel-head">
+            <span class="toc-title">
+              目录大纲<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
+            </span>
+            <span class="toc-percent">{{ readingPercentLabel }}</span>
+          </div>
+          <div #tocListRef class="toc-list" [class.is-virtual]="isTocVirtualized" (scroll)="onTocListScroll()">
+            <ng-container *ngIf="isTocVirtualized; else flatTocListTpl">
+              <div class="toc-virtual-spacer" [style.height.px]="tocVirtualTotalHeight">
+                <div
+                  class="toc-virtual-viewport"
+                  [style.transform]="'translate3d(0,' + tocVirtualOffsetY + 'px,0)'"
+                >
+                  <button
+                    type="button"
+                    class="toc-item"
+                    *ngFor="let item of visibleTocPanelItems; trackBy: trackTocItem"
+                    [class.level-1]="item.level === 1"
+                    [class.level-2]="item.level === 2"
+                    [class.level-3]="item.level >= 3"
+                    [class.active]="item.id === activeTocId"
+                    (click)="jumpToHeading(item.id)"
+                  >
+                    <span class="toc-item-bar"></span>
+                    <span class="toc-item-text">{{ item.text }}</span>
+                  </button>
+                </div>
+              </div>
+            </ng-container>
+            <ng-template #flatTocListTpl>
+              <button
+                type="button"
+                class="toc-item"
+                *ngFor="let item of visibleTocPanelItems; trackBy: trackTocItem"
+                [class.level-1]="item.level === 1"
+                [class.level-2]="item.level === 2"
+                [class.level-3]="item.level >= 3"
+                [class.active]="item.id === activeTocId"
+                (click)="jumpToHeading(item.id)"
+              >
+                <span class="toc-item-bar"></span>
+                <span class="toc-item-text">{{ item.text }}</span>
+              </button>
+            </ng-template>
+          </div>
+          <div class="toc-panel-foot" *ngIf="isTocVirtualized">
+            <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">顶部</button>
+            <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">定位当前</button>
+            <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">底部</button>
+          </div>
+        </div>
+      </aside>
+
+      <search-minimap
+        #searchMinimapRef
+        [overview]="searchOverview"
+        [scrollRatio]="currentScrollRatio"
+        [viewportRatio]="currentViewportRatio"
+        (jumpToMatch)="onMinimapJumpToMatch($event)"
+        (scrubToRatio)="onMinimapScrubToRatio($event)"
+      ></search-minimap>
+
+      <div
+        #previewContainerRef
+        class="preview-container"
+        [class.has-lightbox]="isLightboxOpen"
+        [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
+      >
+        <ng-container *ngIf="activeDoc; else emptyReaderTpl">
+          <markdown-component
+            #markdownCompRef
+            [markdown]="activeDoc.content"
+            [title]="activeDoc.title"
+            [readonlyNote]="true"
+            [active]="true"
+            [readerMeta]="readerMeta"
+            (tocChange)="onTocChange($event)"
+            (saveToNoteClick)="saveCurrentToNote()"
+            (revealInFinderClick)="revealInFinder()"
+            (reloadFileClick)="reloadCurrent()"
+            (lightboxOpenChange)="onLightboxOpenChange($event)"
+            (searchOverviewChange)="onSearchOverviewChange($event)"
+          ></markdown-component>
+        </ng-container>
+
+        <ng-template #emptyReaderTpl>
+          <div class="reader-empty">
+            <div class="reader-empty-card">
+              <div class="reader-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2h6.8L19 6.7V19.5A2.5 2.5 0 0 1 16.5 22h-9A2.5 2.5 0 0 1 5 19.5v-15Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M14 2v5h5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M8.5 12h7M8.5 15.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="reader-empty-title">Markdown 沉浸式阅读器</div>
+              <div class="reader-empty-desc">将任意 .md 文件拖放到窗口任意位置，或在访达中双击打开；默认只读沉浸阅读，保存到笔记后即可编辑。</div>
+              <button type="button" class="reader-empty-btn" (click)="pickLocalFile()">选择本地 Markdown 文件</button>
+            </div>
+          </div>
+        </ng-template>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部居中悬浮阅读胶囊栏（独立隔离，不影响底层应用状态） -->
+  <div
+    class="reader-dock-wrap"
+    [class.is-hidden]="isDockHidden"
+    (mouseenter)="onDockEnter()"
+    (mouseleave)="onDockLeave()"
+  >
+    <div class="reader-dock">
+      <span
+        class="reader-dock-badge"
+        [popHover]="'阅读器模式默认只读\n保存到笔记后即可编辑'"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="3.25" y="7" width="9.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M5.25 7V5.25a2.75 2.75 0 0 1 5.5 0V7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+        </svg>
+        <span>只读</span>
+      </span>
+
+      <button
+        type="button"
+        class="reader-save-btn"
+        [disabled]="!activeDoc || isSaving"
+        [popHover]="'⌘ + S\n保存到笔记，保存后即可编辑'"
+        (click)="saveCurrentToNote()"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 2.75A1.25 1.25 0 0 1 4.75 1.5h6.5a1.25 1.25 0 0 1 1.25 1.25v11.5L8 11.35l-4.5 2.9V2.75Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+        <span>{{ isSaving ? '保存中…' : '保存到笔记' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="dock-icon-btn"
+        [popHover]="'打开其他本地 Markdown 文件'"
+        (click)="pickLocalFile()"
+        aria-label="打开本地 Markdown"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.25 4.25a1.5 1.5 0 0 1 1.5-1.5h2.6l1.35 1.4h4.55a1.5 1.5 0 0 1 1.5 1.5v6.1a1.5 1.5 0 0 1-1.5 1.5h-8.5a1.5 1.5 0 0 1-1.5-1.5v-7.5Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <span class="dock-divider"></span>
+
+      <!-- 独立本文搜索 -->
+      <div class="reader-search" [class.expanded]="isSearchOpen">
+        <button
+          type="button"
+          class="dock-icon-btn search-trigger"
+          [tabIndex]="isSearchOpen ? -1 : 0"
+          [popHover]="'⌘ + F\n在本文档中搜索'"
+          (click)="openSearch()"
+          aria-label="本文搜索"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7.25" cy="7.25" r="4" fill="none" stroke="currentColor" stroke-width="1.45"/>
+            <path d="m10.2 10.2 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <div class="search-inline-box">
+          <input
+            #readerSearchInputRef
+            type="text"
+            placeholder="搜索本文内容..."
+            [tabIndex]="isSearchOpen ? 0 : -1"
+            (compositionstart)="onSearchCompositionStart()"
+            (compositionend)="onSearchCompositionEnd($event)"
+            (input)="onSearchInput($event)"
+            (keydown)="onSearchKeydown($event)"
+          />
+          <ng-container *ngIf="searchKeyword.trim()">
+            <span class="search-count" [class.no-match]="!isSearchPending && searchTotal === 0">
+              {{ isSearchPending ? '…' : (searchTotal > 0 ? (searchCurrentIndex + 1).toLocaleString('en-US') + '/' + searchTotal.toLocaleString('en-US') : '0/0') }}
+            </span>
+            <button
+              type="button"
+              class="search-step-btn"
+              [disabled]="searchTotal === 0"
+              [popHover]="'⇧ + Enter · 上一处'"
+              (mousedown)="$event.preventDefault()"
+              (click)="stepSearch(-1)"
+              aria-label="上一处匹配"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 7.75 6 4.25l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="search-step-btn"
+              [disabled]="searchTotal === 0"
+              [popHover]="'Enter · 下一处'"
+              (mousedown)="$event.preventDefault()"
+              (click)="stepSearch(1)"
+              aria-label="下一处匹配"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </ng-container>
+          <button
+            type="button"
+            class="search-clear-btn"
+            [tabIndex]="isSearchOpen ? 0 : -1"
+            (mousedown)="$event.preventDefault()"
+            (click)="clearOrCloseSearch()"
+            aria-label="清空或收起搜索"
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <span class="dock-divider"></span>
+
+      <button
+        type="button"
+        class="dock-icon-btn"
+        [class.active]="noteService.readingWidth === 'wide'"
+        [popHover]="noteService.readingWidth === 'wide' ? '当前：宽屏版心（点击切换标准版心）' : '当前：标准版心（点击切换宽屏版心）'"
+        (click)="noteService.toggleReadingWidth()"
+        aria-label="切换阅读版心"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.5 8h11M5.25 5.25 2.5 8l2.75 2.75M10.75 5.25 13.5 8l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="dock-icon-btn reader-exit-btn"
+        [popHover]="'Esc · ' + returnLabel"
+        (click)="returnToApp()"
+        aria-label="返回应用"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.25 4.25 11.75 11.75M11.75 4.25 4.25 11.75" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>

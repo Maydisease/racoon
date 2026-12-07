@@ -1,0 +1,782 @@
+import {ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {CdkContextMenuTrigger} from '@angular/cdk/menu';
+import {CONTENT_MODE, NoteService} from "../note.service";
+import {db, ImageConfigItem, NoteItem} from "../../../share/services/db.service";
+import {MenuDataItem} from "../../../share/components/contextMenu/contextMenu.component";
+import {LIST_BAR_STATUS, LIST_DATA_TYPE, ListBarService} from "./listBar.service";
+import {ActivatedRoute, Router} from "@angular/router";
+import {dialog} from "@tauri-apps/api";
+import {v4} from 'uuid';
+import {HashUtil} from "../../../share/utils/hash.util";
+import {AsyncNoteToMainThreadService} from "../../../share/services/asyncNoteToMainThread.service";
+import {Subscription} from "rxjs";
+import {AppService} from "../../../app.service";
+import {hasBlockingOverlay, isEditableKeyboardEvent} from "../../../share/utils/keyboard.util";
+import {NoteAuditService} from "../audit/note-audit.service";
+import {NoteIndexCollabService} from "../shared/note-index-collab.service";
+import {MarkdownService} from "../../../share/services/markdown.service";
+import {advanceOfflineNoteYjsState} from "../../../share/services/collab";
+import {
+  findBestOriginalMatch,
+  isConflictCopyTitle,
+  stripConflictCopySuffix,
+} from "../../../share/utils/conflict-diff.util";
+import {ConflictMergeResolvePayload} from "../conflictMerge/note-conflict-merge.component";
+
+interface TabListItem {
+  label: string;
+  value: LIST_DATA_TYPE;
+  showCount: boolean;
+  handle: (type: LIST_DATA_TYPE) => void
+}
+
+@Component({
+  selector: 'list-bar',
+  templateUrl: 'listBar.component.html',
+  styleUrls: ['./listBar.component.scss']
+})
+
+export class ListBarComponent implements OnInit, OnDestroy {
+
+  @ViewChild('addNameWrapInputRef') addNameWrapInputRef?: ElementRef<HTMLInputElement>;
+  @ViewChild('listCtxTrigger') listCtxTrigger?: CdkContextMenuTrigger;
+  @ViewChildren('noteItemRef') noteItemRef?: QueryList<ElementRef>;
+
+  private initialRenderLimit = 24;
+  private fullListExpanded = false;
+  private expandTimer: any = null;
+  private cachedSourceList: NoteItem[] | null = null;
+  private cachedInitialSlice: NoteItem[] = [];
+
+  get visibleNoteList(): NoteItem[] {
+    const list = this.noteService.noteList;
+    if (this.fullListExpanded || list.length <= this.initialRenderLimit) {
+      return list;
+    }
+    if (this.cachedSourceList !== list) {
+      this.cachedSourceList = list;
+      this.cachedInitialSlice = list.slice(0, this.initialRenderLimit);
+    }
+    return this.cachedInitialSlice;
+  }
+
+  public contextSelectedNoteItem: NoteItem | null = null;
+  public addNameMode = false;
+  public renameTempNoteId: null | number = null;
+  public renameTempNoteTitle: null | string = null;
+  public titleModifyHash: null | string = null;
+
+  public readonly isConflictCopyTitle = isConflictCopyTitle;
+  public noteConflictModalOpen = false;
+  public noteConflictLoading = false;
+  public noteConflictResolving = false;
+  public noteConflictError = '';
+  public noteConflictCopy: NoteItem | null = null;
+  public noteConflictOrig: NoteItem | null = null;
+  public noteConflictCandidates: NoteItem[] = [];
+  private noteConflictReqSeq = 0;
+
+  onDrawerMouseEnter() {
+    if (this.noteService.isZenMode) {
+      this.noteService.openZenDrawerPeek();
+    }
+  }
+
+  onDrawerMouseLeave() {
+    if (this.noteService.isZenMode && !this.addNameMode && !this.contextSelectedNoteItem && !this.noteConflictModalOpen) {
+      this.noteService.scheduleCloseZenDrawerPeek(220);
+    }
+  }
+
+  public tabsList = [
+    {
+      label: "Note",
+      value: LIST_DATA_TYPE.ALL,
+      showCount: false,
+      handle: () => {
+        this.listBarService.getNoteList();
+        this.router.navigate(['/note'])
+      }
+    },
+    {
+      label: "Trash",
+      value: LIST_DATA_TYPE.DEL,
+      showCount: true,
+      handle: (value: LIST_DATA_TYPE) => {
+        this.listBarService.getNoteList();
+        this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_PREVIEW);
+        this.router.navigate(['/note'])
+      }
+    },
+  ]
+
+  public noteListContextMenuConfig: MenuDataItem[] = [
+    {
+      label: "Move To Trash",
+      iconName: "delete",
+      action: "DELETE_NOTE",
+      handle: async () => {
+        if (!this.contextSelectedNoteItem?.id) return;
+        await this.moveNoteToTrash(this.contextSelectedNoteItem.id);
+      }
+    },
+    {
+      label: "Edit Note Title",
+      iconName: "edit-1",
+      action: "EDIT_TITLE",
+      handle: async () => {
+        this.openRenameTempState();
+      }
+    },
+  ];
+
+  public deleteNoteListContextMenuConfig: MenuDataItem[] = [
+    {
+      label: "Restore",
+      iconName: "reload",
+      action: "RESTORE_NOTE",
+      handle: async () => {
+        const noteId = this.contextSelectedNoteItem!.id!;
+        const restoredNote = await db.get('note', noteId);
+        await db.update('note', noteId, {
+          isDelete: false,
+        });
+        if (restoredNote) {
+          void this.noteAuditService.recordNoteFeedback(restoredNote, 'restored');
+          this.noteIndexCollab.publishRestore({ ...restoredNote, isDelete: false, updateDate: Date.now() });
+        }
+        this.listBarService.getNoteList();
+      }
+    },
+    {
+      label: "Delete Note",
+      iconName: "delete",
+      action: "DELETE_NOTE",
+      handle: async () => {
+        if (!this.contextSelectedNoteItem?.id) return;
+        await this.permanentlyDeleteNote(this.contextSelectedNoteItem.id);
+      }
+    },
+  ]
+
+  private async moveNoteToTrash(noteId: number) {
+    const targetNote = await db.get('note', noteId);
+    if (targetNote) {
+      void this.noteAuditService.recordNoteFeedback(targetNote, 'deleted');
+      if (targetNote.hash) {
+        this.noteIndexCollab.publishTrash(targetNote.hash, targetNote.title);
+      }
+    }
+    this.noteService.deleteNoteItemEvent.emit(noteId);
+    await db.delete('note', noteId);
+    this.appService.unreadEvent.emit();
+    await this.listBarService.getNoteList();
+  }
+
+  private async permanentlyDeleteNote(noteId: number) {
+    const confirm = await dialog.confirm("Are you sure you want to delete this note?", "Tips");
+    if (!confirm) {
+      return;
+    }
+    const noteItem = this.noteService.noteList.find((item) => item.id === noteId);
+    await db.delete('note', noteId, true);
+    if (noteItem) {
+      this.asyncNoteToMainThreadService.delete(noteItem.hash!);
+      if (noteItem.hash) {
+        this.noteIndexCollab.publishPurge(noteItem.hash);
+      }
+    }
+    // 删掉node的浏览记录
+    await this.noteService.deleteNodeVisitByNoteId(noteId);
+    const imageConfigList = await db.getAll('image_config');
+    for (let i = 0; i < imageConfigList.length; i++) {
+      const item = imageConfigList[i];
+      if (item.noteId === noteId && item.id) {
+        await db.delete('image_config', item.id, true);
+      }
+    }
+
+    this.noteService.deleteNoteItemEvent.emit(noteId);
+    this.appService.unreadEvent.emit();
+    await this.listBarService.getNoteList();
+  }
+
+  onNoteItemKeyDown(event: KeyboardEvent, item: NoteItem) {
+    if (event.key !== 'Backspace' && event.key !== 'Delete') {
+      return;
+    }
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.repeat ||
+      this.addNameMode ||
+      this.noteConflictModalOpen ||
+      isEditableKeyboardEvent(event) ||
+      hasBlockingOverlay()
+    ) {
+      return;
+    }
+    if (!item.id) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL) {
+      void this.permanentlyDeleteNote(item.id);
+    } else {
+      void this.moveNoteToTrash(item.id);
+    }
+  }
+
+  get noteItemContextMenus() {
+    return this.listBarService.activeTab === LIST_DATA_TYPE.DEL ? this.deleteNoteListContextMenuConfig : this.noteListContextMenuConfig
+  }
+
+  get isAuditRoute(): boolean {
+    return this.router.url.startsWith('/note/audit');
+  }
+
+  public auditScanning = false;
+  public auditScanDone = 0;
+  public auditScanTotal = 0;
+  public auditCurrentTitle = '';
+  public auditCleanupCount = 0;
+  public auditReviewCount = 0;
+  public auditProtectedCount = 0;
+  public auditScannedCount = 0;
+  public auditUnscannedCount = 0;
+  public auditTotalCount = 0;
+  public auditWorkerRunning = false;
+  public auditWorkerTask = '';
+
+  get auditScanPercent(): number {
+    if (this.auditScanTotal <= 0) return 0;
+    return Math.min(100, Math.round((this.auditScanDone / this.auditScanTotal) * 100));
+  }
+
+  get auditDisplayPercent(): number {
+    if (this.auditScanning) {
+      return this.auditScanPercent;
+    }
+    if (this.auditTotalCount <= 0) return 0;
+    return Math.min(100, Math.round((this.auditScannedCount / this.auditTotalCount) * 100));
+  }
+
+  openAuditTab() {
+    if (this.isAuditRoute) {
+      return;
+    }
+    void this.router.navigate(['/note/audit']);
+  }
+
+  quickStartAuditScan(event: MouseEvent) {
+    event.stopPropagation();
+    void this.noteAuditService.startScan({force: false});
+  }
+
+  stopAuditScan(event: MouseEvent) {
+    event.stopPropagation();
+    void this.noteAuditService.cancelScan();
+  }
+
+  changeTabTypeHandle(item: TabListItem) {
+
+    if (!this.isAuditRoute && this.listBarService.activeTab === item.value) {
+      return;
+    }
+
+    this.listBarService.activeTab = item.value;
+    item.handle(item.value);
+  }
+
+  openRenameTempState(id = this.contextSelectedNoteItem!.id!, title = this.contextSelectedNoteItem!.title!) {
+    this.renameTempNoteId = id;
+    this.renameTempNoteTitle = title;
+    this.addNameMode = true;
+    const element = this.addNameWrapInputRef?.nativeElement as HTMLInputElement;
+    element.value = title;
+    this.titleModifyHash = title;
+    element.focus();
+  }
+
+
+  constructor(
+    public router: Router,
+    public appService: AppService,
+    public activeRoute: ActivatedRoute,
+    public noteService: NoteService,
+    public listBarService: ListBarService,
+    public asyncNoteToMainThreadService: AsyncNoteToMainThreadService,
+    private noteAuditService: NoteAuditService,
+    private noteIndexCollab: NoteIndexCollabService,
+    private markdownService: MarkdownService,
+    private cdr: ChangeDetectorRef,
+  ) {
+  }
+
+  addNameSubmitHandle() {
+    if (!this.addNameWrapInputRef) {
+      return;
+    }
+    this.addNameWrapInputRef.nativeElement.blur();
+  }
+
+  public addNoteHandle() {
+
+    if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL) {
+      this.changeTabTypeHandle(this.tabsList[0]);
+    }
+
+    this.renameTempNoteId = null;
+    this.renameTempNoteTitle = null;
+    this.addNameWrapInputRef!.nativeElement.value = '';
+
+    if (this.addNameMode) {
+      this.addNameMode = false;
+      return;
+    } else {
+      this.addNameMode = true;
+    }
+
+    if (this.addNameWrapInputRef) {
+      setTimeout(() => {
+        this.addNameWrapInputRef!.nativeElement.focus();
+      }, 100)
+    }
+
+  }
+
+  addNameUpdateHandle($event: Event) {
+
+    if (!this.addNameWrapInputRef) {
+      return;
+    }
+
+    const value = this.addNameWrapInputRef.nativeElement.value;
+    this.addNameMode = false;
+    this.contextSelectedNoteItem = null;
+
+    if (value && value.length > 0) {
+      const time = new Date().getTime();
+      db.createTable(() => {
+
+        // 编辑模式
+        if (this.renameTempNoteId) {
+
+          // 未做任何修改时，跳出
+          if (this.titleModifyHash === value) {
+            return;
+          }
+
+          const renamedId = this.renameTempNoteId;
+          db.update('note', renamedId, {
+            title: value,
+            updateDate: time,
+          }).then(async (response) => {
+            this.noteService.noteTitleUpdatedEvent.emit({id: renamedId, title: value, updateDate: time});
+            const noteList = await this.listBarService.getNoteList();
+            const noteItem = noteList.noteList.find((item) => item.id === (response as NoteItem).id);
+            if (noteItem) {
+              this.asyncNoteToMainThreadService.update(noteItem);
+              this.noteIndexCollab.publishUpsert(noteItem, false);
+            }
+            this.addNameWrapInputRef!.nativeElement.value = '';
+            this.renameTempNoteId = null;
+            this.renameTempNoteTitle = null;
+          })
+          return;
+        }
+
+        // 添加模式
+        db.add('note', {
+          title: value,
+          content: '',
+          createDate: time,
+          updateDate: time,
+          contentHash: '',
+          hash: HashUtil.create(),
+          // hash: UUID(),
+        }, async (response) => {
+          this.asyncNoteToMainThreadService.add(response);
+          if (response) {
+            this.noteIndexCollab.publishUpsert(response, true);
+          }
+          const {firstNoteItem} = await this.listBarService.getNoteList();
+          this.addNameWrapInputRef!.nativeElement.value = '';
+          if (firstNoteItem && firstNoteItem.id) {
+            this.router.navigate(['/note', firstNoteItem.id], {
+              state: {
+                isContentEdit: true
+              },
+              queryParams: {
+                isContentPreview: 1
+              }
+            })
+          }
+        });
+      })
+    } else {
+      this.renameTempNoteId = null;
+      this.renameTempNoteTitle = null;
+    }
+
+  }
+
+
+  nodeListChangeEventSubscribe: Subscription | undefined;
+  private auditSubs = new Subscription();
+  private auditInitTimer: any = null;
+
+  ngOnInit() {
+    db.createTable(async () => {
+      await this.listBarService.getNoteList();
+      if (!this.fullListExpanded && this.noteService.noteList.length > this.initialRenderLimit) {
+        this.expandTimer = setTimeout(() => {
+          this.fullListExpanded = true;
+          this.cdr.markForCheck();
+        }, 48);
+      }
+    });
+    this.nodeListChangeEventSubscribe = this.noteService.nodeListChangeEvent.subscribe(() => {
+      this.fullListExpanded = true;
+      this.listBarService.getNoteList();
+    });
+    this.auditSubs.add(
+      this.noteAuditService.scanning$.subscribe((s) => {
+        this.auditScanning = s;
+        this.cdr.markForCheck();
+      })
+    );
+    this.auditSubs.add(
+      this.noteAuditService.scanProgress$.subscribe((p) => {
+        this.auditScanDone = p?.done || 0;
+        this.auditScanTotal = p?.total || 0;
+        this.auditCurrentTitle = p?.currentTitle || '';
+        this.cdr.markForCheck();
+      })
+    );
+    this.auditSubs.add(
+      this.noteAuditService.entries$.subscribe((list) => {
+        let cleanup = 0;
+        let review = 0;
+        let prot = 0;
+        let unscanned = 0;
+        for (const e of list) {
+          if (e.tier === 'cleanup') cleanup++;
+          else if (e.tier === 'review') review++;
+          else if (e.tier === 'protected') prot++;
+          else if (e.tier === 'unscanned') unscanned++;
+        }
+        this.auditTotalCount = list.length;
+        this.auditCleanupCount = cleanup;
+        this.auditReviewCount = review;
+        this.auditProtectedCount = prot;
+        this.auditUnscannedCount = unscanned;
+        this.auditScannedCount = Math.max(0, list.length - unscanned);
+        this.cdr.markForCheck();
+      })
+    );
+    this.auditSubs.add(
+      this.noteAuditService.workerStatus$.subscribe((st) => {
+        this.auditWorkerRunning = !!st?.running;
+        this.auditWorkerTask = st?.currentTask || '';
+        this.cdr.markForCheck();
+      })
+    );
+    this.auditSubs.add(
+      this.noteService.requestOpenConflictMergeEvent.subscribe((note) => {
+        if (note?.id) {
+          void this.openNoteConflictDiff(note);
+        }
+      })
+    );
+    this.auditInitTimer = setTimeout(() => {
+      void this.noteAuditService.ensureInitialized();
+    }, 650);
+  }
+
+  ngOnDestroy() {
+    if (this.expandTimer) {
+      clearTimeout(this.expandTimer);
+      this.expandTimer = null;
+    }
+    if (this.auditInitTimer) {
+      clearTimeout(this.auditInitTimer);
+      this.auditInitTimer = null;
+    }
+    this.auditSubs.unsubscribe();
+    this.nodeListChangeEventSubscribe?.unsubscribe();
+  }
+
+  menuPanelCloseEventHandle() {
+    setTimeout(() => {
+      if (!this.addNameMode) {
+        this.contextSelectedNoteItem = null;
+      }
+    }, 0)
+  }
+
+  noteListItemContextMenuHandle(item: NoteItem, event: MouseEvent) {
+    this.contextSelectedNoteItem = item;
+    this.cdr.detectChanges();
+    this.listCtxTrigger?._openOnContextMenu(event);
+  }
+
+  getCurrentTime() {
+    return Date.now()
+  }
+
+  trackByNoteId(_index: number, item: NoteItem) {
+    return item.id;
+  }
+
+  noteItemClickHandle(item: NoteItem) {
+    if (item.id && location.href.indexOf(`#/note/${item.id}`) == -1) {
+      // 如果是激活了垃圾篓面板的话，那么将不进行下面的更新note操作
+      if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL) {
+        return;
+      }
+      this.noteService.updateNoteVisitDate(item.id);
+    }
+  }
+
+  async cleanTrashHandle() {
+    let getNoteList = await this.listBarService.getNoteList();
+    const deleteList = getNoteList.noteList.filter((note) => {
+      return note.isDelete
+    });
+
+    const deleteNotePromiseTask: Promise<unknown>[] = [];
+
+    deleteList.forEach((note) => {
+      if (note.id) {
+        if (note.hash) {
+          this.noteIndexCollab.publishPurge(note.hash);
+        }
+        deleteNotePromiseTask.push(db.delete('note', note.id, true));
+        deleteNotePromiseTask.push(db.delete('note_visits', note.id, true));
+      }
+    });
+
+    Promise.all(deleteNotePromiseTask).then(() => {
+      this.listBarService.getNoteList();
+    })
+  }
+
+  public async openNoteConflictDiff(note: NoteItem) {
+    if (!note?.id) return;
+    const seq = ++this.noteConflictReqSeq;
+    this.noteConflictModalOpen = true;
+    this.noteConflictLoading = true;
+    this.noteConflictResolving = false;
+    this.noteConflictError = '';
+    this.noteConflictCopy = note;
+    this.noteConflictOrig = null;
+    this.noteConflictCandidates = [];
+    this.cdr.markForCheck();
+
+    try {
+      const [loadedCopy, allSummaries] = await Promise.all([
+        db.get('note', note.id),
+        db.getAllNoteSummaries(),
+      ]);
+      const fullCopy = loadedCopy || note;
+      const nonDeleted = allSummaries.filter((n) => !n.isDelete);
+      const baseTitle = stripConflictCopySuffix(fullCopy.title || '').toLowerCase();
+
+      const candidates = nonDeleted
+        .filter((n) => n.id !== fullCopy.id && !isConflictCopyTitle(n.title))
+        .sort((a, b) => {
+          const aMatch = String(a.title || '').trim().toLowerCase() === baseTitle ? 1 : 0;
+          const bMatch = String(b.title || '').trim().toLowerCase() === baseTitle ? 1 : 0;
+          if (aMatch !== bMatch) return bMatch - aMatch;
+          return (b.updateDate || b.createDate || 0) - (a.updateDate || a.createDate || 0);
+        });
+
+      const matchedOrigSummary = findBestOriginalMatch(fullCopy, nonDeleted, {
+        getTitle: (n) => n.title,
+        getId: (n) => n.id,
+        getUpdatedAt: (n) => n.updateDate || n.createDate || 0,
+        allowPrefixFallback: false,
+      });
+
+      let fullOrig: NoteItem | null = null;
+      if (matchedOrigSummary?.id) {
+        fullOrig = (await db.get('note', matchedOrigSummary.id)) || matchedOrigSummary;
+      }
+
+      if (seq !== this.noteConflictReqSeq || !this.noteConflictModalOpen) {
+        return;
+      }
+
+      this.noteConflictCopy = fullCopy;
+      this.noteConflictOrig = fullOrig;
+      this.noteConflictCandidates = candidates;
+    } catch (err: any) {
+      if (seq !== this.noteConflictReqSeq || !this.noteConflictModalOpen) {
+        return;
+      }
+      this.noteConflictError = err?.message || '加载冲突差异失败';
+    } finally {
+      if (seq === this.noteConflictReqSeq) {
+        this.noteConflictLoading = false;
+        this.cdr.markForCheck();
+      }
+    }
+  }
+
+  public async onSelectConflictOriginal(origId: number) {
+    if (!origId || !this.noteConflictModalOpen) return;
+    const seq = ++this.noteConflictReqSeq;
+    this.noteConflictLoading = true;
+    this.noteConflictError = '';
+    this.cdr.markForCheck();
+    try {
+      const fullOrig = await db.get('note', origId);
+      if (seq !== this.noteConflictReqSeq || !this.noteConflictModalOpen) {
+        return;
+      }
+      if (fullOrig) {
+        this.noteConflictOrig = fullOrig;
+      }
+    } catch (err: any) {
+      if (seq === this.noteConflictReqSeq) {
+        this.noteConflictError = err?.message || '切换对比原件失败';
+      }
+    } finally {
+      if (seq === this.noteConflictReqSeq) {
+        this.noteConflictLoading = false;
+        this.cdr.markForCheck();
+      }
+    }
+  }
+
+  public closeNoteConflictDiff() {
+    if (this.noteConflictResolving) return;
+    this.noteConflictReqSeq++;
+    this.noteConflictModalOpen = false;
+    this.noteConflictLoading = false;
+    this.noteConflictError = '';
+    this.noteConflictCopy = null;
+    this.noteConflictOrig = null;
+    this.noteConflictCandidates = [];
+    this.cdr.markForCheck();
+  }
+
+  public async onResolveConflictMerge(req: ConflictMergeResolvePayload) {
+    if (this.noteConflictResolving || !req?.copyNote?.id) {
+      return;
+    }
+    const copyNote = req.copyNote;
+    const origNote = req.targetOrig;
+
+    this.noteConflictResolving = true;
+    this.noteConflictError = '';
+    this.cdr.markForCheck();
+
+    try {
+      const now = Date.now();
+      if (req.action === 'promote_copy') {
+        const cleanTitle = stripConflictCopySuffix(copyNote.title || '') || '未命名笔记';
+        const content = copyNote.content || '';
+        const yjsStateB64 = advanceOfflineNoteYjsState(
+          copyNote.yjsStateB64,
+          copyNote.title || '',
+          content,
+          cleanTitle,
+          content,
+        );
+        const payload: Partial<NoteItem> = {
+          title: cleanTitle,
+          updateDate: now,
+          yjsStateB64,
+        };
+        if (!copyNote.hash || !copyNote.hash.trim()) {
+          payload.hash = HashUtil.create();
+        }
+        await db.update('note', copyNote.id!, payload);
+        const updatedCopy: NoteItem = {
+          ...copyNote,
+          ...payload,
+          title: cleanTitle,
+        };
+        this.asyncNoteToMainThreadService.update(updatedCopy);
+        await this.noteService.setByIdNoteItem(copyNote.id!, payload);
+        this.noteService.noteTitleUpdatedEvent.emit({
+          id: copyNote.id!,
+          title: cleanTitle,
+          updateDate: now,
+        });
+        this.noteIndexCollab.publishUpsert(updatedCopy, true);
+
+        this.noteConflictModalOpen = false;
+        this.noteConflictCopy = null;
+        this.noteConflictOrig = null;
+        this.noteConflictCandidates = [];
+        return;
+      }
+
+      if (req.action === 'apply_merge' && origNote?.id) {
+        const content = req.mergedContent ?? '';
+        const {desc, thumbHash} = await this.markdownService.getInfo(content);
+        const curTitle = origNote.title || '';
+        const prevContent = origNote.content || '';
+        const yjsStateB64 = advanceOfflineNoteYjsState(
+          origNote.yjsStateB64,
+          curTitle,
+          prevContent,
+          curTitle,
+          content,
+        );
+
+        const payload: Partial<NoteItem> = {
+          content,
+          contentHash: HashUtil.get(content),
+          desc: desc || '',
+          thumbHash: thumbHash || '',
+          updateDate: now,
+          yjsStateB64,
+        };
+        if (!origNote.hash || !origNote.hash.trim()) {
+          payload.hash = HashUtil.create();
+        }
+
+        await db.update('note', origNote.id, payload);
+        const updatedOrig: NoteItem = {
+          ...origNote,
+          ...payload,
+          content,
+        };
+        this.asyncNoteToMainThreadService.update(updatedOrig);
+        await this.noteService.setByIdNoteItem(origNote.id, payload);
+        this.noteIndexCollab.publishUpsert(updatedOrig, true);
+      }
+
+      await this.moveNoteToTrash(copyNote.id!);
+
+      this.noteConflictModalOpen = false;
+      this.noteConflictCopy = null;
+      this.noteConflictOrig = null;
+      this.noteConflictCandidates = [];
+
+      if (req.action === 'apply_merge' && origNote?.id) {
+        const currentPath = this.router.url.split('?')[0];
+        if (currentPath === `/note/${origNote.id}`) {
+          await this.router.navigate(['/note'], {skipLocationChange: true});
+        }
+        await this.router.navigate(['/note', origNote.id], {
+          queryParams: {isContentPreview: 1},
+        });
+      }
+    } catch (err: any) {
+      this.noteConflictError = err?.message || '处理冲突副本失败，请稍后重试';
+    } finally {
+      this.noteConflictResolving = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  protected readonly LIST_BAR_STATUS = LIST_BAR_STATUS;
+  protected readonly LIST_DATA_TYPE = LIST_DATA_TYPE;
+}

@@ -1,0 +1,28 @@
+import {NgModule} from '@angular/core';
+import {CommonModule} from '@angular/common';
+import {FormsModule} from '@angular/forms';
+import {RouterModule, Routes} from '@angular/router';
+import {DragDropModule} from '@angular/cdk/drag-drop';
+import {CdkContextMenuTrigger} from '@angular/cdk/menu';
+import {ShareModule} from '../../share/share.module';
+import {BookmarkComponent} from './bookmark.component';
+
+const routes: Routes = [
+  {
+    path: '',
+    component: BookmarkComponent,
+  },
+];
+
+@NgModule({
+  declarations: [BookmarkComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DragDropModule,
+    CdkContextMenuTrigger,
+    ShareModule,
+    RouterModule.forChild(routes),
+  ],
+})
+export class BookmarkModule {}

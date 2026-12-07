@@ -1,0 +1,49 @@
+<div class="table">
+  <div class="head">
+    @for (column of columns; track column.dataIndex) {
+      <div class="column">{{ column.title }}</div>
+    }
+    <div class="column">Action</div>
+  </div>
+  <div class="body" disable-mouse-move-event>
+    <div class="wrap">
+      @for (item of dataSource; track $index) {
+        <div class="row">
+          @for (column of columns; track $index) {
+            <div class="column">
+              {{ item[column.dataIndex] }}
+            </div>
+          }
+          <div class="column action">
+            @for (action of actions; track $index) {
+              @if (action.secTip) {
+                <span
+                  [popConfirm]="action.secTip"
+                  (confirmHandle)="confirmHandle(action.handle, item)"
+                >
+                  @if (action.icon){
+                    <easy-icon [size]="16" color="RGBA(83, 155, 245, .5)" [type]="action.icon" />
+                  } @else {
+                    {{ action.label }}
+                  }
+                </span>
+              } @else {
+                <span
+                  (click)="confirmHandle(action.handle, item)"
+                >
+                  @if (action.icon){
+                    <easy-icon [type]="action.icon" />
+                  } @else {
+                    {{ action.label }}
+                  }
+                </span>
+              }
+            }
+          </div>
+
+        </div>
+      }
+    </div>
+  </div>
+</div>
+

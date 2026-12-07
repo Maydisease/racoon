@@ -1,0 +1,98 @@
+:host {
+  display: contents;
+  font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
+
+  .module-transform-page-container {
+    width: 100%;
+    height: 100%;
+    padding-left: 260px;
+    display: flex;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: #1E1F22;
+    position: relative;
+
+    .main-top-drag {
+      position: absolute;
+      top: 0;
+      left: 260px;
+      right: 0;
+      height: 28px;
+      z-index: 5;
+    }
+
+    .sidebar {
+      width: 260px;
+      min-width: 260px;
+      height: 100%;
+      box-sizing: border-box;
+      background: #23252A;
+      border-right: 1px solid rgba(255, 255, 255, .065);
+      display: flex;
+      flex-direction: column;
+      position: absolute;
+      left: 0;
+      top: 0;
+
+      .sidebar-drag {
+        height: 28px;
+        flex-shrink: 0;
+      }
+
+      .list {
+        flex: 1;
+        padding-top: 2px;
+        box-sizing: border-box;
+
+        .item {
+          width: calc(100% - 20px);
+          margin: 0 10px 0 10px;
+          padding: 0 10px 0 18px;
+          height: 30px;
+          display: flex;
+          position: relative;
+          cursor: pointer;
+          overflow: hidden;
+          border-radius: 3px;
+          box-sizing: border-box;
+          align-items: center;
+          color: #999;
+
+          &:not(.active):hover {
+            color: #CCC;
+          }
+
+          &:before {
+            content: "";
+            width: 8px;
+            height: 100%;
+            position: absolute;
+            left: 0;
+            top: 0;
+            transition: all, .2s;
+            overflow: hidden;
+            background: #2E51BC;
+            transform: translateX(-220%) rotateZ(45deg);
+          }
+
+          &.active {
+            color: #FFF;
+            background: RGBA(255, 255, 255, .1);
+
+            &:before {
+              transform: translateX(0) rotateZ(0);
+              background: #2E51BC;
+            }
+          }
+        }
+      }
+    }
+
+    .main {
+      width: 100%;
+      background: #1E1F22;
+    }
+  }
+
+
+}

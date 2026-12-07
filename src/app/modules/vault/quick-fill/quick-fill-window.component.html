@@ -1,0 +1,234 @@
+<canvas #genieCanvas class="qf-genie-canvas" [class.is-active]="warping" aria-hidden="true"></canvas>
+<div
+  class="qf-glass"
+  #cardRoot
+  [ngStyle]="glassCssVars"
+  [class.is-browser]="isBrowserMode"
+  [class.is-locked]="!isUnlocked"
+  [class.is-warping]="warping"
+  [class.is-spring-in]="springAnim === 'in'"
+  [class.is-spring-out]="springAnim === 'out'"
+>
+  <div class="qf-grain-layer" aria-hidden="true"></div>
+  <!-- Top Bar -->
+  <div class="qf-head" data-tauri-drag-region>
+    @if (isUnlocked) {
+      <div class="qf-search-wrap">
+        <vault-icon name="search" [size]="14" class="qf-search-ico"/>
+        <input
+          #searchInput
+          class="qf-search-input"
+          type="text"
+          [ngModel]="query"
+          (ngModelChange)="onQueryChange($event)"
+          [placeholder]="isBrowserMode ? '搜索账号…' : '搜索密码库账号…'"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        @if (query) {
+          <button type="button" class="qf-clear-btn" (click)="onQueryChange('')" title="清空">×</button>
+        }
+      </div>
+    } @else {
+      <div class="qf-lock-head" data-tauri-drag-region>
+        <vault-icon name="lock" [size]="13" class="qf-lock-ico"/>
+        <span>Racoon 密码库</span>
+      </div>
+    }
+
+    @if (targetLabel) {
+      <div class="qf-target-meta" [class.has-host]="!!context?.target?.page_host" [title]="context?.target?.page_url || targetLabel">
+        <span class="dot"></span>
+        <span class="txt">{{ targetLabel }}</span>
+      </div>
+    }
+  </div>
+
+  <!-- Error / Toast -->
+  @if (error) {
+    <div class="qf-banner is-error" role="alert">
+      <vault-icon name="alert" [size]="13"/>
+      <span>{{ error }}</span>
+    </div>
+  } @else if (toast) {
+    <div class="qf-banner is-info" role="status">
+      <span>{{ toast }}</span>
+    </div>
+  }
+
+  <!-- Body -->
+  @if (loading && !context) {
+    <div class="qf-empty">正在读取密码库…</div>
+  } @else if (!isInitialized) {
+    <div class="qf-locked-body">
+      <div class="qf-lock-title">尚未初始化密码库</div>
+      <div class="qf-lock-desc">请先打开 Racoon 主窗口创建主密码。</div>
+      <button type="button" class="qf-btn" (click)="dismiss(true)">关闭</button>
+    </div>
+  } @else if (!isUnlocked) {
+    <div class="qf-locked-body">
+      <div class="qf-lock-title">密码库已锁定</div>
+      <div class="qf-lock-desc">验证指纹或主密码后即可自动填充当前站点账号。</div>
+
+      @if (context?.status?.touch_id_enabled && context?.status?.touch_id_available) {
+        <button
+          type="button"
+          class="qf-btn primary touch-id-btn"
+          [disabled]="touchIdPrompting || unlocking"
+          (click)="unlockWithTouchId()"
+        >
+          <vault-icon name="fingerprint" [size]="15"/>
+          <span>{{ touchIdPrompting ? '等待 Touch ID…' : '使用 Touch ID 解锁' }}</span>
+        </button>
+      }
+
+      <form class="qf-pw-form" (ngSubmit)="unlockWithPassword()">
+        <vault-secret-input
+          placeholder="或输入主密码按回车"
+          [(value)]="masterPassword"
+          (enter)="unlockWithPassword()"
+        />
+        <button type="submit" class="qf-btn" [disabled]="unlocking || !masterPassword.trim()">
+          {{ unlocking ? '解锁中…' : '解锁' }}
+        </button>
+      </form>
+    </div>
+  } @else {
+    @if (!isBrowserMode && context && !context.accessibility_trusted) {
+      <div class="qf-ax-banner">
+        <div class="qf-ax-text">
+          <strong>桌面自动键入需要「辅助功能」权限</strong>
+          <span>网页登录请用 Chrome 扩展（免权限），桌面软件可前往授权。</span>
+        </div>
+        <div class="qf-ax-actions">
+          <button type="button" class="qf-btn primary sm" (click)="requestAccessibility()">授权</button>
+          <button type="button" class="qf-btn sm" (click)="recheckAccessibility()">刷新</button>
+        </div>
+      </div>
+    }
+
+    <!-- Flat List -->
+    <div class="qf-list" #listWrap>
+      @if (!filteredItems.length) {
+        <div class="qf-empty">
+          @if (query) {
+            <span>未找到匹配「{{ query }}」的账号</span>
+          } @else if (isBrowserMode) {
+            <div class="qf-empty-title">当前站点暂无匹配账号</div>
+            <div class="qf-empty-sub">可在上方搜索，或展开全部账号</div>
+            @if (totalCount > 0) {
+              <button type="button" class="qf-btn sm empty-btn" (click)="toggleShowAll()">
+                显示全部 ({{ totalCount }})
+              </button>
+            }
+          } @else {
+            <span>密码库暂无可用条目</span>
+          }
+        </div>
+      } @else {
+        @for (item of filteredItems; track item.id; let i = $index) {
+          <div
+            class="qf-row"
+            [class.is-active]="i === activeIndex"
+            (mouseenter)="activeIndex = i"
+            (click)="executeFill(item, defaultFillMode)"
+          >
+            <div class="qf-avatar" [ngClass]="toneClass(item)">
+              {{ monogram(item) }}
+            </div>
+
+            <div class="qf-meta">
+              <div class="qf-title-line">
+                <span class="qf-title">{{ item.title || '未命名账号' }}</span>
+                @if (item.match_score > 0 && (showAll || query || !isBrowserMode)) {
+                  <span class="qf-match-dot" title="当前站点匹配"></span>
+                }
+                @if (item.has_totp) {
+                  <span class="qf-totp-tag">2FA</span>
+                }
+              </div>
+              <div class="qf-sub-line">
+                <span class="qf-user">{{ item.username || '（无用户名）' }}</span>
+                @if (item.host && (!isBrowserMode || showAll || query)) {
+                  <span class="qf-sep">·</span>
+                  <span class="qf-host">{{ item.host }}</span>
+                }
+              </div>
+            </div>
+
+            <div class="qf-row-actions" (click)="$event.stopPropagation()">
+              @if (canDirectFill) {
+                @if (item.has_totp && defaultFillMode !== 'totp') {
+                  <button
+                    type="button"
+                    class="qf-action-subtle"
+                    [disabled]="busy"
+                    (click)="executeFill(item, 'totp')"
+                    title="填入 2FA 验证码 (⇧⌘↵)"
+                  >2FA</button>
+                }
+                @if (!isBrowserMode && item.has_password) {
+                  <button
+                    type="button"
+                    class="qf-action-subtle"
+                    [disabled]="busy"
+                    (click)="executeFill(item, 'password')"
+                    title="仅填入密码 (⌘↵)"
+                  >仅密码</button>
+                }
+                <button
+                  type="button"
+                  class="qf-action-fill"
+                  [disabled]="busy"
+                  (click)="executeFill(item, defaultFillMode)"
+                  title="填入 (↵)"
+                >
+                  @if (willPromptTouchIdOnFill) {
+                    <vault-icon name="fingerprint" [size]="12"/>
+                  }
+                  <span>{{ defaultFillMode === 'totp' ? '填码' : '填入' }}</span>
+                </button>
+              } @else {
+                @if (item.username) {
+                  <button type="button" class="qf-action-subtle" (click)="copyFallback(item, 'username', $event)">账号</button>
+                }
+                @if (item.has_password) {
+                  <button type="button" class="qf-action-fill" (click)="copyFallback(item, 'password', $event)">复制密码</button>
+                }
+              }
+            </div>
+          </div>
+        }
+      }
+    </div>
+
+    <!-- Minimal Flat Footer -->
+    <div class="qf-foot">
+      @if (isBrowserMode) {
+        <div class="qf-foot-left">
+          @if (!query && totalCount > matchedCount) {
+            <button type="button" class="qf-link-btn" (click)="toggleShowAll()">
+              {{ showAll ? (matchedCount > 0 ? '仅看当前站点 (' + matchedCount + ')' : '收起全部') : '全部账号 · ' + totalCount }}
+            </button>
+          } @else {
+            <span class="qf-hint"><kbd>↵</kbd> 填入 · <kbd>Esc</kbd> 关闭</span>
+          }
+        </div>
+      } @else {
+        <div class="qf-keys">
+          <span><kbd>↑↓</kbd> 选择</span>
+          <span><kbd>↵</kbd> 填入</span>
+          <span><kbd>⌘↵</kbd> 仅密码</span>
+          <span><kbd>Esc</kbd> 关闭</span>
+        </div>
+      }
+
+      @if (willPromptTouchIdOnFill) {
+        <div class="qf-shield" title="填入前需 Touch ID 确认">
+          <vault-icon name="fingerprint" [size]="11"/>
+          <span>Touch ID</span>
+        </div>
+      }
+    </div>
+  }
+</div>

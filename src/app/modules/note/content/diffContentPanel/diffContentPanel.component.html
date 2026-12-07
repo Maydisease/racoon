@@ -1,0 +1,54 @@
+<div class="easy-component-diff-content-panel">
+
+  <div class="info">
+    <span class="title">{{ noteItem?.title | sub: 30 }}</span>
+    <span class="hash">{{ noteItem?.hash }}</span>
+    <span class="spacer"></span>
+    <easy-icon (click)="closeEvent.emit()" type="close" [size]="18"/>
+  </div>
+
+  @if (dataState === DATA_STATE.EXIST) {
+    <div class="table-list">
+      <div class="head">
+        <div class="row">
+
+          <div class="col" style="width: 320px">Title</div>
+          <div class="col" style="width: 160px">Hash</div>
+          <div class="col" style="width: 100px">Similar</div>
+        </div>
+      </div>
+      <div class="body">
+        @for (item of diffList; track item.hash) {
+          <div class="row">
+            <div
+              class="v-bg"
+              [style.transform]="'translateX(' + (-100+item.score) + '%)'"
+              [class.score-65]="item.score >= 65 && item.score < 80"
+              [class.score-80]="item.score >= 80 && item.score < 100"
+              [class.score-100]="item.score === 100"
+            ></div>
+            <div class="col" style="width: 320px">
+              <span class="link" (click)="goToHandle(item.id)">{{ item.title | sub: 30 }}</span>
+            </div>
+            <div class="col" style="width: 160px"><span>{{ item.hash }}</span></div>
+            <div class="col" style="width: 100px"><span>{{ item.score }}%</span></div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (dataState === DATA_STATE.EMPTY) {
+    <div class="empty">
+      No similar log entries found in the existing list.
+    </div>
+  }
+
+  @if (dataState === DATA_STATE.INIT) {
+    <div class="empty">
+      loading...
+    </div>
+  }
+
+
+</div>
