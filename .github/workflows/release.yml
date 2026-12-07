@@ -21,7 +21,7 @@ permissions:
 jobs:
   build-and-publish-macos:
     name: macOS Apple Silicon (aarch64)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 45
 
     steps:
