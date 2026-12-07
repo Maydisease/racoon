@@ -87,9 +87,7 @@ jobs:
           mkdir -p "${OUT_DIR}"
 
           APP_DIR="src-tauri/target/release/bundle/macos"
-          DMG_DIR="src-tauri/target/release/bundle/dmg"
           TAR_NAME="racoon-darwin-aarch64.app.tar.gz"
-          DMG_SRC=$(ls "${DMG_DIR}"/*.dmg | head -n 1)
           DMG_NAME="racoon_${RELEASE_VERSION}_aarch64.dmg"
 
           # Bind Info.plist & bundle identifier with clean ad-hoc signature before archiving
@@ -98,7 +96,19 @@ jobs:
 
           # Package racoon.app preserving symlinks, permissions & macOS bundle layout
           COPYFILE_DISABLE=1 /usr/bin/tar -C "${APP_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" racoon.app
-          cp "${DMG_SRC}" "${OUT_DIR}/${DMG_NAME}"
+
+          # Rebuild DMG from the freshly signed racoon.app so DMG & .app.tar.gz carry identical signatures
+          DMG_STAGE="${RUNNER_TEMP}/racoon-dmg-stage"
+          rm -rf "${DMG_STAGE}"
+          mkdir -p "${DMG_STAGE}"
+          /usr/bin/ditto "${APP_DIR}/racoon.app" "${DMG_STAGE}/racoon.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          /usr/bin/hdiutil create \
+            -volname "Racoon ${RELEASE_VERSION}" \
+            -srcfolder "${DMG_STAGE}" \
+            -ov -format UDZO \
+            "${OUT_DIR}/${DMG_NAME}"
+          rm -rf "${DMG_STAGE}"
 
           # Build release notes from git log since previous tag if not provided manually
           if [ -n "${RELEASE_NOTES_INPUT}" ]; then

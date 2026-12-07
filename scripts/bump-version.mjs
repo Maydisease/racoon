@@ -30,6 +30,7 @@ replaceInFile('cloud/web-shell/app.js', /serverVersion:\s*'[^']+'/, `serverVersi
 replaceInFile('cloud/web-shell/sw.js', /Service Worker \(v[^)]+\)/, `Service Worker (v${raw})`);
 replaceInFile('cloud/web-shell/sw.js', /const SHELL_CACHE = 'racoon-pwa-shell-v[^']+';/, `const SHELL_CACHE = 'racoon-pwa-shell-v${raw}';`);
 replaceInFile('src-tauri/src/services/cloud_sync/mod.rs', /pub const BUNDLED_CLOUD_VERSION: &str = "[^"]+";/, `pub const BUNDLED_CLOUD_VERSION: &str = "${raw}";`);
+replaceInFile('src/app/share/app-version.ts', /export const APP_VERSION = '[^']+';/, `export const APP_VERSION = '${raw}';`);
 
-console.log(`\nAll 7 version files synced to v${raw}!`);
+console.log(`\nAll version files synced to v${raw}!`);
 console.log(`Next:\n  git commit -am "chore: release v${raw}" && git tag v${raw} && git push origin main --tags`);

@@ -123,6 +123,15 @@
       opacity: 1;
     }
   }
+
+  .tab-update-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #38BDF8;
+    box-shadow: 0 0 6px rgba(56, 189, 248, .65);
+    display: inline-block;
+  }
 }
 
 .set-top-spacer {
@@ -301,12 +310,21 @@
   padding: 26px 36px 48px;
   box-sizing: border-box;
   @include custom-scrollbar();
+
+  &.about-mode {
+    padding: 34px 36px 52px;
+    background: radial-gradient(720px 320px at 50% 0%, rgba(59, 130, 246, .055) 0%, rgba(27, 29, 34, 0) 72%);
+  }
 }
 
 .set-content-inner {
   max-width: 780px;
   width: 100%;
   margin: 0 auto;
+
+  &.about-inner {
+    max-width: 680px;
+  }
 }
 
 .set-crumb-head {

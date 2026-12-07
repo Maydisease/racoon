@@ -10,7 +10,7 @@ import {NoteAuditService} from '../note/audit/note-audit.service';
 import {CloudSyncApi} from './cloudSync/cloud-sync.api';
 import {AppUpdaterService} from './updater/app-updater.service';
 
-export type SettingModuleKey = 'common' | 'note' | 'whiteboard' | 'vault';
+export type SettingModuleKey = 'common' | 'note' | 'whiteboard' | 'vault' | 'about';
 
 export type SettingItemKey =
   | 'security'
@@ -25,7 +25,8 @@ export type SettingItemKey =
   | 'voice'
   | 'amap'
   | 'vault_browser'
-  | 'vault_backup';
+  | 'vault_backup'
+  | 'about_app';
 
 export interface SettingSubItem {
   key: SettingItemKey;
@@ -91,6 +92,14 @@ export class SettingComponent implements OnInit, OnDestroy {
         {key: 'vault_backup', label: '加密备份', desc: '密码库每日自动加密备份与目录', icon: 'vault_backup'},
       ],
     },
+    {
+      key: 'about',
+      label: '关于应用',
+      summary: '版本标识、构建信息、运行环境与在线更新',
+      items: [
+        {key: 'about_app', label: '关于应用', desc: '版本标识、构建信息与运行环境', icon: 'about_app'},
+      ],
+    },
   ];
 
   public activeModuleKey: SettingModuleKey = 'common';
@@ -103,6 +112,7 @@ export class SettingComponent implements OnInit, OnDestroy {
     note: 'md_reader',
     whiteboard: 'quick_sticky',
     vault: 'vault_browser',
+    about: 'about_app',
   };
 
   private subs = new Subscription();
@@ -148,6 +158,8 @@ export class SettingComponent implements OnInit, OnDestroy {
         if (tab) {
           if (tab === 'vault') {
             this.selectModule('vault');
+          } else if (tab === 'about') {
+            this.selectModule('about');
           } else if (tab === 'vault_security') {
             this.navigateToItem('security');
           } else {

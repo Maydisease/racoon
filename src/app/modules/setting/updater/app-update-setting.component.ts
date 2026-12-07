@@ -1,5 +1,6 @@
 import {Component, OnInit} from '@angular/core';
 import {AppUpdaterService} from './app-updater.service';
+import {APP_VERSION} from '../../../share/app-version';
 
 @Component({
   selector: 'app-update-setting',
@@ -18,7 +19,7 @@ import {AppUpdaterService} from './app-updater.service';
             <div>
               <div class="upd-ver-row">
                 <span class="upd-app-name">Racoon Desktop</span>
-                <span class="upd-ver-pill">v{{ updater.config?.current_version || '2.35.0' }}</span>
+                <span class="upd-ver-pill">v{{ updater.config?.current_version || fallbackVersion }}</span>
                 @if (updater.checkResult?.has_update) {
                   <span class="upd-new-pill">发现新版本 v{{ updater.checkResult?.latest_version }}</span>
                 } @else if (updater.checkResult) {
@@ -465,6 +466,7 @@ import {AppUpdaterService} from './app-updater.service';
   `],
 })
 export class AppUpdateSettingComponent implements OnInit {
+  public readonly fallbackVersion = APP_VERSION;
   public autoCheck = true;
   public mirrorPrefix = '';
   public savedHint = false;

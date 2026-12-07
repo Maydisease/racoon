@@ -50,6 +50,13 @@ impl Default for UpdaterConfig {
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdaterConfigView {
     pub current_version: String,
+    pub build_number: String,
+    pub git_commit: String,
+    pub build_date: String,
+    pub build_profile: String,
+    pub os_version: String,
+    pub bundle_identifier: String,
+    pub data_dir: String,
     pub platform: String,
     pub arch_label: String,
     pub release_repo: String,
@@ -213,11 +220,80 @@ pub fn save_config(cfg: &UpdaterConfig) -> Result<(), String> {
     Ok(())
 }
 
+fn detect_bundle_build_number(app_bundle: Option<&Path>) -> String {
+    static CACHED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            if let Some(bundle) = app_bundle {
+                let plist = bundle.join("Contents/Info.plist");
+                if let Ok(out) = Command::new("/usr/libexec/PlistBuddy")
+                    .args(["-c", "Print :CFBundleVersion"])
+                    .arg(&plist)
+                    .output()
+                {
+                    if out.status.success() {
+                        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if !s.is_empty() {
+                            return s;
+                        }
+                    }
+                }
+            }
+            "dev".to_string()
+        })
+        .clone()
+}
+
+fn detect_macos_version() -> String {
+    static CACHED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            if let Ok(out) = Command::new("/usr/bin/sw_vers")
+                .arg("-productVersion")
+                .output()
+            {
+                if out.status.success() {
+                    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !s.is_empty() {
+                        return format!("macOS {s}");
+                    }
+                }
+            }
+            "macOS".to_string()
+        })
+        .clone()
+}
+
+fn pretty_data_dir() -> String {
+    let raw = app_db::app_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.is_empty() && raw.starts_with(&home) {
+            return format!("~{}", &raw[home.len()..]);
+        }
+    }
+    raw
+}
+
 pub fn get_config_view() -> UpdaterConfigView {
     let cfg = load_config();
     let app_bundle = detect_running_app_bundle();
+    let build_number = detect_bundle_build_number(app_bundle.as_deref());
+    let build_profile = if cfg!(debug_assertions) {
+        "Debug"
+    } else {
+        "Release"
+    };
     UpdaterConfigView {
         current_version: current_version().to_string(),
+        build_number,
+        git_commit: option_env!("RACOON_GIT_SHA").unwrap_or("local").to_string(),
+        build_date: option_env!("RACOON_BUILD_DATE").unwrap_or("").to_string(),
+        build_profile: build_profile.to_string(),
+        os_version: detect_macos_version(),
+        bundle_identifier: "com.medivh-racoon.dev".to_string(),
+        data_dir: pretty_data_dir(),
         platform: current_platform_key().to_string(),
         arch_label: arch_display_label().to_string(),
         release_repo: RELEASE_REPO.to_string(),

@@ -50,9 +50,19 @@
                   <circle cx="8" cy="10.4" r="1" fill="currentColor" />
                 </svg>
               }
+              @case ('about') {
+                <svg viewBox="0 0 16 16" fill="none">
+                  <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.35" />
+                  <path d="M8 7.3v3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                  <circle cx="8" cy="5.2" r=".85" fill="currentColor" />
+                </svg>
+              }
             }
           </span>
           <span>{{ mod.label }}</span>
+          @if (mod.key === 'about' && appUpdater.hasAvailableUpdate) {
+            <i class="tab-update-dot" title="发现新版本"></i>
+          }
         </button>
       }
     </nav>
@@ -60,9 +70,10 @@
     <div class="set-top-spacer" data-tauri-drag-region></div>
   </header>
 
-  <!-- 下方两栏主体：左侧二级菜单 + 右侧内容画布 -->
+  <!-- 下方两栏主体：左侧二级菜单 + 右侧内容画布（关于应用采用极简居中单栏） -->
   <div class="set-body">
-    <aside class="set-sidebar" aria-label="子配置导航">
+    @if (activeModuleKey !== 'about') {
+      <aside class="set-sidebar" aria-label="子配置导航">
       <div class="side-group-head">
         <div class="side-group-title">{{ activeModule.label }}设置</div>
         <div class="side-group-desc">{{ activeModule.summary }}</div>
@@ -181,20 +192,26 @@
         }
       </div>
     </aside>
+    }
 
-    <main class="set-content">
-      <div class="set-content-inner">
-        <div class="set-crumb-head">
-          <div class="set-crumb">
-            <span>{{ activeModule.label }}</span>
-            <span class="crumb-sep">/</span>
-            <strong>{{ activeSubItem.label }}</strong>
+    <main class="set-content" [class.about-mode]="activeModuleKey === 'about'">
+      <div class="set-content-inner" [class.about-inner]="activeModuleKey === 'about'">
+        @if (activeModuleKey !== 'about') {
+          <div class="set-crumb-head">
+            <div class="set-crumb">
+              <span>{{ activeModule.label }}</span>
+              <span class="crumb-sep">/</span>
+              <strong>{{ activeSubItem.label }}</strong>
+            </div>
+            <div class="set-crumb-desc">{{ activeSubItem.desc }}</div>
           </div>
-          <div class="set-crumb-desc">{{ activeSubItem.desc }}</div>
-        </div>
+        }
 
         <div class="set-panel-stage">
           @switch (activeItemKey) {
+            @case ('about_app') {
+              <app-about-setting (goToUpdate)="navigateToItem('app_update')" />
+            }
             @case ('llm') {
               <app-llm />
             }

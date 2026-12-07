@@ -2,7 +2,34 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
+fn emit_build_metadata() {
+    println!("cargo:rerun-if-changed=../.git/HEAD");
+    println!("cargo:rerun-if-changed=../.git/packed-refs");
+
+    let git_sha = Command::new("git")
+        .args(["rev-parse", "--short=7", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "local".to_string());
+    println!("cargo:rustc-env=RACOON_GIT_SHA={}", git_sha);
+
+    let build_date = Command::new("date")
+        .args(["-u", "+%Y-%m-%d"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string());
+    println!("cargo:rustc-env=RACOON_BUILD_DATE={}", build_date);
+}
+
 fn main() {
+    emit_build_metadata();
+
     #[cfg(target_os = "macos")]
     compile_macos_voice_bridge();
 

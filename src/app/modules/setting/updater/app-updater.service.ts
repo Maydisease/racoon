@@ -5,6 +5,13 @@ import {open as openExternal} from '@tauri-apps/api/shell';
 
 export interface UpdaterConfigView {
   current_version: string;
+  build_number: string;
+  git_commit: string;
+  build_date: string;
+  build_profile: string;
+  os_version: string;
+  bundle_identifier: string;
+  data_dir: string;
   platform: string;
   arch_label: string;
   release_repo: string;

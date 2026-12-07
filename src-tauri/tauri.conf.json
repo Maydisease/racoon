@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "racoon",
-    "version": "2.35.5"
+    "version": "2.36.0"
   },
   "tauri": {
     "allowlist": {
@@ -41,6 +41,7 @@
       "active": true,
       "targets": "all",
       "identifier": "com.medivh-racoon.dev",
+      "copyright": "Copyright © 2026 Racoon. All rights reserved.",
       "icon": [
         "icons/icon.icns",
         "icons/icon.ico"
