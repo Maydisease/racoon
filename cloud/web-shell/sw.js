@@ -1,8 +1,8 @@
-// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.36.1)
+// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.36.2)
 // ONLY caches static app shell assets (HTML, manifest, icons, local collab & lazy Monaco scripts).
 // NEVER caches /api/* or /mtls/* requests (encrypted sync data is managed by IndexedDB cipher cache).
 
-const SHELL_CACHE = 'racoon-pwa-shell-v2.36.1';
+const SHELL_CACHE = 'racoon-pwa-shell-v2.36.2';
 // Keep install precache lean (~150KB) so SW activates immediately on mobile networks
 const PRECACHE_URLS = [
   '/',
@@ -46,11 +46,15 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const stale = keys.filter((k) => k !== SHELL_CACHE);
+    await Promise.all(stale.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    if (stale.length > 0) {
+      await notifyClients({ type: 'RACOON_SHELL_UPDATED' });
+    }
+  })());
 });
 
 self.addEventListener('message', (event) => {

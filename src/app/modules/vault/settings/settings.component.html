@@ -19,21 +19,23 @@
               </div>
               <easy-select [data]="clipboardOptions" [defaultCode]="status.clipboard_clear_secs" (change)="updateClipboard($event)"/>
             </div>
-            <div class="line">
-              <div class="text">
-                <div class="name">Touch ID 解锁</div>
-                <div class="desc">
-                  @if (!status.touch_id_available && !status.touch_id_enabled) {
-                    这台 Mac 当前无法使用 Touch ID（未录入指纹，或合盖使用外接键盘时不可用）
-                  } @else {
-                    开启后可以用指纹代替主密码解锁。解锁用的密钥保存在系统钥匙串里；指纹有增删时会自动失效，需要用主密码重新开启
-                  }
+            @if (status.touch_id_available || status.touch_id_enabled) {
+              <div class="line">
+                <div class="text">
+                  <div class="name">Touch ID 解锁</div>
+                  <div class="desc">
+                    @if (!status.touch_id_available) {
+                      Touch ID 当前不可用（例如合盖使用无指纹外接键盘），你可在此关闭或继续使用主密码解锁
+                    } @else {
+                      开启后可以用指纹代替主密码解锁。解锁用的密钥保存在系统钥匙串里；指纹有增删时会自动失效，需要用主密码重新开启
+                    }
+                  </div>
                 </div>
+                <button class="btn" [disabled]="touchIdBusy || (!status.touch_id_available && !status.touch_id_enabled)" (click)="toggleTouchId(!status.touch_id_enabled)">
+                  {{ touchIdBusy ? '等待 Touch ID…' : status.touch_id_enabled ? '关闭' : '开启' }}
+                </button>
               </div>
-              <button class="btn" [disabled]="touchIdBusy || (!status.touch_id_available && !status.touch_id_enabled)" (click)="toggleTouchId(!status.touch_id_enabled)">
-                {{ touchIdBusy ? '等待 Touch ID…' : status.touch_id_enabled ? '关闭' : '开启' }}
-              </button>
-            </div>
+            }
           </div>
         </div>
 
@@ -109,13 +111,15 @@
             <div class="line">
               <div class="text">
                 <div class="name">
-                  Racoon 指纹自动填充扩展
+                  {{ status.touch_id_available ? 'Racoon 指纹自动填充扩展' : 'Racoon 浏览器自动填充扩展' }}
                   <span class="qf-status-pill" [class.ok]="chromeExt?.connected">
                     {{ chromeExt?.connected ? '已连接' : chromeExt?.files_ready ? '已导出 · 待加载' : '未安装' }}
                   </span>
                 </div>
                 <div class="desc">
-                  在网页登录框右侧弹出原生毛玻璃卡片，点击后通过 Touch ID 指纹安全填入账号密码；升级 Racoon 时会自动同步更新扩展文件
+                  {{ status.touch_id_available
+                    ? '在网页登录框右侧弹出原生毛玻璃卡片，点击后通过 Touch ID 指纹安全填入账号密码；升级 Racoon 时会自动同步更新扩展文件'
+                    : '在网页登录框右侧弹出原生毛玻璃卡片，点击即可安全填入账号密码；升级 Racoon 时会自动同步更新扩展文件' }}
                 </div>
               </div>
               <div class="qf-ctrl">
@@ -125,15 +129,17 @@
               </div>
             </div>
 
-            <div class="line">
-              <div class="text">
-                <div class="name">填充前验证 Touch ID 指纹</div>
-                <div class="desc">开启后，即使应用已解锁，在网页自动填入密码前也会弹出系统指纹确认（15 秒内连续操作免重复验证）</div>
+            @if (status.touch_id_available) {
+              <div class="line">
+                <div class="text">
+                  <div class="name">填充前验证 Touch ID 指纹</div>
+                  <div class="desc">开启后，即使应用已解锁，在网页自动填入密码前也会弹出系统指纹确认（15 秒内连续操作免重复验证）</div>
+                </div>
+                <button type="button" class="btn" [disabled]="quickFillBusy" (click)="toggleQuickFillField('require_touch_id_on_fill')">
+                  {{ quickFill.require_touch_id_on_fill ? '已开启' : '已关闭' }}
+                </button>
               </div>
-              <button type="button" class="btn" [disabled]="quickFillBusy" (click)="toggleQuickFillField('require_touch_id_on_fill')">
-                {{ quickFill.require_touch_id_on_fill ? '已开启' : '已关闭' }}
-              </button>
-            </div>
+            }
 
             @if (chromeExtGuideOpen || (chromeExt && !chromeExt.connected)) {
               <div class="line ext-guide-line">

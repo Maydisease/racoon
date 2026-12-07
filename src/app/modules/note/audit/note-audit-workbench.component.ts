@@ -18,6 +18,7 @@ import {isEditableKeyboardEvent} from '../../../share/utils/keyboard.util';
 import {NoteService} from '../note.service';
 import {ListBarService} from '../listBar/listBar.service';
 import {NoteReaderService} from '../reader/note-reader.service';
+import {DocLoadingMaskComponent} from '../shared/doc-loading-mask/doc-loading-mask.component';
 import {NoteAuditService} from './note-audit.service';
 import {
   AUDIT_DIMENSIONS,
@@ -579,39 +580,42 @@ interface UndoToastState {
               </button>
             </div>
 
-            <!-- 完整正文审阅区（复用主笔记模块超大文档虚拟分段渲染引擎） -->
-            <div class="wr-content preview-container" #wrContentRef>
-              @if (activeEntry.charCount === 0) {
-                <div class="wr-blank-note">
-                  <div class="bn-title">（此笔记正文为空，仅包含标题）</div>
-                  <div class="bn-sub">你可以直接点击下方「移入回收站」清理，或点右上角「在编辑器中打开」补充内容。</div>
-                </div>
-              } @else if (previewMode === 'rendered') {
-                @if (deferredMdHash !== activeEntry.noteHash) {
-                  <markdown-component
-                    class="audit-md-host"
-                    [noteId]="activeEntry.noteId"
-                    [markdown]="activeEntry.content"
-                    [title]="activeEntry.title"
-                    [readonlyNote]="true"
-                    [hideDocHeader]="true"
-                    [active]="previewMode === 'rendered'"
-                  ></markdown-component>
-                }
-              } @else {
-                @if (isRawTruncated(activeEntry)) {
-                  <div class="wb-raw-large-bar">
-                    <span>
-                      超大文档（{{ formatSize(activeEntry.content.length) }} · 共 {{ activeEntry.content.length.toLocaleString() }} 字），为防卡顿当前展示前 {{ rawVisibleChars.toLocaleString() }} 字
-                    </span>
-                    <div class="wrl-actions">
-                      <button type="button" class="wb-btn sm" (click)="loadMoreRaw()">再加载 10 万字</button>
-                      <button type="button" class="wb-btn sm primary" (click)="openInEditor(activeEntry)">在编辑器中完整查看</button>
-                    </div>
+            <!-- 完整正文审阅区（复用主笔记模块超大文档虚拟分段渲染引擎；加载遮罩仅覆盖右侧正文区） -->
+            <div class="wr-content-stage">
+              <div class="wr-content preview-container" #wrContentRef>
+                @if (activeEntry.charCount === 0) {
+                  <div class="wr-blank-note">
+                    <div class="bn-title">（此笔记正文为空，仅包含标题）</div>
+                    <div class="bn-sub">你可以直接点击下方「移入回收站」清理，或点右上角「在编辑器中打开」补充内容。</div>
                   </div>
+                } @else if (previewMode === 'rendered') {
+                  @if (deferredMdHash !== activeEntry.noteHash) {
+                    <markdown-component
+                      class="audit-md-host"
+                      [noteId]="activeEntry.noteId"
+                      [markdown]="activeEntry.content"
+                      [title]="activeEntry.title"
+                      [readonlyNote]="true"
+                      [hideDocHeader]="true"
+                      [active]="previewMode === 'rendered'"
+                    ></markdown-component>
+                  }
+                } @else {
+                  @if (isRawTruncated(activeEntry)) {
+                    <div class="wb-raw-large-bar">
+                      <span>
+                        超大文档（{{ formatSize(activeEntry.content.length) }} · 共 {{ activeEntry.content.length.toLocaleString() }} 字），为防卡顿当前展示前 {{ rawVisibleChars.toLocaleString() }} 字
+                      </span>
+                      <div class="wrl-actions">
+                        <button type="button" class="wb-btn sm" (click)="loadMoreRaw()">再加载 10 万字</button>
+                        <button type="button" class="wb-btn sm primary" (click)="openInEditor(activeEntry)">在编辑器中完整查看</button>
+                      </div>
+                    </div>
+                  }
+                  <pre class="wb-raw-pre">{{ getRawPreviewText(activeEntry) }}</pre>
                 }
-                <pre class="wb-raw-pre">{{ getRawPreviewText(activeEntry) }}</pre>
-              }
+              </div>
+              <doc-loading-mask #auditDocMaskRef></doc-loading-mask>
             </div>
 
             <!-- 底部固定人工裁决栏 -->
@@ -1521,6 +1525,14 @@ interface UndoToastState {
       }
     }
 
+    .wr-content-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
     .wr-content {
       flex: 1;
       min-height: 0;
@@ -1698,6 +1710,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   scanStartedAt: number | null = null;
 
   @ViewChild('wrContentRef') wrContentRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('auditDocMaskRef') auditDocMaskRef?: DocLoadingMaskComponent;
 
   activeHash: string | null = null;
   deferredMdHash: string | null = null;
@@ -1816,7 +1829,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     this.selectSeq++;
     if (this.activeMaskOwned) {
       this.activeMaskOwned = false;
-      this.readerService.hideTransitionMask(0);
+      this.auditDocMaskRef?.hide(0);
     }
     this.subs.unsubscribe();
     clearTimeout(this.copyTimer);
@@ -1976,7 +1989,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
       this.deferredMdHash = null;
       if (this.activeMaskOwned) {
         this.activeMaskOwned = false;
-        this.readerService.hideTransitionMask(0);
+        this.auditDocMaskRef?.hide(0);
       }
     }
   }
@@ -2008,16 +2021,16 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
       this.deferredMdHash = null;
       if (this.activeMaskOwned) {
         this.activeMaskOwned = false;
-        this.readerService.hideTransitionMask(0);
+        this.auditDocMaskRef?.hide(0);
       }
       return;
     }
 
-    // 超大文档首次渲染：先挂起正文并立即绘制与外部打开 MD 一致的加载动画，避免点击当帧卡顿
+    // 超大文档首次渲染：先挂起正文并仅在右侧正文区域展示加载动画，保持左侧列表与顶部诊断区稳定不闪动
     this.deferredMdHash = entry.noteHash;
     this.activeMaskOwned = true;
-    this.readerService.showTransitionMask(entry.title || '笔记', '超大 Markdown 文档解析中');
     this.cdr.detectChanges();
+    this.auditDocMaskRef?.show(entry.title || '笔记', '超大 Markdown 文档解析中');
 
     void this.readerService.waitForMaskPaint().then(() => {
       if (seq !== this.selectSeq || this.activeHash !== entry.noteHash) {
@@ -2030,7 +2043,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
           requestAnimationFrame(() => {
             if (seq === this.selectSeq) {
               this.activeMaskOwned = false;
-              this.readerService.hideTransitionMask(160);
+              this.auditDocMaskRef?.hide(160);
             }
           });
         });

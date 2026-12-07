@@ -32,9 +32,18 @@ pub async fn note_store_search_notes(
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_store_get_note(id: i64) -> Result<Option<NoteDto>, String> {
-    tauri::async_runtime::spawn_blocking(move || note_store::get_note(id))
-        .await
-        .map_err(|e| format!("读取笔记线程执行失败: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut opt = note_store::get_note(id)?;
+        // Ultra-large notes (> 2 MB) skip real-time Yjs CRDT in the frontend, so never ship a huge unused yjs_state_b64 blob over IPC.
+        if let Some(ref mut dto) = opt {
+            if dto.content.len() > 2_000_000 {
+                dto.yjs_state_b64 = None;
+            }
+        }
+        Ok(opt)
+    })
+    .await
+    .map_err(|e| format!("读取笔记线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -45,9 +54,19 @@ pub fn note_store_add_note(payload: NoteDto) -> Result<NoteDto, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_update_note(id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
-    let res = note_store::update_note(id, patch)?;
-    notify_local_change();
+pub async fn note_store_update_note(id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
+    let should_notify = patch.title.is_some()
+        || patch.content.is_some()
+        || patch.is_delete.is_some()
+        || patch.desc.is_some()
+        || patch.thumb_hash.is_some()
+        || patch.yjs_state_b64.is_some();
+    let res = tauri::async_runtime::spawn_blocking(move || note_store::update_note_summary(id, patch))
+        .await
+        .map_err(|e| format!("更新笔记线程执行失败: {}", e))??;
+    if should_notify {
+        notify_local_change();
+    }
     Ok(res)
 }
 
@@ -116,8 +135,10 @@ pub fn note_store_delete_image_config(id: i64) -> Result<bool, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_get_all_visits() -> Result<Vec<NoteVisitDto>, String> {
-    note_store::get_all_visits()
+pub async fn note_store_get_all_visits() -> Result<Vec<NoteVisitDto>, String> {
+    tauri::async_runtime::spawn_blocking(note_store::get_all_visits)
+        .await
+        .map_err(|e| format!("读取访问记录线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -126,13 +147,17 @@ pub fn note_store_get_visit(id: i64) -> Result<Option<NoteVisitDto>, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_add_visit(payload: NoteVisitDto) -> Result<NoteVisitDto, String> {
-    note_store::add_visit(payload)
+pub async fn note_store_add_visit(payload: NoteVisitDto) -> Result<NoteVisitDto, String> {
+    tauri::async_runtime::spawn_blocking(move || note_store::add_visit(payload))
+        .await
+        .map_err(|e| format!("新增访问记录线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_update_visit(id: i64, patch: NoteVisitPatchDto) -> Result<NoteVisitDto, String> {
-    note_store::update_visit(id, patch)
+pub async fn note_store_update_visit(id: i64, patch: NoteVisitPatchDto) -> Result<NoteVisitDto, String> {
+    tauri::async_runtime::spawn_blocking(move || note_store::update_visit(id, patch))
+        .await
+        .map_err(|e| format!("更新访问记录线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]

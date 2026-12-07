@@ -9,6 +9,7 @@ import {ButtonComponent} from '../../share/components/button/button.component';
 import {NoteAuditService} from '../note/audit/note-audit.service';
 import {CloudSyncApi} from './cloudSync/cloud-sync.api';
 import {AppUpdaterService} from './updater/app-updater.service';
+import {VaultService} from '../vault/vault.service';
 
 export type SettingModuleKey = 'common' | 'note' | 'whiteboard' | 'vault' | 'about';
 
@@ -122,9 +123,28 @@ export class SettingComponent implements OnInit, OnDestroy {
     public outputService: OutputService,
     public markdownService: MarkdownService,
     public appUpdater: AppUpdaterService,
+    private vaultService: VaultService,
     private noteAuditService: NoteAuditService,
     private activatedRoute: ActivatedRoute,
   ) {}
+
+  get hasTouchIdUi(): boolean {
+    const st = this.vaultService.status;
+    if (!st) return false;
+    return !!(st.touch_id_available || st.touch_id_enabled);
+  }
+
+  getSubItemDesc(item: SettingSubItem): string {
+    if (!this.hasTouchIdUi) {
+      if (item.key === 'security') {
+        return '应用自动锁定、主密码与恢复密钥';
+      }
+      if (item.key === 'vault_browser') {
+        return 'Chrome 扩展、自动填充与毛玻璃动效';
+      }
+    }
+    return item.desc;
+  }
 
   get activeModule(): SettingModuleGroup {
     return this.moduleGroups.find((m) => m.key === this.activeModuleKey) || this.moduleGroups[0];

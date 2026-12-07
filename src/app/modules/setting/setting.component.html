@@ -186,7 +186,7 @@
                   <i class="nav-status-dot ok" title="发现新版本"></i>
                 }
               </span>
-              <span class="nav-desc">{{ item.desc }}</span>
+              <span class="nav-desc">{{ getSubItemDesc(item) }}</span>
             </span>
           </button>
         }
@@ -203,7 +203,7 @@
               <span class="crumb-sep">/</span>
               <strong>{{ activeSubItem.label }}</strong>
             </div>
-            <div class="set-crumb-desc">{{ activeSubItem.desc }}</div>
+            <div class="set-crumb-desc">{{ getSubItemDesc(activeSubItem) }}</div>
           </div>
         }
 

@@ -4,11 +4,13 @@
   // ==================== PURE IN-MEMORY STATE (ZERO IndexedDB / localStorage) ====================
   const state = {
     keyslot: null,
+    serverPasskeyEnabled: false,
+    platformBiometricAvailable: null,
     passkeyEnabled: false,
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.36.1',
+    serverVersion: '2.36.2',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -116,6 +118,16 @@
     if (isNaN(d.getTime())) return '';
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtShortDate(ts) {
+    if (!ts) return '';
+    const d = new Date(ts > 1e12 ? ts : ts * 1000);
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    if (d.getFullYear() === new Date().getFullYear()) {
+      return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
   function fmtBytes(n) {
     if (n < 1024) return `${n} B`;
@@ -1512,16 +1524,89 @@
     renderAuthMode(mode);
   };
 
+  function shortCredId(credId) {
+    const s = String(credId || '');
+    if (!s) return '—';
+    if (s.length <= 10) return s;
+    return `${s.slice(0, 4)}…${s.slice(-4)}`;
+  }
+
+  function getPasskeyDeviceMeta(label) {
+    const text = String(label || '');
+    if (/iPhone|Android|手机/i.test(text)) {
+      return {
+        kind: 'phone',
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 5.5h3"/><circle cx="12" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>`,
+      };
+    }
+    if (/iPad|Tablet/i.test(text)) {
+      return {
+        kind: 'tablet',
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><circle cx="12" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>`,
+      };
+    }
+    if (/Mac|Windows|Linux|Desktop|桌面|电脑|Chrome|Edge|Opera/i.test(text)) {
+      return {
+        kind: 'desktop',
+        icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>`,
+      };
+    }
+    return {
+      kind: 'generic',
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 9.5v1.5M15 9.5v1.5M12 9.5v3.2a.8.8 0 0 1-.8.8h-.5M9.2 15.6c.8.8 1.8 1.2 2.8 1.2s2-.4 2.8-1.2"/></svg>`,
+    };
+  }
+
+  function formatPasskeyDisplayTitle(label) {
+    const raw = String(label || '').trim();
+    if (!raw) return '生物识别设备';
+    // Strip verbose mTLS prefix like "电脑web端 · Mac Chrome" since device type is shown as an icon
+    const parts = raw.split(/\s*·\s*/);
+    if (parts.length === 2 && /^(Mac|iPhone|iPad|Windows|Android|Linux|桌面端|浏览器设备)\b/i.test(parts[1])) {
+      return parts[1];
+    }
+    return raw;
+  }
+
   function detectDeviceLabel() {
     const ua = navigator.userAgent || '';
-    const os = /iPhone/.test(ua) ? 'iPhone'
-      : /iPad/.test(ua) ? 'iPad'
-      : /Macintosh|Mac OS/.test(ua) ? 'Mac'
-      : /Android/.test(ua) ? 'Android'
-      : /Windows/.test(ua) ? 'Windows' : '浏览器设备';
-    const br = /CriOS|Chrome/.test(ua) && !/Edg/.test(ua) ? 'Chrome'
-      : /Edg/.test(ua) ? 'Edge'
-      : /Safari/.test(ua) ? 'Safari' : 'Web';
+    const blink = isBlinkEngine();
+    const uadPlat = (navigator.userAgentData && typeof navigator.userAgentData.platform === 'string')
+      ? navigator.userAgentData.platform
+      : '';
+    const navPlat = navigator.platform || '';
+
+    let os = '浏览器设备';
+    if (blink) {
+      if (/mac/i.test(uadPlat) || /Mac/i.test(navPlat) || /Macintosh|Mac OS/.test(ua)) os = 'Mac';
+      else if (/win/i.test(uadPlat) || /Win/i.test(navPlat) || /Windows/.test(ua)) os = 'Windows';
+      else if (/android/i.test(uadPlat) || /Android/.test(ua)) os = 'Android';
+      else if (/linux/i.test(uadPlat) || /Linux/i.test(navPlat)) os = 'Linux';
+      else os = '桌面端';
+    } else {
+      os = /iPhone/.test(ua) ? 'iPhone'
+        : /iPad/.test(ua) ? 'iPad'
+        : /Macintosh|Mac OS/.test(ua) ? 'Mac'
+        : /Android/.test(ua) ? 'Android'
+        : /Windows/.test(ua) ? 'Windows' : '浏览器设备';
+    }
+
+    let br = 'Web';
+    if (blink) {
+      const brands = Array.isArray(navigator.userAgentData?.brands)
+        ? navigator.userAgentData.brands.map((b) => b.brand || '').join(' ')
+        : '';
+      if (/Edg|Edge/i.test(ua) || /Edge/i.test(brands)) br = 'Edge';
+      else if (/OPR|Opera/i.test(ua) || /Opera/i.test(brands)) br = 'Opera';
+      else br = 'Chrome';
+    } else if (/CriOS|Chrome/.test(ua) && !/Edg/.test(ua)) {
+      br = 'Chrome';
+    } else if (/Edg/.test(ua)) {
+      br = 'Edge';
+    } else if (/Safari/.test(ua)) {
+      br = isStandalonePwa() ? 'PWA' : 'Safari';
+    }
+
     return `${os} ${br}`;
   }
 
@@ -1730,6 +1815,83 @@
   }
 
   const BOOT_META_KEY = 'racoon_boot_meta_v1';
+  const LOCAL_PASSKEY_IDS_KEY = 'racoon_local_passkey_ids_v1';
+
+  function isBlinkEngine() {
+    if (typeof window !== 'undefined' && window.chrome) return true;
+    if (typeof navigator !== 'undefined') {
+      if (navigator.userAgentData) return true;
+      if (/Google/i.test(navigator.vendor || '')) return true;
+    }
+    return false;
+  }
+
+  function isAppleSafariFamily() {
+    // Chrome/Edge/Brave DevTools iPhone emulation spoofs navigator.userAgent to iPhone Safari,
+    // but Blink still exposes window.chrome / navigator.userAgentData / Google vendor.
+    if (isBlinkEngine()) return false;
+    if (isIosDevice()) return true;
+    const ua = navigator.userAgent || '';
+    return /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/i.test(ua);
+  }
+
+  function getLocalPasskeyIds() {
+    try {
+      const raw = localStorage.getItem(LOCAL_PASSKEY_IDS_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.length > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalPasskeyIds(ids) {
+    try {
+      const uniq = Array.from(new Set((ids || []).filter((x) => typeof x === 'string' && x.length > 0)));
+      if (uniq.length) {
+        localStorage.setItem(LOCAL_PASSKEY_IDS_KEY, JSON.stringify(uniq));
+      } else {
+        localStorage.removeItem(LOCAL_PASSKEY_IDS_KEY);
+      }
+    } catch {}
+  }
+
+  function addLocalPasskeyId(credId) {
+    if (!credId) return;
+    const ids = getLocalPasskeyIds();
+    if (!ids.includes(credId)) {
+      ids.push(credId);
+      saveLocalPasskeyIds(ids);
+    }
+  }
+
+  function removeLocalPasskeyId(credId) {
+    if (!credId) return;
+    const ids = getLocalPasskeyIds().filter((id) => id !== credId);
+    saveLocalPasskeyIds(ids);
+  }
+
+  async function detectPlatformBiometric() {
+    if (!window.PublicKeyCredential || typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+    } catch {
+      return false;
+    }
+  }
+
+  function canUsePasskeyInThisBrowser(serverPasskeyEnabled) {
+    if (!serverPasskeyEnabled || !window.PublicKeyCredential) return false;
+    if (state.platformBiometricAvailable === false) return false;
+    // Safari / iOS PWA natively syncs Passkeys via Apple iCloud Keychain across iPhone & Mac Safari.
+    if (isAppleSafariFamily()) return true;
+    // Chrome / Edge / Incognito isolate local Touch ID credentials per browser profile:
+    // only expose Touch ID login if THIS browser context actually enrolled a Passkey (Incognito has empty localStorage -> auto hidden).
+    return getLocalPasskeyIds().length > 0;
+  }
 
   function readCachedBootMeta() {
     try {
@@ -1749,6 +1911,7 @@
           initialized: true,
           keyslot: bootInfo.keyslot,
           passkey_enabled: Boolean(bootInfo.passkey_enabled),
+          platform_bio: typeof state.platformBiometricAvailable === 'boolean' ? state.platformBiometricAvailable : null,
         }));
       } else {
         localStorage.removeItem(BOOT_META_KEY);
@@ -1763,7 +1926,11 @@
     let hydratedPasskey = false;
     if (cachedBoot) {
       state.keyslot = cachedBoot.keyslot;
-      state.passkeyEnabled = Boolean(cachedBoot.passkey_enabled) && Boolean(window.PublicKeyCredential);
+      if (typeof cachedBoot.platform_bio === 'boolean') {
+        state.platformBiometricAvailable = cachedBoot.platform_bio;
+      }
+      state.serverPasskeyEnabled = Boolean(cachedBoot.passkey_enabled);
+      state.passkeyEnabled = canUsePasskeyInThisBrowser(state.serverPasskeyEnabled);
       hydratedKeyslotJson = JSON.stringify(cachedBoot.keyslot);
       hydratedPasskey = state.passkeyEnabled;
       renderAuthMode(pickDefaultAuthMode());
@@ -1771,12 +1938,15 @@
 
     try {
       const cacheEnabledP = idbCache.isEnabled();
-      const [cacheEnabled, healthResp, bootResp] = await Promise.all([
+      const platformBioP = detectPlatformBiometric();
+      const [cacheEnabled, platformBio, healthResp, bootResp] = await Promise.all([
         cacheEnabledP,
+        platformBioP,
         fetch('/api/health', { cache: 'no-store' }),
         fetch('/api/sync/bootstrap', { cache: 'no-store' }),
       ]);
       state.cacheEnabled = cacheEnabled;
+      state.platformBiometricAvailable = platformBio;
       if ($('lockCacheChip')) {
         $('lockCacheChip').textContent = state.cacheEnabled ? '纯密文本地缓存' : '纯内存无缓存';
       }
@@ -1796,7 +1966,8 @@
       $('healthText').textContent = health.ok ? '私有节点在线 · 隐身与防爆破保护已启用' : '云端节点异常';
       if (bootInfo.initialized && bootInfo.keyslot) {
         saveCachedBootMeta(bootInfo);
-        const nextPasskey = Boolean(bootInfo.passkey_enabled) && Boolean(window.PublicKeyCredential);
+        state.serverPasskeyEnabled = Boolean(bootInfo.passkey_enabled);
+        const nextPasskey = canUsePasskeyInThisBrowser(state.serverPasskeyEnabled);
         const nextJson = JSON.stringify(bootInfo.keyslot);
         state.keyslot = bootInfo.keyslot;
         state.passkeyEnabled = nextPasskey;
@@ -1952,10 +2123,16 @@
       }
 
       const prfSaltBytes = b64ToBytes(opts.prf_salt_b64);
-      const allowCredentials = (opts.allow_credentials || []).map((id) => ({
+      const serverCredIds = opts.allow_credentials || [];
+      const localCredIds = getLocalPasskeyIds();
+      const matchedLocalIds = !isAppleSafariFamily() && localCredIds.length > 0
+        ? serverCredIds.filter((id) => localCredIds.includes(id))
+        : [];
+      const effectiveCredIds = matchedLocalIds.length > 0 ? matchedLocalIds : serverCredIds;
+      const allowCredentials = effectiveCredIds.map((id) => ({
         type: 'public-key',
         id: b64ToBytes(id),
-        transports: ['internal', 'hybrid'],
+        transports: matchedLocalIds.length > 0 ? ['internal'] : ['internal', 'hybrid'],
       }));
 
       const cred = await navigator.credentials.get({
@@ -2004,6 +2181,7 @@
         blob.subarray(12)
       );
       const secret = JSON.parse(dec.decode(pt));
+      addLocalPasskeyId(cred.id);
       const smk = b64ToBytes(secret.smk_b64);
       await finishUnlockWithSmk(smk, secret.salt_b64, secret.auth_proof, vdata);
       smk.fill(0);
@@ -2011,7 +2189,8 @@
       if (err?.name === 'NotAllowedError') {
         shakeLockPanel('已取消验证，可点击重试');
       } else {
-        shakeLockPanel(err.message || '生物识别解锁失败');
+        const detail = err?.message || (err?.name ? `生物识别解锁失败 (${err.name})` : '生物识别解锁失败');
+        shakeLockPanel(detail);
       }
     } finally {
       if (faceBtn) {
@@ -2031,7 +2210,13 @@
     try {
       const res = await apiFetch('/api/passkeys');
       state.passkeys = res.passkeys || [];
-      state.passkeyEnabled = state.passkeys.length > 0 && Boolean(window.PublicKeyCredential);
+      const serverIds = new Set(state.passkeys.map((p) => p.cred_id));
+      const localIds = getLocalPasskeyIds();
+      if (localIds.length > 0) {
+        saveLocalPasskeyIds(localIds.filter((id) => serverIds.has(id)));
+      }
+      state.serverPasskeyEnabled = state.passkeys.length > 0;
+      state.passkeyEnabled = canUsePasskeyInThisBrowser(state.serverPasskeyEnabled);
       if (state.activeTab === 'quota' && state.quota) renderQuota();
     } catch {}
   };
@@ -2133,11 +2318,15 @@
           challenge_b64u: opts.challenge_b64u,
         }),
       });
+      addLocalPasskeyId(cred.id);
       await refreshPasskeys();
       showToast(`已成功绑定 ${label} 生物识别解锁`);
     } catch (err) {
-      if (err?.name === 'NotAllowedError') showToast('已取消绑定 Face ID / Touch ID');
-      else showToast(err.message || '绑定失败');
+      if (err?.name === 'NotAllowedError') {
+        showToast(isAppleSafariFamily() ? '已取消绑定 Face ID / Touch ID' : '已取消绑定（若在无痕窗口中，请改用普通浏览器窗口绑定 Touch ID）');
+      } else {
+        showToast(err.message || '绑定失败');
+      }
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = isMobileView() ? '绑定本设备 Face ID / Touch ID' : '+ 绑定本设备 Face ID / Touch ID'; }
     }
@@ -2173,6 +2362,7 @@
     closeModal();
     try {
       await apiFetch(`/api/passkeys/${encodeURIComponent(credId)}`, { method: 'DELETE' });
+      removeLocalPasskeyId(credId);
       await refreshPasskeys();
       showToast('已撤销该生物识别通行密钥');
     } catch (err) { showToast(err.message || '撤销失败'); }
@@ -3181,6 +3371,7 @@
   }
 
   const TAB_ORDER = ['notes', 'whiteboards', 'bookmarks', 'vault', 'quota'];
+  const CAPSULE_TABS = ['notes', 'whiteboards', 'bookmarks', 'vault'];
   let mobileSwipeTimer = null;
   let mobileGesturesBound = false;
 
@@ -3255,7 +3446,9 @@
     // Animate bottom Liquid Glass pill & Radial Wheel Orb smoothly via pure GPU transform
     const nav = $('mobileNav');
     nav?.classList.remove('is-dragging', 'is-scrubbing');
-    setMobilePillPos(nextIdx, 1, 1);
+    const capsuleIdx = CAPSULE_TABS.indexOf(tab);
+    nav?.classList.toggle('is-pill-hidden', capsuleIdx < 0);
+    if (capsuleIdx >= 0) setMobilePillPos(capsuleIdx, 1, 1);
     syncMobileWheelActiveTab(tab, prevTab !== tab);
 
     try {
@@ -3799,7 +3992,7 @@
           startX: t.clientX,
           rect,
           moved: false,
-          targetIdx: TAB_ORDER.indexOf(state.activeTab),
+          targetIdx: Math.max(0, CAPSULE_TABS.indexOf(state.activeTab)),
         };
       }, { passive: true });
 
@@ -3809,18 +4002,20 @@
         if (!scrub.moved && Math.abs(x - scrub.startX) < 7) return;
         scrub.moved = true;
         e.preventDefault();
+        nav.classList.remove('is-pill-hidden');
         nav.classList.add('is-dragging', 'is-scrubbing');
+        const maxIdx = CAPSULE_TABS.length - 1;
         const innerW = Math.max(1, scrub.rect.width - 8);
-        const slotW = innerW / TAB_ORDER.length;
+        const slotW = innerW / CAPSULE_TABS.length;
         let rawPos = (x - (scrub.rect.left + 4) - slotW / 2) / slotW;
         // Soft rubber-band past edges
         if (rawPos < 0) rawPos = rawPos * 0.25;
-        else if (rawPos > 3) rawPos = 3 + (rawPos - 3) * 0.25;
+        else if (rawPos > maxIdx) rawPos = maxIdx + (rawPos - maxIdx) * 0.25;
         setMobilePillPos(rawPos, 1.09, 1.07);
-        const hovered = Math.max(0, Math.min(3, Math.round(rawPos)));
+        const hovered = Math.max(0, Math.min(maxIdx, Math.round(rawPos)));
         if (hovered !== scrub.targetIdx) {
           scrub.targetIdx = hovered;
-          const hoverTab = TAB_ORDER[hovered];
+          const hoverTab = CAPSULE_TABS[hovered];
           nav.querySelectorAll('.m-tab').forEach((el) => el.classList.toggle('active', el.getAttribute('data-tab') === hoverTab));
         }
       }, { passive: false });
@@ -3832,7 +4027,7 @@
         scrub = null;
         if (!wasMoved) return;
         nav.classList.remove('is-dragging', 'is-scrubbing');
-        switchTab(TAB_ORDER[idx]);
+        switchTab(CAPSULE_TABS[idx]);
       };
       nav.addEventListener('touchend', finishScrub, { passive: true });
       nav.addEventListener('touchcancel', finishScrub, { passive: true });
@@ -3855,7 +4050,7 @@
         // Edge rubber-band if no neighbor in swipe direction
         const dir = dx < 0 ? 1 : -1;
         const nextIdx = curIdx + dir;
-        const hasNeighbor = nextIdx >= 0 && nextIdx < TAB_ORDER.length;
+        const hasNeighbor = nextIdx >= 0 && nextIdx < CAPSULE_TABS.length;
         const effDx = hasNeighbor ? dx : dx * 0.26;
 
         // Swap neighbor pane cleanly if finger crosses center to opposite side
@@ -3866,7 +4061,7 @@
             sw.neighborEl.style.transform = '';
           }
           sw.neighborIdx = nextIdx;
-          const nTab = TAB_ORDER[nextIdx];
+          const nTab = CAPSULE_TABS[nextIdx];
           prepareTabContent(nTab);
           sw.neighborEl = $(`tab-${nTab}`);
           if (sw.neighborEl) {
@@ -3911,7 +4106,8 @@
         // If a previous snap animation was finishing, settle it cleanly first
         if (mobileSwipeTimer) resetAllMobilePanes(state.activeTab);
 
-        const activeIdx = TAB_ORDER.indexOf(state.activeTab);
+        const activeIdx = CAPSULE_TABS.indexOf(state.activeTab);
+        if (activeIdx < 0) return;
         sw = {
           startX: t.clientX,
           startY: t.clientY,
@@ -3963,11 +4159,11 @@
         const gap = 12;
         const dir = cur.dx < 0 ? 1 : -1;
         const targetIdx = cur.activeIdx + dir;
-        const hasNeighbor = targetIdx >= 0 && targetIdx < TAB_ORDER.length && cur.neighborEl;
+        const hasNeighbor = targetIdx >= 0 && targetIdx < CAPSULE_TABS.length && cur.neighborEl;
         const shouldCommit = hasNeighbor && (Math.abs(cur.dx) > w * 0.25 || (Math.abs(vx) > 0.36 && Math.abs(cur.dx) > 24));
 
         if (shouldCommit) {
-          const nextTab = TAB_ORDER[targetIdx];
+          const nextTab = CAPSULE_TABS[targetIdx];
           if (cur.activeEl) {
             cur.activeEl.classList.add('m-animating');
             cur.activeEl.style.transform = `translate3d(${-dir * (w + gap)}px, 0, 0)`;
@@ -3980,6 +4176,7 @@
           state.activeTab = nextTab;
           updateMobileHeader();
           document.querySelectorAll('[data-tab]').forEach((el) => el.classList.toggle('active', el.getAttribute('data-tab') === nextTab));
+          $('mobileNav')?.classList.remove('is-pill-hidden');
           setMobilePillPos(targetIdx, 1, 1);
 
           mobileSwipeTimer = setTimeout(() => {
@@ -3998,7 +4195,7 @@
             cur.neighborEl.style.transform = `translate3d(${dir * (w + gap)}px, 0, 0)`;
           }
           setMobilePillPos(cur.activeIdx, 1, 1);
-          mobileSwipeTimer = setTimeout(() => resetAllMobilePanes(TAB_ORDER[cur.activeIdx]), 310);
+          mobileSwipeTimer = setTimeout(() => resetAllMobilePanes(CAPSULE_TABS[cur.activeIdx]), 310);
         }
       };
 
@@ -6693,17 +6890,27 @@
     const statusTxt = q.offlineFallback ? '离线模式 · 联网后自动刷新额度' : (q.stop_loss_active ? '已硬熔断止损' : q.warn_active ? '接近预警线' : '安全 · 0 费用');
     const faceIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 9.5v1.5M15 9.5v1.5M12 9.5v3.2a.8.8 0 0 1-.8.8h-.5M9.2 15.6c.8.8 1.8 1.2 2.8 1.2s2-.4 2.8-1.2"/></svg>`;
 
+    const localPkSet = new Set(getLocalPasskeyIds());
+    const currentDeviceIconHtml = `<span class="pk-cur-ico" title="当前浏览器" aria-label="当前浏览器"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>`;
+
     // Pure C-side Native iOS Settings Inset Grouped Layout on Mobile (<= 780px)
     if (isMobileView()) {
-      const pkRowsMobile = (state.passkeys || []).map((pk) => `
-        <div class="ios-row">
-          <div class="ios-pk-ico">${faceIco}</div>
-          <div class="ios-row-main">
-            <div class="ios-row-title">${escHtml(pk.label || '生物识别设备')}</div>
-            <div class="ios-row-sub">最近使用 ${fmtDate(pk.last_used_at)}</div>
+      const pkRowsMobile = (state.passkeys || []).map((pk) => {
+        const isCurrent = localPkSet.has(pk.cred_id);
+        const devMeta = getPasskeyDeviceMeta(pk.label);
+        const titleTxt = formatPasskeyDisplayTitle(pk.label);
+        const icoCls = `ios-pk-ico${devMeta.kind === 'phone' ? ' is-phone' : devMeta.kind === 'tablet' ? ' is-tablet' : ''}${isCurrent ? ' is-current' : ''}`;
+        return `
+        <div class="ios-row ios-pk-row">
+          <div class="${icoCls}" title="${escHtml(pk.label || titleTxt)}">${devMeta.icon}</div>
+          <div class="ios-row-main ios-pk-main">
+            <div class="ios-row-title ios-pk-head"><span class="ios-pk-name">${escHtml(titleTxt)}</span>${isCurrent ? currentDeviceIconHtml : ''}</div>
+            <div class="ios-pk-id mono">ID ${escHtml(shortCredId(pk.cred_id))}</div>
+            <div class="ios-pk-time mono">最近使用 ${fmtDate(pk.last_used_at)}</div>
           </div>
-          <button type="button" class="ios-text-danger" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
-        </div>`).join('');
+          <button type="button" class="ios-text-danger" style="flex-shrink:0;white-space:nowrap;" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
+        </div>`;
+      }).join('');
 
       const metricRowsMobile = q.offlineFallback
         ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:#8E8E93;font-size:13.5px;">当前离线，恢复网络后自动刷新 Cloudflare 免费额度</div></div></div>`
@@ -6755,9 +6962,11 @@
           <div class="ios-sec-head"><span>FACE ID 与通行密钥</span></div>
           <div class="ios-group">
             ${pkRowsMobile}
-            <button id="enrollPkBtn" type="button" class="ios-act-row" onclick="enrollPasskey()">绑定本设备 Face ID / Touch ID</button>
+            ${state.platformBiometricAvailable === false
+              ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:var(--ios-muted);">当前设备无可用生物识别硬件</div></div></div>`
+              : `<button id="enrollPkBtn" type="button" class="ios-act-row" onclick="enrollPasskey()">绑定本设备 Face ID / Touch ID</button>`}
           </div>
-          <div class="ios-sec-foot">v${escHtml(state.serverVersion)} · 零知识硬件 PRF 派生，隐身接口、鉴权下发密钥槽、5 次错误锁定 15 分钟、严格 CSP 防外传。</div>
+          <div class="ios-sec-foot">v${escHtml(state.serverVersion)} · 仅管理 Web/PWA 通行密钥（桌面端指纹在应用内本地管理）</div>
 
           <div class="ios-sec-head"><span>本机密文缓存</span></div>
           <div class="ios-group">
@@ -6836,18 +7045,25 @@
 
     const desktopPeriodMap = { daily: '每日清零', monthly: '每月清零', total: '总容量' };
     const pkRows = (state.passkeys || []).length
-      ? `<div class="pk-list">${state.passkeys.map((pk) => `
+      ? `<div class="pk-list">${state.passkeys.map((pk) => {
+          const isCurrent = localPkSet.has(pk.cred_id);
+          const devMeta = getPasskeyDeviceMeta(pk.label);
+          const titleTxt = formatPasskeyDisplayTitle(pk.label);
+          const icoCls = `pk-ico${devMeta.kind === 'phone' ? ' is-phone' : devMeta.kind === 'tablet' ? ' is-tablet' : ''}${isCurrent ? ' is-current' : ''}`;
+          return `
           <div class="pk-item">
             <div class="pk-info">
-              <div class="pk-ico">${faceIco}</div>
-              <div>
-                <div class="pk-name">${escHtml(pk.label || '生物识别设备')}</div>
-                <div class="pk-meta mono">绑定于 ${fmtDate(pk.created_at)} · 最近使用 ${fmtDate(pk.last_used_at)}</div>
+              <div class="${icoCls}" title="${escHtml(pk.label || titleTxt)}">${devMeta.icon}</div>
+              <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
+                <div class="pk-name" style="display:flex;align-items:center;gap:6px;min-width:0;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(titleTxt)}</span>${isCurrent ? currentDeviceIconHtml : ''}</div>
+                <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ID ${escHtml(shortCredId(pk.cred_id))}</div>
+                <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82;">最近使用 ${fmtDate(pk.last_used_at)} · 绑定于 ${fmtDate(pk.created_at)}</div>
               </div>
             </div>
-            <button class="r-btn sm danger" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
-          </div>`).join('')}</div>`
-      : `<div style="font-size:12.2px;color:rgba(148,163,184,.72);padding:4px 0;">尚未绑定生物识别设备。在 iPhone（Safari / 添加到主屏幕）或 Chrome 中点击右上角按钮即可开启零知识 Face ID / Touch ID 刷脸解锁。</div>`;
+            <button class="r-btn sm danger" style="flex-shrink:0;" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
+          </div>`;
+        }).join('')}</div>`
+      : `<div style="font-size:12.2px;color:rgba(148,163,184,.72);padding:4px 0;">${state.platformBiometricAvailable === false ? '当前设备不支持本地生物识别硬件，将使用主密码解锁。' : '尚未绑定生物识别设备。在支持 Face ID / Touch ID 的 Safari（含主屏幕 PWA）或常规 Chrome 中点击右上角按钮即可开启零知识生物识别解锁。'}</div>`;
 
     $('quotaScroll').innerHTML = `
       <div class="quota-inner">
@@ -6860,7 +7076,9 @@
               </div>
               <div class="q-panel-sub">基于 WebAuthn Passkey + 硬件 PRF 扩展：本地零明文留痕，云端仅存 P-256 公钥与 PRF 密文槽，可随时一键撤销。</div>
             </div>
-            <button id="enrollPkBtn" class="r-btn primary sm" onclick="enrollPasskey()">+ 绑定本设备 Face ID / Touch ID</button>
+            ${state.platformBiometricAvailable === false
+              ? `<span class="status-pill-tag" style="color:rgba(148,163,184,.85);border-color:rgba(148,163,184,.22);background:rgba(148,163,184,.08);">当前设备无生物识别硬件</span>`
+              : `<button id="enrollPkBtn" class="r-btn primary sm" onclick="enrollPasskey()">+ 绑定本设备 Face ID / Touch ID</button>`}
           </div>
 
           <div class="sec-badges">

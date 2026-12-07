@@ -834,7 +834,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     }
 
     if (hasVirtualSections) {
-      this.mountVirtualSectionSlots(bodyEl, allSections!, plan.firstHtml, plan.sectionRefDefs || '', plan.nextImgIndex);
+      this.mountVirtualSectionSlots(bodyEl, allSections!, plan);
     } else if (plan.remainingTokenSlices.length === 0) {
       bodyEl.innerHTML = plan.firstHtml;
     } else {
@@ -899,15 +899,21 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   private mountVirtualSectionSlots(
     bodyEl: HTMLElement,
     sections: MarkdownStreamSection[],
-    firstHtml: string,
-    refDefs: string,
-    nextImgIndex: number,
+    plan: PreparedMarkdownRender,
   ) {
+    const firstHtml = plan.firstHtml;
+    const refDefs = plan.sectionRefDefs || '';
+    const nextImgIndex = plan.nextImgIndex;
     this.pendingSectionRefDefs = refDefs;
     this.pendingSectionImgIndex = nextImgIndex;
     this.virtualSlots = [];
     this.virtualHydratedCount = 0;
-    this.virtualCalibrated = false;
+
+    const curW = bodyEl.clientWidth || 0;
+    const hasCalibratedRatio =
+      !!(plan.calibratedPxPerChar && plan.calibratedPxPerChar > 0 && curW > 0 && plan.calibratedWidth && Math.abs(curW - plan.calibratedWidth) < 24);
+    this.virtualCalibrated = hasCalibratedRatio;
+    const presetPxPerChar = hasCalibratedRatio ? plan.calibratedPxPerChar : undefined;
 
     const frag = document.createDocumentFragment();
     for (let i = 0; i < sections.length; i++) {
@@ -915,7 +921,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       const slotEl = document.createElement('div');
       slotEl.className = 'md-section-slot';
       slotEl.setAttribute('data-sec-idx', String(i));
-      const estH = this.estimateSlotHeight(sec);
+      const estH = this.estimateSlotHeight(sec, presetPxPerChar);
       const isFirst = i === 0;
       if (isFirst) {
         slotEl.innerHTML = firstHtml;
@@ -939,10 +945,12 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
 
     bodyEl.textContent = '';
     bodyEl.appendChild(frag);
-    this.calibrateVirtualSlotsFromFirst();
+    if (!hasCalibratedRatio) {
+      this.calibrateVirtualSlotsFromFirst(plan, curW);
+    }
   }
 
-  private calibrateVirtualSlotsFromFirst() {
+  private calibrateVirtualSlotsFromFirst(plan?: PreparedMarkdownRender, bodyWidth = 0) {
     if (this.virtualCalibrated || this.virtualSlots.length <= 1) {
       return;
     }
@@ -963,6 +971,10 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     const maxSafeRemainingPx = 26_000_000;
     if (remainingChars * pxPerChar > maxSafeRemainingPx) {
       pxPerChar = Math.max(0.04, maxSafeRemainingPx / remainingChars);
+    }
+    if (plan) {
+      plan.calibratedPxPerChar = pxPerChar;
+      plan.calibratedWidth = bodyWidth || this.contentBodyRef?.nativeElement?.clientWidth || 0;
     }
     for (let i = 1; i < this.virtualSlots.length; i++) {
       const slot = this.virtualSlots[i];

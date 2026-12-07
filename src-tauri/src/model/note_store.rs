@@ -729,8 +729,98 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
     Ok(saved)
 }
 
-pub fn update_note_at(db_path: &Path, id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
+fn update_note_core(
+    db_path: &Path,
+    id: i64,
+    patch: NotePatchDto,
+    return_content: bool,
+) -> Result<NoteDto, String> {
     let conn = open_store(db_path)?;
+    let touches_body = patch.content.is_some() || patch.yjs_state_b64.is_some();
+    let touches_search =
+        patch.title.is_some() || patch.content.is_some() || patch.is_delete.is_some();
+
+    if !touches_body {
+        // Pure metadata update (e.g. lastVisitDate, unread, title, isDelete):
+        // NEVER read or re-write multi-MB `content` / `yjs_state_b64` blobs!
+        let existing = conn
+            .query_row(
+                "SELECT id, title, COALESCE(LENGTH(content), 0) AS content_length, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
+                 FROM note WHERE id = ?1",
+                params![id],
+                |r| row_to_note(r, false),
+            )
+            .optional()
+            .map_err(|e| format!("读取待更新笔记元数据失败: {}", e))?
+            .ok_or_else(|| format!("笔记不存在: {}", id))?;
+
+        let title = patch.title.or(existing.title).unwrap_or_default();
+        let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
+        let desc = patch.desc.or(existing.desc).unwrap_or_default();
+        let hash = patch.hash.or(existing.hash).unwrap_or_default();
+        let thumb_url = patch.thumb_url.or(existing.thumb_url).unwrap_or_default();
+        let thumb_hash = patch.thumb_hash.or(existing.thumb_hash).unwrap_or_default();
+        let unread = patch.unread.or(existing.unread).unwrap_or(0);
+        let is_del = if patch.is_delete.or(existing.is_delete).unwrap_or(false) {
+            1i64
+        } else {
+            0i64
+        };
+        let create_date = patch.create_date.or(existing.create_date).unwrap_or(0);
+        let update_date = patch.update_date.or(existing.update_date).unwrap_or(0);
+        let last_visit_date = patch.last_visit_date.or(existing.last_visit_date).unwrap_or(0);
+
+        conn.execute(
+            "UPDATE note
+             SET title=?1, content_hash=?2, desc=?3, hash=?4, thumb_url=?5, thumb_hash=?6,
+                 unread=?7, is_delete=?8, create_date=?9, update_date=?10, last_visit_date=?11
+             WHERE id=?12",
+            params![
+                title,
+                content_hash,
+                desc,
+                hash,
+                thumb_url,
+                thumb_hash,
+                unread,
+                is_del,
+                create_date,
+                update_date,
+                last_visit_date,
+                id
+            ],
+        )
+        .map_err(|e| format!("更新笔记元数据失败: {}", e))?;
+
+        if touches_search || return_content {
+            let full = get_note_at(db_path, id)?.ok_or_else(|| "更新笔记后回读失败".to_string())?;
+            if touches_search {
+                upsert_search_cache_note(db_path, &full);
+            }
+            if return_content {
+                return Ok(full);
+            }
+        }
+
+        return Ok(NoteDto {
+            id: Some(id),
+            title: Some(title),
+            content: String::new(),
+            content_length: existing.content_length,
+            content_hash: Some(content_hash),
+            desc: Some(desc),
+            hash: Some(hash),
+            thumb_url: Some(thumb_url),
+            thumb_hash: Some(thumb_hash),
+            unread: Some(unread),
+            is_delete: Some(is_del != 0),
+            create_date: Some(create_date),
+            update_date: Some(update_date),
+            last_visit_date: Some(last_visit_date),
+            yjs_state_b64: None,
+        });
+    }
+
     let existing = conn
         .query_row(
             "SELECT id, title, content, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date, yjs_state_b64
@@ -744,6 +834,7 @@ pub fn update_note_at(db_path: &Path, id: i64, patch: NotePatchDto) -> Result<No
 
     let title = patch.title.or(existing.title).unwrap_or_default();
     let content = patch.content.unwrap_or(existing.content);
+    let content_length = Some(content.len());
     let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
     let desc = patch.desc.or(existing.desc).unwrap_or_default();
     let hash = patch.hash.or(existing.hash).unwrap_or_default();
@@ -784,9 +875,47 @@ pub fn update_note_at(db_path: &Path, id: i64, patch: NotePatchDto) -> Result<No
     )
     .map_err(|e| format!("更新笔记失败: {}", e))?;
 
-    let saved = get_note_at(db_path, id)?.ok_or_else(|| "更新笔记后回读失败".to_string())?;
-    upsert_search_cache_note(db_path, &saved);
-    Ok(saved)
+    let saved = NoteDto {
+        id: Some(id),
+        title: Some(title),
+        content,
+        content_length,
+        content_hash: Some(content_hash),
+        desc: Some(desc),
+        hash: Some(hash),
+        thumb_url: Some(thumb_url),
+        thumb_hash: Some(thumb_hash),
+        unread: Some(unread),
+        is_delete: Some(is_del != 0),
+        create_date: Some(create_date),
+        update_date: Some(update_date),
+        last_visit_date: Some(last_visit_date),
+        yjs_state_b64: if yjs_state_b64.is_empty() {
+            None
+        } else {
+            Some(yjs_state_b64)
+        },
+    };
+    if touches_search {
+        upsert_search_cache_note(db_path, &saved);
+    }
+    if return_content {
+        Ok(saved)
+    } else {
+        Ok(NoteDto {
+            content: String::new(),
+            yjs_state_b64: None,
+            ..saved
+        })
+    }
+}
+
+pub fn update_note_at(db_path: &Path, id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
+    update_note_core(db_path, id, patch, true)
+}
+
+pub fn update_note_summary(id: i64, patch: NotePatchDto) -> Result<NoteDto, String> {
+    update_note_core(&app_db::default_db_path()?, id, patch, false)
 }
 
 pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, String> {

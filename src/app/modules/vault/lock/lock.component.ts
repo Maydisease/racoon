@@ -105,10 +105,23 @@ export class VaultLockComponent implements OnInit, OnDestroy {
     localStorage.setItem(ENABLE_AFTER_KEY, value ? '1' : '0');
   }
 
+  private readonly windowFocusHandler = () => {
+    if (this.destroyed || this.busy || this.unlocked || this.dissolving) {
+      return;
+    }
+    void this.vault.refreshStatus(false).then(() => {
+      if (!this.destroyed && this.mode === 'touch' && !this.touchIdReady) {
+        this.switchMode('password');
+        this.changes.markForCheck();
+      }
+    });
+  };
+
   ngOnInit() {
     this.mode = this.touchIdReady ? 'touch' : 'password';
     this.startCountdown(this.vault.status?.retry_after_secs ?? 0);
     window.addEventListener('keydown', this.keyDownHandler);
+    window.addEventListener('focus', this.windowFocusHandler);
     // Self-heal: a newly mounted <vault-lock> must never sit idle over an already-unlocked session.
     if (this.vault.status?.unlocked && !this.unlocked) {
       queueMicrotask(() => {
@@ -122,6 +135,7 @@ export class VaultLockComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.destroyed = true;
     window.removeEventListener('keydown', this.keyDownHandler);
+    window.removeEventListener('focus', this.windowFocusHandler);
     clearInterval(this.countdownTimer);
     clearTimeout(this.shakeTimer);
     this.pendingTimers.forEach(timer => clearTimeout(timer));

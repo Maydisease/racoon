@@ -27,7 +27,7 @@
       </svg>
     </div>
 
-    @switch (mode) {
+    @switch (mode === 'touch' && !touchIdReady ? 'password' : mode) {
       @case ('touch') {
         <h1 class="lock-title">{{ unlocked ? '已解锁' : 'Racoon 已锁定' }}</h1>
         <p class="lead">轻点玻璃滑块或按回车键，通过 Touch ID 解锁</p>

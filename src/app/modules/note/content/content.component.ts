@@ -16,6 +16,7 @@ import {EditorToolService} from "../editorTools/editorTool.service";
 import {DiffContentPanelComponent, DiffContentTargetData} from "./diffContentPanel/diffContentPanel.component";
 import {MarkdownComponent, MarkdownSearchOverview} from "./markdown/markdown.component";
 import {SearchMinimapComponent} from "../shared/search-minimap/search-minimap.component";
+import {DocLoadingMaskComponent} from "../shared/doc-loading-mask/doc-loading-mask.component";
 import {HashUtil} from "../../../share/utils/hash.util";
 import {Invoke} from "../../../share/services/invokeInterface.service";
 import {AsyncNoteToMainThreadService} from "../../../share/services/asyncNoteToMainThread.service";
@@ -87,6 +88,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('progressTipRef') progressTipRef?: ElementRef<HTMLElement>;
   @ViewChild('markdownCompRef') markdownCompRef?: MarkdownComponent;
   @ViewChild('diffContentPanelRef') diffContentPanelRef?: DiffContentPanelComponent;
+  @ViewChild('contentDocMaskRef', {static: true}) contentDocMaskRef?: DocLoadingMaskComponent;
 
   constructor(
     public router: Router,
@@ -258,9 +260,23 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     const summaryItem = this.noteService.getByIdNoteItem(id);
     const knownLength = summaryItem?.contentLength ?? summaryItem?.content?.length ?? 0;
     const previewTitle = (summaryItem?.title || '').trim();
-    if (!this.markdownService.isLargeDocument(knownLength) && this.activeMaskOwned) {
+    let noteItem = summaryItem;
+    if (noteItem && noteItem.__contentDeferred) {
+      const freshCached = db.getCachedNoteIfFresh(id, noteItem);
+      if (freshCached) {
+        noteItem = freshCached;
+      }
+    }
+
+    const willNeedMask =
+      (!noteItem || noteItem.__contentDeferred)
+        ? this.markdownService.isLargeDocument(knownLength)
+        : (this.markdownService.isLargeDocument(noteItem.content?.length) &&
+          !this.markdownService.hasCachedLargePlan(noteItem.content, noteItem.id));
+
+    if (!willNeedMask && this.activeMaskOwned) {
       this.activeMaskOwned = false;
-      this.readerService.hideTransitionMask(0);
+      this.contentDocMaskRef?.hide(0);
     }
     let maskShown = false;
 
@@ -270,20 +286,25 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       maskShown = true;
       this.activeMaskOwned = true;
-      this.readerService.showTransitionMask(previewTitle || '笔记', '超大 Markdown 文档解析中');
+      this.contentDocMaskRef?.show(previewTitle || '笔记', '超大 Markdown 文档解析中');
     };
 
-    let noteItem = summaryItem;
     if (!noteItem || noteItem.__contentDeferred) {
       if (this.markdownService.isLargeDocument(knownLength)) {
-        // 已知是超大文档：点击当帧立刻展示与外部打开 MD 一致的加载动画，并让出一帧确保动画先绘制出来
+        // 已知是超大文档且尚未在本地缓存：
+        // 1) 点击当帧立刻仅在右侧正文区域展示加载动画，左侧列表完全稳定不闪动；
+        // 2) 短暂等待 100ms 稳定窗口：如果用户正在高频连续点切列表，则直接取消，根本不触发 20MB IPC 阻塞主线程！
         showLoadingMask();
         await this.readerService.waitForMaskPaint();
         if (seq !== this.loadSeq) {
           return;
         }
+        await new Promise<void>((resolve) => setTimeout(resolve, 95));
+        if (seq !== this.loadSeq) {
+          return;
+        }
       } else {
-        // 普通文档完全无感切换；仅当磁盘/DB 读取超过 75ms 时才优雅淡入加载动画
+        // 普通文档完全无感切换；仅当磁盘/DB 读取超过 75ms 时才优雅淡入局部加载动画
         this.deferredMaskTimer = setTimeout(() => {
           this.deferredMaskTimer = null;
           showLoadingMask();
@@ -300,7 +321,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       if (seq !== this.loadSeq || !noteItem) {
         if (maskShown && seq === this.loadSeq) {
           this.activeMaskOwned = false;
-          this.readerService.hideTransitionMask(0);
+          this.contentDocMaskRef?.hide(0);
         }
         return;
       }
@@ -352,7 +373,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
           requestAnimationFrame(() => {
             if (seq === this.loadSeq) {
               this.activeMaskOwned = false;
-              this.readerService.hideTransitionMask(160);
+              this.contentDocMaskRef?.hide(160);
             }
           });
         }
@@ -1550,7 +1571,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.deferredMaskTimer = null;
     if (this.activeMaskOwned) {
       this.activeMaskOwned = false;
-      this.readerService.hideTransitionMask(0);
+      this.contentDocMaskRef?.hide(0);
     }
     this.flushPendingEditorSave();
     clearTimeout(this.generateTagsTimer);

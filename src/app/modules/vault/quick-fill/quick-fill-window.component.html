@@ -68,7 +68,11 @@
   } @else if (!isUnlocked) {
     <div class="qf-locked-body">
       <div class="qf-lock-title">密码库已锁定</div>
-      <div class="qf-lock-desc">验证指纹或主密码后即可自动填充当前站点账号。</div>
+      <div class="qf-lock-desc">
+        {{ (context?.status?.touch_id_enabled && context?.status?.touch_id_available)
+          ? '验证指纹或主密码后即可自动填充当前站点账号。'
+          : '输入主密码后即可自动填充当前站点账号。' }}
+      </div>
 
       @if (context?.status?.touch_id_enabled && context?.status?.touch_id_available) {
         <button
@@ -84,7 +88,7 @@
 
       <form class="qf-pw-form" (ngSubmit)="unlockWithPassword()">
         <vault-secret-input
-          placeholder="或输入主密码按回车"
+          [placeholder]="(context?.status?.touch_id_enabled && context?.status?.touch_id_available) ? '或输入主密码按回车' : '输入主密码按回车'"
           [(value)]="masterPassword"
           (enter)="unlockWithPassword()"
         />

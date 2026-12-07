@@ -28,6 +28,7 @@ import {LastWeekComponent} from "./listBar/lastWeek/lastWeek.component";
 import {NoteAuditWorkbenchComponent} from "./audit/note-audit-workbench.component";
 import {NoteReaderComponent} from "./reader/note-reader.component";
 import {SearchMinimapComponent} from "./shared/search-minimap/search-minimap.component";
+import {DocLoadingMaskComponent} from "./shared/doc-loading-mask/doc-loading-mask.component";
 import {NoteConflictMergeComponent} from "./conflictMerge/note-conflict-merge.component";
 import {Invoke} from "../../share/services/invokeInterface.service";
 import {db, NoteItem} from "../../share/services/db.service";
@@ -84,6 +85,7 @@ const routers: Routes = [
     NoteAuditWorkbenchComponent,
     NoteReaderComponent,
     SearchMinimapComponent,
+    DocLoadingMaskComponent,
     NoteConflictMergeComponent
   ],
   declarations: [
@@ -104,6 +106,7 @@ const routers: Routes = [
     NoteAuditWorkbenchComponent,
     NoteReaderComponent,
     SearchMinimapComponent,
+    DocLoadingMaskComponent,
     NoteConflictMergeComponent
   ],
   providers: [

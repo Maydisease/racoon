@@ -238,6 +238,8 @@ export interface PreparedMarkdownRender {
   noteId?: number;
   tocItems: MarkdownTocList;
   readStats: MarkdownReadStats;
+  calibratedWidth?: number;
+  calibratedPxPerChar?: number;
 }
 
 interface CachedRenderEntry {

@@ -215,8 +215,66 @@ export class DbService {
   private readyPromise: Promise<void> | null = null;
   private noteSummariesCache: NoteItem[] | null = null;
   private noteSummariesInFlight: Promise<NoteItem[]> | null = null;
+  private recentFullNoteCache = new Map<number, NoteItem>();
+  private static readonly MAX_RECENT_FULL_NOTE_CACHE = 3;
   private fileObjectCache = new Map<string, File>();
   private static readonly MAX_FILE_OBJECT_CACHE = 24;
+
+  private putRecentFullNote(note: NoteItem | null | undefined): void {
+    if (!note || !note.id || note.__contentDeferred) {
+      return;
+    }
+    const id = note.id;
+    if (this.recentFullNoteCache.has(id)) {
+      this.recentFullNoteCache.delete(id);
+    } else if (this.recentFullNoteCache.size >= DbService.MAX_RECENT_FULL_NOTE_CACHE) {
+      const oldest = this.recentFullNoteCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.recentFullNoteCache.delete(oldest);
+      }
+    }
+    this.recentFullNoteCache.set(id, {...note, __contentDeferred: false});
+  }
+
+  /**
+   * 命中近期已打开笔记的内存缓存（严格核对 contentHash / updateDate / contentLength，
+   * 仅当完全未变更时直接复用，彻底避免高频切换 20MB 笔记时反复触发 20MB Tauri IPC evaluateJavaScript 卡顿）。
+   */
+  public getCachedNoteIfFresh(id: number, summary?: NoteItem | null): NoteItem | null {
+    const cached = this.recentFullNoteCache.get(id);
+    if (!cached || !summary) {
+      return null;
+    }
+    if (summary.contentHash && cached.contentHash && summary.contentHash !== cached.contentHash) {
+      this.recentFullNoteCache.delete(id);
+      return null;
+    }
+    if (
+      summary.updateDate !== undefined &&
+      cached.updateDate !== undefined &&
+      summary.updateDate !== cached.updateDate
+    ) {
+      this.recentFullNoteCache.delete(id);
+      return null;
+    }
+    if (
+      summary.contentLength !== undefined &&
+      cached.content.length !== summary.contentLength
+    ) {
+      this.recentFullNoteCache.delete(id);
+      return null;
+    }
+    // Refresh LRU order
+    this.recentFullNoteCache.delete(id);
+    this.recentFullNoteCache.set(id, cached);
+    return {
+      ...cached,
+      ...summary,
+      content: cached.content,
+      contentLength: cached.content.length,
+      __contentDeferred: false,
+    };
+  }
 
   private invalidateTableCache(tableName: Table) {
     if (tableName === 'note') {
@@ -234,6 +292,7 @@ export class DbService {
     this.readyPromise = null;
     this.noteSummariesCache = null;
     this.noteSummariesInFlight = null;
+    this.recentFullNoteCache.clear();
     this.fileObjectCache.clear();
   }
 
@@ -518,6 +577,9 @@ export class DbService {
     switch (tableName) {
       case 'note': {
         const row = await invoke<NoteItem | null>('note_store_get_note', {id});
+        if (row) {
+          this.putRecentFullNote(row);
+        }
         return (row ?? undefined) as TableMap[K] | undefined;
       }
       case 'file': {
@@ -637,6 +699,7 @@ export class DbService {
 
     switch (tableName) {
       case 'note':
+        this.recentFullNoteCache.delete(id);
         await invoke<boolean>('note_store_delete_note', {id, hard: isTrue});
         break;
       case 'file':
@@ -678,9 +741,26 @@ export class DbService {
     }
 
     switch (tableName) {
-      case 'note':
+      case 'note': {
+        const patch = payload as Partial<NoteItem>;
+        const cached = this.recentFullNoteCache.get(id);
+        if (cached) {
+          if (patch.content !== undefined || patch.yjsStateB64 !== undefined) {
+            this.recentFullNoteCache.set(id, {
+              ...cached,
+              ...patch,
+              content: patch.content !== undefined ? patch.content : cached.content,
+              contentLength: patch.content !== undefined ? patch.content.length : cached.content.length,
+              __contentDeferred: false,
+            });
+          } else {
+            // 纯元数据更新（如 lastVisitDate / unread / title）：原位合并，保留已缓存的正文
+            this.recentFullNoteCache.set(id, {...cached, ...patch});
+          }
+        }
         await invoke<NoteItem>('note_store_update_note', {id, patch: payload});
         break;
+      }
       case 'file': {
         const f = payload as Partial<FileItem>;
         const patch: Record<string, any> = {};
