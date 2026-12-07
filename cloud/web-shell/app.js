@@ -8,7 +8,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.36.0',
+    serverVersion: '2.36.1',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
