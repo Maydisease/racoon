@@ -39,6 +39,8 @@ pub struct NoteDto {
     #[serde(default)]
     pub content: String,
     #[serde(default)]
+    pub content_length: Option<usize>,
+    #[serde(default)]
     pub content_hash: Option<String>,
     #[serde(default)]
     pub desc: Option<String>,
@@ -367,14 +369,23 @@ fn row_to_note(row: &rusqlite::Row<'_>, include_content: bool) -> rusqlite::Resu
     } else {
         None
     };
+    let (content, content_length) = if include_content {
+        let c = row.get::<_, Option<String>>("content")?.unwrap_or_default();
+        let l = c.len();
+        (c, Some(l))
+    } else {
+        let l = row
+            .get::<_, Option<i64>>("content_length")
+            .ok()
+            .flatten()
+            .map(|v| v.max(0) as usize);
+        (String::new(), l)
+    };
     Ok(NoteDto {
         id: row.get("id")?,
         title: row.get("title")?,
-        content: if include_content {
-            row.get::<_, Option<String>>("content")?.unwrap_or_default()
-        } else {
-            String::new()
-        },
+        content,
+        content_length,
         content_hash: row.get("content_hash")?,
         desc: row.get("desc")?,
         hash: row.get("hash")?,
@@ -463,7 +474,7 @@ pub fn get_note_summaries_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
     let conn = open_store(db_path)?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, title, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
+            "SELECT id, title, COALESCE(LENGTH(content), 0) AS content_length, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
              FROM note ORDER BY id ASC",
         )
         .map_err(|e| format!("查询笔记摘要失败: {}", e))?;

@@ -292,11 +292,14 @@ export class NoteService {
       const files = await db.getFilesByHashes(new Set([payload.thumbHash]));
       matchedFile = files[0];
     }
-    const {content: _omitContent, ...metaPayload} = payload;
+    const {content: rawContent, ...metaPayload} = payload;
     let data: NoteItem | null = null;
     for (const item of this.noteList) {
       if (item.id === id) {
         Object.assign(item, metaPayload);
+        if (typeof rawContent === 'string') {
+          item.contentLength = rawContent.length;
+        }
         item.content = '';
         item.__contentDeferred = true;
         if (item.thumbHash) {

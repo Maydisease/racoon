@@ -5,6 +5,7 @@ export interface NoteItem {
   id?: number;
   title?: string;
   content: string;
+  contentLength?: number;
   contentHash?: string;
   desc?: string;
   hash?: string;
@@ -742,6 +743,7 @@ export class DbService {
                 id: v.id,
                 title: v.title,
                 content: '',
+                contentLength: v.content?.length || 0,
                 contentHash: v.contentHash,
                 desc: v.desc,
                 hash: v.hash,

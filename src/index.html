@@ -335,7 +335,7 @@
     </div>
     <div class="rmask-copy">
       <div id="racoon-reader-boot-mask-label" class="rmask-label">正在打开文档…</div>
-      <div class="rmask-sub">Markdown 沉浸式阅读</div>
+      <div id="racoon-reader-boot-mask-sub" class="rmask-sub">Markdown 沉浸式阅读</div>
     </div>
   </div>
 </div>
@@ -349,7 +349,7 @@
       return document.getElementById('racoon-reader-boot-mask');
     }
 
-    window.__racoonShowReaderMask = function (fileName) {
+    window.__racoonShowReaderMask = function (fileName, subtitle) {
       var el = getEl();
       if (!el) return;
       clearTimeout(hideTimer);
@@ -357,6 +357,10 @@
       var label = document.getElementById('racoon-reader-boot-mask-label');
       if (label) {
         label.textContent = fileName ? ('正在打开 ' + fileName + '…') : '正在打开文档…';
+      }
+      var sub = document.getElementById('racoon-reader-boot-mask-sub');
+      if (sub) {
+        sub.textContent = subtitle || 'Markdown 沉浸式阅读';
       }
       if (!el.classList.contains('is-visible')) {
         shownAt = performance.now();

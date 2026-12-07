@@ -124,6 +124,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   private pendingJumpLine: number | null = null;
   private saveDebounceTimer: any = null;
   private loadSeq = 0;
+  private activeMaskOwned = false;
+  private deferredMaskTimer: any = null;
   private scrollRafId = 0;
   private lastScrollTop = 0;
   private scrollDirAccum = 0;
@@ -242,6 +244,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   async updateRouterInit(id: number, mode?: CONTENT_MODE) {
     this.cancelActiveRipple();
     clearTimeout(this.idleWarmupTimer);
+    clearTimeout(this.deferredMaskTimer);
+    this.deferredMaskTimer = null;
     this.suppressIrisTransition = true;
     this.deferEditReveal = false;
 
@@ -251,13 +255,68 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     const seq = ++this.loadSeq;
-    let noteItem = this.noteService.getByIdNoteItem(id);
+    const summaryItem = this.noteService.getByIdNoteItem(id);
+    const knownLength = summaryItem?.contentLength ?? summaryItem?.content?.length ?? 0;
+    const previewTitle = (summaryItem?.title || '').trim();
+    if (!this.markdownService.isLargeDocument(knownLength) && this.activeMaskOwned) {
+      this.activeMaskOwned = false;
+      this.readerService.hideTransitionMask(0);
+    }
+    let maskShown = false;
+
+    const showLoadingMask = () => {
+      if (maskShown || seq !== this.loadSeq) {
+        return;
+      }
+      maskShown = true;
+      this.activeMaskOwned = true;
+      this.readerService.showTransitionMask(previewTitle || '笔记', '超大 Markdown 文档解析中');
+    };
+
+    let noteItem = summaryItem;
     if (!noteItem || noteItem.__contentDeferred) {
-      noteItem = await db.get('note', id);
+      if (this.markdownService.isLargeDocument(knownLength)) {
+        // 已知是超大文档：点击当帧立刻展示与外部打开 MD 一致的加载动画，并让出一帧确保动画先绘制出来
+        showLoadingMask();
+        await this.readerService.waitForMaskPaint();
+        if (seq !== this.loadSeq) {
+          return;
+        }
+      } else {
+        // 普通文档完全无感切换；仅当磁盘/DB 读取超过 75ms 时才优雅淡入加载动画
+        this.deferredMaskTimer = setTimeout(() => {
+          this.deferredMaskTimer = null;
+          showLoadingMask();
+        }, 75);
+      }
+
+      try {
+        noteItem = await db.get('note', id);
+      } finally {
+        clearTimeout(this.deferredMaskTimer);
+        this.deferredMaskTimer = null;
+      }
+
       if (seq !== this.loadSeq || !noteItem) {
+        if (maskShown && seq === this.loadSeq) {
+          this.activeMaskOwned = false;
+          this.readerService.hideTransitionMask(0);
+        }
         return;
       }
       this.noteService.updateNodeVisitCount(id);
+    }
+
+    const contentLen = noteItem.content?.length ?? 0;
+    const needsHeavyParse =
+      this.markdownService.isLargeDocument(contentLen) &&
+      !this.markdownService.hasCachedLargePlan(noteItem.content, noteItem.id);
+    if (needsHeavyParse && !maskShown) {
+      showLoadingMask();
+      await this.readerService.waitForMaskPaint();
+      if (seq !== this.loadSeq) {
+        return;
+      }
     }
 
     this.noteItem = noteItem;
@@ -288,6 +347,14 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       requestAnimationFrame(() => {
         if (seq === this.loadSeq) {
           this.suppressIrisTransition = false;
+        }
+        if (maskShown) {
+          requestAnimationFrame(() => {
+            if (seq === this.loadSeq) {
+              this.activeMaskOwned = false;
+              this.readerService.hideTransitionMask(160);
+            }
+          });
         }
       });
     });
@@ -1384,7 +1451,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private startNoteCollab(note: NoteItem): void {
     const hash = (note.hash || '').trim();
-    if (this.isTrashNote || !hash) {
+    if (this.isTrashNote || !hash || (note.content?.length || 0) > 2_000_000) {
       this.stopNoteCollab();
       return;
     }
@@ -1479,6 +1546,12 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cancelActiveRipple();
     clearTimeout(this.idleWarmupTimer);
     clearTimeout(this.layoutSettleTimer);
+    clearTimeout(this.deferredMaskTimer);
+    this.deferredMaskTimer = null;
+    if (this.activeMaskOwned) {
+      this.activeMaskOwned = false;
+      this.readerService.hideTransitionMask(0);
+    }
     this.flushPendingEditorSave();
     clearTimeout(this.generateTagsTimer);
     if (this.scrollRafId) {

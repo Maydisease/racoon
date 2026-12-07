@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  NgZone,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -11,10 +12,12 @@ import {Router} from '@angular/router';
 import {Subscription} from 'rxjs';
 import {dialog} from '@tauri-apps/api';
 import {db, NoteItem} from '../../../share/services/db.service';
+import {MarkdownService} from '../../../share/services/markdown.service';
 import {AppService} from '../../../app.service';
 import {isEditableKeyboardEvent} from '../../../share/utils/keyboard.util';
 import {NoteService} from '../note.service';
 import {ListBarService} from '../listBar/listBar.service';
+import {NoteReaderService} from '../reader/note-reader.service';
 import {NoteAuditService} from './note-audit.service';
 import {
   AUDIT_DIMENSIONS,
@@ -553,7 +556,7 @@ interface UndoToastState {
                   type="button"
                   class="seg-btn"
                   [class.active]="previewMode === 'rendered'"
-                  (click)="previewMode = 'rendered'"
+                  (click)="setPreviewMode('rendered')"
                 >
                   渲染视图
                 </button>
@@ -561,7 +564,7 @@ interface UndoToastState {
                   type="button"
                   class="seg-btn"
                   [class.active]="previewMode === 'raw'"
-                  (click)="previewMode = 'raw'"
+                  (click)="setPreviewMode('raw')"
                 >
                   原文源码
                 </button>
@@ -584,15 +587,17 @@ interface UndoToastState {
                   <div class="bn-sub">你可以直接点击下方「移入回收站」清理，或点右上角「在编辑器中打开」补充内容。</div>
                 </div>
               } @else if (previewMode === 'rendered') {
-                <markdown-component
-                  class="audit-md-host"
-                  [noteId]="activeEntry.noteId"
-                  [markdown]="activeEntry.content"
-                  [title]="activeEntry.title"
-                  [readonlyNote]="true"
-                  [hideDocHeader]="true"
-                  [active]="previewMode === 'rendered'"
-                ></markdown-component>
+                @if (deferredMdHash !== activeEntry.noteHash) {
+                  <markdown-component
+                    class="audit-md-host"
+                    [noteId]="activeEntry.noteId"
+                    [markdown]="activeEntry.content"
+                    [title]="activeEntry.title"
+                    [readonlyNote]="true"
+                    [hideDocHeader]="true"
+                    [active]="previewMode === 'rendered'"
+                  ></markdown-component>
+                }
               } @else {
                 @if (isRawTruncated(activeEntry)) {
                   <div class="wb-raw-large-bar">
@@ -1695,6 +1700,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   @ViewChild('wrContentRef') wrContentRef?: ElementRef<HTMLDivElement>;
 
   activeHash: string | null = null;
+  deferredMdHash: string | null = null;
   selectedHashes = new Set<string>();
   copiedFeedback = false;
   undoToast: UndoToastState | null = null;
@@ -1706,6 +1712,8 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   private copyTimer: any = null;
   private undoTimer: any = null;
   private userChosenFilter = false;
+  private selectSeq = 0;
+  private activeMaskOwned = false;
 
   constructor(
     private auditService: NoteAuditService,
@@ -1713,7 +1721,10 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     private listBarService: ListBarService,
     private appService: AppService,
     private router: Router,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private zone: NgZone,
+    private markdownService: MarkdownService,
+    private readerService: NoteReaderService
   ) {}
 
   ngOnInit(): void {
@@ -1802,6 +1813,11 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.selectSeq++;
+    if (this.activeMaskOwned) {
+      this.activeMaskOwned = false;
+      this.readerService.hideTransitionMask(0);
+    }
     this.subs.unsubscribe();
     clearTimeout(this.copyTimer);
     clearTimeout(this.undoTimer);
@@ -1947,6 +1963,24 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     this.ensureValidSelection(true);
   }
 
+  setPreviewMode(mode: 'rendered' | 'raw'): void {
+    if (this.previewMode === mode) {
+      return;
+    }
+    this.previewMode = mode;
+    const entry = this.activeEntry;
+    if (mode === 'rendered' && entry) {
+      this.scheduleMarkdownReveal(entry);
+    } else {
+      this.selectSeq++;
+      this.deferredMdHash = null;
+      if (this.activeMaskOwned) {
+        this.activeMaskOwned = false;
+        this.readerService.hideTransitionMask(0);
+      }
+    }
+  }
+
   selectEntry(entry: NoteAuditScoredEntry): void {
     const changed = this.activeHash !== entry.noteHash;
     this.activeHash = entry.noteHash;
@@ -1958,7 +1992,50 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
       if (this.wrContentRef?.nativeElement) {
         this.wrContentRef.nativeElement.scrollTop = 0;
       }
+      if (this.previewMode === 'rendered') {
+        this.scheduleMarkdownReveal(entry);
+      }
     }
+  }
+
+  private scheduleMarkdownReveal(entry: NoteAuditScoredEntry): void {
+    const seq = ++this.selectSeq;
+    const len = entry.content?.length || entry.charCount || 0;
+    const isLarge = this.markdownService.isLargeDocument(len);
+    const planCached = isLarge && this.markdownService.hasCachedLargePlan(entry.content, entry.noteId);
+
+    if (!isLarge || planCached) {
+      this.deferredMdHash = null;
+      if (this.activeMaskOwned) {
+        this.activeMaskOwned = false;
+        this.readerService.hideTransitionMask(0);
+      }
+      return;
+    }
+
+    // 超大文档首次渲染：先挂起正文并立即绘制与外部打开 MD 一致的加载动画，避免点击当帧卡顿
+    this.deferredMdHash = entry.noteHash;
+    this.activeMaskOwned = true;
+    this.readerService.showTransitionMask(entry.title || '笔记', '超大 Markdown 文档解析中');
+    this.cdr.detectChanges();
+
+    void this.readerService.waitForMaskPaint().then(() => {
+      if (seq !== this.selectSeq || this.activeHash !== entry.noteHash) {
+        return;
+      }
+      this.deferredMdHash = null;
+      this.cdr.detectChanges();
+      this.zone.runOutsideAngular(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (seq === this.selectSeq) {
+              this.activeMaskOwned = false;
+              this.readerService.hideTransitionMask(160);
+            }
+          });
+        });
+      });
+    });
   }
 
   stepSelection(delta: number): void {

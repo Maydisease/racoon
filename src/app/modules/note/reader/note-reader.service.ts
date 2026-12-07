@@ -148,9 +148,9 @@ export class NoteReaderService {
     return false;
   }
 
-  public showTransitionMask(fileName?: string): void {
+  public showTransitionMask(fileName?: string, subtitle?: string): void {
     try {
-      (window as any).__racoonShowReaderMask?.(fileName || '');
+      (window as any).__racoonShowReaderMask?.(fileName || '', subtitle || '');
     } catch {
     }
   }
@@ -160,6 +160,17 @@ export class NoteReaderService {
       (window as any).__racoonHideReaderMask?.(minHoldMs);
     } catch {
     }
+  }
+
+  /**
+   * 让出主线程直至浏览器完成一次合成帧绘制，确保加载遮罩动画先显现在屏幕上再执行重解析。
+   */
+  public waitForMaskPaint(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        setTimeout(resolve, 0);
+      });
+    });
   }
 
   private syncOpenStateToBackend(): void {
@@ -278,6 +289,7 @@ export class NoteReaderService {
 
     const firstName = validPaths[0].split('/').pop() || '';
     this.showTransitionMask(firstName);
+    await this.waitForMaskPaint();
 
     const payloads: MdReaderFilePayload[] = [];
     const errors: string[] = [];
@@ -301,6 +313,7 @@ export class NoteReaderService {
     }
 
     this.showTransitionMask(mdFiles[0].name);
+    await this.waitForMaskPaint();
 
     const prevOpen = this.isOpen;
     const prevActive = this.activeDoc;

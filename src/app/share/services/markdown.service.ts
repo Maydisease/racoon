@@ -248,24 +248,23 @@ interface CachedRenderEntry {
   readStats: MarkdownReadStats;
 }
 
-function computeReadStats(text: string): MarkdownReadStats {
+function countReadUnitsInSlice(text: string, start: number, end: number): number {
   let cjk = 0;
   let latinWords = 0;
   let inLatin = false;
-  const len = text.length;
-  for (let i = 0; i < len; i++) {
+  for (let i = start; i < end; i++) {
     const code = text.charCodeAt(i);
     // 快速跳过 HTML 注释 <!-- ... -->，避免超大注释拖慢字数统计并失真
     if (
       code === 60 &&
-      i + 3 < len &&
+      i + 3 < end &&
       text.charCodeAt(i + 1) === 33 &&
       text.charCodeAt(i + 2) === 45 &&
       text.charCodeAt(i + 3) === 45
     ) {
       const closeIdx = text.indexOf('-->', i + 4);
       inLatin = false;
-      if (closeIdx === -1) {
+      if (closeIdx === -1 || closeIdx >= end) {
         break;
       }
       i = closeIdx + 2;
@@ -294,11 +293,35 @@ function computeReadStats(text: string): MarkdownReadStats {
       inLatin = false;
     }
   }
-  const totalUnits = cjk + latinWords;
+  return cjk + latinWords;
+}
+
+function computeReadStats(text: string): MarkdownReadStats {
+  const len = text.length;
+  let totalUnits = 0;
+  if (len <= LARGE_DOC_THRESHOLD) {
+    totalUnits = countReadUnitsInSlice(text, 0, len);
+  } else {
+    // 超大文档（> 160 KB）：8 段均匀分层采样（共 48 KB），< 0.5 ms 完成字数估算，避免每次打开额外扫一遍 2,000 万字符
+    const WINDOW = 6144;
+    const SAMPLES = 8;
+    let sampledChars = 0;
+    let sampledUnits = 0;
+    const stride = Math.max(WINDOW, Math.floor((len - WINDOW) / Math.max(1, SAMPLES - 1)));
+    for (let s = 0; s < SAMPLES; s++) {
+      const st = Math.min(len, s * stride);
+      const ed = Math.min(len, st + WINDOW);
+      if (ed > st) {
+        sampledUnits += countReadUnitsInSlice(text, st, ed);
+        sampledChars += ed - st;
+      }
+    }
+    totalUnits = sampledChars > 0 ? Math.round((sampledUnits / sampledChars) * len) : 0;
+  }
   const readMinutes = Math.max(1, Math.ceil(totalUnits / 360));
   const formatted = totalUnits.toLocaleString('en-US');
   return {
-    countLabel: `${formatted} 字`,
+    countLabel: len > LARGE_DOC_THRESHOLD ? `约 ${formatted} 字` : `${formatted} 字`,
     readMinutes,
   };
 }
@@ -652,6 +675,8 @@ export class MarkdownService {
   private renderFlagNeedsDeferred = false;
   private renderFlagCollapsibleCode = false;
   private renderCache = new Map<string, CachedRenderEntry>();
+  private largePlanCache = new Map<string, PreparedMarkdownRender>();
+  private static readonly LARGE_PLAN_CACHE_LIMIT = 2;
 
   constructor(
     private sanitizer: DomSanitizer,
@@ -731,15 +756,33 @@ export class MarkdownService {
     this.renderCache.set(cacheKey, entry);
   }
 
+  public isLargeDocument(charLength: number | null | undefined): boolean {
+    return (charLength || 0) > LARGE_DOC_THRESHOLD;
+  }
+
+  public hasCachedLargePlan(markdownText: string | null | undefined, noteId?: number): boolean {
+    if (!markdownText || markdownText.length <= LARGE_DOC_THRESHOLD) {
+      return false;
+    }
+    const key = this.computeCacheKey(markdownText, noteId);
+    return this.largePlanCache.has(key);
+  }
+
   public invalidateNoteRenderCache(noteId?: number) {
     if (noteId === undefined) {
       this.renderCache.clear();
+      this.largePlanCache.clear();
       return;
     }
     const prefix = `${noteId}:`;
     for (const key of Array.from(this.renderCache.keys())) {
       if (key.startsWith(prefix)) {
         this.renderCache.delete(key);
+      }
+    }
+    for (const key of Array.from(this.largePlanCache.keys())) {
+      if (key.startsWith(prefix)) {
+        this.largePlanCache.delete(key);
       }
     }
   }
@@ -776,6 +819,7 @@ export class MarkdownService {
     }
     this.fileUrlByHash.clear();
     this.renderCache.clear();
+    this.largePlanCache.clear();
   }
 
   public updateImageConfigInMemory(noteId: number, hash: string, width: number, height: number) {
@@ -989,16 +1033,23 @@ export class MarkdownService {
 
   public prepareRenderSync(markdownText: string, noteId?: number): PreparedMarkdownRender {
     const cacheKey = this.computeCacheKey(markdownText, noteId);
-    const readStats = computeReadStats(markdownText);
 
-    // 超大文档（> 160 KB）：走单遍分节流式管线，首屏仅解析渲染第 0 节（~32 KB），瞬间出图
+    // 超大文档（> 160 KB）：优先命中 LRU 计划缓存（再次切换/跨笔记列表与 AI 清理打开直接 < 1 ms）
     if (markdownText.length > LARGE_DOC_THRESHOLD) {
+      const cachedPlan = this.largePlanCache.get(cacheKey);
+      if (cachedPlan && !cachedPlan.needsAssetHydration) {
+        this.largePlanCache.delete(cacheKey);
+        this.largePlanCache.set(cacheKey, cachedPlan);
+        return cachedPlan;
+      }
+
+      const readStats = computeReadStats(markdownText);
       const {sections, tocItems, refDefs} = splitLargeMarkdownToSections(markdownText);
       const firstSec = sections[0];
       const firstRendered = firstSec
         ? this.renderStreamSectionSync(firstSec, markdownText, refDefs, 0, noteId)
         : {html: '', nextImgIndex: 0, hasDeferredCode: false, unresolvedLocalImg: false};
-      return {
+      const plan: PreparedMarkdownRender = {
         cacheKey,
         firstHtml: firstRendered.html,
         remainingTokenSlices: [],
@@ -1012,7 +1063,21 @@ export class MarkdownService {
         tocItems,
         readStats,
       };
+      if (!plan.needsAssetHydration) {
+        if (this.largePlanCache.has(cacheKey)) {
+          this.largePlanCache.delete(cacheKey);
+        } else if (this.largePlanCache.size >= MarkdownService.LARGE_PLAN_CACHE_LIMIT) {
+          const oldest = this.largePlanCache.keys().next().value;
+          if (oldest !== undefined) {
+            this.largePlanCache.delete(oldest);
+          }
+        }
+        this.largePlanCache.set(cacheKey, plan);
+      }
+      return plan;
     }
+
+    const readStats = computeReadStats(markdownText);
 
     const env: Record<string, any> = {};
     const tokens = this.mdRender.parse(markdownText, env);

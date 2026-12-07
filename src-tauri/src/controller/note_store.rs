@@ -31,8 +31,10 @@ pub async fn note_store_search_notes(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_get_note(id: i64) -> Result<Option<NoteDto>, String> {
-    note_store::get_note(id)
+pub async fn note_store_get_note(id: i64) -> Result<Option<NoteDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || note_store::get_note(id))
+        .await
+        .map_err(|e| format!("读取笔记线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
