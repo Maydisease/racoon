@@ -2,7 +2,7 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.35.1";
+const API_VERSION = "2.35.2";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
