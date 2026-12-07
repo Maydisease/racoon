@@ -584,7 +584,7 @@ done
 echo "[racoon-updater] old process exited after $i ticks"
 rm -rf "$BACKUP"
 if mv "$TARGET" "$BACKUP"; then
-  if mv "$STAGED" "$TARGET"; then
+  if mv "$STAGED" "$TARGET" || /usr/bin/ditto "$STAGED" "$TARGET"; then
     /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" 2>/dev/null || true
     rm -rf "$BACKUP" "$STAGE_ROOT"

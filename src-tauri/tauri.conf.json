@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "racoon",
-    "version": "2.35.2"
+    "version": "2.35.4"
   },
   "tauri": {
     "allowlist": {

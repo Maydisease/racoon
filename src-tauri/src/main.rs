@@ -893,6 +893,15 @@ fn main() {
                 tauri::RunEvent::Ready => {
                     services::quick_sticky::install_dock_reopen_handler(app.clone());
                     services::cloud_sync::scheduler::spawn_background_scheduler(app.clone());
+                    if std::env::args().any(|a| a == "--apply-update") {
+                        let app_for_upd = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                            if let Err(err) = services::updater::download_and_install_update(app_for_upd).await {
+                                eprintln!("[racoon-updater] --apply-update failed: {err}");
+                            }
+                        });
+                    }
                 }
                 tauri::RunEvent::Exit => {
                     services::cloud_sync::collab::leave_all_rooms();
