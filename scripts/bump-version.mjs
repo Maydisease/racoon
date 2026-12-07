@@ -24,6 +24,7 @@ function replaceInFile(relPath, regex, replacement) {
 replaceInFile('package.json', /"version":\s*"[^"]+"/, `"version": "${raw}"`);
 replaceInFile('src-tauri/tauri.conf.json', /"version":\s*"[^"]+"/, `"version": "${raw}"`);
 replaceInFile('src-tauri/Cargo.toml', /(^\[package\][\s\S]*?^version\s*=\s*)"[^"]+"/m, `$1"${raw}"`);
+replaceInFile('src-tauri/Cargo.lock', /(name = "raccon_v3"\nversion = )"[^"]+"/, `$1"${raw}"`);
 replaceInFile('cloud/worker.mjs', /const API_VERSION = "[^"]+";/, `const API_VERSION = "${raw}";`);
 replaceInFile('cloud/web-shell/app.js', /serverVersion:\s*'[^']+'/, `serverVersion: '${raw}'`);
 replaceInFile('cloud/web-shell/sw.js', /Service Worker \(v[^)]+\)/, `Service Worker (v${raw})`);

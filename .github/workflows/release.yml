@@ -92,6 +92,10 @@ jobs:
           DMG_SRC=$(ls "${DMG_DIR}"/*.dmg | head -n 1)
           DMG_NAME="racoon_${RELEASE_VERSION}_aarch64.dmg"
 
+          # Bind Info.plist & bundle identifier with clean ad-hoc signature before archiving
+          /usr/bin/codesign --force --deep --sign - "${APP_DIR}/racoon.app"
+          /usr/bin/codesign --verify --deep --strict "${APP_DIR}/racoon.app"
+
           # Package racoon.app preserving symlinks, permissions & macOS bundle layout
           COPYFILE_DISABLE=1 /usr/bin/tar -C "${APP_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" racoon.app
           cp "${DMG_SRC}" "${OUT_DIR}/${DMG_NAME}"

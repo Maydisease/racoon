@@ -554,9 +554,23 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
             .unwrap_or("racoon.app"),
         now_ts
     ));
+    let custom_data_dir = std::env::var("RACOON_DATA_DIR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let open_cmd = match &custom_data_dir {
+        Some(dir) => format!(
+            "/usr/bin/open -n --env {} \"$TARGET\"",
+            shell_quote(Path::new(&format!("RACOON_DATA_DIR={dir}")))
+        ),
+        None => "/usr/bin/open -n \"$TARGET\"".to_string(),
+    };
     let pid = std::process::id();
     let script = format!(
         r#"
+LOG="/tmp/racoon-update-last.log"
+exec >"$LOG" 2>&1
+echo "[racoon-updater] start pid={pid} target={target}"
 PID={pid}
 TARGET={target}
 STAGED={staged}
@@ -567,17 +581,23 @@ while kill -0 "$PID" 2>/dev/null && [ $i -lt 150 ]; do
   sleep 0.1
   i=$((i + 1))
 done
+echo "[racoon-updater] old process exited after $i ticks"
 rm -rf "$BACKUP"
 if mv "$TARGET" "$BACKUP"; then
   if mv "$STAGED" "$TARGET"; then
     /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" 2>/dev/null || true
     rm -rf "$BACKUP" "$STAGE_ROOT"
-    /usr/bin/open -n "$TARGET"
+    echo "[racoon-updater] swapped successfully, relaunching..."
+    {open_cmd}
+    echo "[racoon-updater] relaunch command exited $?"
   else
+    echo "[racoon-updater] mv staged failed, rolling back"
     mv "$BACKUP" "$TARGET" 2>/dev/null || true
     rm -rf "$STAGE_ROOT"
   fi
 else
+  echo "[racoon-updater] mv target to backup failed"
   rm -rf "$STAGE_ROOT"
 fi
 "#,
@@ -586,6 +606,7 @@ fi
         staged = shell_quote(&staged_app),
         backup = shell_quote(&backup_app),
         stage_root = shell_quote(&stage_dir),
+        open_cmd = open_cmd,
     );
 
     Command::new("/bin/sh")
@@ -616,6 +637,8 @@ fi
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(350));
         app_exit.exit(0);
+        std::thread::sleep(Duration::from_millis(2500));
+        std::process::exit(0);
     });
 
     Ok(())
