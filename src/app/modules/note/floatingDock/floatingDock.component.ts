@@ -1,51 +1,37 @@
 import {
-  AfterViewInit,
   ChangeDetectorRef,
   Component,
   ElementRef,
-  EventEmitter,
   Input,
   NgZone,
   OnDestroy,
   OnInit,
-  Output,
   ViewChild
 } from '@angular/core';
-import {CdkOverlayOrigin, ConnectedPosition} from '@angular/cdk/overlay';
+import {ConnectedPosition} from '@angular/cdk/overlay';
 import {Subscription} from 'rxjs';
-import {Router} from '@angular/router';
 import {CONTENT_MODE, DockSnapZone, NoteService} from '../note.service';
 import {SEARCH_MODE, SearchPanelService} from '../searchPanel/searchPanel.service';
-import {ImagePanelMangeService} from '../imagePanelManage/imagePanelMange.service';
-import {EditorService} from '../../../share/services/editor.service';
-import {NoteAuditService} from '../audit/note-audit.service';
 
 @Component({
   selector: 'note-floating-dock',
   templateUrl: './floatingDock.component.html',
   styleUrls: ['./floatingDock.component.scss'],
 })
-export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestroy {
+export class NoteFloatingDockComponent implements OnInit, OnDestroy {
 
   @Input() clearOffset = false;
   @Input() disableEditButton = false;
   @Input() topEdgeRescueHovered = false;
 
-  @Output() addNote = new EventEmitter<void>();
-
   @ViewChild('searchInputElementRef') searchInputElementRef?: ElementRef<HTMLInputElement>;
-  @ViewChild('editOrbAnchorRef') editOrbAnchorRef?: ElementRef<HTMLElement>;
   @ViewChild('dockStageRef') dockStageRef?: ElementRef<HTMLElement>;
   @ViewChild('dockMoverRef') dockMoverRef?: ElementRef<HTMLElement>;
   @ViewChild('snapGhostRef') snapGhostRef?: ElementRef<HTMLElement>;
 
-  public isOpenOrbImagePanel = false;
   public isSearchExpanded = false;
   public isSearchFocused = false;
   public isDockHovered = false;
-  public isOrbHovered = false;
-  public isEditMenuOpen = false;
-  public isHeadingSubOpen = false;
   public isDraggingDock = false;
   public isSnappingDock = false;
   public isSnapLandedPulse = false;
@@ -55,7 +41,6 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
   private hoverLeaveTimer: any = null;
   private snapFinishTimer: any = null;
   private snapPulseTimer: any = null;
-  private unbindDocPointerDown?: () => void;
   private unbindActiveDrag?: () => void;
 
   private static readonly SNAP_ANCHORS: ReadonlyArray<{ id: DockSnapZone; rx: number; ry: number }> = [
@@ -84,17 +69,9 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
   constructor(
     public noteService: NoteService,
     public searchPanelService: SearchPanelService,
-    public imagePanelMangeService: ImagePanelMangeService,
-    public editorService: EditorService,
-    public noteAuditService: NoteAuditService,
-    private router: Router,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
   ) {
-  }
-
-  openAuditWorkbench(): void {
-    void this.router.navigate(['/note/audit']);
   }
 
   get hasPinnedDockPopup(): boolean {
@@ -144,26 +121,9 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
     return this.noteService.isTopBarAutoHidden;
   }
 
-  /**
-   * 左上角独立圆玻璃编辑按钮显隐：
-   * 图片灯箱打开期间同样隐藏；仅在编辑模式下展示，随上下滚动显隐。
-   */
-  get isEditOrbHidden(): boolean {
-    if (this.noteService.isImageLightboxOpen) {
-      return true;
-    }
-    if (this.isEditMenuOpen || this.isOpenOrbImagePanel || this.isOrbHovered || this.topEdgeRescueHovered) {
-      return false;
-    }
-    return this.noteService.isTopBarAutoHidden;
-  }
-
   ngOnInit() {
     this.subs.add(
       this.noteService.topBarAutoHideChangeEvent.subscribe(() => {
-        if (this.noteService.isTopBarAutoHidden && this.isEditMenuOpen) {
-          this.closeEditMenu();
-        }
         this.cdr.markForCheck();
       })
     );
@@ -174,34 +134,14 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
     );
     this.subs.add(
       this.noteService.contentModeChangeEvent.subscribe(() => {
-        if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
-          this.closeEditMenu();
-          this.isOpenOrbImagePanel = false;
-        }
         this.cdr.markForCheck();
       })
     );
-  }
-
-  ngAfterViewInit() {
-    this.zone.runOutsideAngular(() => {
-      const onDocPointerDown = (event: MouseEvent) => {
-        if (!this.isEditMenuOpen) {
-          return;
-        }
-        const anchorEl = this.editOrbAnchorRef?.nativeElement;
-        const target = event.target as Node | null;
-        if (anchorEl && target && anchorEl.contains(target)) {
-          return;
-        }
-        this.zone.run(() => {
-          this.closeEditMenu();
-          this.cdr.markForCheck();
-        });
-      };
-      document.addEventListener('mousedown', onDocPointerDown, true);
-      this.unbindDocPointerDown = () => document.removeEventListener('mousedown', onDocPointerDown, true);
-    });
+    this.subs.add(
+      this.noteService.editorModeService.mode$.subscribe(() => {
+        this.cdr.markForCheck();
+      })
+    );
   }
 
   ngOnDestroy() {
@@ -209,7 +149,6 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
     clearTimeout(this.snapFinishTimer);
     clearTimeout(this.snapPulseTimer);
     this.unbindActiveDrag?.();
-    this.unbindDocPointerDown?.();
     this.subs.unsubscribe();
   }
 
@@ -441,78 +380,7 @@ export class NoteFloatingDockComponent implements OnInit, AfterViewInit, OnDestr
   }
 
   public closeTransientMenus(): boolean {
-    if (this.isEditMenuOpen) {
-      this.closeEditMenu();
-      this.cdr.markForCheck();
-      return true;
-    }
     return false;
-  }
-
-  toggleEditMenu(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isEditMenuOpen = !this.isEditMenuOpen;
-    if (!this.isEditMenuOpen) {
-      this.isHeadingSubOpen = false;
-    }
-  }
-
-  closeEditMenu() {
-    this.isEditMenuOpen = false;
-    this.isHeadingSubOpen = false;
-  }
-
-  toggleHeadingSub(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.isHeadingSubOpen = !this.isHeadingSubOpen;
-  }
-
-  runHeadingAction(level: number, event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.editorService.insertHeadingText(level);
-    this.editorService.editorInst?.focus();
-    this.closeEditMenu();
-  }
-
-  runEditorAction(type: 'bold' | 'italic' | 'strike' | 'link' | 'table', event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    switch (type) {
-      case 'bold':
-        this.editorService.insertBoldText();
-        break;
-      case 'italic':
-        this.editorService.insertItalicText();
-        break;
-      case 'strike':
-        this.editorService.insertStrikethroughText();
-        break;
-      case 'link':
-        this.editorService.insertLinkText();
-        break;
-      case 'table':
-        this.editorService.insertTable();
-        break;
-    }
-    this.editorService.editorInst?.focus();
-    this.closeEditMenu();
-  }
-
-  openOrbImageManager(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.closeEditMenu();
-    this.isOpenOrbImagePanel = !this.isOpenOrbImagePanel;
-  }
-
-  triggerEditDiff(origin: CdkOverlayOrigin, event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.closeEditMenu();
-    this.noteService.requestOpenDiffEvent.emit(origin);
   }
 
   public focusSearchFromShortcut(mode?: SEARCH_MODE) {

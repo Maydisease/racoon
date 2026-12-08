@@ -134,6 +134,7 @@ export class NoteAuditService {
   private unlistenProgress?: UnlistenFn;
   private unlistenHabitStatus?: UnlistenFn;
   private initialized = false;
+  private contentEntriesLoaded = false;
   private saveSettingsTimer: any = null;
 
   constructor(private zone: NgZone) {}
@@ -146,7 +147,8 @@ export class NoteAuditService {
     return this.entries$.value.filter((e) => e.tier === 'cleanup').length;
   }
 
-  async ensureInitialized(): Promise<void> {
+  async ensureInitialized(options?: { includeContent?: boolean }): Promise<void> {
+    const wantContent = Boolean(options?.includeContent);
     if (!this.unlistenProgress) {
       this.unlistenProgress = await listen<NoteAuditProgressPayload>(
         'NOTE_AUDIT_PROGRESS',
@@ -189,22 +191,25 @@ export class NoteAuditService {
             currentTask: p?.currentTask || null,
           });
           if (p?.updated) {
-            void this.refreshState();
+            void this.refreshState({ includeContent: this.contentEntriesLoaded });
           }
         });
       });
     }
     if (!this.initialized) {
       this.initialized = true;
-      await this.refreshState();
+      await this.refreshState({ includeContent: wantContent });
+    } else if (wantContent && !this.contentEntriesLoaded) {
+      await this.recomputeEntries({ includeContent: true });
     }
   }
 
-  async refreshState(): Promise<void> {
+  async refreshState(options?: { includeContent?: boolean }): Promise<void> {
     try {
       const bundle = await invoke<any>('note_audit_get_state');
       this.applyBundle(bundle);
-      await this.recomputeEntries();
+      const includeContent = options?.includeContent ?? this.contentEntriesLoaded;
+      await this.recomputeEntries({ includeContent });
     } catch {
       // ignore on early boot
     }
@@ -293,9 +298,9 @@ export class NoteAuditService {
   async startScan(
     options: {force?: boolean; scope?: NoteAuditScanScope; onlyNoteHashes?: string[]} = {}
   ): Promise<void> {
-    await this.ensureInitialized();
-    // 先刷新一次内存基线与去重表，后续扫描期间每条推送仅走 O(1) 内存更新
-    await this.recomputeEntries();
+    await this.ensureInitialized({ includeContent: true });
+    // 先刷新一次内存基线与去重表（走截断摘要接口，永不拉 20MB 全文进 WebView），后续扫描期间每条推送仅走 O(1) 内存更新
+    await this.recomputeEntries({ includeContent: true });
 
     const now = Date.now();
     const scope = options.scope || 'all';
@@ -474,11 +479,15 @@ export class NoteAuditService {
     return n.hash || `id_${n.id}`;
   }
 
-  async recomputeEntries(): Promise<void> {
+  async recomputeEntries(options?: { includeContent?: boolean }): Promise<void> {
+    const includeContent = Boolean(options?.includeContent);
     const [notes, visits] = await Promise.all([
-      db.getAll('note'),
+      includeContent ? db.getNoteAuditInputs() : db.getAllNoteSummaries(),
       db.getAll('note_visits'),
     ]);
+    if (includeContent) {
+      this.contentEntriesLoaded = true;
+    }
     const visitMap = new Map<string, number>();
     for (const v of visits as NoteVisits[]) {
       if (v.nodeHash) {
@@ -488,39 +497,41 @@ export class NoteAuditService {
 
     const activeNotes = (notes as NoteItem[]).filter((n) => !n.isDelete && n.id != null);
 
-    // 本地轻量重复度预计算（识别库内高度相似的副本/草稿）
-    const trigrams = activeNotes.map((n) => ({
-      hash: this.noteKey(n),
-      title: n.title || '未命名笔记',
-      len: trimmedLengthFast(n.content),
-      grams: buildCharTrigrams(n.title || '', n.content || ''),
-    }));
-
+    // 仅在体检工作台/扫描模式加载了截断正文时执行 O(N^2) 重复度计算；侧栏状态卡片走零开销摘要模式！
     const dupInfo = new Map<string, {score: number; ofTitle?: string; ofHash?: string}>();
-    for (let i = 0; i < trigrams.length; i++) {
-      const cur = trigrams[i];
-      let maxSim = 0;
-      let dupTitle: string | undefined;
-      let dupHash: string | undefined;
-      if (cur.grams.size >= 8) {
-        for (let j = 0; j < trigrams.length; j++) {
-          if (i === j) continue;
-          const other = trigrams[j];
-          if (other.grams.size < 8) continue;
-          // 优先让篇幅更短或更早的那一篇承担“重复副本”扣分
-          const sim = jaccardSimilarity(cur.grams, other.grams);
-          if (sim > maxSim && (other.len >= cur.len || sim >= 0.88)) {
-            maxSim = sim;
-            dupTitle = other.title;
-            dupHash = other.hash;
+    if (includeContent) {
+      const trigrams = activeNotes.map((n) => ({
+        hash: this.noteKey(n),
+        title: n.title || '未命名笔记',
+        len: n.contentLength ?? trimmedLengthFast(n.content),
+        grams: buildCharTrigrams(n.title || '', n.content || ''),
+      }));
+
+      for (let i = 0; i < trigrams.length; i++) {
+        const cur = trigrams[i];
+        let maxSim = 0;
+        let dupTitle: string | undefined;
+        let dupHash: string | undefined;
+        if (cur.grams.size >= 8) {
+          for (let j = 0; j < trigrams.length; j++) {
+            if (i === j) continue;
+            const other = trigrams[j];
+            if (other.grams.size < 8) continue;
+            // 优先让篇幅更短或更早的那一篇承担“重复副本”扣分
+            const sim = jaccardSimilarity(cur.grams, other.grams);
+            if (sim > maxSim && (other.len >= cur.len || sim >= 0.88)) {
+              maxSim = sim;
+              dupTitle = other.title;
+              dupHash = other.hash;
+            }
           }
         }
-      }
-      if (maxSim >= 0.42) {
-        const uniqueness = Math.max(10, Math.round((1 - maxSim) * 100));
-        dupInfo.set(cur.hash, {score: uniqueness, ofTitle: dupTitle, ofHash: dupHash});
-      } else {
-        dupInfo.set(cur.hash, {score: 92});
+        if (maxSim >= 0.42) {
+          const uniqueness = Math.max(10, Math.round((1 - maxSim) * 100));
+          dupInfo.set(cur.hash, {score: uniqueness, ofTitle: dupTitle, ofHash: dupHash});
+        } else {
+          dupInfo.set(cur.hash, {score: 92});
+        }
       }
     }
 
@@ -535,7 +546,7 @@ export class NoteAuditService {
       const hash = this.noteKey(n);
       const title = n.title || '未命名笔记';
       const content = n.content || '';
-      const cHash = computeFastHash(title, content);
+      const cHash = includeContent ? computeFastHash(title, content) : '';
       const result = this.resultsByHash.get(hash) || null;
       const visitCount = visitMap.get(hash) || 0;
       const activityScore = calcActivityScore(visitCount, n.updateDate || 0, n.createDate || 0);
@@ -546,17 +557,17 @@ export class NoteAuditService {
         title,
         content,
         desc: n.desc || '',
-        charCount: trimmedLengthFast(content),
+        charCount: includeContent ? (n.contentLength ?? trimmedLengthFast(content)) : (n.contentLength ?? (n.desc || '').length),
         visitCount,
         updateDate: n.updateDate || 0,
         createDate: n.createDate || 0,
         result,
-        stale: !!result && result.contentHash !== '' && result.contentHash !== cHash,
+        stale: includeContent ? (!!result && result.contentHash !== '' && result.contentHash !== cHash) : false,
         activityScore,
         redundancyScore: dup.score,
         duplicateOfTitle: dup.ofTitle,
         duplicateOfHash: dup.ofHash,
-        traits: extractContentTraits(title, content),
+        traits: extractContentTraits(title, includeContent ? content : (n.desc || '')),
         traitDelta: 0,
         categoryDelta: 0,
         habitDelta: 0,
@@ -577,7 +588,7 @@ export class NoteAuditService {
     const current = this.entries$.value;
     const idx = current.findIndex((e) => e.noteHash === record.noteHash);
     if (idx < 0) {
-      void this.recomputeEntries();
+      void this.recomputeEntries({ includeContent: this.contentEntriesLoaded });
       return;
     }
     const target = current[idx];
@@ -610,7 +621,7 @@ export class NoteAuditService {
     if (note) {
       void this.recordNoteFeedback(note as NoteItem, 'restored');
     }
-    await this.recomputeEntries();
+    await this.recomputeEntries({ includeContent: this.contentEntriesLoaded });
   }
 
   private recomputeScoresInMemory(): void {

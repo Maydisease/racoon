@@ -35,6 +35,20 @@
         (confirmHandle)="cleanTrashHandle()"
       >{{ listBarService.getDataTypeCount(item.value) }}</i>
     </span>
+
+    <button
+      type="button"
+      class="tab-add-btn"
+      *ngIf="listBarService.activeTab !== LIST_DATA_TYPE.DEL"
+      [popHover]="'⌃ + N\n新建笔记'"
+      (mousedown)="$event.stopPropagation()"
+      (click)="addNoteHandle(); $event.stopPropagation()"
+      aria-label="新建笔记"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M8 3.25v9.5M3.25 8h9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
   </div>
 
   <div class="note-list-empty" *ngIf="!noteService.noteList.length">
@@ -74,9 +88,9 @@
         </div>
         <div class="desc-wrap">
           <div class="thumb" *ngIf="item.thumbUrl">
-            <img [src]="item.thumbUrl" loading="lazy" decoding="async"/>
+            <img [src]="item.thumbUrl" loading="lazy" decoding="async" (error)="item.thumbUrl = ''"/>
           </div>
-          <div class="desc-content" [class.weak]="!item.desc">{{ item.desc || 'No description available...' }}</div>
+          <div class="desc-content" [class.weak]="!item.desc">{{ item.desc || (item.thumbUrl ? '图片笔记' : 'No description available...') }}</div>
         </div>
         <div
           class="conflict-action-row"

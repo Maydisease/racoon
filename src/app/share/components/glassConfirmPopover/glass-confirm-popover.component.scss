@@ -1,0 +1,156 @@
+:host {
+  display: contents;
+}
+
+/* 外层容器严禁设置 filter / opacity<1 / isolation，确保 .gcp-glass 在 WKWebView 中正常采样背景 30px 模糊 */
+.glass-confirm-popover {
+  position: fixed;
+  z-index: 80;
+  min-width: 212px;
+  max-width: 268px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: gcp-pop-in .11s cubic-bezier(.2, .8, .2, 1);
+}
+
+.gcp-shadow {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+/* 与 <context-menu> 1:1 一致的 macOS 深色毛玻璃材质，由一体化 clip-path 裁剪出气泡+尖角 */
+.gcp-glass {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  background: rgba(38, 38, 41, .72);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+}
+
+.gcp-rim {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 3;
+}
+
+.gcp-content {
+  position: relative;
+  z-index: 2;
+  padding: 10px 11px 9px;
+}
+
+@keyframes gcp-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(.94);
+  }
+}
+
+.gcp-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.gcp-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(46, 140, 226, .18);
+  color: #79C0FF;
+
+  svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+  }
+
+  &.is-danger {
+    background: rgba(255, 91, 87, .16);
+    color: #FF6B67;
+  }
+}
+
+.gcp-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.gcp-title {
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.38;
+  color: rgba(255, 255, 255, .93);
+}
+
+.gcp-msg {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, .52);
+}
+
+.gcp-actions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.gcp-btn {
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: background-color .12s ease, color .12s ease, transform .1s ease;
+
+  &:active {
+    transform: scale(.96);
+  }
+}
+
+.gcp-btn-cancel {
+  background: rgba(255, 255, 255, .09);
+  color: rgba(255, 255, 255, .82);
+
+  &:hover {
+    background: rgba(255, 255, 255, .15);
+    color: #FFFFFF;
+  }
+}
+
+.gcp-btn-confirm {
+  background: rgba(46, 140, 226, .92);
+  color: #FFFFFF;
+
+  &:hover {
+    background: rgba(66, 156, 240, .98);
+  }
+
+  &.is-danger {
+    background: rgba(224, 62, 56, .92);
+
+    &:hover {
+      background: rgba(238, 76, 70, .98);
+    }
+  }
+}

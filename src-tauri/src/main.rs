@@ -311,6 +311,31 @@ async fn window_toggle_maximize_commit_ctrl(
     Ok(())
 }
 
+fn append_note_switch_trace_line(line: String) {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        let path = std::path::Path::new("/tmp/racoon-note-switch.log");
+        if let Ok(meta) = std::fs::metadata(path) {
+            if meta.len() > 2 * 1024 * 1024 {
+                let _ = std::fs::write(path, b"");
+            }
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let ts = chrono::Local::now().format("%H:%M:%S%.3f");
+            let _ = writeln!(f, "[{}] {}", ts, line);
+        }
+    });
+}
+
+#[tauri::command]
+fn note_switch_trace_log_ctrl(line: String) {
+    append_note_switch_trace_line(line);
+}
+
 #[tauri::command]
 fn read_clipboard_ctrl() -> String {
     format!("Hello! You've been greeted from Rust!")
@@ -617,7 +642,61 @@ fn main() {
                 services::md_reader::show_mask_if_pending(&window);
             }
         })
+        .register_uri_scheme_protocol("racoon-asset", |_app, request| {
+            let started = std::time::Instant::now();
+            let uri = request.uri();
+            let parsed = url::Url::parse(uri).ok();
+            let raw_path = parsed
+                .as_ref()
+                .map(|u| u.path().to_string())
+                .unwrap_or_default();
+            let path = raw_path.trim_start_matches('/');
+            let mut parts = path.splitn(2, '/');
+            let kind = parts.next().unwrap_or("");
+            let raw_hash = parts.next().unwrap_or("");
+            let hash = url::form_urlencoded::parse(format!("h={}", raw_hash).as_bytes())
+                .next()
+                .map(|(_, v)| v.into_owned())
+                .unwrap_or_else(|| raw_hash.to_string());
+
+            let lookup = match kind {
+                "note" => model::note_store::read_file_bytes_by_hash(&hash),
+                "note-thumb" => model::note_store::read_note_thumb_bytes_by_hash(&hash),
+                _ => Ok(None),
+            };
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+            match lookup {
+                Ok(Some((bytes, mime))) => {
+                    if kind == "note" || elapsed_ms >= 6.0 {
+                        let short_hash: String = hash.chars().take(12).collect();
+                        append_note_switch_trace_line(format!(
+                            "[rust-asset] kind={} hash={} bytes={} ms={:.1}",
+                            kind,
+                            short_hash,
+                            bytes.len(),
+                            elapsed_ms
+                        ));
+                    }
+                    tauri::http::ResponseBuilder::new()
+                        .status(200)
+                        .header("Content-Type", mime)
+                        .header("Cache-Control", "public, max-age=31536000, immutable")
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(bytes)
+                }
+                Ok(None) => tauri::http::ResponseBuilder::new()
+                    .status(404)
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(Vec::new()),
+                Err(_) => tauri::http::ResponseBuilder::new()
+                    .status(500)
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(Vec::new()),
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            note_switch_trace_log_ctrl,
             read_clipboard_ctrl,
             startup_trace_report_ctrl,
             window_toggle_maximize_prepare_ctrl,
@@ -811,6 +890,7 @@ fn main() {
             controller::bookmark::bookmark_start_favicon_queue,
             controller::note_store::note_store_status,
             controller::note_store::note_store_get_note_summaries,
+            controller::note_store::note_store_get_note_audit_inputs,
             controller::note_store::note_store_get_all_notes,
             controller::note_store::note_store_search_notes,
             controller::note_store::note_store_get_note,

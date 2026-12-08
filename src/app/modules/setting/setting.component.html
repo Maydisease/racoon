@@ -113,6 +113,12 @@
                     <path d="M3.2 12.8h9.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
                   </svg>
                 }
+                @case ('note_editor') {
+                  <svg viewBox="0 0 16 16" fill="none">
+                    <rect x="2.4" y="2.6" width="11.2" height="4.4" rx="1" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M2.4 10h11.2M2.4 13h7.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                  </svg>
+                }
                 @case ('md_reader') {
                   <svg viewBox="0 0 16 16" fill="none">
                     <path d="M2.5 8S4.6 4.2 8 4.2 13.5 8 13.5 8 11.4 11.8 8 11.8 2.5 8 2.5 8Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
@@ -223,6 +229,9 @@
             }
             @case ('app_update') {
               <app-update-setting />
+            }
+            @case ('note_editor') {
+              <app-note-editor-setting />
             }
             @case ('md_reader') {
               <app-md-reader-setting />

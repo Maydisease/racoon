@@ -1,11 +1,17 @@
 import {EventEmitter, Injectable} from '@angular/core';
+import {skip} from 'rxjs';
 import {db, FileItem, NoteItem, NoteVisits} from "../../share/services/db.service";
 import {AppService} from "../../app.service";
+import {NoteEditorModeService} from "../../share/services/note-editor-mode.service";
+import {NoteAssetService} from "./shared/note-asset.service";
 
 export enum CONTENT_MODE {
   IS_EDIT = 0,
-  IS_PREVIEW = 1
+  IS_PREVIEW = 1,
+  IS_WYSIWYG = 2
 }
+
+export type PreferredEditEngine = 'wysiwyg' | 'source';
 
 export interface ModeSwitchOrigin {
   clientX: number;
@@ -36,6 +42,7 @@ export interface DockPlacementState {
 
 const STORAGE_WIDTH_KEY = 'racoon.note.readingWidth';
 const STORAGE_DOCK_PLACEMENT_KEY = 'racoon.note.dockPlacement';
+const STORAGE_EDIT_ENGINE_KEY = 'racoon.note.preferredEditEngine';
 
 @Injectable()
 export class NoteService {
@@ -43,6 +50,7 @@ export class NoteService {
   public value = 0;
   public noteList: NoteItem[] = [];
   public isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
+  public preferredEditEngine: PreferredEditEngine = 'wysiwyg';
   public isZenMode = false;
   public isZenDrawerPeeking = false;
   public isTopBarAutoHidden = false;
@@ -59,16 +67,39 @@ export class NoteService {
   public topBarAutoHideChangeEvent = new EventEmitter<boolean>();
   public immersiveSettingChangeEvent = new EventEmitter<void>();
   public requestOpenDiffEvent = new EventEmitter<any>();
+  public requestOpenImageGalleryEvent = new EventEmitter<any>();
   public requestOpenConflictMergeEvent = new EventEmitter<NoteItem>();
   public deleteNoteItemEvent = new EventEmitter<number>();
   public nodeListChangeEvent = new EventEmitter();
   public noteTitleUpdatedEvent = new EventEmitter<{ id: number; title: string; updateDate: number }>();
   private thumbUrlByHash = new Map<string, string>();
   private zenDrawerCloseTimer: any = null;
+  private visitCountDebounceTimer: any = null;
+  private visitDateDebounceTimer: any = null;
 
   constructor(
     public appService: AppService,
+    public editorModeService: NoteEditorModeService,
+    private noteAssetService: NoteAssetService,
   ) {
+    this.isContentPreviewMode = this.editorModeService.isBlockMode
+      ? CONTENT_MODE.IS_WYSIWYG
+      : CONTENT_MODE.IS_PREVIEW;
+    this.preferredEditEngine = this.editorModeService.isBlockMode ? 'wysiwyg' : 'source';
+
+    this.editorModeService.mode$.pipe(skip(1)).subscribe((engineMode) => {
+      this.preferredEditEngine = engineMode === 'block' ? 'wysiwyg' : 'source';
+      if (engineMode === 'block') {
+        if (this.isContentPreviewMode !== CONTENT_MODE.IS_WYSIWYG) {
+          this.changeContentPreviewModeHandle(CONTENT_MODE.IS_WYSIWYG);
+        }
+      } else {
+        if (this.isContentPreviewMode === CONTENT_MODE.IS_WYSIWYG) {
+          this.changeContentPreviewModeHandle(CONTENT_MODE.IS_PREVIEW);
+        }
+      }
+    });
+
     try {
       const savedWidth = localStorage.getItem(STORAGE_WIDTH_KEY);
       if (savedWidth === 'wide' || savedWidth === 'standard') {
@@ -184,6 +215,9 @@ export class NoteService {
     if (!file.hash) {
       return '';
     }
+    if (this.noteAssetService.isProtocolReady()) {
+      return this.noteAssetService.getThumbUrlSync(file.hash) || '';
+    }
     let url = this.thumbUrlByHash.get(file.hash);
     if (!url && file.data) {
       url = URL.createObjectURL(file.data);
@@ -198,28 +232,28 @@ export class NoteService {
     }
     const date = Date.now();
     const inMemory = this.noteList.find((item) => item.id === noteId);
-    const note = inMemory ?? await db.get('note', noteId);
-
-    const payload: Partial<NoteItem> = {
-      lastVisitDate: date,
-    };
-
-    const wasUnread = note?.unread === 1;
-    if (wasUnread) {
-      payload.unread = 0;
-    }
-
+    const wasUnread = inMemory?.unread === 1;
     if (inMemory) {
       inMemory.lastVisitDate = date;
       if (wasUnread) {
         inMemory.unread = 0;
+        this.appService.unreadEvent.emit();
       }
     }
 
-    await db.update('note', noteId, payload);
-    if (wasUnread) {
-      this.appService.unreadEvent.emit();
-    }
+    clearTimeout(this.visitDateDebounceTimer);
+    this.visitDateDebounceTimer = setTimeout(async () => {
+      this.visitDateDebounceTimer = null;
+      const note = inMemory ?? await db.get('note', noteId);
+      const payload: Partial<NoteItem> = { lastVisitDate: date };
+      if (wasUnread || note?.unread === 1) {
+        payload.unread = 0;
+      }
+      await db.update('note', noteId, payload);
+      if (!wasUnread && note?.unread === 1) {
+        this.appService.unreadEvent.emit();
+      }
+    }, 450);
   }
 
   async getNodeVisitList(): Promise<NoteVisits[]> {
@@ -276,19 +310,22 @@ export class NoteService {
     }
   }
 
+  public scheduleVisitCountUpdate(id: number) {
+    clearTimeout(this.visitCountDebounceTimer);
+    this.visitCountDebounceTimer = setTimeout(() => {
+      this.visitCountDebounceTimer = null;
+      void this.updateNodeVisitCount(id);
+    }, 450);
+  }
+
   getByIdNoteItem(id: number) {
-
-    const node = this.noteList.find((item) => {
-      return item.id === id;
-    });
-    this.updateNodeVisitCount(id);
-
-    return node
+    return this.noteList.find((item) => item.id === id);
   }
 
   async setByIdNoteItem(id: number, payload: Partial<NoteItem>): Promise<null | NoteItem> {
     let matchedFile: FileItem | undefined;
-    if (payload.thumbHash && !this.thumbUrlByHash.has(payload.thumbHash)) {
+    const protocolReady = this.noteAssetService.isProtocolReady();
+    if (payload.thumbHash && !protocolReady && !this.thumbUrlByHash.has(payload.thumbHash)) {
       const files = await db.getFilesByHashes(new Set([payload.thumbHash]));
       matchedFile = files[0];
     }
@@ -303,11 +340,15 @@ export class NoteService {
         item.content = '';
         item.__contentDeferred = true;
         if (item.thumbHash) {
-          let url = this.thumbUrlByHash.get(item.thumbHash);
-          if (!url && matchedFile) {
-            url = this.getOrCreateThumbUrl(matchedFile);
+          if (protocolReady) {
+            item.thumbUrl = this.noteAssetService.getThumbUrlSync(item.thumbHash) || '';
+          } else {
+            let url = this.thumbUrlByHash.get(item.thumbHash);
+            if (!url && matchedFile) {
+              url = this.getOrCreateThumbUrl(matchedFile);
+            }
+            item.thumbUrl = url || '';
           }
-          item.thumbUrl = url || '';
         } else {
           item.thumbUrl = '';
         }
@@ -318,12 +359,40 @@ export class NoteService {
     return data;
   }
 
+  public isEditableMode(mode: CONTENT_MODE = this.isContentPreviewMode): boolean {
+    return mode === CONTENT_MODE.IS_EDIT || mode === CONTENT_MODE.IS_WYSIWYG;
+  }
+
+  public getPreferredEditMode(): CONTENT_MODE {
+    return this.editorModeService.isBlockMode ? CONTENT_MODE.IS_WYSIWYG : CONTENT_MODE.IS_EDIT;
+  }
+
+  public toggleWysiwygSourceMode(origin?: ModeSwitchOrigin) {
+    if (this.editorModeService.isBlockMode) {
+      const next = this.isContentPreviewMode === CONTENT_MODE.IS_WYSIWYG
+        ? CONTENT_MODE.IS_EDIT
+        : CONTENT_MODE.IS_WYSIWYG;
+      this.changeContentPreviewModeHandle(next, origin);
+      return;
+    }
+    const next = this.isContentPreviewMode === CONTENT_MODE.IS_EDIT
+      ? CONTENT_MODE.IS_PREVIEW
+      : CONTENT_MODE.IS_EDIT;
+    this.changeContentPreviewModeHandle(next, origin);
+  }
+
   changeContentPreviewModeHandle(status?: CONTENT_MODE, origin?: ModeSwitchOrigin) {
     const prevMode = this.isContentPreviewMode;
     if (status === undefined) {
-      this.isContentPreviewMode = prevMode === CONTENT_MODE.IS_PREVIEW
-        ? CONTENT_MODE.IS_EDIT
-        : CONTENT_MODE.IS_PREVIEW;
+      if (this.editorModeService.isBlockMode) {
+        this.isContentPreviewMode = prevMode === CONTENT_MODE.IS_WYSIWYG
+          ? CONTENT_MODE.IS_EDIT
+          : CONTENT_MODE.IS_WYSIWYG;
+      } else {
+        this.isContentPreviewMode = prevMode === CONTENT_MODE.IS_PREVIEW
+          ? CONTENT_MODE.IS_EDIT
+          : CONTENT_MODE.IS_PREVIEW;
+      }
     } else {
       this.isContentPreviewMode = status;
     }

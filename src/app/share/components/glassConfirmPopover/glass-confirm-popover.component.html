@@ -1,0 +1,115 @@
+<div
+  #popoverRef
+  class="glass-confirm-popover"
+  *ngIf="open"
+  [style.left.px]="posX"
+  [style.top.px]="posY"
+  [style.transformOrigin]="transformOrigin"
+  [style.visibility]="shapeReady ? 'visible' : 'hidden'"
+  role="dialog"
+  aria-modal="false"
+  (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+>
+  <!-- 1. 外投影层（独立兄弟层 + operator="out" 镂空内部，避免 filter 阻断毛玻璃模糊，同时不压暗内部采样） -->
+  <svg
+    *ngIf="shapePath"
+    class="gcp-shadow"
+    [style.left.px]="svgLeft"
+    [style.top.px]="svgTop"
+    [style.width.px]="svgW"
+    [style.height.px]="svgH"
+    [attr.viewBox]="'0 0 ' + svgW + ' ' + svgH"
+    aria-hidden="true"
+  >
+    <defs>
+      <filter [attr.id]="shadowFilterId" x="-40%" y="-40%" width="180%" height="180%">
+        <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.36" result="s1"/>
+        <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000000" flood-opacity="0.22" result="s2"/>
+        <feMerge result="shadows">
+          <feMergeNode in="s1"/>
+          <feMergeNode in="s2"/>
+        </feMerge>
+        <feComposite in="shadows" in2="SourceAlpha" operator="out"/>
+      </filter>
+    </defs>
+    <path [attr.d]="shapePath" fill="#000000" [attr.filter]="'url(#' + shadowFilterId + ')'"/>
+  </svg>
+
+  <!-- 2. 一体化毛玻璃主体层（clip-path 由组件原生 DOM 直接写入，保证 WKWebView 30px 实时模糊与尖角无缝一体） -->
+  <div
+    #glassRef
+    class="gcp-glass"
+    [style.left.px]="svgLeft"
+    [style.top.px]="svgTop"
+    [style.width.px]="svgW"
+    [style.height.px]="svgH"
+    aria-hidden="true"
+  ></div>
+
+  <!-- 3. 一体化连续内外高光描边层（尖角与气泡外框完全贯通，无闭合竖线） -->
+  <svg
+    *ngIf="shapePath"
+    class="gcp-rim"
+    [style.left.px]="svgLeft"
+    [style.top.px]="svgTop"
+    [style.width.px]="svgW"
+    [style.height.px]="svgH"
+    [attr.viewBox]="'0 0 ' + svgW + ' ' + svgH"
+    aria-hidden="true"
+  >
+    <defs>
+      <clipPath [attr.id]="innerClipId">
+        <path [attr.d]="shapePath"/>
+      </clipPath>
+    </defs>
+    <path
+      [attr.d]="shapePath"
+      fill="none"
+      stroke="rgba(0, 0, 0, 0.88)"
+      stroke-width="1"
+      stroke-linejoin="round"
+    />
+    <path
+      [attr.d]="shapePath"
+      fill="none"
+      stroke="rgba(255, 255, 255, 0.25)"
+      stroke-width="2"
+      stroke-linejoin="round"
+      [attr.clip-path]="'url(#' + innerClipId + ')'"
+    />
+  </svg>
+
+  <!-- 4. 内容层 -->
+  <div class="gcp-content">
+    <div class="gcp-body">
+      <span class="gcp-icon" [class.is-danger]="danger" aria-hidden="true">
+        <svg *ngIf="danger" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.75 4.25h10.5M6 4.25V3a.75.75 0 0 1 .75-.75h2.5A.75.75 0 0 1 10 3v1.25"/>
+          <path d="M4.2 4.25 4.7 12.6a1.25 1.25 0 0 0 1.25 1.15h4.1a1.25 1.25 0 0 0 1.25-1.15l.5-8.35"/>
+        </svg>
+        <svg *ngIf="!danger" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="5.5"/>
+          <path d="M8 5.4v3.2M8 10.8h.01"/>
+        </svg>
+      </span>
+      <div class="gcp-text">
+        <div class="gcp-title">{{ title }}</div>
+        <div class="gcp-msg" *ngIf="message">{{ message }}</div>
+      </div>
+    </div>
+
+    <div class="gcp-actions">
+      <button
+        type="button"
+        class="gcp-btn gcp-btn-cancel"
+        (click)="onCancelClick($event)"
+      >{{ cancelText }}</button>
+      <button
+        type="button"
+        class="gcp-btn gcp-btn-confirm"
+        [class.is-danger]="danger"
+        (click)="onConfirmClick($event)"
+      >{{ confirmText }}</button>
+    </div>
+  </div>
+</div>

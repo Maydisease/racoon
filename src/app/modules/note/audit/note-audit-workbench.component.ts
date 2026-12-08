@@ -1820,7 +1820,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
       })
     );
 
-    void this.auditService.ensureInitialized().then(() => {
+    void this.auditService.ensureInitialized({ includeContent: true }).then(() => {
       void this.auditService.refreshState();
     });
   }

@@ -1,0 +1,777 @@
+import { Extension, Node, mergeAttributes } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableHeader from '@tiptap/extension-table-header';
+import TableCell from '@tiptap/extension-table-cell';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import Link from '@tiptap/extension-link';
+import Placeholder from '@tiptap/extension-placeholder';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { common, createLowlight } from 'lowlight';
+import type { RacoonImageHandlers, WysiwygSearchRange } from './types';
+
+const lowlight = createLowlight(common);
+lowlight.registerAlias({
+  bash: ['shell', 'console', 'zsh'],
+  xml: ['html', 'htm', 'svg', 'vue'],
+  typescript: ['tsx'],
+  javascript: ['jsx', 'mjs', 'cjs', 'userscript'],
+  json: ['jsonc'],
+});
+
+export const COMMON_CODE_LANGUAGES = [
+  '', 'typescript', 'javascript', 'rust', 'python', 'bash', 'json',
+  'html', 'css', 'scss', 'sql', 'markdown', 'yaml', 'go', 'java', 'c', 'cpp', 'xml', 'diff',
+];
+
+const CODE_LANG_DISPLAY_MAP: Record<string, string> = {
+  '': 'Code',
+  text: 'Code',
+  plain: 'Code',
+  plaintext: 'Code',
+  txt: 'Code',
+  typescript: 'TypeScript',
+  ts: 'TypeScript',
+  tsx: 'TypeScript',
+  javascript: 'JavaScript',
+  js: 'JavaScript',
+  jsx: 'JavaScript',
+  mjs: 'JavaScript',
+  cjs: 'JavaScript',
+  userscript: 'JavaScript',
+  rust: 'Rust',
+  rs: 'Rust',
+  python: 'Python',
+  py: 'Python',
+  bash: 'Shell',
+  sh: 'Shell',
+  shell: 'Shell',
+  zsh: 'Shell',
+  console: 'Shell',
+  json: 'JSON',
+  jsonc: 'JSON',
+  html: 'HTML / XML',
+  htm: 'HTML / XML',
+  svg: 'HTML / XML',
+  vue: 'HTML / XML',
+  xml: 'HTML / XML',
+  css: 'CSS',
+  scss: 'SCSS',
+  sql: 'SQL',
+  markdown: 'Markdown',
+  md: 'Markdown',
+  yaml: 'YAML',
+  yml: 'YAML',
+  go: 'Go',
+  golang: 'Go',
+  java: 'Java',
+  c: 'C / C++',
+  cpp: 'C / C++',
+  'c++': 'C / C++',
+  h: 'C / C++',
+  hpp: 'C / C++',
+  php: 'PHP',
+  swift: 'Swift',
+  objectivec: 'Objective-C',
+  objc: 'Objective-C',
+  'obj-c': 'Objective-C',
+  wasm: 'WebAssembly',
+  diff: 'Diff',
+};
+
+function formatCodeLangLabel(lang: string): string {
+  const k = (lang || '').trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(CODE_LANG_DISPLAY_MAP, k)) {
+    return CODE_LANG_DISPLAY_MAP[k];
+  }
+  return k ? k.toUpperCase() : 'Code';
+}
+
+export const SEARCH_HIGHLIGHT_KEY = new PluginKey<{
+  keyword: string;
+  activeIndex: number;
+  ranges: WysiwygSearchRange[];
+  decorations: DecorationSet;
+}>('racoonSearchHighlight');
+
+export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
+  return Node.create({
+    name: 'racoonImage',
+    group: 'inline',
+    inline: true,
+    atom: true,
+    draggable: true,
+    selectable: true,
+
+    addAttributes() {
+      return {
+        src: { default: '' },
+        alt: { default: '' },
+        title: { default: null },
+      };
+    },
+
+    parseHTML() {
+      return [
+        {
+          tag: 'img[src]',
+          getAttrs: (el) => {
+            if (typeof el === 'string') return false;
+            return {
+              src: el.getAttribute('data-racoon-src') || el.getAttribute('src') || '',
+              alt: el.getAttribute('alt') || '',
+              title: el.getAttribute('title') || null,
+            };
+          },
+        },
+      ];
+    },
+
+    renderHTML({ HTMLAttributes }) {
+      return [
+        'img',
+        mergeAttributes(HTMLAttributes, {
+          'data-racoon-src': HTMLAttributes['src'] || '',
+          class: 'rc-pm-img',
+        }),
+      ];
+    },
+
+    addNodeView() {
+      return ({ node }) => {
+        const wrap = document.createElement('span');
+        wrap.className = 'rc-pm-img-wrap is-loading';
+        wrap.contentEditable = 'false';
+
+        const img = document.createElement('img');
+        img.className = 'rc-pm-img';
+        img.decoding = 'async';
+        img.loading = 'lazy';
+        img.crossOrigin = 'anonymous';
+
+        const fallback = document.createElement('span');
+        fallback.className = 'rc-pm-img-fallback';
+        fallback.style.display = 'none';
+
+        wrap.appendChild(img);
+        wrap.appendChild(fallback);
+
+        let disposed = false;
+        let currentSrc = '';
+
+        const showError = () => {
+          wrap.classList.remove('is-loading');
+          wrap.classList.add('is-error');
+          img.style.display = 'none';
+          fallback.style.display = 'inline-flex';
+        };
+
+        const applyResolvedAsset = (asset: { url: string; width?: number; failed?: boolean } | null) => {
+          wrap.classList.remove('is-loading');
+          if (asset && asset.url && !asset.failed) {
+            img.src = asset.url;
+            if (asset.width && asset.width > 0) {
+              img.style.width = `${asset.width}px`;
+            } else {
+              img.style.width = '';
+            }
+            img.style.display = '';
+            fallback.style.display = 'none';
+            wrap.classList.remove('is-error');
+          } else {
+            showError();
+          }
+        };
+
+        img.addEventListener('error', () => {
+          if (disposed || !currentSrc) return;
+          showError();
+        });
+
+        const loadSrc = (src: string, alt: string, title: string | null) => {
+          currentSrc = src;
+          img.alt = alt;
+          if (title) img.title = title;
+          else img.removeAttribute('title');
+          img.setAttribute('data-racoon-src', src);
+          fallback.textContent = alt ? `图片: ${alt}` : `图片 (${src.slice(0, 12)}…)`;
+
+          if (!src) {
+            showError();
+            return;
+          }
+
+          const isDirectUrl = /^(https?:\/\/|data:|blob:|asset:\/\/|tauri:\/\/|racoon-asset:\/\/)/i.test(src);
+          if (isDirectUrl) {
+            applyResolvedAsset({ url: src });
+            return;
+          }
+
+          // Zero-copy synchronous fast path (racoon-asset:// or warm LRU cache)
+          const syncAsset = handlers.resolveImageSync?.(src) ?? null;
+          if (syncAsset && syncAsset.url && !syncAsset.failed) {
+            applyResolvedAsset(syncAsset);
+            return;
+          }
+
+          if (!handlers.resolveImage) {
+            showError();
+            return;
+          }
+
+          wrap.classList.add('is-loading');
+          wrap.classList.remove('is-error');
+          handlers.resolveImage(src).then((asset) => {
+            if (disposed || currentSrc !== src) return;
+            if (!asset) {
+              // Aborted mid-switch: silently stop without flashing error state
+              wrap.classList.remove('is-loading');
+              return;
+            }
+            applyResolvedAsset(asset);
+          }).catch(() => {
+            if (disposed || currentSrc !== src) return;
+            showError();
+          });
+        };
+
+        img.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          handlers.onImageClick?.(
+            String(node.attrs['src'] || ''),
+            String(node.attrs['alt'] || ''),
+            img,
+          );
+        });
+
+        loadSrc(
+          String(node.attrs['src'] || ''),
+          String(node.attrs['alt'] || ''),
+          node.attrs['title'] ? String(node.attrs['title']) : null,
+        );
+
+        return {
+          dom: wrap,
+          update(updatedNode) {
+            if (updatedNode.type.name !== 'racoonImage') return false;
+            const nextSrc = String(updatedNode.attrs['src'] || '');
+            const nextAlt = String(updatedNode.attrs['alt'] || '');
+            const nextTitle = updatedNode.attrs['title'] ? String(updatedNode.attrs['title']) : null;
+            if (nextSrc !== currentSrc || nextAlt !== img.alt) {
+              loadSrc(nextSrc, nextAlt, nextTitle);
+            }
+            return true;
+          },
+          destroy() {
+            disposed = true;
+            currentSrc = '';
+            // Release any active WKWebView decode/network task immediately on note switch
+            img.removeAttribute('src');
+          },
+        };
+      };
+    },
+  });
+}
+
+export const RawHtmlBlock = Node.create({
+  name: 'rawHtmlBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      raw: { default: '' },
+      isComment: { default: false },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-racoon-raw-html]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'div',
+      mergeAttributes(HTMLAttributes, { 'data-racoon-raw-html': '1', class: 'rc-raw-html-block' }),
+      String(HTMLAttributes['raw'] || ''),
+    ];
+  },
+
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('div');
+      const isComment = Boolean(node.attrs['isComment']);
+      const raw = String(node.attrs['raw'] || '');
+      dom.className = isComment ? 'rc-raw-html-block is-comment' : 'rc-raw-html-block';
+      dom.contentEditable = 'false';
+      dom.title = raw.length > 260 ? `${raw.slice(0, 260)}…` : raw;
+
+      const badge = document.createElement('span');
+      badge.className = 'rc-raw-badge';
+      badge.textContent = isComment ? 'HTML 注释' : 'HTML 块';
+
+      const preview = document.createElement('code');
+      preview.className = 'rc-raw-preview';
+      const firstLine = raw.replace(/\s+/g, ' ').trim();
+      preview.textContent = firstLine.length > 90 ? `${firstLine.slice(0, 90)}…` : firstLine;
+
+      dom.appendChild(badge);
+      dom.appendChild(preview);
+      return { dom };
+    };
+  },
+});
+
+export const RawHtmlInline = Node.create({
+  name: 'rawHtmlInline',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      raw: { default: '' },
+      isComment: { default: false },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-racoon-raw-inline]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'span',
+      mergeAttributes(HTMLAttributes, { 'data-racoon-raw-inline': '1', class: 'rc-raw-html-inline' }),
+      String(HTMLAttributes['raw'] || ''),
+    ];
+  },
+
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('span');
+      const isComment = Boolean(node.attrs['isComment']);
+      const raw = String(node.attrs['raw'] || '');
+      dom.className = isComment ? 'rc-raw-html-inline is-comment' : 'rc-raw-html-inline';
+      dom.contentEditable = 'false';
+      dom.title = raw;
+      dom.textContent = isComment ? '<!-- … -->' : raw;
+      return { dom };
+    };
+  },
+});
+
+export const RawMarkdownBlock = Node.create({
+  name: 'rawMarkdownBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      raw: { default: '' },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'pre[data-racoon-raw-md]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'pre',
+      mergeAttributes(HTMLAttributes, { 'data-racoon-raw-md': '1', class: 'rc-raw-md-block' }),
+      String(HTMLAttributes['raw'] || ''),
+    ];
+  },
+});
+
+const RacoonTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: null,
+        parseHTML: (el) => el.style.textAlign || el.getAttribute('align') || null,
+        renderHTML: (attrs) => (attrs['align'] ? { style: `text-align: ${attrs['align']}` } : {}),
+      },
+    };
+  },
+});
+
+const RacoonTableCell = TableCell.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: null,
+        parseHTML: (el) => el.style.textAlign || el.getAttribute('align') || null,
+        renderHTML: (attrs) => (attrs['align'] ? { style: `text-align: ${attrs['align']}` } : {}),
+      },
+    };
+  },
+});
+
+const RacoonCodeBlock = CodeBlockLowlight.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      meta: {
+        default: null,
+      },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      Tab: () => {
+        if (!this.editor.isActive('codeBlock')) return false;
+        return this.editor.commands.insertContent('  ');
+      },
+    };
+  },
+
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const container = document.createElement('div');
+      container.className = 'rc-pm-code-wrap';
+
+      const head = document.createElement('div');
+      head.className = 'rc-pm-code-head';
+      head.contentEditable = 'false';
+
+      const headLeft = document.createElement('div');
+      headLeft.className = 'rc-pm-code-head-left';
+
+      const dot = document.createElement('span');
+      dot.className = 'rc-pm-code-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const langWrap = document.createElement('span');
+      langWrap.className = 'rc-pm-code-lang-wrap';
+
+      const langLabel = document.createElement('span');
+      langLabel.className = 'rc-pm-code-lang-label';
+
+      const select = document.createElement('select');
+      select.className = 'rc-pm-code-lang-select';
+      select.setAttribute('aria-label', '代码块语言');
+
+      const ensureLangOption = (langVal: string) => {
+        const normalized = (langVal || '').trim().toLowerCase();
+        const exists = Array.from(select.options).some((o) => o.value === normalized);
+        if (!exists && normalized) {
+          const opt = document.createElement('option');
+          opt.value = normalized;
+          opt.textContent = formatCodeLangLabel(normalized);
+          select.appendChild(opt);
+        }
+        select.value = normalized;
+        langLabel.textContent = formatCodeLangLabel(normalized);
+      };
+
+      for (const lang of COMMON_CODE_LANGUAGES) {
+        const opt = document.createElement('option');
+        opt.value = lang;
+        opt.textContent = formatCodeLangLabel(lang);
+        select.appendChild(opt);
+      }
+      ensureLangOption(String(node.attrs['language'] || ''));
+
+      langWrap.appendChild(langLabel);
+      langWrap.appendChild(select);
+
+      select.addEventListener('change', () => {
+        if (typeof getPos !== 'function') return;
+        const pos = getPos();
+        if (typeof pos !== 'number') return;
+        const nextLang = select.value || null;
+        editor.view.dispatch(
+          editor.view.state.tr.setNodeMarkup(pos, undefined, {
+            ...node.attrs,
+            language: nextLang,
+          }),
+        );
+      });
+
+      const linesEl = document.createElement('span');
+      linesEl.className = 'rc-pm-code-lines';
+      const updateLineCount = (text: string) => {
+        const trimmed = text.endsWith('\n') ? text.slice(0, -1) : text;
+        const count = trimmed ? trimmed.split('\n').length : 0;
+        if (count > 1) {
+          linesEl.textContent = `${count} lines`;
+          linesEl.style.display = '';
+        } else {
+          linesEl.textContent = '';
+          linesEl.style.display = 'none';
+        }
+      };
+      updateLineCount(node.textContent || '');
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'rc-pm-code-copy';
+      const copyIconSvg = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.25" y="5.25" width="8.25" height="8.25" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+      const checkIconSvg = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 8.5 6.5 11.75l6.25-6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const renderCopyBtn = (copied: boolean) => {
+        copyBtn.innerHTML = `${copied ? checkIconSvg : copyIconSvg}<span>${copied ? 'Copied' : 'Copy'}</span>`;
+        copyBtn.classList.toggle('is-copied', copied);
+      };
+      renderCopyBtn(false);
+      let copyTimer: any = null;
+      copyBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const text = node.textContent || '';
+        navigator.clipboard?.writeText(text).then(() => {
+          renderCopyBtn(true);
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => {
+            renderCopyBtn(false);
+          }, 1500);
+        }).catch(() => {});
+      });
+
+      headLeft.appendChild(dot);
+      headLeft.appendChild(langWrap);
+      headLeft.appendChild(linesEl);
+      head.appendChild(headLeft);
+      head.appendChild(copyBtn);
+
+      const pre = document.createElement('pre');
+      pre.className = 'rc-pm-code-pre';
+      const code = document.createElement('code');
+      pre.appendChild(code);
+
+      container.appendChild(head);
+      container.appendChild(pre);
+
+      return {
+        dom: container,
+        contentDOM: code,
+        update(updatedNode) {
+          if (updatedNode.type.name !== 'codeBlock') return false;
+          node = updatedNode;
+          ensureLangOption(String(updatedNode.attrs['language'] || ''));
+          updateLineCount(updatedNode.textContent || '');
+          return true;
+        },
+        destroy() {
+          clearTimeout(copyTimer);
+        },
+      };
+    };
+  },
+}).configure({ lowlight });
+
+function buildSearchDecorations(doc: any, keyword: string, activeIndex: number): {
+  ranges: WysiwygSearchRange[];
+  decorations: DecorationSet;
+} {
+  const kw = (keyword || '').trim().toLowerCase();
+  if (!kw) {
+    return { ranges: [], decorations: DecorationSet.empty };
+  }
+  const ranges: WysiwygSearchRange[] = [];
+  doc.descendants((node: any, pos: number) => {
+    if (!node.isText || !node.text) return;
+    const lower = node.text.toLowerCase();
+    let idx = 0;
+    while (idx < lower.length) {
+      const hit = lower.indexOf(kw, idx);
+      if (hit === -1) break;
+      ranges.push({ from: pos + hit, to: pos + hit + kw.length });
+      idx = hit + Math.max(1, kw.length);
+    }
+  });
+  if (ranges.length === 0) {
+    return { ranges, decorations: DecorationSet.empty };
+  }
+  const clampedActive = ((activeIndex % ranges.length) + ranges.length) % ranges.length;
+  const decos = ranges.map((r, i) =>
+    Decoration.inline(r.from, r.to, {
+      class: i === clampedActive ? 'rc-wysiwyg-hit is-active' : 'rc-wysiwyg-hit',
+    }),
+  );
+  return { ranges, decorations: DecorationSet.create(doc, decos) };
+}
+
+export const SearchHighlightExtension = Extension.create({
+  name: 'racoonSearchHighlight',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: SEARCH_HIGHLIGHT_KEY,
+        state: {
+          init() {
+            return {
+              keyword: '',
+              activeIndex: 0,
+              ranges: [] as WysiwygSearchRange[],
+              decorations: DecorationSet.empty,
+            };
+          },
+          apply(tr, prev) {
+            const meta = tr.getMeta(SEARCH_HIGHLIGHT_KEY) as
+              | { keyword?: string; activeIndex?: number }
+              | undefined;
+            if (meta) {
+              const keyword = meta.keyword !== undefined ? meta.keyword : prev.keyword;
+              const activeIndex = meta.activeIndex !== undefined ? meta.activeIndex : prev.activeIndex;
+              const built = buildSearchDecorations(tr.doc, keyword, activeIndex);
+              return { keyword, activeIndex, ...built };
+            }
+            if (tr.docChanged && prev.keyword) {
+              const built = buildSearchDecorations(tr.doc, prev.keyword, prev.activeIndex);
+              return { keyword: prev.keyword, activeIndex: prev.activeIndex, ...built };
+            }
+            return prev;
+          },
+        },
+        props: {
+          decorations(state) {
+            return SEARCH_HIGHLIGHT_KEY.getState(state)?.decorations ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+export interface BlockDragAnimEntry {
+  from: number;
+  to: number;
+  className?: string;
+  style?: string;
+}
+
+export const BLOCK_DRAG_ANIM_KEY = new PluginKey<DecorationSet>('racoonBlockDragAnim');
+
+export const BlockDragAnimExtension = Extension.create({
+  name: 'racoonBlockDragAnim',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: BLOCK_DRAG_ANIM_KEY,
+        state: {
+          init() {
+            return DecorationSet.empty;
+          },
+          apply(tr, prev) {
+            const meta = tr.getMeta(BLOCK_DRAG_ANIM_KEY) as
+              | { entries: BlockDragAnimEntry[] | null }
+              | undefined;
+            if (meta !== undefined) {
+              if (!meta.entries || meta.entries.length === 0) {
+                return DecorationSet.empty;
+              }
+              const docSize = tr.doc.content.size;
+              const decos: Decoration[] = [];
+              for (const item of meta.entries) {
+                if (item.from >= 0 && item.to <= docSize && item.from < item.to) {
+                  const attrs: Record<string, string> = {};
+                  if (item.className) attrs['class'] = item.className;
+                  if (item.style) attrs['style'] = item.style;
+                  decos.push(Decoration.node(item.from, item.to, attrs));
+                }
+              }
+              return decos.length > 0 ? DecorationSet.create(tr.doc, decos) : DecorationSet.empty;
+            }
+            if (tr.docChanged && prev !== DecorationSet.empty) {
+              return prev.map(tr.mapping, tr.doc);
+            }
+            return prev;
+          },
+        },
+        props: {
+          decorations(state) {
+            return BLOCK_DRAG_ANIM_KEY.getState(state) ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+export const RacoonListSpreadExtension = Extension.create({
+  name: 'racoonListSpread',
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['bulletList', 'orderedList', 'taskList'],
+        attributes: {
+          spread: {
+            default: false,
+            parseHTML: (el) => el.getAttribute('data-spread') === 'true',
+            renderHTML: (attrs) => (attrs['spread'] ? { 'data-spread': 'true' } : {}),
+          },
+        },
+      },
+    ];
+  },
+});
+
+export interface CreateRacoonExtensionsOptions {
+  placeholder?: string;
+  imageHandlers?: RacoonImageHandlers;
+  enableHistory?: boolean;
+}
+
+export function createRacoonTipTapExtensions(opts: CreateRacoonExtensionsOptions = {}) {
+  return [
+    StarterKit.configure({
+      codeBlock: false,
+      history: opts.enableHistory === false ? false : {},
+    }),
+    RacoonListSpreadExtension,
+    RacoonCodeBlock,
+    Table.configure({ resizable: false }),
+    TableRow,
+    RacoonTableHeader,
+    RacoonTableCell,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Link.configure({
+      openOnClick: false,
+      autolink: false,
+      linkOnPaste: true,
+    }),
+    Placeholder.configure({
+      showOnlyCurrent: true,
+      showOnlyWhenEditable: true,
+      includeChildren: false,
+      placeholder: ({ node, editor }) => {
+        if (node.type.name === 'heading') {
+          const lv = Number(node.attrs?.['level'] || 0);
+          return lv > 0 ? `标题 ${lv}` : '标题';
+        }
+        if (editor.isEmpty) {
+          return opts.placeholder || '开始输入内容，或输入 / 唤起块菜单…';
+        }
+        if (node.type.name === 'paragraph') {
+          return '输入 / 或点击左侧 + 插入标题、表格、代码、图片…';
+        }
+        return '';
+      },
+    }),
+    createRacoonImageExtension(opts.imageHandlers || {}),
+    RawHtmlBlock,
+    RawHtmlInline,
+    RawMarkdownBlock,
+    SearchHighlightExtension,
+    BlockDragAnimExtension,
+  ];
+}

@@ -14,7 +14,9 @@ import {SEARCH_MODE, SearchPanelService} from "../searchPanel/searchPanel.servic
 import {ImagePanelMangeService} from "../imagePanelManage/imagePanelMange.service";
 import {EditorToolService} from "../editorTools/editorTool.service";
 import {DiffContentPanelComponent, DiffContentTargetData} from "./diffContentPanel/diffContentPanel.component";
+import {MenuDataItem} from "../../../share/components/contextMenu/contextMenu.component";
 import {MarkdownComponent, MarkdownSearchOverview} from "./markdown/markdown.component";
+import {WysiwygEditorComponent} from "./wysiwyg/wysiwyg-editor.component";
 import {SearchMinimapComponent} from "../shared/search-minimap/search-minimap.component";
 import {DocLoadingMaskComponent} from "../shared/doc-loading-mask/doc-loading-mask.component";
 import {HashUtil} from "../../../share/utils/hash.util";
@@ -26,11 +28,17 @@ import {listen, TauriEvent, UnlistenFn} from "@tauri-apps/api/event";
 import {advanceOfflineNoteYjsState, CollabManagerService, CollabStatusSnapshot} from "../../../share/services/collab";
 import {NoteCollabAdapter, NoteCollabPeerView} from "../shared/note-collab.adapter";
 import {NoteIndexCollabService} from "../shared/note-index-collab.service";
+import {NoteActivationScheduler} from "../shared/note-activation.scheduler";
+import {NoteAssetService} from "../shared/note-asset.service";
 
 type IOverlayWidget = monaco.editor.IOverlayWidget;
+type IContentWidget = monaco.editor.IContentWidget;
 type EditorInst = monaco.editor.IStandaloneCodeEditor;
 type IModelDeltaDecoration = monaco.editor.IModelDeltaDecoration;
 type IEditorDecorationsCollection = monaco.editor.IEditorDecorationsCollection;
+
+/** 整篇 TipTap 所见即所得阈值（与 LARGE_DOC_THRESHOLD 160KB 对齐）；超过此阈值自动走虚拟分块按需 AST 编辑 */
+export const WYSIWYG_FULL_DOC_MAX_CHARS = 160_000;
 
 @Component({
   selector: '',
@@ -47,6 +55,30 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   public isOpenDiffContentPanel = false;
   public activeDiffOrigin?: CdkOverlayOrigin;
   public diffList: DiffContentTargetData = [];
+  public isOpenImageGalleryPanel = false;
+  public activeImageGalleryOrigin?: CdkOverlayOrigin;
+
+  // Monaco 源码模式空行引导提示 & "/" / "、" 共享毛玻璃块插入菜单
+  public monacoSlashVisible = false;
+  public monacoSlashX = 0;
+  public monacoSlashY = 0;
+  public monacoSlashSelectedIndex = 0;
+  public monacoSlashMenuData: MenuDataItem[] = [];
+  private monacoSlashFiltered: Array<{
+    id: string;
+    label: string;
+    keywords: string;
+    iconName: string;
+    shortcut?: string;
+    divider?: boolean;
+    run: () => void;
+  }> = [];
+  private monacoSlashTriggerRange: { lineNumber: number; startColumn: number; endColumn: number } | null = null;
+  private monacoEmptyHintWidget: IContentWidget | null = null;
+  private monacoEmptyHintDom: HTMLElement | null = null;
+  private monacoEmptyHintLine = 0;
+  private unbindMonacoSlashListeners?: () => void;
+  @ViewChild('monacoImageInputRef') monacoImageInputRef?: ElementRef<HTMLInputElement>;
   public tocItems: MarkdownTocList = [];
   public visibleTocTicks: MarkdownTocItem[] = [];
   public visibleTocPanelItems: MarkdownTocItem[] = [];
@@ -87,6 +119,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('progressBarRef') progressBarRef?: ElementRef<HTMLElement>;
   @ViewChild('progressTipRef') progressTipRef?: ElementRef<HTMLElement>;
   @ViewChild('markdownCompRef') markdownCompRef?: MarkdownComponent;
+  @ViewChild('wysiwygEditorRef') wysiwygEditorRef?: WysiwygEditorComponent;
   @ViewChild('diffContentPanelRef') diffContentPanelRef?: DiffContentPanelComponent;
   @ViewChild('contentDocMaskRef', {static: true}) contentDocMaskRef?: DocLoadingMaskComponent;
 
@@ -106,15 +139,40 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     private readerService: NoteReaderService,
     private collabManager: CollabManagerService,
     private noteIndexCollab: NoteIndexCollabService,
+    private activationScheduler: NoteActivationScheduler,
+    private noteAssetService: NoteAssetService,
   ) {
+    db.setSwitchGuardChecker(() => this.activationScheduler.isInsideSwitchGuardWindow());
   }
 
   public collabPeers: NoteCollabPeerView[] = [];
   public collabStatus: CollabStatusSnapshot | null = null;
   private noteCollab: NoteCollabAdapter | null = null;
+  private collabStartTimer: any = null;
+  public wysiwygEverMounted = false;
 
   get isTrashNote(): boolean {
     return this.listBarService.activeTab === LIST_DATA_TYPE.DEL;
+  }
+
+  get isFullDocWysiwygActive(): boolean {
+    if (this.isTrashNote || !this.noteItem) return false;
+    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_WYSIWYG) return false;
+    return (this.noteItem.content?.length ?? 0) <= WYSIWYG_FULL_DOC_MAX_CHARS;
+  }
+
+  get isLargeDocSectionWysiwyg(): boolean {
+    if (this.isTrashNote || !this.noteItem) return false;
+    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_WYSIWYG) return false;
+    return (this.noteItem.content?.length ?? 0) > WYSIWYG_FULL_DOC_MAX_CHARS;
+  }
+
+  get largeDocSizeLabel(): string {
+    const len = this.noteItem?.content?.length ?? 0;
+    if (len >= 1_000_000) {
+      return `${(len / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${Math.round(len / 1024)} KB`;
   }
 
   private subs = new Subscription();
@@ -160,9 +218,14 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         const queryParams = this.activatedRoute.snapshot.queryParams;
         const isContentPreview = Number(queryParams['isContentPreview']);
         const navState = this.router.getCurrentNavigation()?.extras?.state || window.history.state;
-        let mode: CONTENT_MODE | undefined = Number.isNaN(isContentPreview) ? CONTENT_MODE.IS_PREVIEW : isContentPreview;
-        if (navState && navState['isContentEdit']) {
-          mode = CONTENT_MODE.IS_EDIT;
+        let mode: CONTENT_MODE | undefined;
+        if (this.noteService.editorModeService.isBlockMode) {
+          mode = CONTENT_MODE.IS_WYSIWYG;
+        } else {
+          mode = Number.isNaN(isContentPreview) ? CONTENT_MODE.IS_PREVIEW : isContentPreview;
+          if (navState && navState['isContentEdit']) {
+            mode = CONTENT_MODE.IS_EDIT;
+          }
         }
         this.updateRouterInit(id, mode);
       })
@@ -195,6 +258,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.subs.add(
       this.noteService.contentModeChangeEvent.subscribe((payload) => {
         this.noteService.setTopBarAutoHidden(false);
+        this.closeMonacoSlashMenu();
+        this.isOpenImageGalleryPanel = false;
         this.runModeRippleTransition(payload);
       })
     );
@@ -202,6 +267,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.subs.add(
       this.noteService.requestOpenDiffEvent.subscribe((origin: CdkOverlayOrigin) => {
         this.openDiffFromOrigin(origin);
+        this.cdr.markForCheck();
+      })
+    );
+
+    this.subs.add(
+      this.noteService.requestOpenImageGalleryEvent.subscribe((origin?: CdkOverlayOrigin) => {
+        this.openImageGalleryFromOrigin(origin);
         this.cdr.markForCheck();
       })
     );
@@ -244,28 +316,59 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async updateRouterInit(id: number, mode?: CONTENT_MODE) {
+    // Tier 0 (frame 0): immediately abort all pending tasks/timers/asset fetches from the previous note
+    const token = this.activationScheduler.activate(id);
     this.cancelActiveRipple();
     clearTimeout(this.idleWarmupTimer);
     clearTimeout(this.deferredMaskTimer);
+    clearTimeout(this.collabStartTimer);
+    this.collabStartTimer = null;
     this.deferredMaskTimer = null;
     this.suppressIrisTransition = true;
     this.deferEditReveal = false;
 
     // 切换笔记前先落盘上一篇尚未防抖完成的编辑内容
+    const tFlush0 = performance.now();
     if (this.noteItem && this.noteItem.id !== id) {
+      this.flushWysiwygIfDirty();
       this.flushPendingEditorSave();
+    }
+    const flushMs = performance.now() - tFlush0;
+    if (flushMs >= 0.5) {
+      this.activationScheduler.addTraceSpan('flushPrev', flushMs, token.epoch);
     }
 
     const seq = ++this.loadSeq;
     const summaryItem = this.noteService.getByIdNoteItem(id);
     const knownLength = summaryItem?.contentLength ?? summaryItem?.content?.length ?? 0;
     const previewTitle = (summaryItem?.title || '').trim();
+    this.activationScheduler.updateTraceMeta({ title: previewTitle, bytes: knownLength }, token.epoch);
+
     let noteItem = summaryItem;
+    let hitRecentCache = false;
     if (noteItem && noteItem.__contentDeferred) {
       const freshCached = db.getCachedNoteIfFresh(id, noteItem);
       if (freshCached) {
         noteItem = freshCached;
+        hitRecentCache = true;
       }
+    }
+
+    // 无论是否命中缓存，连续高频点切（<140ms）先走统一稳定窗口合并，避免在 20MB 与含图笔记间反复同步拆装 DOM/ProseMirror！
+    if (token.isRapid && !this.markdownService.isLargeDocument(knownLength)) {
+      const tSettle0 = performance.now();
+      const settled = await this.activationScheduler.waitUntilSettled(token, 75);
+      if (!settled || seq !== this.loadSeq) {
+        return;
+      }
+      this.activationScheduler.addTraceSpan('settleWait', performance.now() - tSettle0, token.epoch);
+    } else if (token.isRapid && hitRecentCache && this.markdownService.isLargeDocument(knownLength)) {
+      const tSettle0 = performance.now();
+      const settled = await this.activationScheduler.waitUntilSettled(token, 75);
+      if (!settled || seq !== this.loadSeq) {
+        return;
+      }
+      this.activationScheduler.addTraceSpan('settleWait', performance.now() - tSettle0, token.epoch);
     }
 
     const willNeedMask =
@@ -281,7 +384,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     let maskShown = false;
 
     const showLoadingMask = () => {
-      if (maskShown || seq !== this.loadSeq) {
+      if (maskShown || seq !== this.loadSeq || token.isStale()) {
         return;
       }
       maskShown = true;
@@ -293,14 +396,14 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       if (this.markdownService.isLargeDocument(knownLength)) {
         // 已知是超大文档且尚未在本地缓存：
         // 1) 点击当帧立刻仅在右侧正文区域展示加载动画，左侧列表完全稳定不闪动；
-        // 2) 短暂等待 100ms 稳定窗口：如果用户正在高频连续点切列表，则直接取消，根本不触发 20MB IPC 阻塞主线程！
+        // 2) 短暂等待 95ms 稳定窗口：高频连续点切时直接取消，根本不触发 20MB IPC 阻塞主线程！
         showLoadingMask();
         await this.readerService.waitForMaskPaint();
-        if (seq !== this.loadSeq) {
+        if (seq !== this.loadSeq || token.isStale()) {
           return;
         }
         await new Promise<void>((resolve) => setTimeout(resolve, 95));
-        if (seq !== this.loadSeq) {
+        if (seq !== this.loadSeq || token.isStale()) {
           return;
         }
       } else {
@@ -311,31 +414,48 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         }, 75);
       }
 
+      const tDb0 = performance.now();
       try {
         noteItem = await db.get('note', id);
       } finally {
         clearTimeout(this.deferredMaskTimer);
         this.deferredMaskTimer = null;
       }
+      this.activationScheduler.addTraceSpan('dbGet', performance.now() - tDb0, token.epoch);
+      this.activationScheduler.updateTraceMeta({ dbSource: 'ipc' }, token.epoch);
 
-      if (seq !== this.loadSeq || !noteItem) {
+      if (seq !== this.loadSeq || token.isStale() || !noteItem) {
         if (maskShown && seq === this.loadSeq) {
           this.activeMaskOwned = false;
           this.contentDocMaskRef?.hide(0);
         }
         return;
       }
-      this.noteService.updateNodeVisitCount(id);
+    } else {
+      this.activationScheduler.updateTraceMeta({ dbSource: hitRecentCache ? 'cache' : 'mem' }, token.epoch);
     }
 
     const contentLen = noteItem.content?.length ?? 0;
+    this.activationScheduler.updateTraceMeta({
+      title: (noteItem.title || previewTitle).trim(),
+      bytes: contentLen,
+    }, token.epoch);
+
+    // 预热图片尺寸配置一次（非阻塞，全局 O(1) 缓存）
+    void this.noteAssetService.ensureImageConfigsLoaded();
+
+    // Tier 2: 停留 450ms 后单次记账访问次数（由 NoteActivationScheduler 统一托管与自动取消）
+    this.activationScheduler.runWhenSettled('visit-count', 450, () => {
+      void this.noteService.updateNodeVisitCount(id);
+    }, token);
+
     const needsHeavyParse =
       this.markdownService.isLargeDocument(contentLen) &&
       !this.markdownService.hasCachedLargePlan(noteItem.content, noteItem.id);
     if (needsHeavyParse && !maskShown) {
       showLoadingMask();
       await this.readerService.waitForMaskPaint();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || token.isStale()) {
         return;
       }
     }
@@ -348,11 +468,23 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.noteService.isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
     } else if (mode === CONTENT_MODE.IS_EDIT) {
       this.noteService.isContentPreviewMode = CONTENT_MODE.IS_EDIT;
+    } else if (mode === CONTENT_MODE.IS_WYSIWYG) {
+      this.noteService.isContentPreviewMode = this.isTrashNote
+        ? CONTENT_MODE.IS_PREVIEW
+        : CONTENT_MODE.IS_WYSIWYG;
     }
 
+    if (this.isFullDocWysiwygActive) {
+      this.wysiwygEverMounted = true;
+    }
+
+    const tCdr0 = performance.now();
     this.updateStageMaxRadius();
     this.initPreviewContainerScrollPos();
     this.cdr.detectChanges();
+    const tCdrEnd = performance.now();
+    this.activationScheduler.addTraceSpan('cdrSync', tCdrEnd - tCdr0, token.epoch);
+    this.activationScheduler.schedulePaintTraceFlush(token, tCdrEnd);
 
     if (this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
       this.syncEditorWithCurrentNote(false);
@@ -362,7 +494,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.releaseHugeEditorModelIfNeeded();
     }
 
-    this.startNoteCollab(noteItem);
+    // Tier 2: 延迟 180ms 建立协同房间，高频点切列表时由统一调度器自动跳过中间笔记的 Yjs/WebSocket 创建与销毁
+    const collabTarget = noteItem;
+    this.activationScheduler.runWhenSettled('yjs-collab', 180, () => {
+      if (seq === this.loadSeq && this.noteItem?.id === collabTarget.id) {
+        this.startNoteCollab(collabTarget);
+      }
+    }, token);
 
     this.zone.runOutsideAngular(() => {
       requestAnimationFrame(() => {
@@ -445,10 +583,36 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
+    if (this.isTrashNote && nextMode !== CONTENT_MODE.IS_PREVIEW) {
+      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (prevMode === CONTENT_MODE.IS_WYSIWYG) {
+      this.flushWysiwygIfDirty();
+    }
+
     this.cancelActiveRipple();
     const seq = this.rippleSeq;
     this.suppressIrisTransition = false;
     this.updateStageMaxRadius();
+
+    if (nextMode === CONTENT_MODE.IS_WYSIWYG) {
+      if (this.isFullDocWysiwygActive) {
+        this.wysiwygEverMounted = true;
+      }
+      this.deferEditReveal = false;
+      this.isApertureRunning = false;
+      this.flushPendingEditorSave();
+      this.releaseHugeEditorModelIfNeeded();
+      this.noteCollab?.notifyModeChange(true);
+      this.cdr.detectChanges();
+      if (this.isFullDocWysiwygActive && this.searchPanelService.keyword && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
+        this.wysiwygEditorRef?.setSearchKeyword(this.searchPanelService.keyword, false);
+      }
+      return;
+    }
 
     if (nextMode === CONTENT_MODE.IS_EDIT) {
       this.editorLastScrollTop = this.editor?.getScrollTop() ?? 0;
@@ -495,7 +659,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       // 切回预览：从右下角向左上角 (0,0) 顺滑收拢闭合
       this.deferEditReveal = false;
       this.isApertureRunning = true;
-      this.flushPendingEditorSave();
+      this.flushWysiwygIfDirty();
+    this.flushPendingEditorSave();
       this.noteCollab?.notifyModeChange(false);
       this.cdr.markForCheck();
       this.scheduleApertureSettle(seq, 350, false);
@@ -567,10 +732,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.editorSyncedNoteId = this.noteItem.id ?? null;
       this.editorSyncedContent = desired;
       this.editor.setValue(desired);
-      if (this.placeholderWidget && desired.length) {
-        this.editor.removeOverlayWidget(this.placeholderWidget);
-        this.placeholderWidget = null;
-      }
+      this.closeMonacoSlashMenu();
+      this.updateMonacoEmptyLineHint();
     }
     applyAfterReady();
     return Promise.resolve();
@@ -920,6 +1083,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   jumpToHeading(tocId: number) {
+    if (this.isFullDocWysiwygActive && this.wysiwygEditorRef) {
+      this.activeTocId = tocId;
+      this.wysiwygEditorRef.jumpToHeadingIndex(tocId);
+      this.syncActiveTickIndex();
+      this.cdr.markForCheck();
+      return;
+    }
     const scroller = this.previewContainerRef?.nativeElement;
     if (!scroller || !this.markdownCompRef) {
       return;
@@ -970,6 +1140,11 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
   setEditorSearchKeyword(searchKeyword: string = this.searchPanelService.keyword, revealMatch = false) {
     this.unsetEditorSearchKeyword();
+    if (this.isFullDocWysiwygActive && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
+      this.wysiwygEditorRef?.setSearchKeyword(searchKeyword, revealMatch);
+      this.cdr.markForCheck();
+      return;
+    }
     if (
       !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
         this.searchPanelService.searchMode === SEARCH_MODE.CONTENT)
@@ -1039,6 +1214,11 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private stepEditorSearchMatch() {
+    if (this.isFullDocWysiwygActive && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
+      this.wysiwygEditorRef?.jumpToSearchIndex(this.searchPanelService.currentMatchIndex);
+      this.cdr.markForCheck();
+      return;
+    }
     if (
       !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
         this.searchPanelService.searchMode === SEARCH_MODE.CONTENT &&
@@ -1067,10 +1247,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.editorSyncedNoteId = this.noteItem?.id ?? null;
       this.editorSyncedContent = desired;
       this.editor.setValue(desired);
-      if (this.placeholderWidget && desired.length) {
-        this.editor.removeOverlayWidget(this.placeholderWidget);
-        this.placeholderWidget = null;
-      }
+      this.closeMonacoSlashMenu();
+      this.updateMonacoEmptyLineHint();
       return;
     }
 
@@ -1196,23 +1374,36 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.editorToolService.loadActions(this.editor, monaco);
 
-      const placeholderText = "Start typing your journal entry...";
-      if (!initialContent.length) {
-        this.placeholderWidget = this.createOverlayWidget(this.editor, placeholderText);
-      }
-
       this.editorService.editorInst = this.editor;
+      this.initMonacoEmptyLineHintWidget(this.editor, monaco);
+      this.updateMonacoEmptyLineHint();
+
+      this.editor.onDidChangeCursorPosition(() => {
+        this.updateMonacoEmptyLineHint();
+        this.updateMonacoSlashMenu();
+      });
+      this.editor.onDidFocusEditorText(() => {
+        this.updateMonacoEmptyLineHint();
+      });
+      this.editor.onDidBlurEditorText(() => {
+        this.updateMonacoEmptyLineHint();
+        setTimeout(() => {
+          if (this.monacoSlashVisible && !this.editor?.hasTextFocus()) {
+            this.zone.run(() => this.closeMonacoSlashMenu());
+          }
+        }, 120);
+      });
+      this.editor.onDidScrollChange(() => {
+        if (this.monacoSlashVisible) {
+          this.zone.run(() => this.closeMonacoSlashMenu());
+        }
+      });
+
       this.editor.onDidChangeModelContent((event) => {
         const model = this.editor!.getModel();
         const currentValue = model ? model.getValue() : '';
-        if (currentValue.length === 0) {
-          if (!this.placeholderWidget) {
-            this.placeholderWidget = this.createOverlayWidget(this.editor!, placeholderText);
-          }
-        } else if (this.placeholderWidget) {
-          this.editor!.removeOverlayWidget(this.placeholderWidget);
-          this.placeholderWidget = null;
-        }
+        this.updateMonacoEmptyLineHint();
+        this.updateMonacoSlashMenu();
 
         if (!event.isFlush && this.noteItem) {
           const fromRemote = Boolean(this.noteCollab?.isApplyingRemote);
@@ -1228,6 +1419,50 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       });
 
       const domNode = this.editor.getDomNode();
+
+      // 捕获阶段拦截 ↑/↓/Enter/Esc，驱动 Monaco "/" / "、" 块菜单选择，避免插入多余换行
+      const onMonacoSlashKeyDown = (ev: KeyboardEvent) => {
+        if (!this.monacoSlashVisible || ev.isComposing) return;
+        const n = this.monacoSlashFiltered.length;
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.zone.run(() => {
+            if (n > 0) this.monacoSlashSelectedIndex = (this.monacoSlashSelectedIndex + 1) % n;
+            this.cdr.markForCheck();
+          });
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.zone.run(() => {
+            if (n > 0) this.monacoSlashSelectedIndex = (this.monacoSlashSelectedIndex - 1 + n) % n;
+            this.cdr.markForCheck();
+          });
+        } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+          const chosen = this.monacoSlashFiltered[this.monacoSlashSelectedIndex];
+          if (chosen) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.zone.run(() => this.executeMonacoSlashItem(chosen));
+          }
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.zone.run(() => this.closeMonacoSlashMenu());
+        }
+      };
+      const onWinMouseDownForMonacoSlash = (ev: MouseEvent) => {
+        if (!this.monacoSlashVisible) return;
+        const target = ev.target as HTMLElement | null;
+        if (target?.closest('.rc-monaco-slash-host')) return;
+        this.zone.run(() => this.closeMonacoSlashMenu());
+      };
+      domNode!.addEventListener('keydown', onMonacoSlashKeyDown, true);
+      window.addEventListener('mousedown', onWinMouseDownForMonacoSlash, { passive: true });
+      this.unbindMonacoSlashListeners = () => {
+        domNode?.removeEventListener('keydown', onMonacoSlashKeyDown, true);
+        window.removeEventListener('mousedown', onWinMouseDownForMonacoSlash);
+      };
 
       const onEditorPaste = async (ev: ClipboardEvent) => {
         const items = ev.clipboardData?.items;
@@ -1330,13 +1565,15 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.noteCollab?.applyLocalTitle(trimmed);
     const yjsStateB64 =
       this.noteCollab?.exportYjsStateB64() ||
-      advanceOfflineNoteYjsState(
-        this.noteItem.yjsStateB64,
-        prevTitle,
-        curContent,
-        trimmed,
-        curContent,
-      );
+      (curContent.length > 2_000_000
+        ? this.noteItem.yjsStateB64
+        : advanceOfflineNoteYjsState(
+            this.noteItem.yjsStateB64,
+            prevTitle,
+            curContent,
+            trimmed,
+            curContent,
+          ));
     this.noteItem.yjsStateB64 = yjsStateB64;
     await db.update('note', id, {title: trimmed, updateDate: now, yjsStateB64});
     await this.noteService.setByIdNoteItem(id, {title: trimmed, updateDate: now, yjsStateB64});
@@ -1353,10 +1590,61 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.noteItem.content = nextMarkdown;
     this.noteCollab?.applyLocalContentSnapshot(nextMarkdown);
     if (this.editor && this.editorSyncedNoteId === this.noteItem.id) {
+      if (nextMarkdown.length > WYSIWYG_FULL_DOC_MAX_CHARS) {
+        // 超大文档延迟同步到 Monaco，避免在所见即所得编辑时触发 20MB 源码模型重建
+        this.editorSyncedContent = null;
+      } else {
+        this.editorSyncedContent = nextMarkdown;
+        this.editor.setValue(nextMarkdown);
+      }
+    }
+    this.scheduleEditorSave(this.noteItem, nextMarkdown);
+  }
+
+  onWysiwygMarkdownChange(nextMarkdown: string) {
+    if (this.isTrashNote || !this.noteItem) {
+      return;
+    }
+    this.noteItem.content = nextMarkdown;
+    this.noteCollab?.applyLocalContentSnapshot(nextMarkdown);
+    if (this.editor && this.editorSyncedNoteId === this.noteItem.id) {
       this.editorSyncedContent = nextMarkdown;
       this.editor.setValue(nextMarkdown);
     }
     this.scheduleEditorSave(this.noteItem, nextMarkdown);
+  }
+
+  private flushWysiwygIfDirty() {
+    if (!this.noteItem || this.isTrashNote) return;
+    // Also commit any active on-demand large-doc section editor before switching
+    this.markdownCompRef?.commitActiveSectionEditorIfAny();
+    const flushed = this.wysiwygEditorRef?.flushPendingMarkdown();
+    if (flushed !== null && flushed !== undefined && flushed !== this.noteItem.content) {
+      this.noteItem.content = flushed;
+      this.noteCollab?.applyLocalContentSnapshot(flushed);
+      if (this.editor && this.editorSyncedNoteId === this.noteItem.id) {
+        this.editorSyncedContent = flushed;
+        this.editor.setValue(flushed);
+      }
+      this.scheduleEditorSave(this.noteItem, flushed);
+    }
+  }
+
+  onWysiwygScrollState(ev: { scrollTop: number; maxScroll: number }) {
+    const nextScrolled = ev.scrollTop > 18;
+    const nextAutoHide = ev.scrollTop > 88;
+    if (nextScrolled !== this.isEditorScrolledDown || nextAutoHide !== this.noteService.isTopBarAutoHidden) {
+      this.zone.run(() => {
+        this.isEditorScrolledDown = nextScrolled;
+        this.noteService.setTopBarAutoHidden(nextAutoHide);
+        this.cdr.markForCheck();
+      });
+    }
+  }
+
+  switchToSourceMode() {
+    if (this.isTrashNote) return;
+    this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT);
   }
 
   onJumpToEditLine(payload: { line: number; clientX: number; clientY: number }) {
@@ -1393,9 +1681,10 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   private scheduleEditorSave(note: NoteItem, content: string) {
     this.pendingSaveTarget = {note, content};
     clearTimeout(this.saveDebounceTimer);
+    const delayMs = content.length > 500_000 ? 1200 : 200;
     this.saveDebounceTimer = setTimeout(() => {
       this.flushPendingEditorSave();
-    }, 200);
+    }, delayMs);
   }
 
   private flushPendingEditorSave() {
@@ -1420,13 +1709,15 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     const yjsStateB64 =
       explicitYjsStateB64 ||
       activeCollabYjs ||
-      advanceOfflineNoteYjsState(
-        targetNote.yjsStateB64,
-        curTitle,
-        prevContent,
-        curTitle,
-        content,
-      );
+      (content.length > 2_000_000
+        ? targetNote.yjsStateB64
+        : advanceOfflineNoteYjsState(
+            targetNote.yjsStateB64,
+            curTitle,
+            prevContent,
+            curTitle,
+            content,
+          ));
 
     const payload: NoteItem = {
       content,
@@ -1458,7 +1749,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     clearTimeout(this.generateTagsTimer);
     this.generateTagsTimer = setTimeout(() => {
       if (targetNote.hash && content) {
-        this.generateTags(targetNote.hash, content);
+        const tagSample = content.length > 500_000 ? content.slice(0, 8192) : content;
+        this.generateTags(targetNote.hash, tagSample);
       }
     }, 600);
   }
@@ -1507,6 +1799,9 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
             if (!this.noteItem || this.noteItem.hash !== hash) return;
             this.noteItem.content = nextContent;
             this.editorSyncedContent = nextContent;
+            if (this.isFullDocWysiwygActive) {
+              this.wysiwygEditorRef?.applyRemoteMarkdown(nextContent);
+            }
             this.scheduleEditorSave(this.noteItem, nextContent);
             this.cdr.markForCheck();
           });
@@ -1563,6 +1858,9 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.activationScheduler.cancelAll();
+    clearTimeout(this.collabStartTimer);
+    this.collabStartTimer = null;
     this.stopNoteCollab();
     this.cancelActiveRipple();
     clearTimeout(this.idleWarmupTimer);
@@ -1573,6 +1871,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.activeMaskOwned = false;
       this.contentDocMaskRef?.hide(0);
     }
+    this.flushWysiwygIfDirty();
     this.flushPendingEditorSave();
     clearTimeout(this.generateTagsTimer);
     if (this.scrollRafId) {
@@ -1581,6 +1880,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.unbindPreviewScroll?.();
     this.unbindEditorPaste?.();
+    this.unbindMonacoSlashListeners?.();
+    if (this.editor && this.monacoEmptyHintWidget) {
+      this.editor.removeContentWidget(this.monacoEmptyHintWidget);
+    }
+    this.monacoEmptyHintWidget = null;
+    this.monacoEmptyHintDom = null;
+    this.monacoEmptyHintLine = 0;
     this.subs.unsubscribe();
     this.unsetEditorSearchKeyword();
     this.unListenRef && this.unListenRef();
@@ -1595,10 +1901,284 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
   openDiffFromOrigin(origin: CdkOverlayOrigin) {
     this.activeDiffOrigin = origin;
+    this.isOpenImageGalleryPanel = false;
     if (this.isOpenDiffContentPanel) {
       return;
     }
     this.isOpenDiffContentPanel = true;
+  }
+
+  openImageGalleryFromOrigin(origin?: CdkOverlayOrigin) {
+    if (origin) {
+      this.activeImageGalleryOrigin = origin;
+    }
+    this.isOpenDiffContentPanel = false;
+    this.isOpenImageGalleryPanel = !this.isOpenImageGalleryPanel;
+  }
+
+  // ==================== Monaco 源码模式：空行轻提示 + "/" / "、" 共享毛玻璃块插入菜单 ====================
+
+  private getAllMonacoSlashItems() {
+    return [
+      { id: 'h1', label: '一级标题', keywords: 'h1 heading 标题 一级 bt', iconName: 'heading-1', shortcut: '#', run: () => this.insertMonacoSnippet('# ') },
+      { id: 'h2', label: '二级标题', keywords: 'h2 heading 标题 二级 bt', iconName: 'heading-2', shortcut: '##', run: () => this.insertMonacoSnippet('## ') },
+      { id: 'h3', label: '三级标题', keywords: 'h3 heading 标题 三级 bt', iconName: 'heading-3', shortcut: '###', run: () => this.insertMonacoSnippet('### ') },
+      { id: 'todo', label: '待办列表', keywords: 'todo task check 待办 清单 任务 db', iconName: 'todo', shortcut: '[]', divider: true, run: () => this.insertMonacoSnippet('- [ ] ') },
+      { id: 'ul', label: '无序列表', keywords: 'ul bullet list 列表 无序 lb', iconName: 'list-ul', shortcut: '-', run: () => this.insertMonacoSnippet('- ') },
+      { id: 'ol', label: '有序列表', keywords: 'ol ordered list 列表 有序 lb', iconName: 'list-ol', shortcut: '1.', run: () => this.insertMonacoSnippet('1. ') },
+      { id: 'image', label: '插入图片', keywords: 'img image photo pic 图片 照片 tp', iconName: 'image', shortcut: '![]()', divider: true, run: () => this.openMonacoImageFilePicker() },
+      { id: 'gallery', label: '图片资源库', keywords: 'gallery library asset 图库 资源库 tk', iconName: 'layout', run: () => this.openImageGalleryFromOrigin() },
+      {
+        id: 'table',
+        label: '插入表格',
+        keywords: 'table bg 表格',
+        iconName: 'table',
+        shortcut: '| |',
+        run: () => this.insertMonacoSnippet('| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |', 2, 2),
+      },
+      {
+        id: 'code',
+        label: '代码块',
+        keywords: 'code block dm 代码',
+        iconName: 'code',
+        shortcut: '```',
+        run: () => this.insertMonacoSnippet('```\n\n```', 1, 0),
+      },
+      { id: 'quote', label: '引用块', keywords: 'quote blockquote yy 引用', iconName: 'quote', shortcut: '>', run: () => this.insertMonacoSnippet('> ') },
+      { id: 'hr', label: '分割线', keywords: 'hr divider line 分割线 fgx', iconName: 'divider', shortcut: '---', run: () => this.insertMonacoSnippet('---\n') },
+    ];
+  }
+
+  private initMonacoEmptyLineHintWidget(ed: EditorInst, monacoApi: MonacoNamespace): void {
+    const dom = document.createElement('div');
+    dom.className = 'rc-monaco-empty-hint';
+    this.monacoEmptyHintDom = dom;
+    const widget: IContentWidget = {
+      getId: () => 'rc.monaco.empty.hint',
+      getDomNode: () => dom,
+      getPosition: () => {
+        if (this.monacoEmptyHintLine <= 0) {
+          return null;
+        }
+        return {
+          position: { lineNumber: this.monacoEmptyHintLine, column: 1 },
+          preference: [monacoApi.editor.ContentWidgetPositionPreference.EXACT],
+        };
+      },
+      allowEditorOverflow: false,
+      suppressMouseDown: false,
+    };
+    this.monacoEmptyHintWidget = widget;
+    ed.addContentWidget(widget);
+  }
+
+  private updateMonacoEmptyLineHint(): void {
+    const ed = this.editor;
+    const widget = this.monacoEmptyHintWidget;
+    const dom = this.monacoEmptyHintDom;
+    if (!ed || !widget || !dom) return;
+    const model = ed.getModel();
+    if (!model) {
+      if (this.monacoEmptyHintLine !== 0) {
+        this.monacoEmptyHintLine = 0;
+        dom.textContent = '';
+        ed.layoutContentWidget(widget);
+      }
+      return;
+    }
+
+    const isDocEmpty = model.getValueLength() === 0;
+    const hasFocus = ed.hasTextFocus();
+    const sel = ed.getSelection();
+    const pos = ed.getPosition();
+
+    const shouldShow =
+      !!pos &&
+      model.getLineContent(pos.lineNumber).length === 0 &&
+      (isDocEmpty || (hasFocus && !!sel && sel.isEmpty()));
+
+    if (!shouldShow || !pos) {
+      if (this.monacoEmptyHintLine !== 0) {
+        this.monacoEmptyHintLine = 0;
+        dom.textContent = '';
+        ed.layoutContentWidget(widget);
+      }
+      return;
+    }
+
+    const hintText = isDocEmpty
+      ? '开始输入内容，或输入 / 唤起块菜单…'
+      : '输入 / 或 、 插入标题、表格、代码块、图片…';
+
+    if (this.monacoEmptyHintLine !== pos.lineNumber || dom.textContent !== hintText) {
+      this.monacoEmptyHintLine = pos.lineNumber;
+      dom.textContent = hintText;
+      ed.layoutContentWidget(widget);
+    }
+  }
+
+  private closeMonacoSlashMenu(): void {
+    if (!this.monacoSlashVisible) return;
+    this.monacoSlashVisible = false;
+    this.monacoSlashTriggerRange = null;
+    this.cdr.markForCheck();
+  }
+
+  private updateMonacoSlashMenu(): void {
+    const ed = this.editor;
+    if (
+      !ed ||
+      this.isTrashNote ||
+      this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT ||
+      !ed.hasTextFocus()
+    ) {
+      if (this.monacoSlashVisible) {
+        this.zone.run(() => this.closeMonacoSlashMenu());
+      }
+      return;
+    }
+
+    const model = ed.getModel();
+    const sel = ed.getSelection();
+    const pos = ed.getPosition();
+    if (!model || !sel || !sel.isEmpty() || !pos) {
+      if (this.monacoSlashVisible) {
+        this.zone.run(() => this.closeMonacoSlashMenu());
+      }
+      return;
+    }
+
+    const textBefore = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+    const match = textBefore.match(/(?:^|\s)[/、]([^\s/、]{0,20})$/);
+    if (!match) {
+      if (this.monacoSlashVisible) {
+        this.zone.run(() => this.closeMonacoSlashMenu());
+      }
+      return;
+    }
+
+    const query = (match[1] || '').toLowerCase();
+    const allItems = this.getAllMonacoSlashItems();
+    const filtered = query
+      ? allItems.filter(
+          (item) =>
+            item.label.toLowerCase().includes(query) ||
+            item.keywords.toLowerCase().includes(query) ||
+            item.id.includes(query),
+        )
+      : allItems;
+
+    if (filtered.length === 0) {
+      if (this.monacoSlashVisible) {
+        this.zone.run(() => this.closeMonacoSlashMenu());
+      }
+      return;
+    }
+
+    const triggerStartColumn = pos.column - match[1].length - 1;
+    let sx = this.monacoSlashX;
+    let sy = this.monacoSlashY;
+    const domNode = ed.getDomNode();
+    const visPos = ed.getScrolledVisiblePosition(pos);
+    if (domNode && visPos) {
+      const rect = domNode.getBoundingClientRect();
+      const menuWidth = 220;
+      const menuHeight = 328;
+      sx = Math.max(16, Math.min(window.innerWidth - menuWidth - 16, rect.left + visPos.left));
+      sy = rect.top + visPos.top + visPos.height + 6;
+      if (sy + menuHeight > window.innerHeight - 12) {
+        sy = Math.max(54, rect.top + visPos.top - menuHeight - 6);
+      }
+    }
+
+    this.zone.run(() => {
+      this.monacoSlashTriggerRange = {
+        lineNumber: pos.lineNumber,
+        startColumn: triggerStartColumn,
+        endColumn: pos.column,
+      };
+      this.monacoSlashFiltered = filtered;
+      this.monacoSlashMenuData = filtered.map((item, idx) => ({
+        label: item.label,
+        action: `monaco_slash_${item.id}`,
+        iconName: item.iconName,
+        shortcut: item.shortcut,
+        divider: !query && idx > 0 ? Boolean(item.divider) : false,
+        handle: () => this.executeMonacoSlashItem(item),
+      }));
+      this.monacoSlashSelectedIndex = Math.min(this.monacoSlashSelectedIndex, filtered.length - 1);
+      this.monacoSlashX = sx;
+      this.monacoSlashY = sy;
+      this.monacoSlashVisible = true;
+      this.cdr.markForCheck();
+    });
+  }
+
+  private executeMonacoSlashItem(item: { run: () => void }): void {
+    const ed = this.editor;
+    const monacoApi = this.monacoApi;
+    const trigger = this.monacoSlashTriggerRange;
+    this.monacoSlashVisible = false;
+    this.monacoSlashTriggerRange = null;
+    if (ed && monacoApi && trigger) {
+      ed.executeEdits('monaco-slash-clear', [
+        {
+          range: new monacoApi.Range(
+            trigger.lineNumber,
+            trigger.startColumn,
+            trigger.lineNumber,
+            trigger.endColumn,
+          ),
+          text: '',
+        },
+      ]);
+    }
+    item.run();
+    this.cdr.markForCheck();
+  }
+
+  private insertMonacoSnippet(text: string, cursorLineOffset?: number, cursorColOffset?: number): void {
+    const ed = this.editor;
+    const monacoApi = this.monacoApi;
+    if (!ed || !monacoApi) return;
+    const pos = ed.getPosition();
+    if (!pos) return;
+    ed.executeEdits('monaco-slash-insert', [
+      {
+        range: new monacoApi.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column),
+        text,
+        forceMoveMarkers: true,
+      },
+    ]);
+    if (cursorLineOffset !== undefined) {
+      const targetLine = pos.lineNumber + cursorLineOffset;
+      const targetCol = cursorLineOffset === 0
+        ? pos.column + (cursorColOffset ?? 0)
+        : 1 + (cursorColOffset ?? 0);
+      ed.setPosition({ lineNumber: targetLine, column: targetCol });
+    }
+    ed.focus();
+  }
+
+  public openMonacoImageFilePicker(): void {
+    const input = this.monacoImageInputRef?.nativeElement;
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  public async onMonacoImageFileInputChange(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement | null;
+    const files = input?.files ? Array.from(input.files).filter((f) => f.type.startsWith('image/')) : [];
+    if (input) input.value = '';
+    if (!files.length) return;
+    const savedFiles = await this.imagePanelManageService.uploadImageFiles(files);
+    if (savedFiles.length) {
+      this.noteAssetService.notifyFilesChanged();
+      savedFiles.forEach((f) => this.noteAssetService.registerLocalFile(f));
+      this.editorService.fileListToInsertImageList(savedFiles);
+      this.editor?.focus();
+    }
   }
 
   async searchDiffHandle() {

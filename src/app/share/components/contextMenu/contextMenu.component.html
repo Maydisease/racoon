@@ -9,7 +9,7 @@
       [class.with-icon]="hasIcons"
       [class.disabled]="item.disabled"
       [class.danger]="item.danger"
-      [class.highlighted]="activeIndex === index && !item.disabled"
+      [class.highlighted]="effectiveActiveIndex === index && !item.disabled"
       [disabled]="item.disabled"
       cdkMenuItem
       (pointerenter)="onItemEnter(index, item)"
@@ -97,10 +97,129 @@
                 <path d="M9.6 9.6 13.5 13.5M13.5 10.6v2.9h-2.9"/>
               </svg>
             }
+            @case ('arrow-up') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 12.75V3.5M4.25 7.1 8 3.35l3.75 3.75"/>
+              </svg>
+            }
+            @case ('arrow-down') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3.25v9.25M4.25 8.9 8 12.65l3.75-3.75"/>
+              </svg>
+            }
+            @case ('arrow-left') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.75 8H3.5M7.1 4.25 3.35 8l3.75 3.75"/>
+              </svg>
+            }
+            @case ('arrow-right') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.25 8h9.25M8.9 4.25 12.65 8l-3.75 3.75"/>
+              </svg>
+            }
+            @case ('align-left') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                <path d="M2.5 4h11M2.5 8h7.5M2.5 12h9.5"/>
+              </svg>
+            }
+            @case ('align-center') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                <path d="M2.5 4h11M4.25 8h7.5M3.25 12h9.5"/>
+              </svg>
+            }
+            @case ('align-right') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                <path d="M2.5 4h11M6 8h7.5M4 12h9.5"/>
+              </svg>
+            }
+            @case ('clear') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5.75 3.25h6.5A1.25 1.25 0 0 1 13.5 4.5v7a1.25 1.25 0 0 1-1.25 1.25h-6.5L2.25 8l3.5-4.75Z"/>
+                <path d="m7.75 6.25 3.5 3.5m0-3.5-3.5 3.5"/>
+              </svg>
+            }
+            @case ('transform') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 5.5h8.5M9.25 3.25 11.5 5.5 9.25 7.75M13 10.5H4.5M6.75 8.25 4.5 10.5l2.25 2.25"/>
+              </svg>
+            }
+            @case ('heading-1') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.5 3.5v9M8 3.5v9M2.5 8H8M11.2 6l1.8-1.5v8"/>
+              </svg>
+            }
+            @case ('heading-2') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.25 3.5v9M7.5 3.5v9M2.25 8H7.5M10.2 6.2a1.7 1.7 0 0 1 3.3.55c0 1.4-3.3 3.45-3.3 5.75h3.5"/>
+              </svg>
+            }
+            @case ('heading-3') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.25 3.5v9M7.5 3.5v9M2.25 8H7.5M10.4 5.2h3.1l-1.7 2.6a1.85 1.85 0 1 1-1.5 3.1"/>
+              </svg>
+            }
+            @case ('image') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.75"/>
+                <circle cx="5.75" cy="6.1" r="1.05" fill="currentColor" stroke="none"/>
+                <path d="m2.75 11.4 3.1-3.1 2.4 2.4 1.8-1.8 3.2 3.2"/>
+              </svg>
+            }
+            @case ('todo') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="2.5" width="11" height="11" rx="2.4"/>
+                <path d="m5.25 8.15 1.9 1.9 3.6-3.9"/>
+              </svg>
+            }
+            @case ('list-ul') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
+                <circle cx="3.2" cy="4.5" r="1" fill="currentColor" stroke="none"/>
+                <circle cx="3.2" cy="8" r="1" fill="currentColor" stroke="none"/>
+                <circle cx="3.2" cy="11.5" r="1" fill="currentColor" stroke="none"/>
+                <path d="M6.2 4.5h7.3M6.2 8h7.3M6.2 11.5h7.3"/>
+              </svg>
+            }
+            @case ('list-ol') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.8 4.2 3.8 3.3v3.2M2.5 11.9h2.2l-2.1 0c0-1 2.1-1.3 2.1-2.3a1 1 0 0 0-2-.1"/>
+                <path d="M7 4.8h6.5M7 8h6.5M7 11.2h6.5"/>
+              </svg>
+            }
+            @case ('table') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round">
+                <rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.6"/>
+                <path d="M2.25 6.25h11.5M2.25 9.75h11.5M6.25 6.25v7M10 6.25v7"/>
+              </svg>
+            }
+            @case ('code') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5.6 4.75 2.35 8l3.25 3.25M10.4 4.75 13.65 8l-3.25 3.25M9 3.6 7 12.4"/>
+              </svg>
+            }
+            @case ('quote') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 4v8M6.5 5.25h6.5M6.5 8.25h5M6.5 11.25h6"/>
+              </svg>
+            }
+            @case ('divider') {
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M2.5 8h11"/>
+              </svg>
+            }
           }
         </span>
       }
       <span class="menu-label">{{ item.label }}</span>
+      @if (item.shortcut) {
+        <span class="menu-shortcut" aria-hidden="true">{{ item.shortcut }}</span>
+      }
+      @if (item.checked) {
+        <span class="menu-check" aria-hidden="true">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m3 7.3 2.7 2.8L11 4.3"/>
+          </svg>
+        </span>
+      }
     </button>
   }
 </div>

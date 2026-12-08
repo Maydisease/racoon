@@ -76,7 +76,7 @@ export class ImagePanelMangeComponent implements OnInit {
   }
 
   get isContentEdit() {
-    return this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT
+    return this.noteService.isEditableMode()
   }
 
   async deleteHandle(id = this.selectedItem?.id) {

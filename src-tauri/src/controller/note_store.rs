@@ -15,8 +15,17 @@ pub fn note_store_get_note_summaries() -> Result<Vec<NoteDto>, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_get_all_notes() -> Result<Vec<NoteDto>, String> {
-    note_store::get_all_notes()
+pub async fn note_store_get_note_audit_inputs() -> Result<Vec<NoteDto>, String> {
+    tauri::async_runtime::spawn_blocking(note_store::get_note_audit_inputs)
+        .await
+        .map_err(|e| format!("读取笔记体检摘要线程执行失败: {}", e))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn note_store_get_all_notes() -> Result<Vec<NoteDto>, String> {
+    tauri::async_runtime::spawn_blocking(note_store::get_all_notes)
+        .await
+        .map_err(|e| format!("读取全量笔记线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -78,8 +87,10 @@ pub fn note_store_delete_note(id: i64, hard: bool) -> Result<bool, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn note_store_get_all_files(hashes: Option<Vec<String>>) -> Result<Vec<NoteFileDto>, String> {
-    note_store::get_all_files(hashes)
+pub async fn note_store_get_all_files(hashes: Option<Vec<String>>) -> Result<Vec<NoteFileDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || note_store::get_all_files(hashes))
+        .await
+        .map_err(|e| format!("读取笔记附件线程执行失败: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -1,8 +1,12 @@
 import {
   AfterViewInit,
+  ApplicationRef,
   ChangeDetectorRef,
   Component,
+  ComponentRef,
+  createComponent,
   ElementRef,
+  EnvironmentInjector,
   EventEmitter,
   Input,
   NgZone,
@@ -20,6 +24,7 @@ import {Subscription} from 'rxjs';
 import {MenuDataItem} from '../../../../share/components/contextMenu/contextMenu.component';
 import {ImageLightboxComponent} from '../../../../share/components/imageLightbox/image-lightbox.component';
 import {copyImageToNativeClipboard} from '../../../../share/utils/image-clipboard';
+import {NoteActivationScheduler} from '../../shared/note-activation.scheduler';
 import {
   CompactTocStore,
   getStreamSectionText,
@@ -41,6 +46,7 @@ import {open as openExternal} from "@tauri-apps/api/shell";
 import {clipboard} from "@tauri-apps/api";
 import {isEditableKeyboardEvent} from "../../../../share/utils/keyboard.util";
 import {isConflictCopyTitle} from "../../../../share/utils/conflict-diff.util";
+import {WysiwygEditorComponent} from "../wysiwyg/wysiwyg-editor.component";
 
 export interface MarkdownReaderMeta {
   docKey: string;
@@ -61,6 +67,9 @@ const VIRTUAL_HYDRATE_ABOVE_PX = 1000;
 const VIRTUAL_HYDRATE_BELOW_PX = 1400;
 const VIRTUAL_RECYCLE_DISTANCE_PX = 4000;
 const VIRTUAL_MAX_HYDRATED_SLOTS = 6;
+const MAX_LIVE_SECTION_EDITORS = 3;
+const MAX_SECTION_WYSIWYG_CHARS = 120_000;
+const SECTION_DEMOTE_DISTANCE_PX = 2400;
 const MAX_VIRTUAL_MARKS_PER_SLOT = 1500;
 export const SEARCH_OVERVIEW_BINS = 360;
 const VSEARCH_SKIP_SELECTOR =
@@ -231,6 +240,13 @@ interface VirtualSearchBucket {
   reconciled: boolean;
 }
 
+interface LiveSectionEditorEntry {
+  secIdx: number;
+  compRef: ComponentRef<WysiwygEditorComponent>;
+  subs: Subscription;
+  lastUsedAt: number;
+}
+
 @Component({
   selector: 'markdown-component',
   templateUrl: 'markdown.component.html',
@@ -246,12 +262,14 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   @Input('active') active = true;
   @Input('readerMeta') readerMeta?: MarkdownReaderMeta | null;
   @Input('hideDocHeader') hideDocHeader = false;
+  @Input('sectionEditEnabled') sectionEditEnabled = false;
 
   @Output() diffClick = new EventEmitter<CdkOverlayOrigin>();
   @Output() tocChange = new EventEmitter<MarkdownTocList>();
   @Output() titleRename = new EventEmitter<string>();
   @Output() jumpToEditLine = new EventEmitter<{ line: number; clientX: number; clientY: number }>();
   @Output() markdownMutate = new EventEmitter<string>();
+  @Output() requestSwitchToSource = new EventEmitter<void>();
   @Output() saveToNoteClick = new EventEmitter<void>();
   @Output() revealInFinderClick = new EventEmitter<void>();
   @Output() reloadFileClick = new EventEmitter<void>();
@@ -318,6 +336,11 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   public isVirtualAllSelected = false;
   private unbindDocInteractions?: () => void;
 
+  // 超大文档（> 160KB）视口按需透明 TipTap 池（最多常驻 3 个可见分节，零视觉缝隙，与常规 Block 模式交互完全一致）
+  private liveSectionEditors = new Map<number, LiveSectionEditorEntry>();
+  private sectionPromoteTimer: any = null;
+  private lastScrollActivityTs = 0;
+
   readonly getLightboxLeftOffset = (): number => {
     if (this.readerMeta) {
       return 0;
@@ -330,10 +353,13 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     public r2: Renderer2,
     public cdr: ChangeDetectorRef,
     private zone: NgZone,
+    private appRef: ApplicationRef,
+    private envInjector: EnvironmentInjector,
     public noteService: NoteService,
     public markdownService: MarkdownService,
     private highlightService: HighlightService,
     public searchPanelService: SearchPanelService,
+    private activationScheduler: NoteActivationScheduler,
   ) {
   }
 
@@ -514,13 +540,43 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
         }
       };
 
+      const onBodyMouseMove = (ev: MouseEvent) => {
+        if (
+          !this.sectionEditEnabled ||
+          this.readonlyNote ||
+          !this.active ||
+          this.virtualSearchActive ||
+          this.virtualSlots.length === 0
+        ) {
+          return;
+        }
+        if (performance.now() - this.lastScrollActivityTs < 80) {
+          return;
+        }
+        const target = ev.target as HTMLElement | null;
+        if (!target || target.closest('.wysiwyg-scroller, .context-menu-container, .cdk-overlay-container, .rc-bubble-bar, .rc-slash-menu')) {
+          return;
+        }
+        const slotEl = target.closest('.md-section-slot[data-sec-idx]') as HTMLElement | null;
+        if (!slotEl || slotEl.classList.contains('is-editing-section')) {
+          return;
+        }
+        const secIdx = Number(slotEl.getAttribute('data-sec-idx') || '-1');
+        if (secIdx >= 0 && !this.liveSectionEditors.has(secIdx)) {
+          this.promoteSectionSlotToWysiwyg(secIdx, { hoverCoords: { x: ev.clientX, y: ev.clientY } });
+        }
+      };
+
+      const bodyEl = this.contentBodyRef?.nativeElement;
       window.addEventListener('keydown', onKeyDownCapture, true);
       document.addEventListener('copy', onCopyCapture, true);
       document.addEventListener('pointerdown', onPointerDown, true);
+      bodyEl?.addEventListener('mousemove', onBodyMouseMove, { passive: true });
       this.unbindDocInteractions = () => {
         window.removeEventListener('keydown', onKeyDownCapture, true);
         document.removeEventListener('copy', onCopyCapture, true);
         document.removeEventListener('pointerdown', onPointerDown, true);
+        bodyEl?.removeEventListener('mousemove', onBodyMouseMove);
       };
     });
   }
@@ -597,7 +653,34 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   ngOnChanges(changes: SimpleChanges) {
+    const t0 = performance.now();
+    const leavingCurrentDoc =
+      !this.active || Boolean(changes['noteId'] && !changes['noteId'].firstChange);
+    if (changes['sectionEditEnabled']) {
+      if (!this.sectionEditEnabled) {
+        // Never waste CPU re-rendering static HTML for a 20MB note we are leaving!
+        const td0 = performance.now();
+        this.demoteAllSectionEditors(!leavingCurrentDoc);
+        const td = performance.now() - td0;
+        if (td >= 1) this.activationScheduler.addTraceSpan('mdDemote', td);
+      } else if (this.active && this.virtualSlots.length > 0 && !this.virtualSearchActive) {
+        this.scheduleViewportWysiwygPromotion(60);
+      }
+    }
+    if (changes['readonlyNote'] && this.readonlyNote) {
+      this.demoteAllSectionEditors(true);
+    }
+    if (changes['active'] && !this.active) {
+      const td0 = performance.now();
+      this.demoteAllSectionEditors(false);
+      const td = performance.now() - td0;
+      if (td >= 1) this.activationScheduler.addTraceSpan('mdDemote', td);
+    }
     if (changes['noteId'] && !changes['noteId'].firstChange) {
+      const td0 = performance.now();
+      this.demoteAllSectionEditors(false);
+      const td = performance.now() - td0;
+      if (td >= 1) this.activationScheduler.addTraceSpan('mdDemote', td);
       if (this.imageLightboxRef?.isOpen) {
         this.closeLightbox();
       }
@@ -618,24 +701,33 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     const becameActive = !!(changes['active'] && this.active && !changes['active'].firstChange);
 
     if (!this.active) {
+      this.cancelProgressiveWork();
+      // cancelProgressiveWork() 释放了虚拟分片与分段编辑器，必须同步失效渲染缓存键并标记脏态，
+      // 否则再次切回同一篇超大文档时会误命中 lastRenderedKey 早退而显示空白。
+      this.lastRenderedKey = '';
+      this.dirtyWhileInactive = true;
       if (this.imageLightboxRef?.isOpen) {
         this.closeLightbox();
       }
-      if (contentChanged) {
-        this.dirtyWhileInactive = true;
-      }
+      const total = performance.now() - t0;
+      if (total >= 1) this.activationScheduler.addTraceSpan('mdChanges', total);
       return;
     }
 
     if (contentChanged || (becameActive && this.dirtyWhileInactive)) {
       this.dirtyWhileInactive = false;
+      const tc0 = performance.now();
       this.commitPreviewNow();
+      this.activationScheduler.addTraceSpan('mdCommit', performance.now() - tc0);
     } else if (becameActive && !this.readerMeta) {
       this.setSearchMark();
     }
+    const total = performance.now() - t0;
+    if (total >= 1) this.activationScheduler.addTraceSpan('mdChanges', total);
   }
 
   ngOnDestroy() {
+    this.commitActiveSectionEditorIfAny();
     this.cancelProgressiveWork();
     this.clearVirtualSelectAll();
     this.unbindDocInteractions?.();
@@ -657,6 +749,9 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   private cancelProgressiveWork() {
+    clearTimeout(this.sectionPromoteTimer);
+    this.sectionPromoteTimer = null;
+    this.destroyAllLiveSectionEditorsOnly();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -785,7 +880,10 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     const text = this.markdown ?? '';
     const nextTitle = this.title ?? '';
     const renderKey = `${this.noteId ?? 0}::${this.readerMeta?.docKey ?? ''}::${nextTitle}::${text.length}::${text.slice(0, 48)}::${text.slice(-48)}`;
-    if (renderKey === this.lastRenderedKey && bodyEl.childNodes.length > 0) {
+    const hasUsableDom =
+      bodyEl.childNodes.length > 0 &&
+      (!this.activePlan?.remainingSections?.length || this.virtualSlots.length > 0);
+    if (renderKey === this.lastRenderedKey && hasUsableDom) {
       return;
     }
     this.lastRenderedKey = renderKey;
@@ -948,6 +1046,9 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     if (!hasCalibratedRatio) {
       this.calibrateVirtualSlotsFromFirst(plan, curW);
     }
+    if (this.sectionEditEnabled && !this.readonlyNote && !this.virtualSearchActive) {
+      this.scheduleViewportWysiwygPromotion(60);
+    }
   }
 
   private calibrateVirtualSlotsFromFirst(plan?: PreparedMarkdownRender, bodyWidth = 0) {
@@ -1089,6 +1190,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   private recycleFarVirtualSlots(viewTop: number, viewBot: number) {
+    this.demoteFarSectionEditors(viewTop, viewBot);
     if (
       this.virtualHydratedCount <= VIRTUAL_MAX_HYDRATED_SLOTS ||
       (this.hasActiveMarks && !this.virtualSearchActive) ||
@@ -1112,6 +1214,9 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
         continue;
       }
       if (this.virtualSearchActive && slot.secIdx === this.virtualSearchActiveSecIdx) {
+        continue;
+      }
+      if (this.liveSectionEditors.has(slot.secIdx)) {
         continue;
       }
       if (
@@ -1218,10 +1323,14 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       hydratedThisPass++;
     }
 
+    this.lastScrollActivityTs = performance.now();
     this.recycleFarVirtualSlots(viewTop, viewBot);
 
     if (needsMore) {
       this.zone.runOutsideAngular(() => this.scheduleViewportSectionPump(token));
+    }
+    if (this.sectionEditEnabled && !this.readonlyNote && !this.virtualSearchActive) {
+      this.scheduleViewportWysiwygPromotion(110);
     }
   }
 
@@ -1612,7 +1721,15 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       this.resetVirtualSearchState();
       this.hasActiveMarks = false;
       this.cdr.markForCheck();
+      if (this.sectionEditEnabled && !this.readonlyNote && this.virtualSlots.length > 0) {
+        this.scheduleViewportWysiwygPromotion(80);
+      }
       return {total: 0, currentIndex: 0};
+    }
+
+    // 进入虚拟搜索高亮前先温和退化在屏 TipTap 为静态 HTML（已改内容无损回写），保证 <mark> 高亮与小地图完整工作
+    if (this.liveSectionEditors.size > 0) {
+      this.demoteAllSectionEditors(true);
     }
 
     const needle = trimmed.toLowerCase();
@@ -2526,17 +2643,26 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       if (secIdx + 1 < this.virtualSlots.length && !this.virtualSlots[secIdx + 1].hydrated) {
         this.hydrateVirtualSlot(this.virtualSlots[secIdx + 1], this.renderToken, null, 0);
       }
-      const headingEl =
-        targetSlot.el.querySelector<HTMLElement>(`[data-toc-id="${tocId}"]`) || targetSlot.el;
+      let headingEl = targetSlot.el.querySelector<HTMLElement>(`[data-toc-id="${tocId}"]`);
+      if (!headingEl && this.liveSectionEditors.has(secIdx)) {
+        const localIdx = tocId - targetSlot.section.tocStartId;
+        const pmHeadings = targetSlot.el.querySelectorAll<HTMLElement>(
+          '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4',
+        );
+        if (localIdx >= 0 && localIdx < pmHeadings.length) {
+          headingEl = pmHeadings[localIdx];
+        }
+      }
+      const targetAnchor = headingEl || targetSlot.el;
       const scrollerRect = scroller.getBoundingClientRect();
-      const targetRect = headingEl.getBoundingClientRect();
+      const targetRect = targetAnchor.getBoundingClientRect();
       const targetScrollTop = Math.max(0, scroller.scrollTop + (targetRect.top - scrollerRect.top) - 52);
       const jumpDist = Math.abs(targetScrollTop - scroller.scrollTop);
       if (jumpDist > 3600) {
         scroller.scrollTop = targetScrollTop;
         this.ensureSectionsForViewport(scroller);
         // 水合前后相邻槽位后再做一次 0 误差精校准
-        const alignedRect = headingEl.getBoundingClientRect();
+        const alignedRect = targetAnchor.getBoundingClientRect();
         const drift = alignedRect.top - scroller.getBoundingClientRect().top - 52;
         if (Math.abs(drift) > 2) {
           scroller.scrollTop = Math.max(0, scroller.scrollTop + drift);
@@ -2585,6 +2711,20 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       for (let s = scanFrom; s <= scanTo; s++) {
         const slot = this.virtualSlots[s];
         if (!slot.hydrated) {
+          continue;
+        }
+        if (this.liveSectionEditors.has(slot.secIdx)) {
+          const pmHeadings = slot.el.querySelectorAll<HTMLElement>(
+            '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4',
+          );
+          for (let i = 0; i < pmHeadings.length; i++) {
+            const h = pmHeadings[i];
+            if (h.getBoundingClientRect().top <= threshold) {
+              foundId = Math.min(this.tocItems.length - 1, slot.section.tocStartId + i);
+            } else {
+              return foundId !== null ? foundId : slot.section.tocStartId;
+            }
+          }
           continue;
         }
         const headings = slot.el.querySelectorAll<HTMLElement>('[data-toc-id]');
@@ -2686,6 +2826,26 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       return;
     }
 
+    // 3.5 超大文档按需分块 AST 所见即所得编辑（点击尚未升格的虚拟块时原地无缝升格并精准落光标）
+    if (this.sectionEditEnabled && !this.readonlyNote && !event.altKey) {
+      if (target.closest('.wysiwyg-scroller, .rc-bubble-bar, .rc-slash-menu, .context-menu-container, .cdk-overlay-container, .rc-blk-gutter, .rc-blk-badge')) {
+        return;
+      }
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        const slotEl = target.closest('.md-section-slot[data-sec-idx]') as HTMLElement | null;
+        if (slotEl) {
+          const secIdx = Number(slotEl.getAttribute('data-sec-idx') || '-1');
+          if (secIdx >= 0) {
+            this.promoteSectionSlotToWysiwyg(secIdx, {
+              focusCoords: { x: event.clientX, y: event.clientY },
+            });
+          }
+          return;
+        }
+      }
+    }
+
     // 4. 预览态 ⌥ + 点击任意段落/标题/列表/代码块 -> 直接跳转到编辑器对应源码行
     if (event.altKey && !this.readonlyNote) {
       const sourceBlock = target.closest('[data-source-line]') as HTMLElement | null;
@@ -2734,9 +2894,428 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     li.classList.toggle('task-checked', checkbox.checked);
     const title = this.displayedTitle;
     this.lastRenderedKey =
-      `${this.noteId ?? 0}::${title}::${nextMarkdown.length}::${nextMarkdown.slice(0, 48)}::${nextMarkdown.slice(-48)}`;
+      `${this.noteId ?? 0}::${this.readerMeta?.docKey ?? ''}::${title}::${nextMarkdown.length}::${nextMarkdown.slice(0, 48)}::${nextMarkdown.slice(-48)}`;
     this.markdownService.invalidateNoteRenderCache(this.noteId);
     this.markdownMutate.emit(nextMarkdown);
+  }
+
+  // ==================== 超大文档视口按需透明 TipTap 池（与常规 Block 模式 1:1 一致交互） ====================
+
+  private scheduleViewportWysiwygPromotion(delayMs: number): void {
+    clearTimeout(this.sectionPromoteTimer);
+    if (!this.sectionEditEnabled || this.readonlyNote || !this.active || this.virtualSearchActive) {
+      return;
+    }
+    const token = this.renderToken;
+    this.zone.runOutsideAngular(() => {
+      this.sectionPromoteTimer = setTimeout(() => {
+        this.sectionPromoteTimer = null;
+        if (
+          token !== this.renderToken ||
+          !this.sectionEditEnabled ||
+          this.readonlyNote ||
+          !this.active ||
+          this.virtualSearchActive
+        ) {
+          return;
+        }
+        this.promoteVisibleSectionsToWysiwyg();
+      }, delayMs);
+    });
+  }
+
+  private promoteVisibleSectionsToWysiwyg(): void {
+    if (!this.virtualSlots.length || !this.sectionEditEnabled || this.readonlyNote || this.virtualSearchActive) {
+      return;
+    }
+    const bodyEl = this.contentBodyRef?.nativeElement;
+    const scroller = this.getParentScroller();
+    if (!bodyEl || !scroller) {
+      return;
+    }
+    const bodyRect = bodyEl.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const viewTop = scrollerRect.top - bodyRect.top;
+    const viewBot = viewTop + scroller.clientHeight;
+    const startIdx = this.findFirstSlotIndexAtY(Math.max(0, viewTop - 80));
+
+    let promoted = 0;
+    for (let i = startIdx; i < this.virtualSlots.length; i++) {
+      const slot = this.virtualSlots[i];
+      const sTop = slot.el.offsetTop;
+      const sH = slot.el.offsetHeight;
+      if (sTop > viewBot + 80) {
+        break;
+      }
+      if (sTop + sH < viewTop - 80) {
+        continue;
+      }
+      if (!this.liveSectionEditors.has(slot.secIdx)) {
+        this.promoteSectionSlotToWysiwyg(slot.secIdx);
+        promoted++;
+        if (promoted >= 2) {
+          break;
+        }
+      }
+    }
+  }
+
+  private captureSlotAnchor(
+    slotEl: HTMLElement,
+    anchorViewportY: number,
+  ): { textKey: string; oldTop: number } | null {
+    const children = slotEl.children;
+    if (!children.length) {
+      return null;
+    }
+    let bestEl: HTMLElement | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      if (!(el instanceof HTMLElement)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      const dist = anchorViewportY < r.top
+        ? r.top - anchorViewportY
+        : anchorViewportY > r.bottom
+          ? anchorViewportY - r.bottom
+          : 0;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestEl = el;
+        if (dist === 0) break;
+      }
+    }
+    if (!bestEl) {
+      return null;
+    }
+    const textKey = (bestEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 44);
+    if (!textKey) {
+      return null;
+    }
+    return { textKey, oldTop: bestEl.getBoundingClientRect().top };
+  }
+
+  private compensateScrollFromAnchor(
+    scroller: HTMLElement,
+    mountHost: HTMLElement,
+    anchor: { textKey: string; oldTop: number } | null,
+    slotTop: number,
+    prevH: number,
+    newH: number,
+    viewTop: number,
+  ): void {
+    if (anchor) {
+      const pm = mountHost.querySelector('.ProseMirror');
+      if (pm) {
+        const kids = pm.children;
+        for (let i = 0; i < kids.length; i++) {
+          const el = kids[i];
+          if (!(el instanceof HTMLElement)) continue;
+          const tk = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 44);
+          if (tk === anchor.textKey) {
+            const diff = el.getBoundingClientRect().top - anchor.oldTop;
+            if (Math.abs(diff) >= 0.5 && Math.abs(diff) < 3000) {
+              scroller.scrollTop += diff;
+            }
+            return;
+          }
+        }
+      }
+    }
+    const delta = newH - prevH;
+    if (delta !== 0 && slotTop + prevH <= viewTop + 4) {
+      scroller.scrollTop += delta;
+    }
+  }
+
+  public promoteSectionSlotToWysiwyg(
+    secIdx: number,
+    opts?: {
+      focusCoords?: { x: number; y: number };
+      hoverCoords?: { x: number; y: number };
+      focusEdge?: 'start' | 'end';
+    },
+  ): WysiwygEditorComponent | null {
+    if (!this.sectionEditEnabled || this.readonlyNote || !this.active) {
+      return null;
+    }
+    const existing = this.liveSectionEditors.get(secIdx);
+    if (existing) {
+      existing.lastUsedAt = performance.now();
+      if (opts?.focusCoords) {
+        existing.compRef.instance.focusAtCoords(opts.focusCoords.x, opts.focusCoords.y);
+      } else if (opts?.focusEdge) {
+        existing.compRef.instance.focusEdge(opts.focusEdge);
+      } else if (opts?.hoverCoords) {
+        existing.compRef.instance.hoverAtCoords(opts.hoverCoords.x, opts.hoverCoords.y);
+      }
+      return existing.compRef.instance;
+    }
+
+    const slot = this.virtualSlots[secIdx];
+    if (!slot || slot.section.charLen > MAX_SECTION_WYSIWYG_CHARS) {
+      return null;
+    }
+
+    const scroller = this.getParentScroller();
+    const prevH = slot.el.offsetHeight;
+    const slotTop = slot.el.offsetTop;
+    const viewTop = scroller ? scroller.scrollTop : 0;
+    const anchorViewportY =
+      opts?.focusCoords?.y ??
+      opts?.hoverCoords?.y ??
+      (scroller ? scroller.getBoundingClientRect().top + 120 : 120);
+    const anchor = scroller && slot.hydrated ? this.captureSlotAnchor(slot.el, anchorViewportY) : null;
+
+    const sectionMd = getStreamSectionText(slot.section, this.markdown || '');
+    const mountHost = document.createElement('div');
+    mountHost.className = 'md-section-editor-mount';
+    slot.el.innerHTML = '';
+    slot.el.style.height = '';
+    slot.el.classList.add('is-hydrated', 'is-editing-section');
+    slot.el.appendChild(mountHost);
+    if (!slot.hydrated) {
+      slot.hydrated = true;
+      this.virtualHydratedCount++;
+    }
+
+    const compRef = this.zone.run(() => {
+      const ref = createComponent(WysiwygEditorComponent, {
+        environmentInjector: this.envInjector,
+        hostElement: mountHost,
+      });
+      ref.setInput('sectionMode', true);
+      ref.setInput('active', true);
+      ref.setInput('noteId', this.noteId);
+      ref.setInput('markdown', sectionMd);
+      ref.setInput('readonly', this.readonlyNote);
+      ref.setInput('wide', this.noteService.readingWidth === 'wide');
+      return ref;
+    });
+
+    const subs = new Subscription();
+    subs.add(
+      compRef.instance.markdownChange.subscribe((nextSectionMd: string) => {
+        this.applySectionMarkdownPatch(secIdx, nextSectionMd);
+      }),
+    );
+    subs.add(
+      compRef.instance.switchToSource.subscribe(() => {
+        this.flushAllLiveSectionEditors();
+        this.requestSwitchToSource.emit();
+      }),
+    );
+    subs.add(
+      compRef.instance.edgeNavigate.subscribe((dir: 'prev' | 'next') => {
+        const nextIdx = dir === 'prev' ? secIdx - 1 : secIdx + 1;
+        if (nextIdx >= 0 && nextIdx < this.virtualSlots.length) {
+          this.promoteSectionSlotToWysiwyg(nextIdx, {
+            focusEdge: dir === 'prev' ? 'end' : 'start',
+          });
+        }
+      }),
+    );
+
+    this.zone.run(() => {
+      this.appRef.attachView(compRef.hostView);
+      compRef.changeDetectorRef.detectChanges();
+    });
+
+    const entry: LiveSectionEditorEntry = {
+      secIdx,
+      compRef,
+      subs,
+      lastUsedAt: performance.now(),
+    };
+    this.liveSectionEditors.set(secIdx, entry);
+
+    const newH = slot.el.offsetHeight;
+    slot.measuredHeight = newH;
+    if (scroller) {
+      this.compensateScrollFromAnchor(scroller, mountHost, anchor, slotTop, prevH, newH, viewTop);
+    }
+
+    if (opts?.focusCoords) {
+      compRef.instance.focusAtCoords(opts.focusCoords.x, opts.focusCoords.y);
+    } else if (opts?.focusEdge) {
+      compRef.instance.focusEdge(opts.focusEdge);
+    } else if (opts?.hoverCoords) {
+      compRef.instance.hoverAtCoords(opts.hoverCoords.x, opts.hoverCoords.y);
+    }
+
+    this.enforceLiveSectionPoolCap(secIdx);
+    return compRef.instance;
+  }
+
+  private enforceLiveSectionPoolCap(keepSecIdx: number): void {
+    if (this.liveSectionEditors.size <= MAX_LIVE_SECTION_EDITORS) {
+      return;
+    }
+    const candidates: LiveSectionEditorEntry[] = [];
+    this.liveSectionEditors.forEach((entry) => {
+      if (entry.secIdx === keepSecIdx) return;
+      if (entry.compRef.instance.isDraggingBlock) return;
+      candidates.push(entry);
+    });
+    candidates.sort((a, b) => {
+      const af = a.compRef.instance.hasEditorFocus ? 1 : 0;
+      const bf = b.compRef.instance.hasEditorFocus ? 1 : 0;
+      if (af !== bf) return af - bf;
+      return Math.abs(b.secIdx - keepSecIdx) - Math.abs(a.secIdx - keepSecIdx);
+    });
+    while (this.liveSectionEditors.size > MAX_LIVE_SECTION_EDITORS && candidates.length > 0) {
+      const victim = candidates.shift()!;
+      this.demoteSectionEditor(victim.secIdx, false);
+    }
+  }
+
+  private demoteFarSectionEditors(viewTop: number, viewBot: number): void {
+    if (this.liveSectionEditors.size === 0) {
+      return;
+    }
+    const keepTop = viewTop - SECTION_DEMOTE_DISTANCE_PX;
+    const keepBot = viewBot + SECTION_DEMOTE_DISTANCE_PX;
+    const toDemote: number[] = [];
+    this.liveSectionEditors.forEach((entry, secIdx) => {
+      if (entry.compRef.instance.isDraggingBlock) {
+        return;
+      }
+      const slot = this.virtualSlots[secIdx];
+      if (!slot) {
+        toDemote.push(secIdx);
+        return;
+      }
+      const top = slot.el.offsetTop;
+      const h = slot.el.offsetHeight;
+      if (top + h < keepTop || top > keepBot) {
+        toDemote.push(secIdx);
+      }
+    });
+    for (const idx of toDemote) {
+      this.demoteSectionEditor(idx, false);
+    }
+  }
+
+  private demoteSectionEditor(secIdx: number, rehydrateHtml: boolean): void {
+    const entry = this.liveSectionEditors.get(secIdx);
+    if (!entry) {
+      return;
+    }
+    const flushed = entry.compRef.instance.flushPendingMarkdown();
+    if (flushed !== null) {
+      this.applySectionMarkdownPatch(secIdx, flushed);
+    }
+
+    const slot = this.virtualSlots[secIdx];
+    const exactH = slot ? Math.max(1, slot.el.offsetHeight) : 0;
+
+    entry.subs.unsubscribe();
+    this.liveSectionEditors.delete(secIdx);
+    try {
+      this.appRef.detachView(entry.compRef.hostView);
+      entry.compRef.destroy();
+    } catch {}
+
+    if (!slot || !slot.el) {
+      return;
+    }
+    slot.el.classList.remove('is-editing-section');
+    if (rehydrateHtml) {
+      slot.hydrated = false;
+      this.virtualHydratedCount = Math.max(0, this.virtualHydratedCount - 1);
+      const scroller = this.getParentScroller();
+      const viewTop = scroller ? scroller.scrollTop : 0;
+      this.hydrateVirtualSlot(slot, this.renderToken, scroller, viewTop);
+    } else {
+      slot.measuredHeight = exactH;
+      slot.estimatedHeight = exactH;
+      slot.el.style.height = `${exactH}px`;
+      slot.el.innerHTML = '';
+      slot.el.classList.remove('is-hydrated');
+      slot.hydrated = false;
+      slot.highlightedSearchToken = 0;
+      slot.searchMarks = [];
+      this.virtualHydratedCount = Math.max(0, this.virtualHydratedCount - 1);
+    }
+  }
+
+  private destroyAllLiveSectionEditorsOnly(): void {
+    if (this.liveSectionEditors.size === 0) {
+      return;
+    }
+    const entries = Array.from(this.liveSectionEditors.values());
+    this.liveSectionEditors.clear();
+    for (const entry of entries) {
+      entry.subs.unsubscribe();
+      try {
+        this.appRef.detachView(entry.compRef.hostView);
+        entry.compRef.destroy();
+      } catch {}
+    }
+  }
+
+  public flushAllLiveSectionEditors(): void {
+    if (this.liveSectionEditors.size === 0) {
+      return;
+    }
+    this.liveSectionEditors.forEach((entry, secIdx) => {
+      const flushed = entry.compRef.instance.flushPendingMarkdown();
+      if (flushed !== null) {
+        this.applySectionMarkdownPatch(secIdx, flushed);
+      }
+    });
+  }
+
+  public demoteAllSectionEditors(rehydrateHtml: boolean): void {
+    clearTimeout(this.sectionPromoteTimer);
+    this.sectionPromoteTimer = null;
+    if (this.liveSectionEditors.size === 0) {
+      return;
+    }
+    const indices = Array.from(this.liveSectionEditors.keys());
+    for (const secIdx of indices) {
+      this.demoteSectionEditor(secIdx, rehydrateHtml);
+    }
+  }
+
+  public commitActiveSectionEditorIfAny(): void {
+    this.flushAllLiveSectionEditors();
+  }
+
+  private applySectionMarkdownPatch(secIdx: number, nextSectionMd: string): void {
+    const slot = this.virtualSlots[secIdx];
+    const full = this.markdown || '';
+    if (!slot || slot.section.startOffset < 0 || slot.section.endOffset > full.length) {
+      return;
+    }
+    const sec = slot.section;
+    const origSlice = full.slice(sec.startOffset, sec.endOffset);
+    // 保留原切片尾部换行结构，避免相邻虚拟块拼接时融合粘连
+    const trailingMatch = origSlice.match(/\n+$/);
+    const trailingNl = trailingMatch ? trailingMatch[0] : '';
+    const trimmedNext = nextSectionMd.replace(/\n+$/, '');
+    const patchedSlice = trimmedNext + trailingNl;
+    if (patchedSlice === origSlice) {
+      return;
+    }
+
+    const nextFull = full.slice(0, sec.startOffset) + patchedSlice + full.slice(sec.endOffset);
+    const delta = patchedSlice.length - origSlice.length;
+    sec.endOffset += delta;
+    sec.charLen = patchedSlice.length;
+    sec.text = undefined;
+    for (let j = secIdx + 1; j < this.virtualSlots.length; j++) {
+      this.virtualSlots[j].section.startOffset += delta;
+      this.virtualSlots[j].section.endOffset += delta;
+    }
+
+    this.markdown = nextFull;
+    const title = this.displayedTitle;
+    this.lastRenderedKey =
+      `${this.noteId ?? 0}::${this.readerMeta?.docKey ?? ''}::${title}::${nextFull.length}::${nextFull.slice(0, 48)}::${nextFull.slice(-48)}`;
+    this.markdownService.invalidateNoteRenderCache(this.noteId);
+    this.markdownMutate.emit(nextFull);
   }
 
   private copyCodeContainer(copyBtn: HTMLElement) {

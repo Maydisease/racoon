@@ -10,6 +10,7 @@ import {QuickStickySettingComponent} from "./quickSticky/quickSticky.component";
 import {VoiceSettingComponent} from "./voice/voice-setting.component";
 import {AmapSettingComponent} from "./amap/amap-setting.component";
 import {NoteAuditSettingComponent} from "./noteAudit/note-audit-setting.component";
+import {NoteEditorSettingComponent} from "./noteEditor/note-editor-setting.component";
 import {MdReaderSettingComponent} from "./mdReader/md-reader-setting.component";
 import {FormsModule} from "@angular/forms";
 import {VaultGateModule} from "../vault/vault-gate.module";
@@ -29,7 +30,7 @@ export const routers: Routes = [
 @NgModule({
   imports: [RouterModule.forChild(routers), NgOptimizedImage, ShareModule, VaultGateModule, DatePipe, NgIf, NgForOf, CommonModule, FormsModule],
   exports: [OutputComponent],
-  declarations: [SettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppUpdateSettingComponent, AppAboutSettingComponent],
+  declarations: [SettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppUpdateSettingComponent, AppAboutSettingComponent],
   providers: [],
 })
 export class SettingModule {

@@ -12,7 +12,7 @@
     min-width: 0;
     min-height: 100%;
     margin: 0 auto;
-    padding: 78px clamp(32px, 5vw, 64px) 124px;
+    padding: 78px clamp(36px, 5vw, 64px) 124px clamp(68px, 5.5vw, 76px);
     box-sizing: border-box;
     display: block;
     position: relative;
@@ -27,7 +27,7 @@
 
     &.is-wide {
       max-width: 1420px;
-      padding: 78px clamp(36px, 4.5vw, 76px) 124px;
+      padding: 78px clamp(44px, 4.5vw, 76px) 124px clamp(68px, 5.5vw, 78px);
     }
 
     &.is-embedded {
@@ -288,6 +288,11 @@
         margin-bottom: 16px;
       }
 
+      li > ul, li > ol {
+        margin-top: 0;
+        margin-bottom: 0;
+      }
+
       a {
         color: #58A6FF;
         text-decoration: none;
@@ -311,14 +316,16 @@
       blockquote {
         margin-left: 0;
         margin-right: 0;
-        padding: 11px 18px;
+        padding: 10px 16px;
         color: #A6B2C4;
+        line-height: 1.65;
         border-left: 3px solid #58A6FF;
         border-radius: 0 8px 8px 0;
         background: rgba(88, 166, 255, .065);
 
         p {
           color: #A6B2C4;
+          margin-bottom: 6px;
         }
 
         > :last-child {
@@ -334,23 +341,39 @@
       }
 
       table {
+        margin-top: 20px;
+        margin-bottom: 22px;
+        border-collapse: separate;
+        border-spacing: 0;
         border-radius: 8px;
         overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, .08);
+        border: 1px solid #303542;
 
         th, td {
           padding: 9px 14px;
-          border-color: rgba(255, 255, 255, .07);
+          border: none;
+          border-right: 1px solid #2D323E;
+          border-bottom: 1px solid #2D323E;
+
+          &:last-child {
+            border-right: none;
+          }
         }
 
         th {
           color: #E8ECF4;
-          background: rgba(255, 255, 255, .04);
+          background: #272B35;
         }
 
         tr {
           background: transparent;
-          border-top-color: rgba(255, 255, 255, .06);
+          border: none;
+
+          &:last-child {
+            th, td {
+              border-bottom: none;
+            }
+          }
         }
 
         tr:nth-child(2n) {
@@ -677,6 +700,11 @@
         display: block;
         contain: layout style;
 
+        /* 活体 TipTap 分节必须解除 contain: layout，否则内部 position: fixed 浮层菜单会被当作相对分节偏移到屏外 */
+        &.is-editing-section {
+          contain: style;
+        }
+
         &:not(.is-hydrated) {
           user-select: none;
           -webkit-user-select: none;
@@ -827,6 +855,23 @@
     border-color: rgba(251, 191, 36, 0.85);
   }
 }
+
+/* 超大文档按需透明 Block 所见即所得分节：零边框、零割裂感，与常规文档完全一致 */
+::ng-deep .markdown-body.is-section-editable {
+  .md-section-slot {
+    overflow: visible;
+  }
+
+  .md-section-slot.is-hydrated:not(.is-editing-section) {
+    cursor: text;
+  }
+
+  .md-section-slot.is-editing-section {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
 
 
 

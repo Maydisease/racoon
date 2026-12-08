@@ -2,15 +2,41 @@ import {Injectable} from '@angular/core';
 import type * as monaco from "monaco-editor";
 import {FileItem} from "./db.service";
 
+export interface RichEditorCommandTarget {
+  focus(): void;
+  insertText(content: string): void;
+  toggleHeading(level: number): void;
+  toggleBold(): void;
+  toggleItalic(): void;
+  toggleStrike(): void;
+  insertLink(title?: string, url?: string): void;
+  insertTable(): void;
+  insertImage(src: string, alt?: string): void;
+  insertImageFiles(files: FileItem[]): void;
+}
+
 @Injectable({providedIn: 'root'})
 export class EditorService {
 
   public editorInst: null | monaco.editor.IStandaloneCodeEditor = null;
+  public activeRichEditor: null | RichEditorCommandTarget = null;
 
   constructor() {
   }
 
+  focusActive() {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.focus();
+      return;
+    }
+    this.editorInst?.focus();
+  }
+
   insert(content: string) {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.insertText(content);
+      return;
+    }
 
     if (!this.editorInst) {
       return;
@@ -41,6 +67,10 @@ export class EditorService {
   }
 
   insertHeadingText(num: number = 1) {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.toggleHeading(num);
+      return;
+    }
     let insertTitle = "example";
     let selectTextValue: undefined | string;
 
@@ -63,6 +93,10 @@ export class EditorService {
   }
 
   insertLinkText(title = '', url = '') {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.insertLink(title, url);
+      return;
+    }
     let insertTitle = "example";
     let insertUrl = "https://example.com";
     let selectTextValue: undefined | string;
@@ -93,6 +127,10 @@ export class EditorService {
   }
 
   insertBoldText(text: string = "") {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.toggleBold();
+      return;
+    }
     let insertText = "example";
     let selectTextValue: undefined | string;
 
@@ -118,6 +156,10 @@ export class EditorService {
   }
 
   insertItalicText(text: string = "") {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.toggleItalic();
+      return;
+    }
     let insertText = "example";
     let selectTextValue: undefined | string;
 
@@ -143,6 +185,10 @@ export class EditorService {
   }
 
   insertStrikethroughText(text: string = "") {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.toggleStrike();
+      return;
+    }
     let insertText = "example";
     let selectTextValue: undefined | string;
 
@@ -168,6 +214,10 @@ export class EditorService {
   }
 
   insertImage(url: string, title = "") {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.insertImage(url, title);
+      return;
+    }
 
     console.log('999999999', url, title)
 
@@ -200,6 +250,10 @@ export class EditorService {
   }
 
   insertTable() {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.insertTable();
+      return;
+    }
 
     let insertTitle = `
 | Header 1 | Header 2 |
@@ -214,6 +268,10 @@ export class EditorService {
   }
 
   fileListToInsertImageList(files: FileItem[]) {
+    if (this.activeRichEditor) {
+      this.activeRichEditor.insertImageFiles(files);
+      return;
+    }
     let insertRawText = ``;
     files.forEach((item) => {
       insertRawText += `![${item.name}](${item.hash})\n`

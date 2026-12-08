@@ -88,6 +88,7 @@ interface NoteStoreStatus {
   fileCount: number;
   imageConfigCount: number;
   visitCount: number;
+  assetProtocolEnabled?: boolean;
 }
 
 interface NoteFileDto {
@@ -212,6 +213,9 @@ export class DbService {
   public tableCreateCount = 0;
 
   private rustReady = false;
+  private assetProtocolEnabled = false;
+  private switchGuardChecker: (() => boolean) | null = null;
+  private lockListeners = new Set<() => void>();
   private readyPromise: Promise<void> | null = null;
   private noteSummariesCache: NoteItem[] | null = null;
   private noteSummariesInFlight: Promise<NoteItem[]> | null = null;
@@ -288,12 +292,33 @@ export class DbService {
   /** Clear all in-memory caches and readiness state on app lock/unlock transitions. */
   public resetForLock(): void {
     this.rustReady = false;
+    this.assetProtocolEnabled = false;
     this.isCreateTablesDone = false;
     this.readyPromise = null;
     this.noteSummariesCache = null;
     this.noteSummariesInFlight = null;
     this.recentFullNoteCache.clear();
     this.fileObjectCache.clear();
+    this.lockListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch {}
+    });
+  }
+
+  public onResetForLock(listener: () => void): () => void {
+    this.lockListeners.add(listener);
+    return () => this.lockListeners.delete(listener);
+  }
+
+  /** True when running inside Tauri with the zero-copy `racoon-asset://` URI scheme registered. */
+  public isAssetProtocolAvailable(): boolean {
+    return this.assetProtocolEnabled && hasTauriIpc();
+  }
+
+  /** Registers NoteActivationScheduler's switch-window checker for dev-mode anti-regression guards. */
+  public setSwitchGuardChecker(checker: (() => boolean) | null): void {
+    this.switchGuardChecker = checker;
   }
 
   private dtoToFileItem(dto: NoteFileDto): FileItem {
@@ -374,6 +399,7 @@ export class DbService {
     const start = performance.now();
     markStartup('fe.note_store_ready_start');
     const status = await invoke<NoteStoreStatus>('note_store_status');
+    this.assetProtocolEnabled = Boolean(status?.assetProtocolEnabled);
     if (status.migrated) {
       this.rustReady = true;
       this.isCreateTablesDone = true;
@@ -798,6 +824,17 @@ export class DbService {
   }
 
   /**
+   * 体检/AI 清理专用的截断正文读取（每篇最多 10KB 头+尾，永不把 20MB 正文与 Yjs 搬进 WebView 主线程）。
+   */
+  async getNoteAuditInputs(): Promise<NoteItem[]> {
+    await this.ready();
+    if (hasTauriIpc()) {
+      return await invoke<NoteItem[]>('note_store_get_note_audit_inputs');
+    }
+    return await this.getAllNoteSummaries();
+  }
+
+  /**
    * 仅读取笔记轻量元数据摘要（SQL 层直接不查 content 列，绝不把几十 MB 的大文档正文装入内存）。
    */
   getAllNoteSummaries(): Promise<NoteItem[]> {
@@ -977,6 +1014,24 @@ export class DbService {
   }
 
   async getAll<K extends keyof TableMap>(tableName: K): Promise<TableMap[K][]> {
+    if (tableName === 'file' || tableName === 'note') {
+      const duringSwitch = Boolean(this.switchGuardChecker?.());
+      const stackTop = (new Error('NoteSwitchGuard').stack || '')
+        .split('\n')
+        .slice(1, 5)
+        .map((s) => s.trim())
+        .join(' <- ');
+      if (duringSwitch) {
+        console.warn(
+          `[NoteSwitchGuard] Forbidden full-table scan db.getAll('${tableName}') triggered during active note switch! ${stackTop}`,
+        );
+      }
+      if (hasTauriIpc()) {
+        void invoke('note_switch_trace_log_ctrl', {
+          line: `[db-full-scan] table=${tableName} duringSwitch=${duringSwitch} caller=${stackTop}`,
+        }).catch(() => {});
+      }
+    }
     await this.ready();
     if (!hasTauriIpc()) {
       return new Promise<TableMap[K][]>((resolve, reject) => {

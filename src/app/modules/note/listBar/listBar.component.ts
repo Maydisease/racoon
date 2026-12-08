@@ -14,6 +14,7 @@ import {AppService} from "../../../app.service";
 import {hasBlockingOverlay, isEditableKeyboardEvent} from "../../../share/utils/keyboard.util";
 import {NoteAuditService} from "../audit/note-audit.service";
 import {NoteIndexCollabService} from "../shared/note-index-collab.service";
+import {NoteActivationScheduler} from "../shared/note-activation.scheduler";
 import {MarkdownService} from "../../../share/services/markdown.service";
 import {advanceOfflineNoteYjsState} from "../../../share/services/collab";
 import {
@@ -312,6 +313,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     private noteIndexCollab: NoteIndexCollabService,
     private markdownService: MarkdownService,
     private cdr: ChangeDetectorRef,
+    private activationScheduler: NoteActivationScheduler,
   ) {
   }
 
@@ -532,6 +534,9 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   noteItemClickHandle(item: NoteItem) {
+    if (item.id) {
+      this.activationScheduler.markListItemClick(item.id, item.title || '');
+    }
     if (item.id && location.href.indexOf(`#/note/${item.id}`) == -1) {
       // 如果是激活了垃圾篓面板的话，那么将不进行下面的更新note操作
       if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL) {

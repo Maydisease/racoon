@@ -76,6 +76,18 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
 - `background-position` 动画（渐变文字流动）每帧重绘，实测 WebContent 约 5%、GPU 约 3.6%，不要用在常驻状态。
 - 预览各状态（需要 4200 端口的页面）：`/tmp/vault-bench-webkit --url 'http://localhost:4200/#/note' --capture x.png --eval '<js>'`，在 `--eval` 里用 `ng.getComponent(document.querySelector('list-bar'))` 改 `audit*` 字段，再 `ng.applyChanges(el)`。量 CPU：页面开着时用 `top -pid` 看新起的 `com.apple.WebKit.WebContent`、`com.apple.WebKit.GPU` 和宿主进程，逐个 `animation: none` 二分；WindowServer 的读数受其他窗口影响（本机 50%–80%），不能用来比较。
 
+## 笔记切换与图片媒体架构约束（防卡顿回退）
+
+- **禁止在笔记切换/渲染热路径调用全表扫描**：`content/`、`wysiwyg/`、`markdown/`、`listBar/`、`note.service.ts` 严禁调用 `db.getAll('file')`、`db.getAll('note')` 或按图调用 `db.getAll('image_config')`；运行时 `DbService` 已接入 `[NoteSwitchGuard]` 告警，提交前务必跑 `node tests/e2e/test-note-switch-invariants.mjs` 守住。
+- **所有笔记激活后的新功能必须接入 `NoteActivationScheduler`**（`src/app/modules/note/shared/note-activation.scheduler.ts`）：
+  - Tier 0（`activate(noteId)`）：同步仅做列表高亮与取消上一篇所有 timer/rAF/AbortSignal（预算 ≤ 4ms）。
+  - Tier 1（`waitUntilSettled` / `runInteractive`）：单次点击走下一帧 rAF，连续高频点切（<140ms）自动合并 75ms 稳定窗口，跳过所有中间笔记的 DB 读取、AST 解析与图片解码。
+  - Tier 2（`runWhenSettled`）：协同房间、访问统计、未来新增的 AI 摘要/反链/扩展面板等必须放进 Tier 2，切走自动取消。
+- **所有笔记图片与缩略图必须统一走 `NoteAssetService` + 原生协议 `racoon-asset://`**：
+  - 桌面端正文图走 `racoon-asset://localhost/note/<hash>`，侧栏 40×40 缩略图走 `racoon-asset://localhost/note-thumb/<hash>`（Rust 侧异步后台缩放 160px 并加密缓存到 `note_thumbs/` + 内存 LRU），彻底绕开 Base64 JSON IPC 与主线程解码。
+  - `<img>` 统一带 `decoding="async"` 与 `loading="lazy"`；NodeView `destroy()` 必须清除 `src` 立即中止在途解码。
+  - 侧栏缩略图 `thumb_hash` 与摘要 `desc` 由 Rust `note_store.rs` 在写入、更新与摘要查询时自动从正文推导并自愈回填，避免云同步/PWA 同步来的图片笔记缺失缩略图或露出原始 `![...](hash)` 文本。
+
 ## 数据存储
 
 - 笔记和图片的唯一真实来源是 WebView 里的 IndexedDB（库 `NOTE_TABLE`，版本 14，表 `note`/`file`/`image_config`/`note_visits`，见 `src/app/share/services/db.service.ts`）。

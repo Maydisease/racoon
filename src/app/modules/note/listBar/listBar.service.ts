@@ -1,6 +1,7 @@
 import {EventEmitter, Injectable} from '@angular/core';
 import {db, FileItem, NoteItem} from "../../../share/services/db.service";
 import {NoteService} from "../note.service";
+import {NoteAssetService} from "../shared/note-asset.service";
 import {Router} from "@angular/router";
 import {markStartup} from "../../../share/utils/startup-trace";
 
@@ -37,6 +38,7 @@ export class ListBarService {
   constructor(
     public router: Router,
     public noteService: NoteService,
+    private noteAssetService: NoteAssetService,
   ) {
   }
 
@@ -115,6 +117,19 @@ export class ListBarService {
       firstNoteItem = response[0];
     }
 
+    // Fast synchronous zero-copy thumbnail assignment (racoon-asset://localhost/note-thumb/<hash> or warm cache)
+    const protocolReady = this.noteAssetService.isProtocolReady();
+    for (const item of response) {
+      if (item.thumbHash) {
+        const fastUrl = this.noteAssetService.getThumbUrlSync(item.thumbHash);
+        if (fastUrl) {
+          item.thumbUrl = fastUrl;
+        }
+      } else if (!item.thumbUrl) {
+        item.thumbUrl = '';
+      }
+    }
+
     this.noteService.noteList = response;
     markStartup('fe.note_list_done', {
       visibleNoteCount: response.length,
@@ -124,7 +139,9 @@ export class ListBarService {
       durationMs: Math.round((performance.now() - startMs) * 100) / 100,
     });
 
-    const missingThumbItems = response.filter((item) => !!item.thumbHash && !item.thumbUrl);
+    const missingThumbItems = protocolReady
+      ? []
+      : response.filter((item) => !!item.thumbHash && !item.thumbUrl);
     if (missingThumbItems.length > 0) {
       const seq = ++this.thumbHydrateSeq;
       requestAnimationFrame(() => {

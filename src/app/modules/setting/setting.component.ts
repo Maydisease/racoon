@@ -19,6 +19,7 @@ export type SettingItemKey =
   | 'cloud_sync'
   | 'backup'
   | 'app_update'
+  | 'note_editor'
   | 'md_reader'
   | 'note_audit'
   | 'tags'
@@ -67,8 +68,9 @@ export class SettingComponent implements OnInit, OnDestroy {
     {
       key: 'note',
       label: '笔记',
-      summary: '笔记阅读器、质量评估、清理偏好与标签整理',
+      summary: '笔记编辑器模式、阅读器、质量评估与标签整理',
       items: [
+        {key: 'note_editor', label: '编辑器模式', desc: 'Block 所见即所得 / 传统 Monaco 编辑器', icon: 'note_editor'},
         {key: 'md_reader', label: 'Markdown 阅读器', desc: '默认 .md 打开方式与沉浸阅读', icon: 'md_reader'},
         {key: 'note_audit', label: 'AI 质量体检', desc: '多维权重滑杆、保护与习惯', icon: 'note_audit'},
         {key: 'tags', label: '智能标签', desc: '笔记向量索引与标签生成', icon: 'tags'},
@@ -110,7 +112,7 @@ export class SettingComponent implements OnInit, OnDestroy {
 
   private lastItemByModule: Record<SettingModuleKey, SettingItemKey> = {
     common: 'security',
-    note: 'md_reader',
+    note: 'note_editor',
     whiteboard: 'quick_sticky',
     vault: 'vault_browser',
     about: 'about_app',

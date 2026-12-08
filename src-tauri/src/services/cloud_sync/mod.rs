@@ -27,7 +27,7 @@ pub const EVENT_SYNC_SIGNAL_PUSH: &str = "CLOUD_SYNC_SIGNAL_PUSH";
 pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.36.2";
+pub const BUNDLED_CLOUD_VERSION: &str = "2.37.0";
 
 fn default_warn_pct() -> u8 {
     20

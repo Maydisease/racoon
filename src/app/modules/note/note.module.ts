@@ -19,6 +19,7 @@ import {SearchPanelComponent} from "./searchPanel/searchPanel.component";
 import {ListBarComponent} from "./listBar/listBar.component";
 import {RouteGuardService} from "../../share/services/routeGuard.service";
 import {EditorComponent} from "./content/editor/editor.component";
+import {WysiwygEditorComponent} from "./content/wysiwyg/wysiwyg-editor.component";
 import {EditorToolComponent} from "./editorTools/editorTool.component";
 import {NoteFloatingDockComponent} from "./floatingDock/floatingDock.component";
 import {markdownToolDirective} from "./content/markdown/markdown.directive";
@@ -76,6 +77,7 @@ const routers: Routes = [
     DefaultComponent,
     MarkdownComponent,
     EditorComponent,
+    WysiwygEditorComponent,
     ImagePanelMangeComponent,
     SearchPanelComponent,
     EditorToolComponent,
@@ -97,6 +99,7 @@ const routers: Routes = [
     DefaultComponent,
     MarkdownComponent,
     EditorComponent,
+    WysiwygEditorComponent,
     ImagePanelMangeComponent,
     SearchPanelComponent,
     EditorToolComponent,

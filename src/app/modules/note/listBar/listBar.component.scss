@@ -64,6 +64,40 @@
       box-sizing: border-box;
       border-bottom: 1px solid rgba(255, 255, 255, .06);
 
+      .tab-add-btn {
+        margin-left: auto;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: rgba(255, 255, 255, .56);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        outline: none;
+        flex-shrink: 0;
+        transition: background-color .14s ease, color .14s ease, transform .12s ease;
+
+        svg {
+          width: 15px;
+          height: 15px;
+          display: block;
+        }
+
+        &:hover {
+          background: rgba(255, 255, 255, .09);
+          color: rgba(255, 255, 255, .92);
+        }
+
+        &:active {
+          background: rgba(255, 255, 255, .14);
+          transform: scale(.94);
+        }
+      }
+
       span {
         height: 30px;
         padding: 0 12px;

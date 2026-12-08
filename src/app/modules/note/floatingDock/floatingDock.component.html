@@ -1,199 +1,3 @@
-<!-- 左上角一体化圆玻璃伸缩胶囊（收起时为圆玻璃图标按钮，展开时向下液态拉伸将顶部图标一并包裹进竖向胶囊列表） -->
-<div
-  #editOrbAnchorRef
-  class="edit-orb-anchor"
-  [class.clear-offset]="clearOffset"
-  [class.dock-at-top-left]="noteService.isDockNearTopLeft"
-  [class.is-inactive]="noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT"
-  [class.is-hidden]="isEditOrbHidden"
-  (mouseenter)="isOrbHovered = true"
-  (mouseleave)="isOrbHovered = false"
->
-  <div
-    class="edit-orb-shell"
-    [class.open]="isEditMenuOpen"
-    [class.panel-active]="isOpenOrbImagePanel"
-  >
-    <!-- 预烘焙静态阴影与三段式纯 GPU 胶囊层（全程仅合成 transform / opacity，零 Layout、零重绘、120fps 满帧） -->
-    <span class="orb-shadow-closed" aria-hidden="true"></span>
-    <span class="orb-shadow-open" aria-hidden="true"></span>
-    <span class="orb-cap-top" aria-hidden="true"></span>
-    <span class="orb-shaft" aria-hidden="true"></span>
-    <span class="orb-cap-bot" aria-hidden="true"></span>
-    <span class="orb-hover-ring" aria-hidden="true"></span>
-
-    <!-- 顶部主图标（保留双导轨镂空圆环反向滑动切换动画，拆分为独立 SVG 合成层保证 120fps 满帧） -->
-    <button
-      type="button"
-      class="glass-icon-item orb-trigger-btn"
-      [class.active]="isEditMenuOpen || isOpenOrbImagePanel"
-      [attr.data-tip]="isEditMenuOpen ? '收起工具栏' : '排版工具箱'"
-      cdkOverlayOrigin
-      #editOrbOrigin="cdkOverlayOrigin"
-      (mousedown)="$event.preventDefault()"
-      (click)="toggleEditMenu($event)"
-      aria-label="编辑排版工具箱"
-    >
-      <span class="orb-trigger-halo" aria-hidden="true"></span>
-      <span class="orb-icon-viewport" aria-hidden="true">
-        <svg class="orb-row-svg row-top" viewBox="-3 0 24 18">
-          <path d="M-3 6.25H4.65M9.35 6.25H21" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <circle cx="7" cy="6.25" r="1.65" fill="none" stroke="currentColor" stroke-width="1.45"/>
-        </svg>
-        <svg class="orb-row-svg row-bot" viewBox="-3 0 24 18">
-          <path d="M-3 11.75H8.65M13.35 11.75H21" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <circle cx="11" cy="11.75" r="1.65" fill="none" stroke="currentColor" stroke-width="1.45"/>
-        </svg>
-      </span>
-    </button>
-
-    <!-- 胶囊内向下舒展的工具抽屉（与外层玻璃底板同宽同步伸缩，子项阶梯瀑布流浮现） -->
-    <div class="orb-tools-drawer">
-      <div class="orb-tools-list">
-        <span class="glass-list-sep head-sep orb-stagger-item" style="--i: 0"></span>
-
-        <!-- 标题 H1~H6（悬停或点击向右展开玻璃子栏） -->
-        <div
-          class="glass-tool-row orb-stagger-item"
-          style="--i: 1"
-          (mouseenter)="isHeadingSubOpen = true"
-          (mouseleave)="isHeadingSubOpen = false"
-        >
-          <button
-            type="button"
-            class="glass-icon-item"
-            [class.active]="isHeadingSubOpen"
-            data-tip="标题层级  ⌘1~6"
-            (mousedown)="$event.preventDefault()"
-            (click)="toggleHeadingSub($event)"
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4.5 3.5v9M11.5 3.5v9M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-
-          <div class="heading-sub-glass" [class.open]="isHeadingSubOpen">
-            <button
-              type="button"
-              class="h-chip"
-              *ngFor="let lv of [1, 2, 3, 4, 5, 6]"
-              (mousedown)="$event.preventDefault()"
-              (click)="runHeadingAction(lv, $event)"
-            >H{{ lv }}</button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 2"
-          data-tip="粗体  ⌃B"
-          (mousedown)="$event.preventDefault()"
-          (click)="runEditorAction('bold', $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M5 3.5h3.8a2.25 2.25 0 0 1 0 4.5H5V3.5Zm0 4.5h4.3a2.25 2.25 0 0 1 0 4.5H5V8Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 3"
-          data-tip="斜体  ⌃I"
-          (mousedown)="$event.preventDefault()"
-          (click)="runEditorAction('italic', $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M6.4 3.5h4.2M5.4 12.5h4.2M8.8 3.5 7.2 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 4"
-          data-tip="删除线  ⌃U"
-          (mousedown)="$event.preventDefault()"
-          (click)="runEditorAction('strike', $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3 8h10M10.4 4.9c-.4-.9-1.3-1.4-2.5-1.4-1.5 0-2.5.75-2.5 1.85 0 1.05.75 1.6 2.4 1.95M5.4 11.1c.45.9 1.4 1.4 2.7 1.4 1.6 0 2.6-.8 2.6-1.95" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 5"
-          data-tip="插入链接  ⌃L"
-          (mousedown)="$event.preventDefault()"
-          (click)="runEditorAction('link', $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M6.8 9.2a2.7 2.7 0 0 0 3.82 0l1.7-1.7a2.7 2.7 0 0 0-3.82-3.82l-.95.95M9.2 6.8a2.7 2.7 0 0 0-3.82 0l-1.7 1.7a2.7 2.7 0 0 0 3.82 3.82l.95-.95" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 6"
-          data-tip="插入表格  ⌃T"
-          (mousedown)="$event.preventDefault()"
-          (click)="runEditorAction('table', $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="2.5" y="3" width="11" height="10" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>
-            <path d="M2.5 6.5h11M2.5 9.6h11M8 3v10" fill="none" stroke="currentColor" stroke-width="1.3"/>
-          </svg>
-        </button>
-
-        <span class="glass-list-sep orb-stagger-item" style="--i: 7"></span>
-
-        <div
-          class="glass-icon-item image-drop-item orb-stagger-item"
-          style="--i: 8"
-          [class.active]="isOpenOrbImagePanel"
-          data-tip="图片资源库（支持拖入）"
-          (mousedown)="$event.preventDefault()"
-          (click)="openOrbImageManager($event)"
-        >
-          <file-drop (uploadFileEvent)="imagePanelMangeService.uploadFileHandle($event)">
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="2.5" y="3" width="11" height="10" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>
-              <circle cx="5.7" cy="6.2" r="1.05" fill="currentColor"/>
-              <path d="m3.5 11.6 3.1-2.9 2.2 1.9 1.8-1.6 1.9 2.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </file-drop>
-        </div>
-
-        <button
-          type="button"
-          class="glass-icon-item orb-stagger-item"
-          style="--i: 9"
-          data-tip="历史差异对比 (Differences)"
-          (mousedown)="$event.preventDefault()"
-          (click)="triggerEditDiff(editOrbOrigin, $event)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M5.25 3.5v9M3.5 5.25 5.25 3.5 7 5.25M10.75 12.5v-9M9 10.75l1.75 1.75 1.75-1.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <ng-template
-    cdkConnectedOverlay
-    [cdkConnectedOverlayOffsetY]="12"
-    [cdkConnectedOverlayOrigin]="editOrbOrigin"
-    [cdkConnectedOverlayOpen]="isOpenOrbImagePanel"
-  >
-    <image-panel-mange-component (closeEvent)="isOpenOrbImagePanel = false"></image-panel-mange-component>
-  </ng-template>
-</div>
-
 <!-- 可自由拖拽与六点二次磁吸归位的浮动胶囊舞台（百分比相对坐标自适应任意窗口缩放与侧栏收展） -->
 <div
   #dockStageRef
@@ -246,208 +50,196 @@
 
       <span class="dock-divider drag-divider"></span>
 
-      <!-- 新建笔记 -->
-      <button
-        type="button"
-        class="dock-circle-btn create-btn"
-        [popHover]="'⌃ + N\n新建笔记'"
-        (click)="addNote.emit()"
+      <!-- 模式切换器：Block 所见即所得模式下隐藏冗余滑块（仅临时切到源码时显示返回键）；传统 Monaco 模式保留经典「编辑 / 阅读」 -->
+      @if (noteService.editorModeService.isBlockMode) {
+        @if (noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT && !disableEditButton) {
+          <button
+            type="button"
+            class="dock-return-block-btn"
+            [popHover]="'⌘ + E / ⌘ + ⇧ + M\n返回 Block 所见即所得'"
+            (click)="switchMode(CONTENT_MODE.IS_WYSIWYG, $event)"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2.4 9.3 6l3.6 1.3-3.6 1.3L8 12.2 6.7 8.6 3.1 7.3 6.7 6 8 2.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            </svg>
+            <span>返回 Block</span>
+          </button>
+          <span class="dock-divider"></span>
+        }
+      } @else {
+        <div class="mode-switch" [class.disabled]="disableEditButton">
+          <span
+            class="mode-slider"
+            [class.is-preview]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+            aria-hidden="true"
+          ></span>
+
+          <button
+            type="button"
+            class="mode-pill"
+            [disabled]="disableEditButton"
+            [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT"
+            [popHover]="'⌘ + E\n切换为 Monaco 源码编辑'"
+            (click)="switchMode(CONTENT_MODE.IS_EDIT, $event)"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M11.3 2.7a1.55 1.55 0 0 1 2.2 2.2L6.1 12.3l-3 .8.8-3 7.4-7.4Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            </svg>
+            <span>编辑</span>
+          </button>
+
+          <button
+            type="button"
+            class="mode-pill"
+            [disabled]="disableEditButton"
+            [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+            [popHover]="'⌘ + E\n切换为阅读预览模式'"
+            (click)="switchMode(CONTENT_MODE.IS_PREVIEW, $event)"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.75 8S4 3.9 8 3.9 14.25 8 14.25 8 12 12.1 8 12.1 1.75 8 1.75 8Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
+              <circle cx="8" cy="8" r="1.85" fill="none" stroke="currentColor" stroke-width="1.35"/>
+            </svg>
+            <span>阅读</span>
+          </button>
+        </div>
+        <span class="dock-divider"></span>
+      }
+
+      <!-- 搜索（单容器 30px ↔ 236px 丝滑伸缩，无节点卸载跳动） -->
+      <div
+        class="dock-search"
+        [class.expanded]="isSearchOpen"
+        cdkOverlayOrigin
+        #searchPanelTrigger="cdkOverlayOrigin"
       >
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
-      </svg>
-    </button>
-
-    <!-- 编辑 / 预览 带实体玻璃滑块的模式切换器 -->
-    <div class="mode-switch" [class.disabled]="disableEditButton">
-      <span
-        class="mode-slider"
-        [class.is-preview]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
-        aria-hidden="true"
-      ></span>
-
-      <button
-        type="button"
-        class="mode-pill"
-        [disabled]="disableEditButton"
-        [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT"
-        [popHover]="'⌘ + E\n切换为编辑模式'"
-        (click)="switchMode(CONTENT_MODE.IS_EDIT, $event)"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M11.15 2.75a1.5 1.5 0 0 1 2.1 2.1L6.1 12l-2.85.65.65-2.85 7.25-7.05Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
-        </svg>
-        <span>编辑</span>
-      </button>
-
-      <button
-        type="button"
-        class="mode-pill"
-        [disabled]="disableEditButton"
-        [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
-        [popHover]="'⌘ + E\n切换为预览模式'"
-        (click)="switchMode(CONTENT_MODE.IS_PREVIEW, $event)"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M1.75 8S4 3.9 8 3.9 14.25 8 14.25 8 12 12.1 8 12.1 1.75 8 1.75 8Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
-          <circle cx="8" cy="8" r="1.85" fill="none" stroke="currentColor" stroke-width="1.35"/>
-        </svg>
-        <span>预览</span>
-      </button>
-    </div>
-
-    <span class="dock-divider"></span>
-
-    <!-- 搜索（单容器 30px ↔ 236px 丝滑伸缩，无节点卸载跳动） -->
-    <div
-      class="dock-search"
-      [class.expanded]="isSearchOpen"
-      cdkOverlayOrigin
-      #searchPanelTrigger="cdkOverlayOrigin"
-    >
-      <button
-        type="button"
-        class="dock-icon-btn search-trigger"
-        [tabIndex]="isSearchOpen ? -1 : 0"
-        [popHover]="'⌘F · 本文搜索\n⇧⌘F · 全局搜索'"
-        (click)="openSearchInline()"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="7.25" cy="7.25" r="4" fill="none" stroke="currentColor" stroke-width="1.45"/>
-          <path d="m10.2 10.2 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-        </svg>
-      </button>
-
-      <div class="search-inline-box">
         <button
           type="button"
-          class="search-mode-chip"
-          [tabIndex]="isSearchOpen ? 0 : -1"
-          [class.is-content]="searchPanelService.searchMode === SEARCH_MODE.CONTENT"
-          [popHover]="searchPanelService.searchMode === SEARCH_MODE.CONTENT ? 'Tab / ⇧⌘F · 切换为全局搜索' : 'Tab / ⌘F · 切换为本文内容搜索'"
-          (click)="changeSearchModeHandle()"
+          class="dock-icon-btn search-trigger"
+          [tabIndex]="isSearchOpen ? -1 : 0"
+          [popHover]="'⌘F · 本文搜索\n⇧⌘F · 全局搜索'"
+          (click)="openSearchInline()"
         >
-          {{ searchPanelService.searchMode === SEARCH_MODE.CONTENT ? '本文' : '全局' }}
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7.25" cy="7.25" r="4" fill="none" stroke="currentColor" stroke-width="1.45"/>
+            <path d="m10.2 10.2 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+          </svg>
         </button>
 
-        <input
-          id="navTopBarSearchElement"
-          #searchInputElementRef
-          [tabIndex]="isSearchOpen ? 0 : -1"
-          placeholder="搜索关键字..."
-          (compositionstart)="searchPanelService.compositionStartHandle()"
-          (compositionend)="searchPanelService.compositionEndHandle($event)"
-          (input)="searchPanelService.searchHandle($event)"
-          (keydown)="onSearchInputKeydown($event)"
-          (focus)="onSearchFocus($event)"
-          (blur)="onSearchBlur()"
-        />
-
-        <ng-container *ngIf="searchPanelService.keyword && searchPanelService.searchMode === SEARCH_MODE.CONTENT">
-          <span
-            class="search-count"
-            [class.no-match]="searchPanelService.findKeywordMarkCount === 0"
+        <div class="search-inline-box">
+          <button
+            type="button"
+            class="search-mode-chip"
+            [tabIndex]="isSearchOpen ? 0 : -1"
+            [class.is-content]="searchPanelService.searchMode === SEARCH_MODE.CONTENT"
+            [popHover]="searchPanelService.searchMode === SEARCH_MODE.CONTENT ? 'Tab / ⇧⌘F · 切换为全局搜索' : 'Tab / ⌘F · 切换为本文内容搜索'"
+            (click)="changeSearchModeHandle()"
           >
-            {{
-              searchPanelService.findKeywordMarkCount > 0
-                ? (searchPanelService.currentMatchIndex + 1) + '/' + searchPanelService.findKeywordMarkCount
-                : '0/0'
-            }}
-          </span>
+            {{ searchPanelService.searchMode === SEARCH_MODE.CONTENT ? '本文' : '全局' }}
+          </button>
+
+          <input
+            id="navTopBarSearchElement"
+            #searchInputElementRef
+            [tabIndex]="isSearchOpen ? 0 : -1"
+            placeholder="搜索关键字..."
+            (compositionstart)="searchPanelService.compositionStartHandle()"
+            (compositionend)="searchPanelService.compositionEndHandle($event)"
+            (input)="searchPanelService.searchHandle($event)"
+            (keydown)="onSearchInputKeydown($event)"
+            (focus)="onSearchFocus($event)"
+            (blur)="onSearchBlur()"
+          />
+
+          <ng-container *ngIf="searchPanelService.keyword && searchPanelService.searchMode === SEARCH_MODE.CONTENT">
+            <span
+              class="search-count"
+              [class.no-match]="searchPanelService.findKeywordMarkCount === 0"
+            >
+              {{
+                searchPanelService.findKeywordMarkCount > 0
+                  ? (searchPanelService.currentMatchIndex + 1) + '/' + searchPanelService.findKeywordMarkCount
+                  : '0/0'
+              }}
+            </span>
+
+            <button
+              type="button"
+              class="search-step-btn"
+              [tabIndex]="isSearchOpen ? 0 : -1"
+              [disabled]="searchPanelService.findKeywordMarkCount === 0"
+              [popHover]="'⇧ + Enter · 上一处'"
+              (mousedown)="$event.preventDefault()"
+              (click)="stepSearchMatch(-1)"
+              aria-label="上一处匹配"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 7.75 6 4.25l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              class="search-step-btn"
+              [tabIndex]="isSearchOpen ? 0 : -1"
+              [disabled]="searchPanelService.findKeywordMarkCount === 0"
+              [popHover]="'Enter · 下一处'"
+              (mousedown)="$event.preventDefault()"
+              (click)="stepSearchMatch(1)"
+              aria-label="下一处匹配"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </ng-container>
 
           <button
             type="button"
-            class="search-step-btn"
+            class="search-clear-btn"
             [tabIndex]="isSearchOpen ? 0 : -1"
-            [disabled]="searchPanelService.findKeywordMarkCount === 0"
-            [popHover]="'⇧ + Enter · 上一处'"
-            (mousedown)="$event.preventDefault()"
-            (click)="stepSearchMatch(-1)"
-            aria-label="上一处匹配"
+            (click)="clearOrCloseSearch()"
+            aria-label="清空或收起搜索"
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M2.5 7.75 6 4.25l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
             </svg>
           </button>
+        </div>
+      </div>
 
-          <button
-            type="button"
-            class="search-step-btn"
-            [tabIndex]="isSearchOpen ? 0 : -1"
-            [disabled]="searchPanelService.findKeywordMarkCount === 0"
-            [popHover]="'Enter · 下一处'"
-            (mousedown)="$event.preventDefault()"
-            (click)="stepSearchMatch(1)"
-            aria-label="下一处匹配"
-          >
-            <svg viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </ng-container>
+      <span class="dock-divider"></span>
+
+      <!-- 沉浸控制组（版心切换与禅定模式） -->
+      <div class="immersive-group">
+        <button
+          type="button"
+          class="dock-icon-btn"
+          [class.active]="noteService.readingWidth === 'wide'"
+          [popHover]="noteService.readingWidth === 'wide' ? '当前：宽屏版心（点击切换标准版心）' : '当前：标准版心（点击切换宽屏版心）'"
+          (click)="noteService.toggleReadingWidth()"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 8h11M5.25 5.25 2.5 8l2.75 2.75M10.75 5.25 13.5 8l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
 
         <button
           type="button"
-          class="search-clear-btn"
-          [tabIndex]="isSearchOpen ? 0 : -1"
-          (click)="clearOrCloseSearch()"
-          aria-label="清空或收起搜索"
+          class="dock-icon-btn zen-btn icon-morph-btn"
+          [class.active]="noteService.isZenMode"
+          [class.morphed]="noteService.isZenMode"
+          [popHover]="noteService.isZenMode ? '⌘ + \\ 或 Esc\n退出沉浸禅定（左边缘可呼出列表）' : '⌘ + \\\n进入超级沉浸禅定模式'"
+          (click)="noteService.toggleZenMode()"
         >
-          <svg viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+          <svg class="icon-state-a" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.75 5.75v-2.2a.8.8 0 0 1 .8-.8h2.2M10.25 2.75h2.2a.8.8 0 0 1 .8.8v2.2M13.25 10.25v2.2a.8.8 0 0 1-.8.8h-2.2M5.75 13.25h-2.2a.8.8 0 0 1-.8-.8v-2.2" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+          </svg>
+          <svg class="icon-state-b" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M5.75 2.75v2.2a.8.8 0 0 1-.8.8h-2.2M10.25 2.75v2.2c0 .44.36.8.8.8h2.2M13.25 10.25h-2.2a.8.8 0 0 0-.8.8v2.2M2.75 10.25h2.2c.44 0 .8.36.8.8v2.2" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
           </svg>
         </button>
       </div>
-    </div>
-
-    <span class="dock-divider"></span>
-
-    <!-- AI 笔记体检与垃圾清理工作台入口 -->
-    <button
-      type="button"
-      class="dock-icon-btn"
-      [popHover]="'AI 笔记体检与清理\n按个人权重评分筛选空废笔记'"
-      (click)="openAuditWorkbench()"
-      aria-label="AI 笔记体检"
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 2.2 9.4 6.1 13.3 7.5 9.4 8.9 8 12.8 6.6 8.9 2.7 7.5 6.6 6.1 8 2.2Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
-        <circle cx="12.5" cy="3.5" r="1" fill="currentColor"/>
-      </svg>
-    </button>
-
-    <span class="dock-divider"></span>
-
-    <!-- 沉浸控制组（版心切换与禅定模式） -->
-    <div class="immersive-group">
-      <button
-        type="button"
-        class="dock-icon-btn"
-        [class.active]="noteService.readingWidth === 'wide'"
-        [popHover]="noteService.readingWidth === 'wide' ? '当前：宽屏版心（点击切换标准版心）' : '当前：标准版心（点击切换宽屏版心）'"
-        (click)="noteService.toggleReadingWidth()"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.5 8h11M5.25 5.25 2.5 8l2.75 2.75M10.75 5.25 13.5 8l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="dock-icon-btn zen-btn icon-morph-btn"
-        [class.active]="noteService.isZenMode"
-        [class.morphed]="noteService.isZenMode"
-        [popHover]="noteService.isZenMode ? '⌘ + \\ 或 Esc\n退出沉浸禅定（左边缘可呼出列表）' : '⌘ + \\\n进入超级沉浸禅定模式'"
-        (click)="noteService.toggleZenMode()"
-      >
-        <svg class="icon-state-a" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.75 5.75v-2.2a.8.8 0 0 1 .8-.8h2.2M10.25 2.75h2.2a.8.8 0 0 1 .8.8v2.2M13.25 10.25v2.2a.8.8 0 0 1-.8.8h-2.2M5.75 13.25h-2.2a.8.8 0 0 1-.8-.8v-2.2" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-        </svg>
-        <svg class="icon-state-b" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M5.75 2.75v2.2a.8.8 0 0 1-.8.8h-2.2M10.25 2.75v2.2c0 .44.36.8.8.8h2.2M13.25 10.25h-2.2a.8.8 0 0 0-.8.8v2.2M2.75 10.25h2.2c.44 0 .8.36.8.8v2.2" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-        </svg>
-      </button>
-    </div>
     </div>
   </div>
 </div>

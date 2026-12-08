@@ -148,6 +148,18 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
         if (event.isComposing || event.altKey) return;
         const mod = event.metaKey !== event.ctrlKey;
         if (!mod) return;
+        // ⌘⇧M：在所见即所得（写作）与 Monaco（源码）之间一键切换
+        if (event.shiftKey && (event.code === 'KeyM' || (event.key || '').toLowerCase() === 'm')) {
+          if (this.disableEditButton) return;
+          if (document.querySelector('.md-reader-overlay-host, easy-dialog, .img-lightbox-backdrop')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.repeat) return;
+          this.zone.run(() => {
+            this.noteService.toggleWysiwygSourceMode();
+          });
+          return;
+        }
         const isF = event.code === 'KeyF' || (event.key || '').toLowerCase() === 'f';
         if (!isF) return;
         if (document.querySelector('.md-reader-overlay-host')) return;

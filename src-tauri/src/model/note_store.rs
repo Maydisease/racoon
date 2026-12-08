@@ -27,6 +27,7 @@ pub struct NoteStoreStatus {
     pub file_count: i64,
     pub image_config_count: i64,
     pub visit_count: i64,
+    pub asset_protocol_enabled: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -342,7 +343,17 @@ fn dedup_duplicate_note_hashes(conn: &Connection) -> Result<(), String> {
 
 fn open_store(db_path: &Path) -> Result<Connection, String> {
     let conn = app_db::open_app_db_at(db_path)?;
-    ensure_schema(&conn)?;
+    let key = db_path.to_path_buf();
+    let already_verified = SCHEMA_VERIFIED_PATHS
+        .read()
+        .map(|s| s.contains(&key))
+        .unwrap_or(false);
+    if !already_verified {
+        ensure_schema(&conn)?;
+        if let Ok(mut s) = SCHEMA_VERIFIED_PATHS.write() {
+            s.insert(key);
+        }
+    }
     Ok(conn)
 }
 
@@ -465,13 +476,287 @@ pub fn get_status_at(db_path: &Path) -> Result<NoteStoreStatus, String> {
         file_count,
         image_config_count,
         visit_count,
+        asset_protocol_enabled: true,
     })
+}
+
+// ==================== Automatic Thumbnail Hash & Clean Desc Helpers ====================
+
+fn slice_utf8_prefix(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+fn normalize_local_image_hash(raw: &str) -> Option<String> {
+    let mut s = raw.trim();
+    if s.starts_with('<') && s.ends_with('>') && s.len() > 2 {
+        s = &s[1..s.len() - 1];
+    }
+    s = s.trim_matches('"').trim_matches('\'').trim();
+    if s.is_empty() {
+        return None;
+    }
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with("asset://")
+        || lower.starts_with("tauri://")
+        || lower.starts_with("racoon-asset://")
+        || lower.starts_with("file://")
+    {
+        return None;
+    }
+    // Strip leading slashes and trailing query/fragment
+    let s = s.trim_start_matches('/');
+    let s = s.split(|c| c == '?' || c == '#').next().unwrap_or("").trim();
+    if s.is_empty() || s.len() > 256 || s.contains("..") {
+        return None;
+    }
+    if !s
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+    {
+        return None;
+    }
+    Some(s.to_string())
+}
+
+/// Extracts the first local attachment image hash referenced by Markdown (`![alt](hash)`)
+/// or HTML (`<img src="hash">`) within the first 64 KB of `content`.
+pub fn extract_first_local_image_hash(content: &str) -> Option<String> {
+    if content.is_empty() {
+        return None;
+    }
+    let head = slice_utf8_prefix(content, 65_536);
+    let bytes = head.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        // Check Markdown image: ![...](target...)
+        if bytes[i] == b'!' && i + 1 < len && bytes[i + 1] == b'[' {
+            if let Some(close_bracket_rel) = head[i + 2..].find("](") {
+                let target_start = i + 2 + close_bracket_rel + 2;
+                if let Some(close_paren_rel) = head[target_start..].find(')') {
+                    let raw_inner = head[target_start..target_start + close_paren_rel].trim();
+                    let raw_target = if raw_inner.starts_with('<') {
+                        raw_inner
+                            .find('>')
+                            .map(|gt| &raw_inner[..=gt])
+                            .unwrap_or(raw_inner)
+                    } else {
+                        raw_inner.split_whitespace().next().unwrap_or("")
+                    };
+                    if let Some(hash) = normalize_local_image_hash(raw_target) {
+                        return Some(hash);
+                    }
+                    i = target_start + close_paren_rel + 1;
+                    continue;
+                }
+            }
+        }
+
+        // Check HTML <img ... src="...">
+        if bytes[i] == b'<'
+            && i + 4 < len
+            && bytes[i + 1..i + 4].eq_ignore_ascii_case(b"img")
+            && (bytes[i + 4].is_ascii_whitespace() || bytes[i + 4] == b'/')
+        {
+            if let Some(close_gt_rel) = head[i..].find('>') {
+                let tag = &head[i..i + close_gt_rel + 1];
+                let tag_lower = tag.to_ascii_lowercase();
+                if let Some(src_pos) = tag_lower.find("src=") {
+                    let after_eq = tag[src_pos + 4..].trim_start();
+                    let raw_target = if after_eq.starts_with('"') {
+                        after_eq[1..].split('"').next().unwrap_or("")
+                    } else if after_eq.starts_with('\'') {
+                        after_eq[1..].split('\'').next().unwrap_or("")
+                    } else {
+                        after_eq
+                            .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                            .next()
+                            .unwrap_or("")
+                    };
+                    if let Some(hash) = normalize_local_image_hash(raw_target) {
+                        return Some(hash);
+                    }
+                }
+                i += close_gt_rel + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn strip_markdown_images_for_desc(input: &str) -> String {
+    let head = slice_utf8_prefix(input, 4096);
+    let mut out = String::with_capacity(head.len().min(256));
+    let bytes = head.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] == b'!' && i + 1 < len && bytes[i + 1] == b'[' {
+            if let Some(cb) = head[i + 2..].find("](") {
+                let ts = i + 2 + cb + 2;
+                if let Some(cp) = head[ts..].find(')') {
+                    out.push(' ');
+                    i = ts + cp + 1;
+                    continue;
+                }
+            }
+        }
+        if bytes[i] == b'<'
+            && i + 4 < len
+            && bytes[i + 1..i + 4].eq_ignore_ascii_case(b"img")
+            && (bytes[i + 4].is_ascii_whitespace() || bytes[i + 4] == b'/')
+        {
+            if let Some(gt) = head[i..].find('>') {
+                out.push(' ');
+                i += gt + 1;
+                continue;
+            }
+        }
+        if let Some(ch) = head[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cleaned = collapsed.trim_start_matches(|c: char| c == '#' || c == '>' || c == ' ');
+    cleaned.chars().take(60).collect()
+}
+
+fn resolve_effective_thumb_and_desc(
+    explicit_thumb: Option<&str>,
+    explicit_desc: Option<&str>,
+    content: &str,
+) -> (String, String) {
+    let trimmed_thumb = explicit_thumb.unwrap_or("").trim();
+    let thumb_hash = if !trimmed_thumb.is_empty() {
+        trimmed_thumb.to_string()
+    } else {
+        extract_first_local_image_hash(content).unwrap_or_default()
+    };
+
+    let raw_desc = explicit_desc.unwrap_or("").trim();
+    let has_raw_img_syntax = raw_desc.contains("![") || raw_desc.to_ascii_lowercase().contains("<img");
+    let desc = if !raw_desc.is_empty() && !has_raw_img_syntax {
+        raw_desc.to_string()
+    } else if has_raw_img_syntax {
+        // Strip ugly raw `![IMG_7527.jpeg](64-char-hash)` from synced/legacy desc previews
+        let cleaned_from_content = if !content.trim().is_empty() {
+            strip_markdown_images_for_desc(content)
+        } else {
+            strip_markdown_images_for_desc(raw_desc)
+        };
+        cleaned_from_content
+    } else if !content.trim().is_empty() {
+        strip_markdown_images_for_desc(content)
+    } else {
+        String::new()
+    };
+
+    (thumb_hash, desc)
+}
+
+/// Self-heals existing/synced notes that reference local images in `content` (or raw `desc`)
+/// while having an empty `thumb_hash` or raw `![...](...)` markdown leaking into `desc`.
+/// Bounded to the first 64 KB of each candidate row so 20 MB documents stay instant (<1ms).
+fn backfill_missing_note_thumbnails(conn: &Connection) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, desc, thumb_hash, SUBSTR(content, 1, 65536) AS head_content
+             FROM note
+             WHERE (thumb_hash IS NULL OR thumb_hash = '' OR instr(desc, '![') > 0 OR instr(lower(desc), '<img') > 0)
+               AND (instr(SUBSTR(content, 1, 65536), '![') > 0 OR instr(lower(SUBSTR(content, 1, 65536)), '<img') > 0 OR instr(desc, '![') > 0)",
+        )
+        .map_err(|e| format!("扫描缺失缩略图笔记失败: {}", e))?;
+
+    let candidates: Vec<(i64, String, String, String)> = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            ))
+        })
+        .map_err(|e| format!("读取缺失缩略图笔记失败: {}", e))?
+        .filter_map(|r| r.ok())
+        .collect();
+
+    if candidates.is_empty() {
+        return Ok(());
+    }
+
+    for (id, cur_desc, cur_thumb, head_content) in candidates {
+        let probe_src = if !head_content.trim().is_empty() {
+            head_content.as_str()
+        } else {
+            cur_desc.as_str()
+        };
+        let (next_thumb, next_desc) = resolve_effective_thumb_and_desc(
+            if cur_thumb.trim().is_empty() { None } else { Some(cur_thumb.as_str()) },
+            Some(cur_desc.as_str()),
+            probe_src,
+        );
+        if next_thumb != cur_thumb || next_desc != cur_desc {
+            let _ = conn.execute(
+                "UPDATE note SET thumb_hash = ?1, desc = ?2 WHERE id = ?3",
+                params![next_thumb, next_desc, id],
+            );
+        }
+    }
+    Ok(())
 }
 
 // ==================== Notes CRUD ====================
 
 pub fn get_note_summaries_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
     let conn = open_store(db_path)?;
+    let _ = backfill_missing_note_thumbnails(&conn);
+    let mut existing_file_hashes: HashSet<String> = HashSet::new();
+    let mut warmed_file_meta: Vec<(String, String, String)> = Vec::new();
+    if let Ok(mut fstmt) = conn.prepare(
+        "SELECT hash, asset_file, mime FROM note_file
+         WHERE hash IS NOT NULL AND hash != '' AND COALESCE(is_delete, 0) = 0
+         ORDER BY id ASC",
+    ) {
+        if let Ok(frows) = fstmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                r.get::<_, Option<String>>(2)?
+                    .unwrap_or_else(|| "application/octet-stream".to_string()),
+            ))
+        }) {
+            for (h, af, mime) in frows.flatten() {
+                existing_file_hashes.insert(h.clone());
+                if !af.trim().is_empty() {
+                    warmed_file_meta.push((h, af, mime));
+                }
+            }
+        }
+    }
+    if let Ok(mut meta_guard) = FILE_META_CACHE.write() {
+        for (h, af, mime) in warmed_file_meta {
+            meta_guard.insert(h, (af, mime));
+        }
+    }
     let mut stmt = conn
         .prepare(
             "SELECT id, title, COALESCE(LENGTH(content), 0) AS content_length, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
@@ -483,9 +768,72 @@ pub fn get_note_summaries_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
         .map_err(|e| format!("遍历笔记摘要失败: {}", e))?;
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("解析笔记摘要失败: {}", e))?);
+        let mut dto = row.map_err(|e| format!("解析笔记摘要失败: {}", e))?;
+        // Only advertise thumb_hash if the corresponding local file exists (avoids broken <img> icons before file sync finishes)
+        if let Some(ref th) = dto.thumb_hash {
+            if !th.is_empty() && !existing_file_hashes.contains(th) {
+                dto.thumb_hash = Some(String::new());
+            }
+        }
+        out.push(dto);
     }
     Ok(out)
+}
+
+/// Lightweight capped note loader for AI Audit workbench / scanning:
+/// returns at most 10 KB head + 2 KB tail per note (plus exact `content_length`),
+/// NEVER shipping 20 MB full document bodies or Yjs blobs into WKWebView!
+pub fn get_note_audit_inputs_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
+    let conn = open_store(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, title,
+                    CASE
+                      WHEN LENGTH(content) <= 12000 THEN content
+                      ELSE SUBSTR(content, 1, 8000) || char(10) || char(10) || '...[超大文档已截断]...' || char(10) || char(10) || SUBSTR(content, -2000)
+                    END AS content,
+                    COALESCE(LENGTH(content), 0) AS content_length,
+                    content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
+             FROM note WHERE COALESCE(is_delete, 0) = 0 ORDER BY id ASC",
+        )
+        .map_err(|e| format!("查询笔记体检摘要失败: {}", e))?;
+    let rows = stmt
+        .query_map([], |r| {
+            let is_del: Option<i64> = r.get("is_delete")?;
+            let content_len: usize = r
+                .get::<_, Option<i64>>("content_length")
+                .ok()
+                .flatten()
+                .map(|v| v.max(0) as usize)
+                .unwrap_or(0);
+            Ok(NoteDto {
+                id: r.get("id")?,
+                title: r.get("title")?,
+                content: r.get::<_, Option<String>>("content")?.unwrap_or_default(),
+                content_length: Some(content_len),
+                content_hash: r.get("content_hash")?,
+                desc: r.get("desc")?,
+                hash: r.get("hash")?,
+                thumb_url: r.get("thumb_url")?,
+                thumb_hash: r.get("thumb_hash")?,
+                unread: r.get("unread")?,
+                is_delete: Some(is_del.unwrap_or(0) != 0),
+                create_date: r.get("create_date")?,
+                update_date: r.get("update_date")?,
+                last_visit_date: r.get("last_visit_date")?,
+                yjs_state_b64: None,
+            })
+        })
+        .map_err(|e| format!("遍历笔记体检摘要失败: {}", e))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(|e| format!("解析笔记体检摘要失败: {}", e))?);
+    }
+    Ok(out)
+}
+
+pub fn get_note_audit_inputs() -> Result<Vec<NoteDto>, String> {
+    get_note_audit_inputs_at(&app_db::default_db_path()?)
 }
 
 pub fn get_all_notes_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
@@ -612,10 +960,10 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
 
             let incoming_desc = payload.desc.as_deref().unwrap_or("");
             let existing_desc = existing.desc.as_deref().unwrap_or("");
-            let next_desc = if !incoming_desc.trim().is_empty() && (update_date >= existing_upd || existing_desc.trim().is_empty()) {
-                incoming_desc.to_string()
+            let chosen_desc = if !incoming_desc.trim().is_empty() && (update_date >= existing_upd || existing_desc.trim().is_empty()) {
+                incoming_desc
             } else {
-                existing_desc.to_string()
+                existing_desc
             };
 
             let next_content_hash = if !payload.content_hash.as_deref().unwrap_or("").is_empty() && next_content == payload.content {
@@ -631,13 +979,16 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                 .or(existing.thumb_url.as_deref())
                 .unwrap_or("")
                 .to_string();
-            let next_thumb_hash = payload
+            let chosen_thumb_hash = payload
                 .thumb_hash
                 .as_deref()
                 .filter(|s| !s.is_empty())
-                .or(existing.thumb_hash.as_deref())
-                .unwrap_or("")
-                .to_string();
+                .or(existing.thumb_hash.as_deref().filter(|s| !s.is_empty()));
+            let (next_thumb_hash, next_desc) = resolve_effective_thumb_and_desc(
+                chosen_thumb_hash,
+                Some(chosen_desc),
+                &next_content,
+            );
             let next_yjs = payload
                 .yjs_state_b64
                 .as_deref()
@@ -676,6 +1027,11 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
             .map_err(|e| format!("合并更新重复 hash 笔记失败: {}", e))?;
             existing_id
         } else {
+            let (eff_thumb_hash, eff_desc) = resolve_effective_thumb_and_desc(
+                payload.thumb_hash.as_deref(),
+                payload.desc.as_deref(),
+                &payload.content,
+            );
             tx.execute(
                 "INSERT INTO note (title, content, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date, yjs_state_b64)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
@@ -683,10 +1039,10 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                     payload.title.as_deref().unwrap_or(""),
                     payload.content,
                     payload.content_hash.as_deref().unwrap_or(""),
-                    payload.desc.as_deref().unwrap_or(""),
+                    eff_desc,
                     clean_hash,
                     payload.thumb_url.as_deref().unwrap_or(""),
-                    payload.thumb_hash.as_deref().unwrap_or(""),
+                    eff_thumb_hash,
                     unread,
                     is_del,
                     create_date,
@@ -699,6 +1055,11 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
             tx.last_insert_rowid()
         }
     } else {
+        let (eff_thumb_hash, eff_desc) = resolve_effective_thumb_and_desc(
+            payload.thumb_hash.as_deref(),
+            payload.desc.as_deref(),
+            &payload.content,
+        );
         tx.execute(
             "INSERT INTO note (title, content, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date, yjs_state_b64)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
@@ -706,10 +1067,10 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                 payload.title.as_deref().unwrap_or(""),
                 payload.content,
                 payload.content_hash.as_deref().unwrap_or(""),
-                payload.desc.as_deref().unwrap_or(""),
+                eff_desc,
                 "",
                 payload.thumb_url.as_deref().unwrap_or(""),
-                payload.thumb_hash.as_deref().unwrap_or(""),
+                eff_thumb_hash,
                 unread,
                 is_del,
                 create_date,
@@ -833,13 +1194,29 @@ fn update_note_core(
         .ok_or_else(|| format!("笔记不存在: {}", id))?;
 
     let title = patch.title.or(existing.title).unwrap_or_default();
+    let content_updated = patch.content.is_some();
     let content = patch.content.unwrap_or(existing.content);
     let content_length = Some(content.len());
     let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
-    let desc = patch.desc.or(existing.desc).unwrap_or_default();
+    let raw_desc = patch.desc.or(existing.desc).unwrap_or_default();
     let hash = patch.hash.or(existing.hash).unwrap_or_default();
     let thumb_url = patch.thumb_url.or(existing.thumb_url).unwrap_or_default();
-    let thumb_hash = patch.thumb_hash.or(existing.thumb_hash).unwrap_or_default();
+    let raw_thumb_hash = if content_updated && patch.thumb_hash.is_none() {
+        // Content changed without an explicit thumb_hash (e.g. cloud sync / PWA): re-derive from content!
+        None
+    } else {
+        patch
+            .thumb_hash
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or(existing.thumb_hash.as_deref().filter(|s| !s.is_empty()))
+            .map(|s| s.to_string())
+    };
+    let (thumb_hash, desc) = resolve_effective_thumb_and_desc(
+        raw_thumb_hash.as_deref(),
+        Some(raw_desc.as_str()),
+        &content,
+    );
     let unread = patch.unread.or(existing.unread).unwrap_or(0);
     let is_del = if patch.is_delete.or(existing.is_delete).unwrap_or(false) {
         1i64
@@ -993,13 +1370,265 @@ pub fn read_file_raw_bytes_at(
     app_db::read_asset_bytes(assets_dir, &name).map(Some)
 }
 
+lazy_static! {
+    /// Tracks DB paths whose schema has already been verified in this process so hot queries
+    /// never re-execute DDL (`CREATE TABLE` / `ALTER TABLE`) and never contend on SQLite write locks.
+    static ref SCHEMA_VERIFIED_PATHS: RwLock<HashSet<PathBuf>> = RwLock::new(HashSet::new());
+    /// Lock-free (read-heavy) hash -> (asset_file, mime) cache so `racoon-asset://` on macOS
+    /// serves images straight from `note_assets/` without opening SQLite on the Cocoa main thread.
+    static ref FILE_META_CACHE: RwLock<HashMap<String, (String, String)>> =
+        RwLock::new(HashMap::new());
+    /// Bounded RAM cache for downscaled sidebar thumbnails (key = file hash, value = (bytes, mime)).
+    /// Capped at 256 entries (~1–2 MB total) and immediately wiped on app lock via `clear_asset_caches()`.
+    static ref THUMB_RAM_CACHE: RwLock<HashMap<String, (Vec<u8>, String)>> =
+        RwLock::new(HashMap::new());
+    /// Deduplicates background thumbnail generation so concurrent requests never decode the same image twice.
+    static ref THUMB_IN_FLIGHT: std::sync::Mutex<HashSet<String>> =
+        std::sync::Mutex::new(HashSet::new());
+}
+
+const THUMB_RAM_CACHE_MAX: usize = 256;
+const THUMB_MAX_DIM: u32 = 160;
+
+pub fn clear_asset_caches() {
+    if let Ok(mut guard) = SCHEMA_VERIFIED_PATHS.write() {
+        guard.clear();
+    }
+    if let Ok(mut guard) = FILE_META_CACHE.write() {
+        guard.clear();
+    }
+    if let Ok(mut guard) = THUMB_RAM_CACHE.write() {
+        guard.clear();
+    }
+    if let Ok(mut inflight) = THUMB_IN_FLIGHT.lock() {
+        inflight.clear();
+    }
+}
+
+fn put_thumb_ram_cache(hash: &str, bytes: Vec<u8>, mime: String) {
+    if let Ok(mut guard) = THUMB_RAM_CACHE.write() {
+        if guard.len() >= THUMB_RAM_CACHE_MAX && !guard.contains_key(hash) {
+            if let Some(first_key) = guard.keys().next().cloned() {
+                guard.remove(&first_key);
+            }
+        }
+        guard.insert(hash.to_string(), (bytes, mime));
+    }
+}
+
+fn is_valid_asset_hash(hash: &str) -> bool {
+    !hash.is_empty()
+        && hash.len() <= 256
+        && !hash.contains("..")
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+fn thumb_cache_filename(hash: &str, is_png: bool) -> String {
+    let safe: String = hash
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    if is_png {
+        format!("th_{}.png", safe)
+    } else {
+        format!("th_{}.jpg", safe)
+    }
+}
+
+/// Reads raw decrypted image bytes + MIME type by `note_file.hash`.
+/// Fast path: hits in-memory `FILE_META_CACHE` (0 SQLite connections, 0 lock contention on Cocoa main thread).
+/// Cache miss: performs a read-only indexed SELECT without DDL schema checks and populates cache.
+pub fn read_file_bytes_by_hash_at(
+    db_path: &Path,
+    assets_dir: &Path,
+    hash: &str,
+) -> Result<Option<(Vec<u8>, String)>, String> {
+    if !is_valid_asset_hash(hash) {
+        return Ok(None);
+    }
+
+    let is_default_db = app_db::default_db_path()
+        .map(|d| d == db_path)
+        .unwrap_or(false);
+
+    if is_default_db {
+        if let Ok(guard) = FILE_META_CACHE.read() {
+            if let Some((asset_file, mime)) = guard.get(hash) {
+                if !asset_file.trim().is_empty() {
+                    if let Ok(bytes) = app_db::read_asset_bytes(assets_dir, asset_file) {
+                        return Ok(Some((bytes, mime.clone())));
+                    }
+                }
+            }
+        }
+    }
+
+    let conn = app_db::open_app_db_at(db_path)?;
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT asset_file, mime FROM note_file
+             WHERE hash = ?1 AND COALESCE(is_delete, 0) = 0
+             ORDER BY id DESC LIMIT 1",
+            params![hash],
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                    r.get::<_, Option<String>>(1)?
+                        .unwrap_or_else(|| "application/octet-stream".to_string()),
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| format!("按 hash 查询附件失败: {}", e))?;
+
+    let Some((asset_file, mime)) = row else {
+        return Ok(None);
+    };
+    if asset_file.trim().is_empty() {
+        return Ok(None);
+    }
+    if is_default_db {
+        if let Ok(mut guard) = FILE_META_CACHE.write() {
+            guard.insert(hash.to_string(), (asset_file.clone(), mime.clone()));
+        }
+    }
+    let bytes = app_db::read_asset_bytes(assets_dir, &asset_file)?;
+    Ok(Some((bytes, mime)))
+}
+
+pub fn read_file_bytes_by_hash(hash: &str) -> Result<Option<(Vec<u8>, String)>, String> {
+    read_file_bytes_by_hash_at(&app_db::default_db_path()?, &app_db::note_assets_dir()?, hash)
+}
+
+/// Serves a lightweight 160px downscaled thumbnail for the note sidebar:
+/// 1. RAM LRU hit (<0.01ms)
+/// 2. Encrypted `note_thumbs/` disk hit (<0.1ms)
+/// 3. Miss: spawns a background blocking task to decode/resize/persist (never stalls the macOS UI thread)
+///    and immediately returns the original bytes on that first load.
+pub fn read_note_thumb_bytes_by_hash(hash: &str) -> Result<Option<(Vec<u8>, String)>, String> {
+    if !is_valid_asset_hash(hash) {
+        return Ok(None);
+    }
+    if let Ok(guard) = THUMB_RAM_CACHE.read() {
+        if let Some((bytes, mime)) = guard.get(hash) {
+            return Ok(Some((bytes.clone(), mime.clone())));
+        }
+    }
+
+    let thumbs_dir = app_db::note_thumbs_dir()?;
+    let jpg_name = thumb_cache_filename(hash, false);
+    if app_db::asset_exists(&thumbs_dir, &jpg_name) {
+        if let Ok(bytes) = app_db::read_asset_bytes(&thumbs_dir, &jpg_name) {
+            put_thumb_ram_cache(hash, bytes.clone(), "image/jpeg".to_string());
+            return Ok(Some((bytes, "image/jpeg".to_string())));
+        }
+    }
+    let png_name = thumb_cache_filename(hash, true);
+    if app_db::asset_exists(&thumbs_dir, &png_name) {
+        if let Ok(bytes) = app_db::read_asset_bytes(&thumbs_dir, &png_name) {
+            put_thumb_ram_cache(hash, bytes.clone(), "image/png".to_string());
+            return Ok(Some((bytes, "image/png".to_string())));
+        }
+    }
+
+    let Some((raw_bytes, mime)) = read_file_bytes_by_hash(hash)? else {
+        return Ok(None);
+    };
+
+    // Small images (< 32 KB) or vector/animated formats (SVG/GIF) need no transcoding.
+    let lower_mime = mime.to_ascii_lowercase();
+    let skip_resize = raw_bytes.len() <= 32 * 1024
+        || lower_mime.contains("svg")
+        || lower_mime.contains("gif");
+    if skip_resize {
+        put_thumb_ram_cache(hash, raw_bytes.clone(), mime.clone());
+        return Ok(Some((raw_bytes, mime)));
+    }
+
+    // Spawn off-main-thread thumbnail generation so subsequent loads are ~4 KB & <0.05 ms.
+    let should_spawn = THUMB_IN_FLIGHT
+        .lock()
+        .map(|mut set| set.insert(hash.to_string()))
+        .unwrap_or(false);
+    if should_spawn {
+        let hash_owned = hash.to_string();
+        let bytes_for_bg = raw_bytes.clone();
+        let keep_alpha = lower_mime.contains("png") || lower_mime.contains("webp");
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(decoded) = image::load_from_memory(&bytes_for_bg) {
+                let thumb = decoded.thumbnail(THUMB_MAX_DIM, THUMB_MAX_DIM);
+                let mut out = Vec::new();
+                let (encoded_ok, out_mime, out_name) = if keep_alpha {
+                    let ok = thumb
+                        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                        .is_ok();
+                    (ok, "image/png".to_string(), thumb_cache_filename(&hash_owned, true))
+                } else {
+                    let ok = thumb
+                        .to_rgb8()
+                        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+                        .is_ok();
+                    (ok, "image/jpeg".to_string(), thumb_cache_filename(&hash_owned, false))
+                };
+                if encoded_ok && !out.is_empty() {
+                    let _ = app_db::write_asset_bytes(&thumbs_dir, &out_name, &out);
+                    put_thumb_ram_cache(&hash_owned, out, out_mime);
+                }
+            }
+            if let Ok(mut set) = THUMB_IN_FLIGHT.lock() {
+                set.remove(&hash_owned);
+            }
+        });
+    }
+
+    Ok(Some((raw_bytes, mime)))
+}
+
 pub fn get_all_files_at(
     db_path: &Path,
     assets_dir: &Path,
     hashes: Option<Vec<String>>,
 ) -> Result<Vec<NoteFileDto>, String> {
     let conn = open_store(db_path)?;
-    let hash_filter: Option<HashSet<String>> = hashes.map(|list| list.into_iter().collect());
+    if let Some(hash_list) = hashes {
+        // Deduplicate and query directly via `idx_note_file_hash` instead of scanning all rows!
+        let unique: Vec<String> = {
+            let mut seen = HashSet::new();
+            hash_list
+                .into_iter()
+                .filter(|h| !h.is_empty() && seen.insert(h.clone()))
+                .collect()
+        };
+        if unique.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for chunk in unique.chunks(200) {
+            let placeholders = (1..=chunk.len())
+                .map(|i| format!("?{}", i))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!(
+                "SELECT id, name, mime, size, last_modified, hash, url, asset_file, is_temp, is_delete, create_date, update_date
+                 FROM note_file WHERE hash IN ({}) ORDER BY id ASC",
+                placeholders
+            );
+            let mut stmt = conn
+                .prepare(&sql)
+                .map_err(|e| format!("按 hash 批量查询笔记文件失败: {}", e))?;
+            let params_iter = rusqlite::params_from_iter(chunk.iter());
+            let rows = stmt
+                .query_map(params_iter, |r| row_to_file(r, assets_dir))
+                .map_err(|e| format!("遍历笔记文件失败: {}", e))?;
+            for row in rows {
+                out.push(row.map_err(|e| format!("解析笔记文件失败: {}", e))?);
+            }
+        }
+        return Ok(out);
+    }
+
     let mut stmt = conn
         .prepare(
             "SELECT id, name, mime, size, last_modified, hash, url, asset_file, is_temp, is_delete, create_date, update_date
@@ -1008,22 +1637,12 @@ pub fn get_all_files_at(
         .map_err(|e| format!("查询笔记文件失败: {}", e))?;
 
     let rows = stmt
-        .query_map([], |r| {
-            let h: String = r.get::<_, Option<String>>("hash")?.unwrap_or_default();
-            if let Some(ref set) = hash_filter {
-                if !set.contains(&h) {
-                    return Ok(None);
-                }
-            }
-            row_to_file(r, assets_dir).map(Some)
-        })
+        .query_map([], |r| row_to_file(r, assets_dir))
         .map_err(|e| format!("遍历笔记文件失败: {}", e))?;
 
     let mut out = Vec::new();
     for row in rows {
-        if let Some(file) = row.map_err(|e| format!("解析笔记文件失败: {}", e))? {
-            out.push(file);
-        }
+        out.push(row.map_err(|e| format!("解析笔记文件失败: {}", e))?);
     }
     Ok(out)
 }
@@ -1139,6 +1758,11 @@ pub fn add_file_at(
             params![asset_name, id],
         )
         .map_err(|e| format!("记录附件路径失败: {}", e))?;
+        if !payload.hash.trim().is_empty() && app_db::default_db_path().map(|d| d == db_path).unwrap_or(false) {
+            if let Ok(mut guard) = FILE_META_CACHE.write() {
+                guard.insert(payload.hash.clone(), (asset_name, mime.clone()));
+            }
+        }
     }
 
     get_file_at(db_path, assets_dir, id)?.ok_or_else(|| "保存笔记文件后回读失败".to_string())
@@ -2958,6 +3582,134 @@ mod tests {
             [],
         );
         assert!(dup_err.is_err(), "idx_note_hash_unique must block duplicate hashes");
+
+        invalidate_search_cache(&db);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_and_backfills_missing_sidebar_thumbnails_and_cleans_raw_desc() {
+        let dir = std::env::temp_dir().join(format!("racoon-note-thumb-backfill-{}", uuid::Uuid::new_v4()));
+        let assets = dir.join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        let db = dir.join("app.sqlite3");
+
+        let sha_a = "bed70105629ffb2eb2858988314893beb94141a6146d67c92b5102b251a528bf";
+        let sha_b = "5a344d0c8fc2167f6a7b91112789293c91243d276aef30d322fc67eee30175a5";
+
+        // 1. Unit checks on extract_first_local_image_hash
+        assert_eq!(
+            extract_first_local_image_hash(&format!("![IMG_7527.jpeg]({})", sha_a)).as_deref(),
+            Some(sha_a)
+        );
+        assert_eq!(
+            extract_first_local_image_hash(&format!("![ext](https://example.com/a.png)\n<img src=\"/{}?w=100\"/>", sha_b)).as_deref(),
+            Some(sha_b)
+        );
+        assert_eq!(extract_first_local_image_hash("![ext](https://example.com/a.png)"), None);
+
+        // 2. Simulate legacy/synced SQLite rows with empty thumb_hash & raw markdown desc
+        {
+            let conn = open_store(&db).unwrap();
+            conn.execute(
+                "INSERT INTO note (title, content, desc, hash, thumb_hash) VALUES (?1, ?2, ?3, ?4, '')",
+                params![
+                    "无标题笔记",
+                    format!("![IMG_7527.jpeg]({})", sha_a),
+                    format!("![IMG_7527.jpeg]({})", sha_a),
+                    "legacy-note-1"
+                ],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO note (title, content, desc, hash, thumb_hash) VALUES (?1, ?2, ?3, ?4, '')",
+                params![
+                    "今日照片",
+                    format!("![image.jpg]({})\n随手拍了一张照片", sha_b),
+                    format!("![image.jpg]({})", sha_b),
+                    "legacy-note-2"
+                ],
+            ).unwrap();
+        }
+
+        // Insert file record for sha_a only first
+        let _ = add_file_at(
+            &db,
+            &assets,
+            NoteFileDto {
+                id: None,
+                name: "IMG_7527.jpeg".into(),
+                mime: "image/jpeg".into(),
+                size: 4,
+                last_modified: 1000,
+                hash: sha_a.into(),
+                url: None,
+                base64: Some(BASE64.encode(b"\xff\xd8\xff\xd9")),
+                is_temp: Some(false),
+                is_delete: Some(false),
+                create_date: 1000,
+                update_date: 1000,
+            },
+        )
+        .unwrap();
+
+        let summaries = get_note_summaries_at(&db).unwrap();
+        let n1 = summaries.iter().find(|n| n.hash.as_deref() == Some("legacy-note-1")).unwrap();
+        let n2 = summaries.iter().find(|n| n.hash.as_deref() == Some("legacy-note-2")).unwrap();
+
+        assert_eq!(n1.thumb_hash.as_deref(), Some(sha_a), "note with local file must advertise backfilled thumb_hash");
+        assert_eq!(n1.desc.as_deref(), Some(""), "raw image markdown must be stripped from desc");
+        assert_eq!(n2.thumb_hash.as_deref(), Some(""), "note whose file has not synced yet must not advertise broken thumb_hash");
+        assert_eq!(n2.desc.as_deref(), Some("随手拍了一张照片"), "clean text after image must be preserved in desc");
+
+        // Now sync file for sha_b -> next summary query immediately advertises sha_b without re-saving note!
+        let _ = add_file_at(
+            &db,
+            &assets,
+            NoteFileDto {
+                id: None,
+                name: "image.jpg".into(),
+                mime: "image/jpeg".into(),
+                size: 4,
+                last_modified: 1000,
+                hash: sha_b.into(),
+                url: None,
+                base64: Some(BASE64.encode(b"\xff\xd8\xff\xd9")),
+                is_temp: Some(false),
+                is_delete: Some(false),
+                create_date: 1000,
+                update_date: 1000,
+            },
+        )
+        .unwrap();
+        let summaries2 = get_note_summaries_at(&db).unwrap();
+        let n2_after = summaries2.iter().find(|n| n.hash.as_deref() == Some("legacy-note-2")).unwrap();
+        assert_eq!(n2_after.thumb_hash.as_deref(), Some(sha_b));
+
+        // 3. Direct indexed byte read for racoon-asset:// protocol & indexed batch query
+        let (raw, mime) = read_file_bytes_by_hash_at(&db, &assets, sha_a).unwrap().unwrap();
+        assert_eq!(raw, b"\xff\xd8\xff\xd9");
+        assert_eq!(mime, "image/jpeg");
+        let batch = get_all_files_at(&db, &assets, Some(vec![sha_b.into()])).unwrap();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].hash, sha_b);
+
+        // 4. Audit inputs must cap huge note bodies while preserving exact content_length & zero yjs_state_b64
+        let huge_body = format!("HEAD_MARKER_{}_TAIL_MARKER", "a".repeat(200_000));
+        {
+            let conn = open_store(&db).unwrap();
+            conn.execute(
+                "INSERT INTO note (title, content, desc, hash, yjs_state_b64) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params!["huge-stress", huge_body, "desc", "huge-hash-1", "QUFBQQ=="],
+            ).unwrap();
+        }
+        let audit_inputs = get_note_audit_inputs_at(&db).unwrap();
+        let huge_row = audit_inputs.iter().find(|n| n.hash.as_deref() == Some("huge-hash-1")).unwrap();
+        let snippet = huge_row.content.as_str();
+        assert!(snippet.len() <= 11_000, "audit snippet must be capped, got {} bytes", snippet.len());
+        assert!(snippet.starts_with("HEAD_MARKER_"), "audit snippet must keep head");
+        assert!(snippet.ends_with("_TAIL_MARKER"), "audit snippet must keep tail");
+        assert_eq!(huge_row.content_length, Some(huge_body.chars().count()));
+        assert!(huge_row.yjs_state_b64.is_none(), "audit inputs must not include yjs_state_b64");
 
         invalidate_search_cache(&db);
         let _ = fs::remove_dir_all(&dir);

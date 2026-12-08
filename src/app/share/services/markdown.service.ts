@@ -8,6 +8,7 @@ import taskLists from 'markdown-it-task-lists';
 import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token";
 import {ImagePanelMangeService} from "../../modules/note/imagePanelManage/imagePanelMange.service";
+import {NoteAssetService} from "../../modules/note/shared/note-asset.service";
 
 const FIRST_CHUNK_WEIGHT = 14_000;
 const FIRST_CHUNK_BLOCKS = 45;
@@ -298,7 +299,7 @@ function countReadUnitsInSlice(text: string, start: number, end: number): number
   return cjk + latinWords;
 }
 
-function computeReadStats(text: string): MarkdownReadStats {
+export function computeReadStats(text: string): MarkdownReadStats {
   const len = text.length;
   let totalUnits = 0;
   if (len <= LARGE_DOC_THRESHOLD) {
@@ -683,7 +684,8 @@ export class MarkdownService {
   constructor(
     private sanitizer: DomSanitizer,
     private highlightService: HighlightService,
-    private imagePanelImageService: ImagePanelMangeService
+    private imagePanelImageService: ImagePanelMangeService,
+    private noteAssetService: NoteAssetService,
   ) {
     this.mdRender = new MarkdownIt();
     this.mdRender.use(taskLists, {enabled: true});
@@ -711,6 +713,7 @@ export class MarkdownService {
     this.mdRender.renderer.rules['code_block'] = renderBlockCode;
 
     this.imagePanelImageService.fileAddEvent.subscribe(() => {
+      this.noteAssetService.notifyFilesChanged();
       this.invalidateAssets();
     });
   }
@@ -825,6 +828,7 @@ export class MarkdownService {
   }
 
   public updateImageConfigInMemory(noteId: number, hash: string, width: number, height: number) {
+    this.noteAssetService.updateImageConfigInMemory(noteId, hash, width, height);
     const existing = this.imageConfigs.find((item) => item.noteId === noteId && item.hash === hash)
       || this.imageConfigs.find((item) => item.hash === hash);
     if (existing) {
@@ -885,7 +889,7 @@ export class MarkdownService {
       await this.assetsLoadingPromise;
     }
 
-    if (!targetHashes) {
+    if (!targetHashes || this.noteAssetService.isProtocolReady()) {
       return;
     }
 
@@ -919,6 +923,12 @@ export class MarkdownService {
   }
 
   private resolveHashBlobUrl(pathnameHash: string): { url?: string; matchedHash: string } {
+    if (this.noteAssetService.isProtocolReady()) {
+      const protoUrl = this.noteAssetService.getImageUrlSync(pathnameHash);
+      if (protoUrl) {
+        return {url: protoUrl, matchedHash: this.noteAssetService.normalizeHash(pathnameHash) || pathnameHash};
+      }
+    }
     const direct = this.fileUrlByHash.get(pathnameHash);
     if (direct) {
       return {url: direct, matchedHash: pathnameHash};
@@ -974,6 +984,9 @@ export class MarkdownService {
     const actionsHtml = this.buildImageActionToolbarHtml();
     imgs.forEach((img) => {
       idx++;
+      img.setAttribute('decoding', 'async');
+      img.setAttribute('loading', 'lazy');
+      img.setAttribute('crossorigin', 'anonymous');
       const rawSrc = img.getAttribute('src') || '';
       if (rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) {
         img.outerHTML = `<div id="img-pic-${idx}-inline" class="md-pic-container">${img.outerHTML}${actionsHtml}</div>`;
@@ -1259,17 +1272,17 @@ export class MarkdownService {
     }
 
     if (firstImageElement && !config.ignoreImage) {
-      let hash = '';
-      try {
-        hash = new URL(firstImageElement.src, location.href).pathname.replace(/^\//, '');
-      } catch {
-        hash = (firstImageElement.getAttribute('src') || '').replace(/^\//, '');
-      }
+      const rawAttr = (firstImageElement.getAttribute('src') || '').trim();
+      const hash = this.noteAssetService.normalizeHash(rawAttr);
       if (hash) {
-        await this.ensureAssetsLoaded(false, [hash]);
-        const resolved = this.resolveHashBlobUrl(hash);
-        if (resolved.url) {
+        if (this.noteAssetService.isProtocolReady()) {
           thumbHash = hash;
+        } else {
+          await this.ensureAssetsLoaded(false, [hash]);
+          const resolved = this.resolveHashBlobUrl(hash);
+          if (resolved.url) {
+            thumbHash = hash;
+          }
         }
       }
     }

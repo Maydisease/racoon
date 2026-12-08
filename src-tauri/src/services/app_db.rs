@@ -59,6 +59,7 @@ pub fn install_master_key(master_key: &[u8; 32]) {
 pub fn clear_master_key() {
     let mut guard = APP_KEYS.lock().unwrap_or_else(|p| p.into_inner());
     *guard = None;
+    crate::model::note_store::clear_asset_caches();
 }
 
 pub fn is_key_installed() -> bool {
@@ -96,6 +97,10 @@ pub fn note_assets_dir() -> Result<PathBuf, String> {
     Ok(app_dir()?.join("note_assets"))
 }
 
+pub fn note_thumbs_dir() -> Result<PathBuf, String> {
+    Ok(app_dir()?.join("note_thumbs"))
+}
+
 pub fn whiteboard_assets_dir() -> Result<PathBuf, String> {
     Ok(app_dir()?.join("whiteboard_assets"))
 }
@@ -112,6 +117,7 @@ fn is_app_managed_db(db_path: &Path) -> bool {
 
 fn is_app_managed_asset_dir(dir: &Path) -> bool {
     note_assets_dir().map(|d| d == dir).unwrap_or(false)
+        || note_thumbs_dir().map(|d| d == dir).unwrap_or(false)
         || whiteboard_assets_dir().map(|d| d == dir).unwrap_or(false)
 }
 
