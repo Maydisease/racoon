@@ -46,9 +46,14 @@
     left: 50%;
     bottom: 26px;
     z-index: 20;
-    max-width: 70%;
+    width: max-content;
+    max-width: min(520px, calc(100% - 32px));
+    box-sizing: border-box;
     padding: 9px 16px;
     font-size: 13px;
+    line-height: 1.45;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     color: #F0F1F3;
     pointer-events: none;
     border-radius: 6px;

@@ -51,6 +51,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public r2GcError = '';
   public r2GcReport: CloudR2GcReport | null = null;
   public r2GcIncludeLocal = true;
+  public r2GcIncludeZombieNoteImages = false;
   public wizardActive = false;
   public currentStep: 1 | 2 | 3 | 4 = 1;
 
@@ -137,6 +138,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public mtlsRevokeModalCert: CloudMtlsCertRecord | null = null;
   public mtlsRevokeInput = '';
   public mtlsRevokeModalError = '';
+  public mtlsShowRevoked = false;
   public mtlsDeviceLabel = 'iPhone-主力机';
   public mtlsValidityDays = 1095;
   public mtlsActiveIssue: CloudMtlsIssueResult | null = null;
@@ -1034,8 +1036,52 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   // ==================== mTLS CLIENT CERTIFICATES ====================
 
+  get mtlsActiveCerts(): CloudMtlsCertRecord[] {
+    const list = (this.mtlsState?.certs || []).filter((c) => !c.revoked);
+    const selfSerial = this.mtlsState?.desktop_cert_serial || '';
+    return list.slice().sort((a, b) => {
+      const aSelf = a.serial === selfSerial ? 1 : 0;
+      const bSelf = b.serial === selfSerial ? 1 : 0;
+      if (aSelf !== bSelf) return bSelf - aSelf;
+      return (b.last_seen_at || 0) - (a.last_seen_at || 0);
+    });
+  }
+
+  get mtlsRevokedCerts(): CloudMtlsCertRecord[] {
+    return (this.mtlsState?.certs || []).filter((c) => c.revoked);
+  }
+
   get mtlsActiveCertCount(): number {
-    return (this.mtlsState?.certs || []).filter((c) => !c.revoked).length;
+    return this.mtlsActiveCerts.length;
+  }
+
+  formatDateOnly(ms: number | null | undefined): string {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '—';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  formatShortDateTime(ms: number | null | undefined): string {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '—';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const now = new Date();
+    if (d.getFullYear() === now.getFullYear()) {
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  certDetailTooltip(cert: CloudMtlsCertRecord): string {
+    const parts: string[] = [];
+    if (cert.serial) parts.push(`序列号：${cert.serial}`);
+    if (cert.expires_at) parts.push(`到期：${this.formatTime(cert.expires_at)}`);
+    if (cert.last_seen_at) parts.push(`最近活跃：${this.formatTime(cert.last_seen_at)}`);
+    if (cert.last_ip) parts.push(`最近 IP：${cert.last_ip}`);
+    return parts.join('\n');
   }
 
   get mtlsFormattedPin(): string {
@@ -1079,7 +1125,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       this.mtlsState = await CloudSyncApi.mtlsEnableHostname();
       this.status = await CloudSyncApi.getStatus();
-      this.mtlsSuccessMsg = '已为域名开启 Cloudflare mTLS，并自动为本机 Mac 签发专属客户端证书';
+      this.mtlsSuccessMsg = '已开启设备证书保护，并自动为当前 Mac 签发证书';
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1095,7 +1141,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       this.mtlsState = await CloudSyncApi.mtlsIssueDesktop(Number(this.mtlsValidityDays) || 1095);
       this.status = await CloudSyncApi.getStatus();
-      this.mtlsSuccessMsg = '已为当前 Mac 桌面端签发并启用新的双向客户端证书';
+      this.mtlsSuccessMsg = '已为当前 Mac 更换新的安全证书';
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1159,8 +1205,8 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       this.mtlsState = await CloudSyncApi.mtlsSetStrict(next);
       this.mtlsSuccessMsg = next
-        ? '已开启 mTLS 严格门禁：未安装受信任客户端证书的设备将被直接拦截'
-        : '已切回兼容观察模式：允许无证书设备访问，已吊销证书仍会被拦截';
+        ? '已开启严格门禁：仅已安装证书的设备可访问云端'
+        : '已切回兼容模式：未装证书的设备也可访问，已吊销设备仍会被拦截';
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1319,10 +1365,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   certUsageLabel(cert: CloudMtlsCertRecord): string {
     const st = this.certUsageState(cert);
     if (st === 'revoked') return '已吊销';
-    if (st === 'online') return '已持证 · 当前在线';
-    if (st === 'verified') return '已持证 · 已验证';
-    if (st === 'claimed') return '已下载待安装握手';
-    return '未领取 · 未使用';
+    if (st === 'online') return '在线';
+    if (st === 'verified') return '已验证';
+    if (st === 'claimed') return '待安装';
+    return '未激活';
   }
 
   get r2GcPendingCount(): number {
@@ -1350,7 +1396,11 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     this.r2GcBusy = true;
     this.r2GcError = '';
     try {
-      const report = await CloudSyncApi.gcOrphanAssets(dryRun, this.r2GcIncludeLocal);
+      const report = await CloudSyncApi.gcOrphanAssets(
+        dryRun,
+        this.r2GcIncludeLocal,
+        this.r2GcIncludeZombieNoteImages,
+      );
       this.r2GcReport = report;
       if (!dryRun && report.deleted_count > 0) {
         void this.refreshQuota();
@@ -1362,12 +1412,37 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     }
   }
 
+  public toggleR2GcZombieNoteImages(): void {
+    this.r2GcIncludeZombieNoteImages = !this.r2GcIncludeZombieNoteImages;
+    if (this.r2GcReport && this.r2GcReport.dry_run && !this.r2GcBusy) {
+      void this.runR2OrphanGc(true);
+    }
+  }
+
   public formatGcBytes(bytes: number): string {
     const n = Number(bytes || 0);
     if (n < 1024) return `${n} B`;
     if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
     if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
     return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  public formatGcPct(part: number, total: number): string {
+    if (!total || total <= 0) return '0%';
+    return `${((Number(part || 0) / total) * 100).toFixed(1)}%`;
+  }
+
+  public formatGcTime(ms: number): string {
+    if (!ms || ms <= 0) return '—';
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '—';
+    const pad = (v: number) => String(v).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  public get r2IndexDriftBytes(): number {
+    if (!this.r2GcReport || !this.r2GcReport.index_r2_bytes) return 0;
+    return this.r2GcReport.index_r2_bytes - this.r2GcReport.total_r2_bytes;
   }
 
   private formatError(err: unknown): string {

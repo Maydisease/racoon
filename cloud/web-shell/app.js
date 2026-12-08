@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.37.0',
+    serverVersion: '2.38.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -140,13 +140,14 @@
   function showToast(msg) {
     const el = $('toast');
     if (!el) return;
-    $('toastText').textContent = msg;
+    const text = String(msg ?? '');
+    $('toastText').textContent = text;
     el.classList.remove('hidden');
     el.style.animation = 'none';
     void el.offsetWidth;
     el.style.animation = '';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), text.length > 22 ? 3600 : 2400);
   }
 
   function fallbackExecCopy(text) {
@@ -203,7 +204,11 @@
       void saveActiveNote();
       return;
     }
-    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    const ae = document.activeElement;
+    const isEditable =
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae?.tagName) ||
+      Boolean(ae?.isContentEditable);
+    if (e.key === '/' && !isEditable) {
       e.preventDefault();
       focusActiveSearch();
     }
@@ -326,6 +331,10 @@
     const raw = await decryptAssetBlob(h, buf);
     const full = JSON.parse(dec.decode(raw));
     full.__overflowPending = false;
+    full.__orig_bytes = Math.max(Number(note.__orig_bytes || 0), Number(full.__orig_bytes || 0), String(full.content || '').length);
+    if (!full.desc && typeof full.content === 'string') {
+      full.desc = full.content.slice(0, 400).replace(/\s+/g, ' ').slice(0, 120);
+    }
     state.notes.set(note.hash, full);
     return full;
   }
@@ -980,6 +989,20 @@
 
   function insertMarkdownAtNoteCursor(snippet) {
     if (!state.activeNoteHash) return;
+    if (isWebWysiwygActive() && webWysiwyg.ctrl) {
+      const m = String(snippet || '').trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (m) {
+        webWysiwyg.ctrl.insertImage(m[2], m[1] || 'image');
+      } else {
+        webWysiwyg.ctrl.insertText(snippet);
+      }
+      const flushed = webWysiwyg.ctrl.flush();
+      if (typeof flushed === 'string') {
+        handleWebWysiwygLocalChange(flushed);
+      }
+      scheduleWebAutoSave();
+      return;
+    }
     const ed = webMonaco.editor;
     if (ed && !state.noteReadMode) {
       const sel = ed.getSelection();
@@ -997,6 +1020,7 @@
     } else {
       const cur = getActiveNoteContent();
       const next = (cur ? cur.replace(/\s*$/, '\n\n') : '') + snippet.trim() + '\n';
+      setActiveNoteDraftContent(next);
       setActiveNoteContent(next, true);
       if (state.noteReadMode && $('notePreviewBox')) {
         $('notePreviewBox').innerHTML = renderMarkdown(next);
@@ -4216,8 +4240,11 @@
   function renderMarkdown(md) {
     codeBlockStore = [];
     const raw = md || '';
+    const truncNotice = raw.length > WEB_MONACO_MOBILE_MAX_CHARS && isMobileView()
+      ? `\n\n> 超长文档（${fmtByteHint(raw.length)}），移动端已开启前 120 KB 安全预览；完整编辑请使用桌面端 Racoon。`
+      : `\n\n> 正文超过 120 KB（共 ${fmtByteHint(raw.length)}），阅读模式已截断预览；切换「源码」模式可查看完整内容。`;
     const src = raw.length > 120000
-      ? raw.slice(0, 120000) + '\n\n> 正文超过 120 KB，阅读模式已截断预览；切换右上角「编辑」可查看完整内容。'
+      ? raw.slice(0, 120000) + truncNotice
       : raw;
     if (!src.trim()) return `<div style="color:#6F7C91;padding:12px 0;">空白笔记，点击右上角「编辑」开始书写…</div>`;
 
@@ -4317,13 +4344,16 @@
   }
 
   function extractNoteToc(md) {
-    const src = String(md || '').replace(/```[\s\S]*?```/g, '');
+    const raw = String(md || '');
+    // Match renderMarkdown's 120KB preview cap so 20MB notes never regex-scan full body on mobile main thread
+    const src = (raw.length > 120000 ? raw.slice(0, 120000) : raw).replace(/```[\s\S]*?```/g, '');
     const items = [];
     let idx = 0;
     const re = /^(#{1,4}) (.+)$/gm;
     let m;
     while ((m = re.exec(src))) {
       items.push({ id: `toc-${idx++}`, level: m[1].length, text: m[2].replace(/[*_`~]/g, '').trim() });
+      if (items.length >= 200) break;
     }
     return items;
   }
@@ -4412,7 +4442,24 @@
     $('noteReadProgress').style.transform = `scaleX(${ratio})`;
   };
 
-  // ==================== WEB MONACO EDITOR (1:1 identical to Desktop monaco-editor@0.52.0) ====================
+  // ==================== WEB MONACO & WYSIWYG DUAL-MODE EDITORS ====================
+  const WEB_WYSIWYG_MAX_CHARS = 150_000;
+  const WEB_COLLAB_MAX_CHARS = 500_000;
+  const WEB_MONACO_MOBILE_MAX_CHARS = 1_500_000;
+
+  function fmtByteHint(len) {
+    if (len >= 1024 * 1024) return `${(len / (1024 * 1024)).toFixed(1)} MB`;
+    if (len >= 1024) return `${Math.round(len / 1024)} KB`;
+    return `${len} B`;
+  }
+
+  function getActiveNoteEstimatedSize() {
+    const curNote = state.activeNoteHash ? state.notes.get(state.activeNoteHash) : null;
+    const contentLen = typeof curNote?.content === 'string' ? curNote.content.length : (webMonaco.currentContent?.length || 0);
+    const origBytes = Number(curNote?.__orig_bytes || 0);
+    return Math.max(contentLen, origBytes);
+  }
+
   const webMonaco = {
     loadingPromise: null,
     editor: null,
@@ -4424,8 +4471,229 @@
     readOnly: false,
   };
 
-  function getActiveNoteContent() {
+  const webWysiwyg = {
+    loadingPromise: null,
+    ctrl: null,
+    externalCursor: null,
+  };
+
+  if (!state.noteEditEngine) {
+    state.noteEditEngine = 'wysiwyg';
+  }
+
+  function isWebWysiwygActive() {
+    return !state.noteReadMode && state.noteEditEngine === 'wysiwyg';
+  }
+
+  function syncKbdBarFormatState(fmt) {
+    const bar = $('monacoKbdBar');
+    if (!bar) return;
+    const map = {
+      bold: Boolean(fmt?.bold),
+      heading: Number(fmt?.headingLevel || 0) > 0,
+      task: Boolean(fmt?.taskList),
+      bullet: Boolean(fmt?.bulletList),
+      code: Boolean(fmt?.code || fmt?.codeBlock),
+    };
+    Object.keys(map).forEach((k) => {
+      const btn = bar.querySelector(`[data-mkb="${k}"]`);
+      if (btn) btn.classList.toggle('is-active', map[k]);
+    });
+  }
+
+  function setActiveNoteDraftContent(val) {
+    webMonaco.currentContent = val;
+    if (state.activeNoteHash) {
+      const curNote = state.notes.get(state.activeNoteHash);
+      if (curNote) {
+        // Snapshot the last cloud-synced content/title BEFORE mutating the live draft,
+        // otherwise saveActiveNote(true) compares content === old.content and silently skips pushing!
+        if (curNote.__syncedContent === undefined) {
+          curNote.__syncedContent = curNote.content || '';
+          curNote.__syncedTitle = curNote.title || '无标题笔记';
+        }
+        curNote.content = val;
+      }
+    }
+  }
+
+  function extractFirstNoteImageHash(content) {
+    const text = String(content || '');
+    if (!text) return null;
+    const normHash = (raw) => {
+      let target = String(raw || '').trim().replace(/^<|>$/g, '');
+      const sp = target.search(/\s+["']/);
+      if (sp > 0) target = target.slice(0, sp).trim();
+      target = target.replace(/^racoon-asset:\/\/localhost\/note(?:-thumb)?\//i, '').replace(/^\/+/, '').split(/[?#]/)[0].trim().toLowerCase();
+      return /^[a-f0-9]{16,128}$/.test(target) ? target : null;
+    };
+    const mdRe = /!\[[^\]]*\]\(([^)\n]+)\)/g;
+    let m;
+    while ((m = mdRe.exec(text))) {
+      const h = normHash(m[1]);
+      if (h) return h;
+    }
+    const imgRe = /<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi;
+    while ((m = imgRe.exec(text))) {
+      const h = normHash(m[1]);
+      if (h) return h;
+    }
+    return null;
+  }
+
+  function handleWebWysiwygLocalChange(nextMd) {
+    const val = String(nextMd ?? '');
+    setActiveNoteDraftContent(val);
+    $('noteMetaLen').textContent = `${fmtCount(val.length)} 字`;
+    if (webCollab.applyingRemote) return;
+    scheduleWebAutoSave();
+    if (webCollab.ready && webCollab.yContent && webCollab.session) {
+      webCollab.localDirty = true;
+      if (window.RacoonWysiwyg?.applyMultiHunkDiffToYText) {
+        window.RacoonWysiwyg.applyMultiHunkDiffToYText(webCollab.yContent, val, 'local-web');
+      } else if (window.RacoonCollab?.applyStringDiffToYText) {
+        window.RacoonCollab.applyStringDiffToYText(webCollab.yContent, val, 'local-web');
+      }
+      broadcastWebCursor('typing');
+      clearTimeout(webCollab.typingTimer);
+      webCollab.typingTimer = setTimeout(() => broadcastWebCursor('viewing'), 3000);
+    }
+    // Keep Monaco model silently aligned if already mounted so switching WYSIWYG <-> Monaco is instantaneous
     if (webMonaco.editor) {
+      const m = webMonaco.editor.getModel();
+      if (m && m.getValue() !== val) {
+        webCollab.applyingRemote = true;
+        try { webMonaco.editor.setValue(val); } finally { webCollab.applyingRemote = false; }
+      }
+    }
+  }
+
+  function renderWebWysiwygPeers() {
+    if (!webWysiwyg.ctrl || !isWebWysiwygActive()) return;
+    const views = resolveWebPeers();
+    const md = webCollab.yContent ? webCollab.yContent.toString() : getActiveNoteContent();
+    webWysiwyg.ctrl.setCollabPeers(
+      views.map((v) => ({
+        peerId: v.peerId,
+        deviceName: v.deviceName || '协作者',
+        color: v.color || '#34D399',
+        status: v.status || 'viewing',
+        isRecent: Boolean(v.isRecent),
+        headOffset: v.offset || 0,
+        anchorOffset: v.anchorOffset ?? v.offset ?? 0,
+      })),
+      md,
+    );
+  }
+
+  async function ensureWebWysiwyg() {
+    if (webWysiwyg.ctrl) return webWysiwyg.ctrl;
+    if (webWysiwyg.loadingPromise) return webWysiwyg.loadingPromise;
+
+    webWysiwyg.loadingPromise = (async () => {
+      const host = $('noteWysiwygHost');
+      if (!host) return null;
+      let tip = host.querySelector('.monaco-loading-tip');
+      if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'monaco-loading-tip';
+        tip.textContent = '正在加载所见即所得编辑器…';
+        host.appendChild(tip);
+      }
+
+      if (!window.RacoonWysiwyg) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = '/wysiwyg-md.bundle.js';
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('加载所见即所得编辑器失败'));
+          document.head.appendChild(s);
+        });
+      }
+
+      if (tip) tip.remove();
+      const ctrl = window.RacoonWysiwyg.create(host, {
+        markdown: (webMonaco.currentContent && webMonaco.currentContent.length <= WEB_WYSIWYG_MAX_CHARS) ? webMonaco.currentContent : '',
+        placeholder: '开始输入内容…',
+        resolveImageUrl: async (src) => {
+          const raw = String(src || '').trim();
+          if (!raw) return null;
+          if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+          const cleanHash = raw.replace(/^\/?note\//i, '');
+          try {
+            return await loadEncryptedAssetUrl(cleanHash, '');
+          } catch {
+            return null;
+          }
+        },
+        onImageClick: ({ url, alt }) => {
+          if (!url) return;
+          const fakeImg = document.createElement('img');
+          fakeImg.src = url;
+          fakeImg.alt = alt || '';
+          if (typeof window.openImgLightbox === 'function') {
+            window.openImgLightbox(fakeImg);
+          }
+        },
+        onRequestImageUpload: () => {
+          window.triggerNoteImageUpload();
+        },
+        onPasteImages: (files) => {
+          if (files?.length) void uploadAndInsertNoteImages(files);
+        },
+        onChange: (nextMd) => {
+          handleWebWysiwygLocalChange(nextMd);
+        },
+        onCursorChange: ({ headOffset, anchorOffset, status }) => {
+          webWysiwyg.externalCursor = { headOffset, anchorOffset };
+          if (!webCollab.applyingRemote && webCollab.ready && isWebWysiwygActive()) {
+            broadcastWebCursor(status || 'viewing');
+          }
+          if (isTouchMobileViewport() && document.documentElement.classList.contains('is-kbd-open')) {
+            requestAnimationFrame(() => ctrl.revealCaretInViewport($('noteWysiwygHost'), 56));
+          }
+        },
+        onFormatStateChange: (fmt) => {
+          if (isWebWysiwygActive()) syncKbdBarFormatState(fmt);
+        },
+        onFocus: () => {
+          if (isTouchMobileViewport() && !webMonaco.readOnly && isWebWysiwygActive()) {
+            document.documentElement.classList.add('is-monaco-kbd');
+            if (iosKeyboardCtrl?.bindSharedKbdBar) iosKeyboardCtrl.bindSharedKbdBar();
+            setTimeout(() => ctrl.revealCaretInViewport($('noteWysiwygHost'), 56), 140);
+          }
+        },
+        onBlur: () => {
+          webCollab.localStatus = 'viewing';
+          if (webCollab.ready && isWebWysiwygActive()) broadcastWebCursor('viewing');
+          setTimeout(() => {
+            if (!webWysiwyg.ctrl?.isFocused() && document.activeElement !== webMonaco.iosBridge) {
+              document.documentElement.classList.remove('is-monaco-kbd');
+            }
+          }, 90);
+        },
+      });
+
+      webWysiwyg.ctrl = ctrl;
+      if (iosKeyboardCtrl?.bindSharedKbdBar) iosKeyboardCtrl.bindSharedKbdBar();
+      renderWebWysiwygPeers();
+      return ctrl;
+    })();
+
+    try {
+      return await webWysiwyg.loadingPromise;
+    } catch (err) {
+      webWysiwyg.loadingPromise = null;
+      showToast(err?.message || '所见即所得编辑器加载失败');
+      return null;
+    }
+  }
+
+  function getActiveNoteContent() {
+    if (isWebWysiwygActive() && webWysiwyg.ctrl) {
+      return webWysiwyg.ctrl.getMarkdown();
+    }
+    if (!state.noteReadMode && !isWebWysiwygActive() && webMonaco.editor) {
       const m = webMonaco.editor.getModel();
       if (m) return m.getValue();
     }
@@ -4439,12 +4707,35 @@
   function setActiveNoteContent(nextText, fromRemote = false) {
     const val = String(nextText ?? '');
     webMonaco.currentContent = val;
+    // Never feed huge (>150KB) notes into ProseMirror/TipTap AST (prevents iOS Safari OOM freeze)
+    if (webWysiwyg.ctrl) {
+      if (val.length <= WEB_WYSIWYG_MAX_CHARS && isWebWysiwygActive()) {
+        if (fromRemote) webWysiwyg.ctrl.applyRemoteMarkdown(val);
+        else webWysiwyg.ctrl.setMarkdown(val);
+      } else if (val.length > WEB_WYSIWYG_MAX_CHARS) {
+        webWysiwyg.ctrl.setMarkdown('');
+      }
+    }
     const ed = webMonaco.editor;
     const model = ed?.getModel();
     if (ed && model) {
+      const monacoVisible = !state.noteReadMode && !isWebWysiwygActive();
+      if (!monacoVisible && val.length > WEB_WYSIWYG_MAX_CHARS) {
+        // Release stale large buffer from hidden Monaco instead of tokenizing 20MB in background
+        if (model.getValueLength() > 0) {
+          webCollab.applyingRemote = true;
+          try { ed.setValue(''); } finally { webCollab.applyingRemote = false; }
+        }
+        return;
+      }
       if (model.getValue() === val) return;
       webCollab.applyingRemote = true;
       try {
+        if (val.length > WEB_COLLAB_MAX_CHARS) {
+          ed.updateOptions({ wordWrap: 'off' });
+        } else {
+          ed.updateOptions({ wordWrap: 'on' });
+        }
         if (fromRemote) {
           model.applyEdits([{ range: model.getFullModelRange(), text: val, forceMoveMarkers: false }]);
         } else {
@@ -4571,13 +4862,17 @@
       editor.onDidChangeModelContent((event) => {
         const model = editor.getModel();
         const curVal = model ? model.getValue() : '';
-        webMonaco.currentContent = curVal;
-        if (state.activeNoteHash) {
-          const curNote = state.notes.get(state.activeNoteHash);
-          if (curNote) curNote.content = curVal;
+        if (webCollab.applyingRemote || event.isFlush) {
+          webMonaco.currentContent = curVal;
+          if (state.activeNoteHash) {
+            const curNote = state.notes.get(state.activeNoteHash);
+            if (curNote) curNote.content = curVal;
+          }
+          $('noteMetaLen').textContent = `${fmtCount(curVal.length)} 字`;
+          return;
         }
+        setActiveNoteDraftContent(curVal);
         $('noteMetaLen').textContent = `${fmtCount(curVal.length)} 字`;
-        if (webCollab.applyingRemote || event.isFlush) return;
         scheduleWebAutoSave();
         if (webCollab.ready && webCollab.yContent && webCollab.session) {
           webCollab.localDirty = true;
@@ -4625,20 +4920,61 @@
 
   // Monaco iOS Paste Bridge + Liquid Glass Keyboard Bar + 2D Cursor Trackpad live in ios-keyboard.js
 
-  window.setNoteMode = function setNoteMode(isRead) {
+  window.setNoteMode = function setNoteMode(modeArg) {
+    let targetMode = 'read';
+    if (modeArg === true || modeArg === 'read') targetMode = 'read';
+    else if (modeArg === 'wysiwyg') targetMode = 'wysiwyg';
+    else if (modeArg === false || modeArg === 'monaco') targetMode = 'monaco';
+
+    // Large-document anti-freeze guards (matching Desktop 150KB WYSIWYG cap & protecting iOS Safari RAM)
+    const activeSize = getActiveNoteEstimatedSize();
+    if (targetMode === 'wysiwyg' && activeSize > WEB_WYSIWYG_MAX_CHARS) {
+      showToast(`文档较大（${fmtByteHint(activeSize)}），所见即所得已保护防卡顿；已切换为流畅预览`);
+      targetMode = 'read';
+    } else if (targetMode === 'monaco' && activeSize > WEB_MONACO_MOBILE_MAX_CHARS && isMobileView()) {
+      showToast(`超大文档（${fmtByteHint(activeSize)}）在手机端已保护防闪退，请使用阅读预览或桌面端编辑`);
+      targetMode = 'read';
+    }
+
+    // Flush any pending debounced WYSIWYG edit before switching mode
+    if (webWysiwyg.ctrl && targetMode !== 'wysiwyg') {
+      const flushed = webWysiwyg.ctrl.flush();
+      if (typeof flushed === 'string') {
+        handleWebWysiwygLocalChange(flushed);
+      }
+    }
+
+    const isRead = targetMode === 'read';
+    const isWysiwyg = targetMode === 'wysiwyg';
+    const isMonaco = targetMode === 'monaco';
     state.noteReadMode = isRead;
-    $('modeReadBtn').classList.toggle('active', isRead);
-    $('modeEditBtn').classList.toggle('active', !isRead);
+    if (!isRead) {
+      state.noteEditEngine = targetMode;
+    }
+
+    $('modeReadBtn')?.classList.toggle('active', isRead);
+    $('modeWysiwygBtn')?.classList.toggle('active', isWysiwyg);
+    $('modeEditBtn')?.classList.toggle('active', isMonaco);
     $('mNoteReadBtn')?.classList.toggle('active', isRead);
-    $('mNoteEditBtn')?.classList.toggle('active', !isRead);
-    $('noteDetailModePill')?.style.setProperty('--nd-mode-pos', isRead ? '0' : '1');
-    $('noteEditor')?.classList.toggle('is-monaco-edit', !isRead);
-    $('noteScroll')?.classList.toggle('is-monaco-edit', !isRead);
-    $('noteArticleInner')?.classList.toggle('is-monaco-edit', !isRead);
+    $('mNoteWysiwygBtn')?.classList.toggle('active', isWysiwyg);
+    $('mNoteEditBtn')?.classList.toggle('active', isMonaco);
+    const pillPos = isRead ? '0' : isWysiwyg ? '1' : '2';
+    $('noteDetailModePill')?.style.setProperty('--nd-mode-pos', pillPos);
+
+    $('noteEditor')?.classList.toggle('is-monaco-edit', isMonaco);
+    $('noteScroll')?.classList.toggle('is-monaco-edit', isMonaco);
+    $('noteArticleInner')?.classList.toggle('is-monaco-edit', isMonaco);
+    $('noteEditor')?.classList.toggle('is-wysiwyg-edit', isWysiwyg);
+    $('noteScroll')?.classList.toggle('is-wysiwyg-edit', isWysiwyg);
+    $('noteArticleInner')?.classList.toggle('is-wysiwyg-edit', isWysiwyg);
     $('notePreviewBox').classList.toggle('hidden', !isRead);
     $('noteEditorStage').classList.toggle('hidden', isRead);
+    $('noteWysiwygHost')?.classList.toggle('hidden', !isWysiwyg);
+    $('noteMonacoHost')?.classList.toggle('hidden', !isMonaco);
+
     if (isRead) {
       document.documentElement.classList.remove('is-monaco-kbd');
+      syncKbdBarFormatState(null);
       flushWebAutoSave();
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
@@ -4648,9 +4984,24 @@
       refreshNoteTocUi(activeMd);
       hydrateNoteImages($('notePreviewBox'));
       if (typeof broadcastWebCursor === 'function') broadcastWebCursor('viewing');
-    } else {
+    } else if (isWysiwyg) {
       renderNoteUploadStrip();
-      // 移动端点击「编辑模式」同步激活原生 iOS 粘贴桥接层焦点（位于 click 用户手势同步栈内），
+      if (document.activeElement === webMonaco.iosBridge) {
+        try { webMonaco.iosBridge.blur(); } catch {}
+      }
+      const desired = getActiveNoteContent();
+      void ensureWebWysiwyg().then((ctrl) => {
+        if (!ctrl || !isWebWysiwygActive()) return;
+        if (ctrl.getMarkdown() !== desired) ctrl.setMarkdown(desired);
+        syncKbdBarFormatState(ctrl.getFormatState());
+        renderWebWysiwygPeers();
+        if (window.innerWidth > 780) ctrl.focus();
+        if (typeof broadcastWebCursor === 'function') broadcastWebCursor('viewing');
+      });
+    } else {
+      syncKbdBarFormatState(null);
+      renderNoteUploadStrip();
+      // 移动端点击「源码编辑」同步激活原生 iOS 粘贴桥接层焦点（位于 click 用户手势同步栈内），
       // 确保用户切入编辑态后哪怕零预点、首次直接长按任意位置，也能 100% 唤起 iOS 原生 [粘贴] 菜单！
       if (isTouchMobileViewport() && !webMonaco.readOnly) {
         const host = $('noteMonacoHost');
@@ -4660,7 +5011,7 @@
         }
       }
       void ensureWebMonaco().then((ed) => {
-        if (!ed || state.noteReadMode) return;
+        if (!ed || state.noteReadMode || isWebWysiwygActive()) return;
         const desired = getActiveNoteContent();
         if (ed.getModel()?.getValue() !== desired) setActiveNoteContent(desired, false);
         ed.layout();
@@ -4693,7 +5044,7 @@
   function renderNoteGalleryCard(n) {
     const title = n.title || '无标题笔记';
     const hasImg = n.thumb_url && /^https?:\/\//i.test(n.thumb_url);
-    const rawBody = (n.content || n.desc || '').replace(/^#+\s*/gm, '').trim().slice(0, 180);
+    const rawBody = (n.content || n.desc || '').slice(0, 600).replace(/^#+\s*/gm, '').trim().slice(0, 180);
     const thumbInner = hasImg
       ? `<img src="${escHtml(n.thumb_url)}" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-img');this.remove();" />`
       : `<div class="ng-mini-t">${escHtml(title)}</div><div class="ng-mini-b">${escHtml(rawBody || '空白备忘录')}</div>`;
@@ -5236,7 +5587,7 @@
         <div class="note-card-t ${n.unread === 1 ? 'unread' : ''}">${escHtml(n.title || '无标题笔记')}</div>
         <div class="note-card-desc-row">
           ${thumb}
-          <div class="note-card-d">${escHtml((n.desc || n.content || '').replace(/\s+/g, ' ').slice(0, 110) || '空白内容')}</div>
+          <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 110) || '空白内容')}</div>
         </div>
         <div class="note-card-m">
           <span class="mono">${fmtDate(n.update_date)}</span>
@@ -5490,7 +5841,7 @@
         + trashed.map((n) => `
           <div class="note-card" data-trash-note="${escHtml(n.hash)}">
             <div class="note-card-t">${escHtml(n.title || '无标题笔记')}</div>
-            <div class="note-card-d">${escHtml((n.desc || n.content || '').replace(/\s+/g, ' ').slice(0, 100) || '空白内容')}</div>
+            <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 100) || '空白内容')}</div>
             <div class="note-card-m"><span class="mono">${fmtDate(n.update_date)}</span></div>
             <div class="trash-row-acts">
               <button type="button" class="r-btn primary sm" onclick="restoreTrashedNote('${escHtml(n.hash)}')">一键还原</button>
@@ -5511,7 +5862,7 @@
         const tHay = (state.noteTags.get(n.hash) || []).join(' ').toLowerCase();
         return (n.title || '').toLowerCase().includes(q)
           || (n.desc || '').toLowerCase().includes(q)
-          || (n.content || '').toLowerCase().includes(q)
+          || (n.content || '').slice(0, 200000).toLowerCase().includes(q)
           || tHay.includes(q);
       })
       .sort((a, b) => (b.update_date || 0) - (a.update_date || 0));
@@ -6238,12 +6589,13 @@
       bar.classList.add('hidden');
       bar.innerHTML = '';
       renderWebMonacoPeers();
+      renderWebWysiwygPeers();
       return;
     }
     const pills = peers.map((p) => {
       const isTyping = p.status === 'typing';
       const col = escHtml(p.color || '#34D399');
-      return `<button type="button" class="ncb-pill${isTyping ? ' is-typing' : ''}" style="--rc-peer-color:${col}" onclick="jumpWebCollabLine(${p.line})">` +
+      return `<button type="button" class="ncb-pill${isTyping ? ' is-typing' : ''}" style="--rc-peer-color:${col}" onclick="jumpWebCollabLine(${p.line}, ${Number(p.offset || 0)})">` +
         `<span class="ncb-sq" style="background:${col}"></span>` +
         `<span class="ncb-name">${escHtml(p.deviceName || '协作者')}</span>` +
         `<span class="ncb-line">L${p.line}</span>` +
@@ -6256,6 +6608,7 @@
     bar.innerHTML = pills + flashHtml;
     bar.classList.remove('hidden');
     renderWebMonacoPeers();
+    renderWebWysiwygPeers();
   }
 
   function showWebCollabFlash(line) {
@@ -6283,7 +6636,22 @@
 
     const model = webMonaco.editor?.getModel();
     const sel = webMonaco.editor?.getSelection();
-    if (model && sel) {
+    if (isWebWysiwygActive() && webWysiwyg.externalCursor) {
+      const curText = webCollab.yContent.toString();
+      const headOff = Math.max(0, Math.min(curText.length, Math.round(webWysiwyg.externalCursor.headOffset || 0)));
+      const anchorOff = Math.max(0, Math.min(curText.length, Math.round(webWysiwyg.externalCursor.anchorOffset ?? headOff)));
+      const lc = window.RacoonCollab.offsetToLineCol(curText, headOff);
+      line = lc.line;
+      column = lc.column;
+      try {
+        cursorRel = window.RacoonCollab.u8ToB64(
+          window.Y.encodeRelativePosition(window.Y.createRelativePositionFromTypeIndex(webCollab.yContent, headOff))
+        );
+        anchorRel = window.RacoonCollab.u8ToB64(
+          window.Y.encodeRelativePosition(window.Y.createRelativePositionFromTypeIndex(webCollab.yContent, anchorOff))
+        );
+      } catch {}
+    } else if (model && sel) {
       const headPos = sel.getPosition();
       const anchorPos = sel.getStartPosition().equals(headPos)
         ? sel.getEndPosition()
@@ -6326,9 +6694,18 @@
     }
   }
 
-  window.jumpWebCollabLine = function jumpWebCollabLine(line) {
+  window.jumpWebCollabLine = function jumpWebCollabLine(line, offset) {
     const targetLine = Math.max(1, Number(line || 1));
-    if (state.noteReadMode) setNoteMode(false);
+    if (isWebWysiwygActive() && webWysiwyg.ctrl) {
+      const md = webCollab.yContent ? webCollab.yContent.toString() : getActiveNoteContent();
+      const targetOff =
+        typeof offset === 'number' && !Number.isNaN(offset)
+          ? offset
+          : window.RacoonWysiwyg?.lineColToMdOffset?.(md, targetLine, 1) || 0;
+      webWysiwyg.ctrl.revealOffset(targetOff, $('noteWysiwygHost'));
+      return;
+    }
+    if (state.noteReadMode) setNoteMode('monaco');
     void ensureWebMonaco().then((ed) => {
       if (!ed) return;
       const model = ed.getModel();
@@ -6348,6 +6725,7 @@
     clearWebMonacoWidgets();
     clearWebMonacoFlashes();
     if (webMonaco.peerDecorations) webMonaco.peerDecorations.clear();
+    if (webWysiwyg.ctrl) webWysiwyg.ctrl.setCollabPeers([], '');
     if (webCollab.session) {
       webCollab.session.destroy();
       webCollab.session = null;
@@ -6363,7 +6741,16 @@
   }
 
   function startWebNoteCollab(note) {
-    if (!window.RacoonCollab || !window.Y || !state.authProof || !state.collabKey || !note?.hash) {
+    const contentLen = Math.max(Number(note?.__orig_bytes || 0), String(note?.content || '').length);
+    if (
+      !window.RacoonCollab ||
+      !window.Y ||
+      !state.authProof ||
+      !state.collabKey ||
+      !note?.hash ||
+      note.__overflowPending ||
+      contentLen > WEB_COLLAB_MAX_CHARS
+    ) {
       stopWebNoteCollab();
       return;
     }
@@ -6480,11 +6867,14 @@
           if (state.noteReadMode) {
             $('notePreviewBox').innerHTML = renderMarkdown(nextText);
             hydrateNoteImages($('notePreviewBox'));
+          } else if (webWysiwyg.ctrl) {
+            webWysiwyg.ctrl.applyRemoteMarkdown(nextText);
           }
           if (insertedRanges.length > 0) {
             showWebCollabFlash(window.RacoonCollab.offsetToLineCol(nextText, insertedRanges[0].offset).line);
           } else {
             renderWebMonacoPeers();
+            renderWebWysiwygPeers();
           }
         });
 
@@ -6563,7 +6953,10 @@
     webCollab.hash = hash;
     webCollab.session = session;
     webCollab.labelRefreshTimer = setInterval(() => {
-      if (webCollab.hash === hash && webCollab.peers.length > 0) renderWebMonacoPeers();
+      if (webCollab.hash === hash && webCollab.peers.length > 0) {
+        renderWebMonacoPeers();
+        renderWebWysiwygPeers();
+      }
     }, 3000);
     session.start();
   }
@@ -6576,8 +6969,9 @@
     $('noteEmptyState').classList.add('hidden');
     $('mobileBackBtn').style.display = window.innerWidth <= 780 ? 'inline-flex' : 'none';
     $('mNoteReadBtn')?.classList.toggle('active', state.noteReadMode);
-    $('mNoteEditBtn')?.classList.toggle('active', !state.noteReadMode);
-    $('noteDetailModePill')?.style.setProperty('--nd-mode-pos', state.noteReadMode ? '0' : '1');
+    $('mNoteWysiwygBtn')?.classList.toggle('active', isWebWysiwygActive());
+    $('mNoteEditBtn')?.classList.toggle('active', !state.noteReadMode && !isWebWysiwygActive());
+    $('noteDetailModePill')?.style.setProperty('--nd-mode-pos', state.noteReadMode ? '0' : isWebWysiwygActive() ? '1' : '2');
     $('noteTitleInp').value = n.title || '';
     $('noteDiffBtn')?.classList.toggle('hidden', !isConflictNoteTitle(n.title));
     $('noteMetaDate').textContent = fmtDate(n.update_date) || '刚刚';
@@ -6585,9 +6979,15 @@
     $('noteReadProgress').style.transform = 'scaleX(0)';
 
     if (n.__overflowPending) {
+      const estBytes = Number(n.__orig_bytes || 0);
+      if (!state.noteReadMode && (estBytes === 0 || estBytes > WEB_WYSIWYG_MAX_CHARS)) {
+        // Switch to fast Preview mode BEFORE downloading overflow blob from R2 so WYSIWYG/Monaco never freeze the main thread
+        setNoteMode('read');
+      }
+      const sizeLabel = estBytes > 0 ? `（${fmtByteHint(estBytes)}）` : '';
       $('noteMetaLen').textContent = 'R2 解密中…';
-      $('notePreviewBox').innerHTML = `<div class="r-alert warn">正在从 Cloudflare R2 加密桶按需解密超长笔记…</div>`;
-      setActiveNoteContent('正在从 R2 加密桶按需解密加载…', false);
+      $('notePreviewBox').innerHTML = `<div class="r-alert warn">正在从 Cloudflare R2 加密桶按需解密超长笔记${sizeLabel}…</div>`;
+      stopWebNoteCollab();
       setWebMonacoReadOnly(true);
       try {
         n = await resolveOverflowNote(n);
@@ -6602,6 +7002,11 @@
     }
 
     const content = n.content || '';
+    if (content.length > WEB_WYSIWYG_MAX_CHARS && isWebWysiwygActive()) {
+      setNoteMode('read');
+    } else if (content.length > WEB_MONACO_MOBILE_MAX_CHARS && !state.noteReadMode && isMobileView()) {
+      setNoteMode('read');
+    }
     $('noteTitleInp').value = n.title || '';
     renderActiveNoteTags();
     renderNoteUploadStrip();
@@ -6611,6 +7016,13 @@
     if (state.noteReadMode) {
       $('notePreviewBox').innerHTML = renderMarkdown(content);
       hydrateNoteImages($('notePreviewBox'));
+    } else if (isWebWysiwygActive()) {
+      void ensureWebWysiwyg().then((ctrl) => {
+        if (ctrl && state.activeNoteHash === hash && content.length <= WEB_WYSIWYG_MAX_CHARS) {
+          ctrl.setMarkdown(content);
+          renderWebWysiwygPeers();
+        }
+      });
     } else {
       void ensureWebMonaco().then((ed) => {
         if (ed && state.activeNoteHash === hash) {
@@ -6655,6 +7067,12 @@
   function flushWebAutoSave() {
     clearTimeout(webAutoSaveTimer);
     webAutoSaveTimer = null;
+    if (webWysiwyg.ctrl) {
+      const flushed = webWysiwyg.ctrl.flush();
+      if (typeof flushed === 'string') {
+        handleWebWysiwygLocalChange(flushed);
+      }
+    }
     if (webAutoSaveDirty) {
       webAutoSaveDirty = false;
       void saveActiveNote(true);
@@ -6716,25 +7134,34 @@
     const now = Date.now();
     const title = $('noteTitleInp').value.trim() || '无标题笔记';
     const content = getActiveNoteContent();
-    if (silent && title === (old.title || '无标题笔记') && content === (old.content || '')) {
+    const prevSyncedTitle = old.__syncedTitle !== undefined ? old.__syncedTitle : (old.title || '无标题笔记');
+    const prevSyncedContent = old.__syncedContent !== undefined ? old.__syncedContent : (old.content || '');
+    if (silent && title === prevSyncedTitle && content === prevSyncedContent) {
       return;
     }
-    const desc = content.replace(/\s+/g, ' ').slice(0, 120);
+    const desc = content.slice(0, 600).replace(/\s+/g, ' ').slice(0, 120);
     const activeCollabYjs = (webCollab.hash === old.hash && webCollab.ready && webCollab.session)
       ? (window.RacoonCollab?.exportDocStateB64?.(webCollab.session.doc) || '')
       : '';
-    const yjs_state_b64 = activeCollabYjs || (window.RacoonCollab?.advanceOfflineNoteYjsState?.(
-      old.yjs_state_b64 || '',
-      old.title || '',
-      old.content || '',
-      title,
-      content
-    ) || '');
+    const yjs_state_b64 = activeCollabYjs || (
+      content.length > WEB_COLLAB_MAX_CHARS
+        ? (old.yjs_state_b64 || '')
+        : (window.RacoonCollab?.advanceOfflineNoteYjsState?.(
+            old.yjs_state_b64 || '',
+            prevSyncedTitle,
+            prevSyncedContent,
+            title,
+            content
+          ) || '')
+    );
+    const nextThumbHash = extractFirstNoteImageHash(content);
+    const { __syncedContent: _dropSC, __syncedTitle: _dropST, ...cleanOld } = old;
     const updated = {
-      ...old,
+      ...cleanOld,
       title,
       content,
       desc,
+      thumb_hash: nextThumbHash,
       update_date: now,
       is_delete: false,
       ...(yjs_state_b64 ? { yjs_state_b64 } : {}),
@@ -7451,8 +7878,8 @@
   // ==================== DOMAIN MODULE CONTROLLERS (ios-keyboard.js + offline-sync.js + bookmarks + vault + whiteboard) ====================
   if (window.RacoonIosKeyboardFactory) {
     iosKeyboardCtrl = window.RacoonIosKeyboardFactory.createController({
-      $, state, webMonaco, isMobileView, closeModal,
-      setNoteMode: (isRead) => window.setNoteMode(isRead),
+      $, state, webMonaco, webWysiwyg, isMobileView, closeModal,
+      setNoteMode: (modeArg) => window.setNoteMode(modeArg),
       flushWebAutoSave: () => flushWebAutoSave(),
       triggerNoteImageUpload: () => window.triggerNoteImageUpload(),
       uploadAndInsertNoteImages: (files) => uploadAndInsertNoteImages(files),
@@ -7550,7 +7977,7 @@
       for (const n of state.notes.values()) {
         if (n.is_delete) continue;
         const title = n.title || '无标题笔记';
-        const snippet = (n.desc || n.content || '').replace(/\s+/g, ' ').slice(0, 120);
+        const snippet = (n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 120);
         const hay = `${title}\n${snippet}\n${(n.content || '').slice(0, 800)}`.toLowerCase();
         if (!q || hay.includes(q)) {
           out.push({ kind: 'note', id: n.hash, title, sub: snippet || fmtDate(n.update_date), score: (title.toLowerCase().includes(q) ? 10 : 1), ts: Number(n.update_date || 0) });

@@ -27,7 +27,7 @@ pub const EVENT_SYNC_SIGNAL_PUSH: &str = "CLOUD_SYNC_SIGNAL_PUSH";
 pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.37.0";
+pub const BUNDLED_CLOUD_VERSION: &str = "2.38.0";
 
 fn default_warn_pct() -> u8 {
     20
@@ -117,6 +117,11 @@ pub struct CloudSyncStoredConfig {
     pub sync_cursors: HashMap<String, u64>,
     pub sync_fingerprints: HashMap<String, String>,
     pub uploaded_assets: HashSet<String>,
+    /// Tracks the latest R2 overflow blob SHA-256 per `entity_type:entity_id` so edits can
+    /// report `replaced_overflow_hash` and let the Worker immediately reclaim superseded 20MB blobs.
+    pub overflow_hashes: HashMap<String, String>,
+    /// Version marker indicating whether this client has backfilled `sync_asset_refs` on the Worker.
+    pub asset_refs_backfilled_version: u32,
     /// Tracks whether Vault items have caught up with `last_sync_rev` (deferred when Vault is locked)
     pub vault_sync_rev: u64,
 

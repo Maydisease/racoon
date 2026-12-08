@@ -46,7 +46,7 @@
       </div>
 
       <div class="endpoint-box">
-        <span class="endpoint-label">专属 Web 与手机端同步节点地址（浏览器打开即可用）</span>
+        <span class="endpoint-label">专属 Web / 手机端访问地址</span>
         <div class="endpoint-url">{{ status!.endpoint_url }}</div>
       </div>
 
@@ -58,30 +58,30 @@
         <div class="meta-item">
           <span class="meta-k">存储模式</span>
           <span class="meta-v">
-            {{ status!.r2_enabled ? 'D1 数据库 + R2 附件桶（完整版）' : '纯 D1 数据库（轻量版）' }}
+            {{ status!.r2_enabled ? '数据库 + 附件存储（完整版）' : '仅数据库（轻量版）' }}
           </span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">Worker 服务 / 版本</span>
+          <span class="meta-k">服务版本</span>
           <span class="meta-v mono">{{ status!.worker_name }} · v{{ status!.deployed_version || '1.0.0' }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">最近部署时间</span>
+          <span class="meta-k">最近部署</span>
           <span class="meta-v">{{ formatTime(status!.last_deployed_at) }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">管理令牌状态</span>
+          <span class="meta-k">管理令牌</span>
           <span class="meta-v">
             @if (status!.has_saved_token) {
               已加密保存（<span class="mono">{{ status!.saved_token_hint }}</span>）
             } @else {
-              未保存（用完即焚，更安全）
+              未保存（用完即焚）
             }
           </span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">同步安全模型</span>
-          <span class="meta-v">端到端零知识加密（PBKDF2 + AES-256-GCM）</span>
+          <span class="meta-k">加密方式</span>
+          <span class="meta-v">本地端到端加密</span>
         </div>
       </div>
 
@@ -181,13 +181,13 @@
       </div>
     </div>
 
-    <!-- ==================== 卡片 2 - 端到端加密双向同步 ==================== -->
+    <!-- ==================== 卡片 2 - 多端加密同步 ==================== -->
     <div class="cs-card sync-card">
       <div class="card-head-row">
         <div>
-          <div class="card-title">端到端加密双向同步</div>
+          <div class="card-title">多端加密同步</div>
           <div class="card-sub">
-            将本地笔记、书签、加密图片（R2）与密码库（解锁状态下）增量加密同步到你的 Cloudflare 节点，并在 Web / 手机端纯内存解密读写。
+            笔记、图片、书签与密码库在本地加密后自动同步，可在 Web 和手机端随时读写。
           </div>
         </div>
         @if (status!.sync_initialized) {
@@ -197,7 +197,7 @@
             [disabled]="syncing || !!quota?.stop_loss_active"
             (click)="runSyncNow()"
           >
-            {{ syncing ? '正在加密同步…' : '立即双向同步' }}
+            {{ syncing ? '同步中…' : '立即同步' }}
           </button>
         }
       </div>
@@ -205,7 +205,7 @@
       @if (!status!.sync_initialized) {
         <div class="sync-setup-box">
           <div class="ssb-desc">
-            首次使用请设置一枚<strong>云同步主密码</strong>（如果云端已在另一台 Mac 初始化过，输入同一枚主密码即可解锁关联）。该密码绝不上传 Cloudflare，浏览器/手机端访问 Web 版时也用同一密码在内存解密。
+            设置一枚<strong>云同步主密码</strong>（多台设备使用同一密码即可互通）。密码仅保存在本机，不会上传云端。
           </div>
           <div class="ssb-inputs">
             <div class="pwd-wrap">
@@ -234,7 +234,7 @@
               [disabled]="settingUpSync || syncPassInput.trim().length < 6"
               (click)="setupSyncEncryption()"
             >
-              {{ settingUpSync ? '正在派生密钥并初始化…' : '启用端到端加密同步' }}
+              {{ settingUpSync ? '正在初始化…' : '开启加密同步' }}
             </button>
           </div>
           @if (syncSetupError) {
@@ -245,11 +245,11 @@
         <div class="sync-status-strip">
           <div class="ss-item">
             <span class="ss-k">加密状态</span>
-            <span class="ss-v ok-text">已就绪（零知识 E2EE）</span>
+            <span class="ss-v ok-text">已开启</span>
           </div>
           <div class="ss-item">
-            <span class="ss-k">云端版本号</span>
-            <span class="ss-v mono">rev #{{ status!.last_sync_rev }}</span>
+            <span class="ss-k">同步版本</span>
+            <span class="ss-v mono">#{{ status!.last_sync_rev }}</span>
           </div>
           <div class="ss-item">
             <span class="ss-k">最近同步</span>
@@ -257,7 +257,7 @@
           </div>
         </div>
 
-        <!-- 后台自动增量同步开关（自定义胶囊拨动） -->
+        <!-- 后台自动同步开关 -->
         <div class="auto-sync-bar">
           <button
             type="button"
@@ -272,17 +272,17 @@
             </span>
             <div class="asb-text">
               <div class="asb-title">
-                后台自动增量同步
+                后台自动同步
                 @if (!status!.auto_sync_enabled) {
-                  <span class="badge neutral sm">已关闭 · 纯本地离线</span>
+                  <span class="badge neutral sm">已关闭</span>
                 } @else if (status!.auto_sync_paused_reason) {
-                  <span class="badge warn sm">异常已自动暂停</span>
+                  <span class="badge warn sm">已暂停</span>
                 } @else {
-                  <span class="badge ok sm">守护中</span>
+                  <span class="badge ok sm">运行中</span>
                 }
               </div>
               <div class="asb-desc">
-                编辑防抖 8 秒自动增量推送；每 2 分钟零写入探活拉取远端变更；断网指数退避，云端关闭或超止损线自动熔断休眠，绝不影响本地离线使用。
+                编辑后自动上传，定时拉取云端更新；断网或暂停时不影响本地使用。
               </div>
             </div>
           </button>
@@ -367,11 +367,11 @@
           </div>
         } @else if (status!.consecutive_failures > 0 && status!.auto_sync_enabled) {
           <div class="callout warn">
-            临时网络或代理异常（第 {{ status!.consecutive_failures }}/5 次），后台已启用指数退避保护
+            网络暂时异常（第 {{ status!.consecutive_failures }}/5 次）
             @if (status!.next_retry_in_secs) {
-              ，将在约 {{ status!.next_retry_in_secs }} 秒后静默重试
+              ，约 {{ status!.next_retry_in_secs }} 秒后自动重试
             }
-            ；本地编辑完全不受影响。
+            ，不影响本地编辑。
           </div>
         }
 
@@ -413,28 +413,28 @@
       }
     </div>
 
-    <!-- ==================== 卡片 3 - Cloudflare 免费额度进度条与止损熔断 ==================== -->
+    <!-- ==================== 卡片 3 - 免费额度与止损保护 ==================== -->
     <div class="cs-card quota-card">
       <div class="card-head-row">
         <div class="card-head-text">
           <div class="card-title">
-            Cloudflare 免费额度护盾与止损熔断
+            免费额度与止损保护
             @if (quota) {
               @if (quota.stop_loss_active) {
-                <span class="badge danger-b">已熔断止损</span>
+                <span class="badge danger-b">已自动暂停</span>
               } @else if (quota.warn_active) {
                 <span class="badge warn">已达预警线</span>
               } @else {
-                <span class="badge ok">安全 · 0 费用</span>
+                <span class="badge ok">安全 · 免费</span>
               }
             }
           </div>
           <div class="card-sub">
-            Cloudflare 免费额度超限后会按量计费。开启止损熔断后，任意指标达到设定百分比，Worker 边缘会直接拦截写入与同步（HTTP 429），严防产生费用。
+            免费额度超限可能产生费用。开启保护后，任意指标触达止损线即自动暂停同步，避免扣费。
           </div>
         </div>
         <button type="button" class="btn sm head-action-btn" [disabled]="quotaLoading" (click)="refreshQuota()">
-          {{ quotaLoading ? '刷新中…' : '刷新实时用量' }}
+          {{ quotaLoading ? '刷新中…' : '刷新用量' }}
         </button>
       </div>
 
@@ -445,15 +445,15 @@
       @if (quota) {
         @if (quota.stop_loss_active) {
           <div class="callout error">
-            ⛔ 已触发止损熔断（阈值 {{ quota.policy.stop_pct }}%）：
+            ⛔ 已触达止损线（{{ quota.policy.stop_pct }}%）：
             @for (tm of quota.tripped_metrics; track tm.id) {
               <strong>{{ tm.label }} ({{ tm.pct }}%)</strong>
             }
-            已达到止损线，Cloudflare Worker 已自动暂停所有同步操作，等待 UTC 周期重置或调高阈值后恢复。
+            ，已自动暂停同步，等待周期重置或调高阈值后恢复。
           </div>
         } @else if (quota.warn_active) {
           <div class="callout warn">
-            ⚠️ 当前最高免费额度占用已达 <strong>{{ quota.max_pct }}%</strong>（已超过 {{ quota.policy.warn_pct }}% 预警线，距离 {{ quota.policy.stop_pct }}% 硬熔断还有缓冲空间）。
+            ⚠️ 当前最高免费额度占用已达 <strong>{{ quota.max_pct }}%</strong>（已超 {{ quota.policy.warn_pct }}% 预警线）。
           </div>
         }
 
@@ -504,8 +504,8 @@
         <div class="quota-legend">
           <span><i class="leg-dot ok"></i> 安全区 (0–{{ warnPctInput }}%)</span>
           <span><i class="leg-dot warn"></i> 预警区 ({{ warnPctInput }}–{{ stopPctInput }}%)</span>
-          <span><i class="leg-dot stop"></i> 熔断禁行区 ({{ stopPctInput }}–100%)</span>
-          <span class="mono" style="margin-left:auto;">UTC {{ quota.day_utc }} · {{ quota.record_count }} 条密文 / {{ quota.asset_count }} 个附件</span>
+          <span><i class="leg-dot stop"></i> 暂停区 ({{ stopPctInput }}–100%)</span>
+          <span class="mono" style="margin-left:auto;">{{ quota.day_utc }} · {{ quota.record_count }} 条记录 / {{ quota.asset_count }} 个附件</span>
         </div>
 
         <!-- 全自研阈值配置区（零原生 range / checkbox） -->
@@ -540,7 +540,7 @@
 
               <div class="rh-item">
                 <span class="rh-dot stop"></span>
-                <span class="rh-name">硬熔断止损线</span>
+                <span class="rh-name">自动暂停线</span>
                 <div class="stepper-ctrl">
                   <button type="button" class="st-btn" (click)="nudgeQuota('stop', -5)" title="-5%">−</button>
                   <span class="st-val mono red-txt">{{ stopPctInput }}%</span>
@@ -623,7 +623,7 @@
                 <span class="pill-knob"></span>
               </span>
               <span class="switch-text">
-                达到止损线时由 Cloudflare Worker 边缘硬熔断（返回 HTTP 429 暂停同步，确保绝不收费）
+                达到止损线时自动暂停同步，避免产生费用
               </span>
             </button>
 
@@ -633,7 +633,7 @@
               [disabled]="savingQuotaPolicy"
               (click)="saveQuotaPolicy()"
             >
-              {{ savingQuotaPolicy ? '保存中…' : (isQuotaPolicyDirty ? '保存止损策略 *' : '保存止损策略') }}
+              {{ savingQuotaPolicy ? '保存中…' : (isQuotaPolicyDirty ? '保存策略 *' : '保存策略') }}
             </button>
           </div>
 
@@ -644,28 +644,28 @@
       }
     </div>
 
-    <!-- ==================== 设备双向证书（mTLS 零信任门禁） ==================== -->
+    <!-- ==================== 设备安全证书（零信任门禁） ==================== -->
     @if (status?.sync_initialized) {
       <div class="cs-card mtls-card">
         <div class="card-head-row">
           <div class="card-head-text">
             <div class="card-title">
-              <span>设备双向证书（mTLS）</span>
+              <span>设备安全证书</span>
               @if (mtlsState?.strict_mode) {
-                <span class="badge ok">严格门禁已开启</span>
+                <span class="badge ok">严格门禁</span>
               } @else if (mtlsState?.hostname_mtls_enabled) {
-                <span class="badge warn">兼容观察模式</span>
+                <span class="badge warn">兼容模式</span>
               } @else {
                 <span class="badge neutral">未启用</span>
               }
               @if (mtlsState?.current_mtls?.verified) {
-                <span class="badge ok">本机握手已验证 ✓</span>
+                <span class="badge ok">本机已验证 ✓</span>
               } @else if (mtlsState?.has_desktop_cert) {
-                <span class="badge neutral">Mac 本机已持证</span>
+                <span class="badge neutral">本机已持证</span>
               }
             </div>
             <div class="card-sub">
-              为每台设备独立签发 ECDSA P-256 客户端证书（存入 iOS 系统钥匙串，清缓存永久不变），通过 Cloudflare 边缘 TLS 握手强验真身份并支持单设备一键吊销。
+              为每台设备签发独立凭证，未授权设备无法访问，支持随时吊销。
             </div>
           </div>
 
@@ -675,7 +675,7 @@
             [disabled]="mtlsLoading"
             (click)="refreshMtlsState()"
           >
-            {{ mtlsLoading ? '刷新中…' : '刷新状态' }}
+            {{ mtlsLoading ? '刷新中…' : '刷新' }}
           </button>
         </div>
 
@@ -689,7 +689,7 @@
                 style="margin-top:8px;"
                 (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
               >
-                前往 Cloudflare 重新生成含 SSL 权限的令牌 ↗
+                前往 Cloudflare 补充证书权限 ↗
               </button>
             } @else if (mtlsBlockedByStrictSelf) {
               <button
@@ -699,7 +699,7 @@
                 [disabled]="mtlsTogglingStrict"
                 (click)="disableStrictModeRecovery()"
               >
-                {{ mtlsTogglingStrict ? '正在关闭严格门禁…' : '临时关闭严格门禁（以便重新签发 Mac 证书）' }}
+                {{ mtlsTogglingStrict ? '正在关闭…' : '临时关闭严格门禁以重签本机证书' }}
               </button>
             }
           </div>
@@ -714,13 +714,13 @@
             <div class="msb-info">
               <div class="msb-title">
                 @if (!mtlsState.hostname_mtls_enabled) {
-                  第一步：为域名 {{ mtlsState.custom_domain || status?.endpoint_url }} 开启 Cloudflare mTLS
+                  开启设备证书保护
                 } @else {
-                  为当前 Mac 桌面端签发专属客户端证书
+                  为当前 Mac 签发证书
                 }
               </div>
               <div class="msb-desc">
-                私钥在本地生成绝不上传，仅发送 CSR 由你的 Cloudflare 托管 CA 签发（免费版支持 100 张设备证书）。
+                密钥仅在本机生成不上传，免费版最多支持 100 台设备。
               </div>
             </div>
             <button
@@ -732,9 +732,9 @@
               @if (mtlsEnabling || mtlsIssuingDesktop) {
                 处理中…
               } @else if (!mtlsState.hostname_mtls_enabled) {
-                一键开启并签发 Mac 证书
+                一键开启并签发
               } @else {
-                签发 Mac 本机证书
+                签发本机证书
               }
             </button>
           </div>
@@ -749,18 +749,18 @@
               style="margin-top:8px;"
               (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
             >
-              前往 Cloudflare 补充 SSL 权限 ↗
+              前往 Cloudflare 补充权限 ↗
             </button>
           </div>
         }
 
-        <!-- 签发新设备证书表单（二维码 + 6 位一次性提取码） -->
+        <!-- 添加新设备表单 -->
         <div class="mtls-issue-box">
-          <div class="mib-head">签发新设备证书（手机扫码安装 .mobileconfig）</div>
+          <div class="mib-head">添加新设备</div>
           <div class="mib-row">
             <input
               class="cs-input mib-name"
-              placeholder="设备备注名，例如 iPhone-主力机"
+              placeholder="设备名称，例如 iPhone 主力机"
               [(ngModel)]="mtlsDeviceLabel"
               (keydown.enter)="issueDeviceMtlsCert()"
             />
@@ -775,7 +775,7 @@
               [disabled]="mtlsIssuingDevice || !mtlsDeviceLabel.trim()"
               (click)="issueDeviceMtlsCert()"
             >
-              {{ mtlsIssuingDevice ? '签发中…' : '生成二维码与提取码' }}
+              {{ mtlsIssuingDevice ? '生成中…' : '生成配对码' }}
             </button>
           </div>
 
@@ -783,7 +783,7 @@
             <div class="mtls-qr-panel">
               <div class="mqp-left">
                 @if (mtlsQrDataUrl) {
-                  <img class="mqp-qr" [src]="mtlsQrDataUrl" alt="mTLS 领证二维码" />
+                  <img class="mqp-qr" [src]="mtlsQrDataUrl" alt="设备配对二维码" />
                 }
                 <div class="mqp-ttl" [class.expired]="mtlsClaimRemainSec <= 0">
                   @if (mtlsClaimRemainSec > 0) {
@@ -814,20 +814,20 @@
                 </div>
 
                 <div class="mqp-steps">
-                  <div>1. iPhone 相机扫码并用 Safari 打开</div>
-                  <div>2. 输入上方 6 位提取码下载 `.mobileconfig` 描述文件</div>
-                  <div>3. 前往「设置 → 已下载描述文件」输入锁屏密码完成安装</div>
+                  <div>1. 用手机相机扫码，在 Safari 中打开</div>
+                  <div>2. 输入上方 6 位提取码下载配置描述文件</div>
+                  <div>3. 前往手机「设置 → 已下载描述文件」完成安装</div>
                 </div>
               </div>
             </div>
           }
         </div>
 
-        <!-- 已签发证书列表 -->
+        <!-- 已授权设备列表 -->
         @if (mtlsState && mtlsState.certs.length > 0) {
           <div class="mtls-cert-list">
             <div class="mcl-head">
-              <span>已签发设备证书（生效 {{ mtlsActiveCertCount }} / 共 {{ mtlsState.certs.length }} 张，免费上限 100 张）</span>
+              <span>已授权设备 · {{ mtlsActiveCerts.length }} <span class="mcl-quota">/ 100</span></span>
               @if (mtlsState.has_desktop_cert) {
                 <button
                   type="button"
@@ -835,42 +835,31 @@
                   [disabled]="mtlsIssuingDesktop"
                   (click)="issueDesktopMtlsCert()"
                 >
-                  {{ mtlsIssuingDesktop ? '轮换中…' : '轮换本机 Mac 证书' }}
+                  {{ mtlsIssuingDesktop ? '更换中…' : '更换本机证书' }}
                 </button>
               }
             </div>
 
-            @for (cert of mtlsState.certs; track cert.serial) {
-              <div class="mcl-row" [class.revoked]="cert.revoked">
-                <div class="mcl-ico" [class]="'st-' + certUsageState(cert)" [title]="certUsageLabel(cert)" aria-hidden="true">
-                  @if (certUsageState(cert) === 'online' || certUsageState(cert) === 'verified') {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
-                      <path d="m9 12 2 2 4-4"/>
-                    </svg>
-                  } @else if (certUsageState(cert) === 'claimed') {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
-                      <path d="M12 8v5m0 0-2-2m2 2 2-2"/>
-                    </svg>
-                  } @else if (certUsageState(cert) === 'revoked') {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
-                      <path d="m9.5 9.5 5 5m0-5-5 5"/>
+            @for (cert of mtlsActiveCerts; track cert.serial) {
+              <div class="mcl-row" [class.is-self]="cert.serial === mtlsState.desktop_cert_serial" [title]="certDetailTooltip(cert)">
+                <div class="mcl-ico" [class]="'st-' + certUsageState(cert)" aria-hidden="true">
+                  @if (cert.kind === 'desktop') {
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="12" rx="2"/>
+                      <path d="M2 20h20"/>
                     </svg>
                   } @else {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2.5 2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+                      <path d="M11 18h2"/>
                     </svg>
                   }
+                  <span class="mcl-dot" [class]="'st-' + certUsageState(cert)"></span>
                 </div>
 
                 <div class="mcl-main">
                   <div class="mcl-title-line">
                     <span class="mcl-name">{{ cert.label }}</span>
-                    <span class="badge sm" [class.ok]="cert.kind === 'desktop'" [class.neutral]="cert.kind !== 'desktop'">
-                      {{ cert.kind === 'desktop' ? 'Mac 桌面端' : '移动 / Web 端' }}
-                    </span>
                     @if (cert.serial === mtlsState.desktop_cert_serial) {
                       <span class="badge ok sm">本机</span>
                     }
@@ -879,32 +868,89 @@
                       [class.ok]="certUsageState(cert) === 'online' || certUsageState(cert) === 'verified'"
                       [class.warn]="certUsageState(cert) === 'claimed'"
                       [class.neutral]="certUsageState(cert) === 'unused'"
-                      [class.danger-b]="certUsageState(cert) === 'revoked'"
                     >
                       {{ certUsageLabel(cert) }}
                     </span>
                   </div>
-                  <div class="mcl-meta mono">
-                    <span>序列号 {{ shortSerial(cert.serial) }}</span>
-                    <span>· 到期 {{ formatTime(cert.expires_at) }}</span>
+                  <div class="mcl-meta">
                     @if (cert.last_seen_at) {
-                      <span>· 最近活跃 {{ formatTime(cert.last_seen_at) }}{{ cert.last_ip ? ' (' + cert.last_ip + ')' : '' }}</span>
+                      <span>最近活跃 {{ formatShortDateTime(cert.last_seen_at) }}</span>
                     } @else if (cert.claimed_at) {
-                      <span>· 领取于 {{ formatTime(cert.claimed_at) }}</span>
+                      <span>领取于 {{ formatShortDateTime(cert.claimed_at) }}</span>
+                    } @else {
+                      <span>等待设备安装</span>
                     }
+                    <span class="mcl-sep">·</span>
+                    <span>有效期至 {{ formatDateOnly(cert.expires_at) }}</span>
                   </div>
                 </div>
 
-                @if (!cert.revoked) {
-                  <div class="mcl-acts">
-                    <button
-                      type="button"
-                      class="btn ghost sm"
-                      [class.danger-ghost]="isSelfMtlsCert(cert)"
-                      (click)="openRevokeMtlsModal(cert)"
+                <div class="mcl-acts">
+                  <button
+                    type="button"
+                    class="btn ghost sm"
+                    [class.danger-ghost]="isSelfMtlsCert(cert)"
+                    (click)="openRevokeMtlsModal(cert)"
+                  >
+                    吊销
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- 已吊销证书折叠区 -->
+            @if (mtlsRevokedCerts.length > 0) {
+              <div class="mcl-revoked-section">
+                <button
+                  type="button"
+                  class="mcl-revoked-toggle"
+                  [attr.aria-expanded]="mtlsShowRevoked"
+                  (click)="mtlsShowRevoked = !mtlsShowRevoked"
+                >
+                  <span class="mrt-left">
+                    <svg
+                      class="mrt-chev"
+                      [class.open]="mtlsShowRevoked"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
                     >
-                      吊销
-                    </button>
+                      <path d="M6 4l4 4-4 4"/>
+                    </svg>
+                    <span>已吊销记录（{{ mtlsRevokedCerts.length }}）</span>
+                  </span>
+                  <span class="mrt-hint">{{ mtlsShowRevoked ? '收起' : '展开' }}</span>
+                </button>
+
+                @if (mtlsShowRevoked) {
+                  <div class="mcl-revoked-list">
+                    @for (cert of mtlsRevokedCerts; track cert.serial) {
+                      <div class="mcl-row revoked" [title]="certDetailTooltip(cert)">
+                        <div class="mcl-ico st-revoked" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/>
+                            <path d="m9.5 9.5 5 5m0-5-5 5"/>
+                          </svg>
+                        </div>
+                        <div class="mcl-main">
+                          <div class="mcl-title-line">
+                            <span class="mcl-name">{{ cert.label }}</span>
+                            <span class="badge danger-b sm">已吊销</span>
+                          </div>
+                          <div class="mcl-meta">
+                            <span>有效期至 {{ formatDateOnly(cert.expires_at) }}</span>
+                            @if (cert.last_seen_at) {
+                              <span class="mcl-sep">·</span>
+                              <span>最后活跃 {{ formatShortDateTime(cert.last_seen_at) }}</span>
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    }
                   </div>
                 }
               </div>
@@ -927,31 +973,31 @@
                 <span class="pill-knob"></span>
               </span>
               <span class="switch-text">
-                <strong>严格门禁模式（仅允许持有效客户端证书的设备访问）</strong><br />
-                建议先确认 Mac 和手机端在「在线客户端」列表里均显示「mTLS 已认证」后再开启；开启后未装证书的人连登录页都无法打开（一次性领证链接不受影响）。
+                <strong>严格门禁模式</strong><br />
+                开启后仅已装证书的设备可访问云端（请先确认本机和手机均显示「已验证」）。
               </span>
             </button>
           </div>
         }
       </div>
 
-      <!-- ==================== 云端 R2 与本地孤儿附件清理（零误删保护） ==================== -->
+      <!-- ==================== 云端与本地空间清理 ==================== -->
       @if (status?.r2_enabled) {
         <div class="cs-card">
           <div class="card-head-row">
             <div class="card-head-text">
               <div class="card-title">
-                <span>云端 R2 与本地孤儿附件清理</span>
+                <span>云端与本地空间清理</span>
                 @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
                   <span class="badge warn">可释放 {{ formatGcBytes(r2GcPendingBytes) }}</span>
                 } @else if (r2GcReport && !r2GcReport.dry_run && r2GcTotalDeletedCount > 0) {
                   <span class="badge ok">已释放 {{ formatGcBytes(r2GcTotalFreedBytes) }}</span>
                 } @else if (r2GcReport && r2GcPendingCount === 0 && r2GcReport.orphan_count === 0 && r2GcReport.local_orphan_count === 0) {
-                  <span class="badge ok">无孤儿附件</span>
+                  <span class="badge ok">空间干净</span>
                 }
               </div>
               <div class="card-sub">
-                交叉核验云端 D1 与本地全部活跃笔记、白板、白板快照及大文档溢出引用，自动跳过最近 10 分钟内的新对象，安全回收云端 R2 免费额度及 Mac 本地未引用白板图片缓存。
+                扫描并回收云端过期附件与本地未引用缓存（自动跳过 10 分钟内新文件）。
               </div>
             </div>
 
@@ -962,7 +1008,7 @@
                 [disabled]="r2GcBusy"
                 (click)="runR2OrphanGc(true)"
               >
-                {{ r2GcBusy ? '扫描中…' : '扫描未引用附件' }}
+                {{ r2GcBusy ? '扫描中…' : '扫描空间' }}
               </button>
               @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
                 <button
@@ -988,8 +1034,44 @@
             <span class="pill-switch" [class.on]="r2GcIncludeLocal">
               <span class="pill-knob"></span>
             </span>
-            <span class="switch-text">同时清理 Mac 本地未引用白板图片缓存</span>
+            <span class="switch-text">同时清理本地未引用白板缓存</span>
           </button>
+
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="r2GcIncludeZombieNoteImages"
+            class="switch-row"
+            [disabled]="r2GcBusy"
+            (click)="toggleR2GcZombieNoteImages()"
+          >
+            <span class="pill-switch" [class.on]="r2GcIncludeZombieNoteImages">
+              <span class="pill-knob"></span>
+            </span>
+            <span class="switch-text">同时清理笔记正文未引用的残留图片</span>
+          </button>
+
+          @if (quota?.r2_auto_gc; as agc) {
+            <div class="callout" [class.ok]="agc.coverage_complete" [class.warn]="!agc.coverage_complete" style="margin-top:8px;">
+              @if (agc.coverage_complete) {
+                <div>
+                  <strong>云端每日自动清理已开启</strong> · 追踪 {{ agc.tracked_entities }} 条记录 / {{ agc.total_refs }} 个引用
+                </div>
+              } @else {
+                <div>
+                  <strong>云端每日自动清理待激活</strong> · 剩余 {{ agc.uncovered_count }} 条待补齐索引，同步一次即生效
+                </div>
+              }
+              @if (agc.last_run_at > 0) {
+                <div class="mono" style="margin-top:4px;font-size:11.2px;opacity:0.82;">
+                  上次清理 {{ formatGcTime(agc.last_run_at) }} · 回收 {{ agc.last_deleted }} 个（{{ formatGcBytes(agc.last_freed_bytes) }}）
+                  @if ((quota?.r2_snapshots_count || 0) > 0) {
+                    · 快照 {{ quota?.r2_snapshots_count }} 份（{{ formatGcBytes(quota?.r2_snapshots_bytes || 0) }}）
+                  }
+                </div>
+              }
+            </div>
+          }
 
           @if (r2GcError) {
             <div class="callout error">{{ r2GcError }}</div>
@@ -1015,7 +1097,63 @@
                   · 10分钟宽限保护 {{ r2GcReport.skipped_recent_count }}
                 }
               </div>
+              @if ((r2GcReport.snapshots_count || 0) > 0 || (r2GcReport.index_r2_bytes || 0) > 0) {
+                <div class="mono" style="margin-top:4px;font-size:11.5px;opacity:0.82;">
+                  云端快照（_snapshots/，未计入附件索引）：{{ r2GcReport.snapshots_count || 0 }} 份（{{ formatGcBytes(r2GcReport.snapshots_bytes || 0) }}）
+                  @if ((r2GcReport.index_r2_bytes || 0) > 0) {
+                    · 额度面板索引：{{ formatGcBytes(r2GcReport.index_r2_bytes || 0) }}
+                    @if (r2IndexDriftBytes > 1024 * 1024 || r2IndexDriftBytes < -1024 * 1024) {
+                      （与 R2 真实桶偏差 {{ r2IndexDriftBytes > 0 ? '+' : '-' }}{{ formatGcBytes(r2IndexDriftBytes > 0 ? r2IndexDriftBytes : -r2IndexDriftBytes) }}）
+                    }
+                  }
+                </div>
+              }
             </div>
+
+            @if (r2GcReport.breakdown && r2GcReport.breakdown.length > 0) {
+              <div class="r2-diag-box">
+                <div class="r2-diag-head">
+                  <span>R2 真实桶容量构成（{{ r2GcReport.total_r2_objects }} 个对象 · {{ formatGcBytes(r2GcReport.total_r2_bytes) }}）</span>
+                </div>
+                <div class="r2-diag-list">
+                  @for (cat of r2GcReport.breakdown; track cat.key) {
+                    <div class="r2-diag-row">
+                      <div class="r2-diag-top">
+                        <span class="r2-diag-lbl">
+                          <span class="r2-diag-dot" [class.is-orphan]="cat.tone === 'orphan'" [class.is-warn]="cat.tone === 'warn'"></span>
+                          {{ cat.label }}
+                        </span>
+                        <span class="mono r2-diag-val">
+                          {{ cat.count }} 个 · {{ formatGcBytes(cat.bytes) }}（{{ formatGcPct(cat.bytes, r2GcReport.total_r2_bytes) }}）
+                        </span>
+                      </div>
+                      <div class="r2-diag-track">
+                        <div
+                          class="r2-diag-fill"
+                          [class.is-orphan]="cat.tone === 'orphan'"
+                          [class.is-warn]="cat.tone === 'warn'"
+                          [style.width]="formatGcPct(cat.bytes, r2GcReport.total_r2_bytes)"
+                        ></div>
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                @if (r2GcReport.top_objects && r2GcReport.top_objects.length > 0) {
+                  <div class="r2-diag-subhead">体积最大的前 {{ r2GcReport.top_objects.length }} 个 R2 对象</div>
+                  <div class="r2-top-list">
+                    @for (obj of r2GcReport.top_objects; track obj.sha256) {
+                      <div class="r2-top-row">
+                        <span class="r2-top-size mono">{{ formatGcBytes(obj.size) }}</span>
+                        <span class="r2-top-tag" [class.is-orphan]="obj.is_orphan">{{ obj.category }}</span>
+                        <span class="r2-top-detail" [title]="obj.detail + ' (' + obj.sha256 + ')'">{{ obj.detail }}</span>
+                        <span class="r2-top-time mono">{{ formatGcTime(obj.uploaded_ms) }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
           }
         </div>
       }

@@ -13,6 +13,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
 import type { RacoonImageHandlers, WysiwygSearchRange } from './types';
+import { RacoonCollabExtension } from './wysiwyg-collab';
 
 const lowlight = createLowlight(common);
 lowlight.registerAlias({
@@ -773,5 +774,6 @@ export function createRacoonTipTapExtensions(opts: CreateRacoonExtensionsOptions
     RawMarkdownBlock,
     SearchHighlightExtension,
     BlockDragAnimExtension,
+    RacoonCollabExtension,
   ];
 }

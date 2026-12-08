@@ -22,13 +22,22 @@ import { open as openExternal } from '@tauri-apps/api/shell';
 import { MenuDataItem } from '../../../../share/components/contextMenu/contextMenu.component';
 import { GlassPopoverAnchorRect } from '../../../../share/components/glassConfirmPopover/glass-confirm-popover.component';
 import {
+  applyRemoteMarkdownPatch,
+  buildMdPmOffsetMap,
   createRacoonTipTapExtensions,
   extractTocFromPmJson,
   markdownToPmJson,
+  mdOffsetToPmPos,
+  MdPmOffsetMap,
   pmJsonToMarkdown,
   PmJsonNode,
+  pmPosToMdOffset,
   RacoonImageAssetInfo,
   SEARCH_HIGHLIGHT_KEY,
+  threeWayMergeMarkdown,
+  WYSIWYG_COLLAB_KEY,
+  WYSIWYG_REMOTE_PATCH_META,
+  WysiwygPeerCursor,
 } from '../../../../share/markdown-ast';
 import { db, FileItem, NoteItem } from '../../../../share/services/db.service';
 import { EditorService, RichEditorCommandTarget } from '../../../../share/services/editor.service';
@@ -180,6 +189,11 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   @Output() switchToSource = new EventEmitter<void>();
   @Output() scrollStateChange = new EventEmitter<{ scrollTop: number; maxScroll: number }>();
   @Output() edgeNavigate = new EventEmitter<'prev' | 'next'>();
+  @Output() collabCursorChange = new EventEmitter<{
+    headOffset: number;
+    anchorOffset: number;
+    status: 'typing' | 'viewing';
+  }>();
 
   @ViewChild('editorHostRef') editorHostRef?: ElementRef<HTMLElement>;
   @ViewChild('scrollerRef') scrollerRef?: ElementRef<HTMLElement>;
@@ -318,6 +332,13 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private overlaySyncRafId = 0;
   private dragAutoScrollRaf = 0;
   private layoutResizeObserver: ResizeObserver | null = null;
+  private pendingRemoteMarkdown: string | null = null;
+  private cachedOffsetMap: { doc: unknown; md: string; map: MdPmOffsetMap } | null = null;
+  private collabCursorTimer: any = null;
+  private collabFlashTimers = new Set<ReturnType<typeof setTimeout>>();
+  private collabFlashSeq = 0;
+  private latestCollabPeers: WysiwygPeerCursor[] = [];
+  private latestCollabMarkdown = '';
   private observedHoverDom: HTMLElement | null = null;
   private cleanupActiveDrag: (() => void) | null = null;
   private cleanupDropFlip: (() => void) | null = null;
@@ -477,6 +498,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     this.cleanupDropFlip?.();
     this.cleanupDropFlip = null;
     this.unregisterAsActiveRichEditor();
+    this.clearCollabFlashTimers();
+    clearTimeout(this.collabCursorTimer);
+    this.collabCursorTimer = null;
     this.unbindDomListeners.forEach((fn) => fn());
     this.unbindDomListeners = [];
     this.editor?.destroy();
@@ -569,15 +593,151 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   public applyRemoteMarkdown(nextMarkdown: string): void {
-    if (!this.editor || this.isComposing) return;
-    if (nextMarkdown === this.lastEmittedMarkdown || nextMarkdown === this.loadedMarkdown) return;
-    const prevSel = this.editor.state.selection;
-    this.hydrateMarkdownNow(nextMarkdown, false);
+    if (!this.editor) return;
+    if (this.isComposing) {
+      // Queue remote updates during IME composition so Chinese/Japanese input is never disrupted or dropped
+      this.pendingRemoteMarkdown = nextMarkdown;
+      return;
+    }
+    if (nextMarkdown === this.lastEmittedMarkdown || nextMarkdown === this.loadedMarkdown) {
+      return;
+    }
+
+    this.hydrating = true;
     try {
-      const maxPos = Math.max(1, this.editor.state.doc.content.size - 1);
-      const safePos = Math.min(prevSel.from, maxPos);
-      this.editor.commands.setTextSelection(safePos);
+      const result = applyRemoteMarkdownPatch(this.editor.view, nextMarkdown);
+      this.loadedMarkdown = nextMarkdown;
+      this.lastEmittedMarkdown = nextMarkdown;
+      this.cachedOffsetMap = null;
+      this.latestCollabMarkdown = nextMarkdown;
+
+      if (result.applied && result.insertedRanges.length > 0) {
+        this.flashCollabRemoteInserts(result.insertedRanges);
+      }
+      if (this.latestCollabPeers.length > 0) {
+        this.dispatchCollabPeersToPm(this.latestCollabPeers, nextMarkdown);
+      }
+      if (!this.sectionMode) {
+        this.readStats = computeReadStats(nextMarkdown);
+        this.scheduleTocEmit();
+      }
+      this.scheduleCustomCaretUpdate(false);
+      this.scheduleOverlayGeometrySync();
+      this.cdr.markForCheck();
+    } finally {
+      this.hydrating = false;
+    }
+  }
+
+  public setCollabPeers(peers: WysiwygPeerCursor[], markdown: string): void {
+    this.latestCollabPeers = peers;
+    this.latestCollabMarkdown = markdown || this.loadedMarkdown || '';
+    if (!this.editor) return;
+    this.dispatchCollabPeersToPm(peers, this.latestCollabMarkdown);
+  }
+
+  public revealCollabPeerOffset(mdOffset: number): void {
+    const ed = this.editor;
+    if (!ed) return;
+    const md = this.latestCollabMarkdown || this.loadedMarkdown || '';
+    const map = this.getOrBuildOffsetMap(md);
+    const pmPos = mdOffsetToPmPos(ed.state.doc, map, mdOffset);
+    try {
+      const coords = ed.view.coordsAtPos(pmPos);
+      const scroller = this.getEffectiveScrollerEl();
+      if (scroller && coords) {
+        const sr = scroller.getBoundingClientRect();
+        const targetTop = scroller.scrollTop + (coords.top - sr.top) - sr.height * 0.36;
+        scroller.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
     } catch {}
+  }
+
+  private dispatchCollabPeersToPm(peers: WysiwygPeerCursor[], markdown: string): void {
+    const ed = this.editor;
+    if (!ed) return;
+    try {
+      const tr = ed.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, {
+        peers,
+        markdown,
+      });
+      ed.view.dispatch(tr);
+    } catch {}
+  }
+
+  private flashCollabRemoteInserts(ranges: Array<{ from: number; to: number }>): void {
+    const ed = this.editor;
+    if (!ed || ranges.length === 0) return;
+    const entries = ranges.map((r) => ({
+      id: `fl-${++this.collabFlashSeq}`,
+      from: r.from,
+      to: r.to,
+    }));
+    const ids = entries.map((e) => e.id);
+    try {
+      ed.view.dispatch(ed.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { addFlashes: entries }));
+    } catch {
+      return;
+    }
+    const fadeTimer = setTimeout(() => {
+      this.collabFlashTimers.delete(fadeTimer);
+      if (!this.editor) return;
+      try {
+        this.editor.view.dispatch(
+          this.editor.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { fadeFlashIds: ids }),
+        );
+      } catch {}
+    }, 1900);
+    const clearTimer = setTimeout(() => {
+      this.collabFlashTimers.delete(clearTimer);
+      if (!this.editor) return;
+      try {
+        this.editor.view.dispatch(
+          this.editor.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { removeFlashIds: ids }),
+        );
+      } catch {}
+    }, 2800);
+    this.collabFlashTimers.add(fadeTimer);
+    this.collabFlashTimers.add(clearTimer);
+  }
+
+  private clearCollabFlashTimers(): void {
+    for (const t of this.collabFlashTimers) {
+      clearTimeout(t);
+    }
+    this.collabFlashTimers.clear();
+  }
+
+  private getOrBuildOffsetMap(overrideMd?: string): MdPmOffsetMap {
+    const ed = this.editor!;
+    const doc = ed.state.doc;
+    const md =
+      overrideMd !== undefined
+        ? overrideMd
+        : this.dirty
+          ? pmJsonToMarkdown(ed.getJSON() as PmJsonNode)
+          : this.loadedMarkdown;
+    if (this.cachedOffsetMap && this.cachedOffsetMap.doc === doc && this.cachedOffsetMap.md === md) {
+      return this.cachedOffsetMap.map;
+    }
+    const map = buildMdPmOffsetMap(doc, md);
+    this.cachedOffsetMap = { doc, md, map };
+    return map;
+  }
+
+  private scheduleCollabCursorEmit(status: 'typing' | 'viewing'): void {
+    if (this.sectionMode || this.readonly || !this.editor || this.hydrating) return;
+    clearTimeout(this.collabCursorTimer);
+    this.collabCursorTimer = setTimeout(() => {
+      this.collabCursorTimer = null;
+      const ed = this.editor;
+      if (!ed || this.hydrating || this.isComposing) return;
+      const sel = ed.state.selection;
+      const map = this.getOrBuildOffsetMap();
+      const headOffset = pmPosToMdOffset(map, sel.head);
+      const anchorOffset = pmPosToMdOffset(map, sel.anchor);
+      this.collabCursorChange.emit({ headOffset, anchorOffset, status });
+    }, status === 'typing' ? 40 : 75);
   }
 
   public jumpToHeadingIndex(headingIdx: number): void {
@@ -809,8 +969,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
           }
         },
         onUpdate: ({ transaction }) => {
-          if (this.hydrating || !transaction.docChanged) return;
+          if (this.hydrating || !transaction.docChanged || transaction.getMeta(WYSIWYG_REMOTE_PATCH_META)) return;
           this.dirty = true;
+          this.cachedOffsetMap = null;
           this.updateSlashMenuState();
           this.updateFocusedEmptyLinePlus();
           if (this.bubbleVisible) {
@@ -821,6 +982,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
           this.scheduleOverlayGeometrySync();
           if (!this.isComposing) {
             this.scheduleMarkdownEmit();
+            this.scheduleCollabCursorEmit('typing');
           }
           if (!this.sectionMode) {
             this.scheduleTocEmit();
@@ -833,6 +995,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
           this.scheduleCustomCaretUpdate(true);
           this.syncTableControlsFromSelection();
           this.scheduleOverlayGeometrySync();
+          if (!this.hydrating && this.editor?.isFocused) {
+            this.scheduleCollabCursorEmit('viewing');
+          }
         },
       });
 
@@ -854,8 +1019,27 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         this.isComposing = false;
         this.scheduleCustomCaretUpdate(true);
         this.scheduleOverlayGeometrySync();
+        if (this.pendingRemoteMarkdown !== null) {
+          const queued = this.pendingRemoteMarkdown;
+          this.pendingRemoteMarkdown = null;
+          if (this.dirty && this.editor) {
+            const localMd = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
+            const merged = threeWayMergeMarkdown(this.loadedMarkdown, localMd, queued);
+            this.applyRemoteMarkdown(merged);
+            this.dirty = false;
+            this.zone.run(() => {
+              this.markdownChange.emit(merged);
+              this.cdr.markForCheck();
+            });
+            this.scheduleCollabCursorEmit('typing');
+          } else {
+            this.applyRemoteMarkdown(queued);
+          }
+          return;
+        }
         if (this.dirty) {
           this.scheduleMarkdownEmit();
+          this.scheduleCollabCursorEmit('typing');
         }
       };
       const onMediaLoad = (ev: Event) => {
@@ -1084,6 +1268,15 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
     this.hideFloatingMenus();
     this.hideCustomCaret();
+    this.pendingRemoteMarkdown = null;
+    this.cachedOffsetMap = null;
+    this.latestCollabPeers = [];
+    this.clearCollabFlashTimers();
+    if (this.editor) {
+      try {
+        this.editor.view.dispatch(this.editor.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { clearAll: true }));
+      } catch {}
+    }
     if (this.scrollerRef?.nativeElement) {
       this.scrollerRef.nativeElement.scrollTop = 0;
     }

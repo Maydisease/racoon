@@ -2,11 +2,20 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.37.0";
+const API_VERSION = "2.38.0";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
 const R2_SNAPSHOT_MAX_PRE_RESTORE = 6;
+const R2_AUTO_GC_GRACE_MS = 10 * 60 * 1000;
+const R2_REPLACED_OVERFLOW_GRACE_MS = 60 * 1000;
+const R2_AUTO_GC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const ASSET_REF_ENTITY_TYPES = new Set([
+  "note",
+  "whiteboard",
+  "whiteboard_snapshot",
+  "vault_layout",
+]);
 const COLLAB_PROTOCOL_VERSION = 0x01;
 const COLLAB_FRAME_DOC_UPDATE = 0x01;
 const COLLAB_FRAME_DOC_SNAPSHOT = 0x02;
@@ -98,7 +107,12 @@ function withWebSecurityHeaders(resp, pathname = "") {
   } else if (pathname === "/manifest.webmanifest") {
     headers.set("Content-Type", "application/manifest+json; charset=utf-8");
     headers.set("Cache-Control", "no-cache");
-  } else if (pathname === "/monaco-md.bundle.js" || pathname === "/monaco-md.bundle.css" || pathname === "/yjs.bundle.js") {
+  } else if (
+    pathname === "/monaco-md.bundle.js" ||
+    pathname === "/monaco-md.bundle.css" ||
+    pathname === "/wysiwyg-md.bundle.js" ||
+    pathname === "/yjs.bundle.js"
+  ) {
     headers.set("Cache-Control", "private, max-age=2592000");
   } else if (ct.includes("text/html") || ct.includes("javascript") || ct.includes("text/css")) {
     headers.set("Cache-Control", "no-store");
@@ -230,9 +244,471 @@ async function ensureQuotaTables(env) {
           expires_at INTEGER NOT NULL
         )`
       ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS sync_asset_refs (
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          asset_hash TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (entity_type, entity_id, asset_hash)
+        )`
+      ),
+      env.DB.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_sync_asset_refs_hash ON sync_asset_refs (asset_hash)`
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS sync_asset_ref_entities (
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (entity_type, entity_id)
+        )`
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS sync_replaced_overflows (
+          hash TEXT PRIMARY KEY,
+          replaced_at INTEGER NOT NULL
+        )`
+      ),
     ]);
   } catch {
     // Already exists
+  }
+}
+
+function normalizeAssetHash(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  return /^[a-f0-9]{16,128}$/.test(s) ? s : "";
+}
+
+function normalizeAssetRefList(arr) {
+  if (!Array.isArray(arr)) return null;
+  const set = new Set();
+  for (const item of arr) {
+    const h = normalizeAssetHash(item);
+    if (h) {
+      set.add(h);
+      if (set.size >= 2000) break;
+    }
+  }
+  return Array.from(set);
+}
+
+async function getAssetRefCoverageStatus(env) {
+  const empty = {
+    coverage_complete: false,
+    uncovered_count: 0,
+    tracked_entities: 0,
+    total_refs: 0,
+    pending_replaced_overflows: 0,
+    last_run_at: 0,
+    last_deleted: 0,
+    last_freed_bytes: 0,
+  };
+  if (!env.DB) return empty;
+  try {
+    const [uncovRow, trackedRow, refsRow, pendingRow, metaRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM sync_records_v2 r
+         WHERE r.deleted = 0
+           AND r.entity_type IN ('note', 'whiteboard', 'whiteboard_snapshot', 'vault_layout')
+           AND NOT EXISTS (
+             SELECT 1 FROM sync_asset_ref_entities e
+             WHERE e.entity_type = r.entity_type AND e.entity_id = r.entity_id
+           )`
+      ).first(),
+      env.DB.prepare("SELECT COUNT(*) AS cnt FROM sync_asset_ref_entities").first(),
+      env.DB.prepare("SELECT COUNT(*) AS cnt FROM sync_asset_refs").first(),
+      env.DB.prepare("SELECT COUNT(*) AS cnt FROM sync_replaced_overflows").first(),
+      env.DB.prepare(
+        "SELECT key, value FROM sync_meta WHERE key IN ('r2_last_auto_gc_at', 'r2_last_auto_gc_deleted', 'r2_last_auto_gc_freed_bytes')"
+      ).all(),
+    ]);
+    const uncovered = Number(uncovRow?.cnt || 0);
+    const tracked = Number(trackedRow?.cnt || 0);
+    const totalRefs = Number(refsRow?.cnt || 0);
+    const pendingOv = Number(pendingRow?.cnt || 0);
+    let lastRunAt = 0;
+    let lastDeleted = 0;
+    let lastFreed = 0;
+    for (const row of metaRes?.results || []) {
+      if (row.key === "r2_last_auto_gc_at") lastRunAt = Number(row.value || 0);
+      else if (row.key === "r2_last_auto_gc_deleted") lastDeleted = Number(row.value || 0);
+      else if (row.key === "r2_last_auto_gc_freed_bytes") lastFreed = Number(row.value || 0);
+    }
+    return {
+      coverage_complete: uncovered === 0 && tracked > 0,
+      uncovered_count: uncovered,
+      tracked_entities: tracked,
+      total_refs: totalRefs,
+      pending_replaced_overflows: pendingOv,
+      last_run_at: lastRunAt,
+      last_deleted: lastDeleted,
+      last_freed_bytes: lastFreed,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+async function applyEntityAssetRefsBatch(env, entries, now) {
+  if (!env.DB || !entries || entries.length === 0) {
+    return { rowsRead: 0, rowsWritten: 0, replacedCandidates: [] };
+  }
+  const writeStmts = [];
+  const replacedCandidates = [];
+  let rowsRead = 0;
+
+  for (const item of entries) {
+    if (!ASSET_REF_ENTITY_TYPES.has(item.entityType)) continue;
+    if (item.deleted) {
+      writeStmts.push(
+        env.DB.prepare("DELETE FROM sync_asset_refs WHERE entity_type = ?1 AND entity_id = ?2")
+          .bind(item.entityType, item.entityId),
+        env.DB.prepare("DELETE FROM sync_asset_ref_entities WHERE entity_type = ?1 AND entity_id = ?2")
+          .bind(item.entityType, item.entityId)
+      );
+      if (item.replacedOverflowHash) {
+        writeStmts.push(
+          env.DB.prepare(
+            "INSERT INTO sync_replaced_overflows (hash, replaced_at) VALUES (?1, ?2) ON CONFLICT(hash) DO UPDATE SET replaced_at = excluded.replaced_at"
+          ).bind(item.replacedOverflowHash, now)
+        );
+        replacedCandidates.push(item.replacedOverflowHash);
+      }
+      continue;
+    }
+
+    if (item.replacedOverflowHash) {
+      const stillReferenced = Array.isArray(item.assetRefs) && item.assetRefs.includes(item.replacedOverflowHash);
+      if (!stillReferenced) {
+        writeStmts.push(
+          env.DB.prepare(
+            "INSERT INTO sync_replaced_overflows (hash, replaced_at) VALUES (?1, ?2) ON CONFLICT(hash) DO UPDATE SET replaced_at = excluded.replaced_at"
+          ).bind(item.replacedOverflowHash, now)
+        );
+        replacedCandidates.push(item.replacedOverflowHash);
+      }
+    }
+
+    if (!Array.isArray(item.assetRefs)) continue;
+
+    // Diff existing refs vs incoming refs so repeated text edits with unchanged images do ZERO D1 writes!
+    const [existingRefsRes, trackedRow] = await Promise.all([
+      env.DB.prepare("SELECT asset_hash FROM sync_asset_refs WHERE entity_type = ?1 AND entity_id = ?2")
+        .bind(item.entityType, item.entityId)
+        .all(),
+      env.DB.prepare("SELECT 1 AS ok FROM sync_asset_ref_entities WHERE entity_type = ?1 AND entity_id = ?2")
+        .bind(item.entityType, item.entityId)
+        .first(),
+    ]);
+    const oldSet = new Set((existingRefsRes?.results || []).map((r) => String(r.asset_hash || "")));
+    rowsRead += Math.max(1, oldSet.size) + 1;
+    const newSet = new Set(item.assetRefs);
+
+    const toRemove = [];
+    for (const h of oldSet) {
+      if (!newSet.has(h)) toRemove.push(h);
+    }
+    const toAdd = [];
+    for (const h of newSet) {
+      if (!oldSet.has(h)) toAdd.push(h);
+    }
+
+    if (toRemove.length === 0 && toAdd.length === 0 && trackedRow) {
+      continue;
+    }
+
+    for (const h of toRemove) {
+      writeStmts.push(
+        env.DB.prepare(
+          "DELETE FROM sync_asset_refs WHERE entity_type = ?1 AND entity_id = ?2 AND asset_hash = ?3"
+        ).bind(item.entityType, item.entityId, h)
+      );
+    }
+    for (const h of toAdd) {
+      writeStmts.push(
+        env.DB.prepare(
+          `INSERT INTO sync_asset_refs (entity_type, entity_id, asset_hash, updated_at)
+           VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(entity_type, entity_id, asset_hash) DO UPDATE SET updated_at = excluded.updated_at`
+        ).bind(item.entityType, item.entityId, h, now)
+      );
+      // If a previously replaced hash somehow becomes referenced again, unqueue it immediately
+      writeStmts.push(
+        env.DB.prepare("DELETE FROM sync_replaced_overflows WHERE hash = ?1").bind(h)
+      );
+    }
+    writeStmts.push(
+      env.DB.prepare(
+        `INSERT INTO sync_asset_ref_entities (entity_type, entity_id, updated_at)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(entity_type, entity_id) DO UPDATE SET updated_at = excluded.updated_at`
+      ).bind(item.entityType, item.entityId, now)
+    );
+  }
+
+  let rowsWritten = 0;
+  const CHUNK = 80;
+  for (let i = 0; i < writeStmts.length; i += CHUNK) {
+    const batchRes = await env.DB.batch(writeStmts.slice(i, i + CHUNK));
+    for (const r of batchRes || []) {
+      rowsWritten += Number(r?.meta?.rows_written || 1);
+    }
+  }
+  return { rowsRead, rowsWritten, replacedCandidates };
+}
+
+async function reclaimReplacedOverflows(env, extraHashes = []) {
+  if (!env.DB || !env.ASSETS_BUCKET) return { deletedCount: 0, freedBytes: 0 };
+  await ensureQuotaTables(env);
+  const now = Date.now();
+  const rowsRes = await env.DB.prepare(
+    "SELECT hash, replaced_at FROM sync_replaced_overflows LIMIT 100"
+  ).all();
+  const candidates = new Map();
+  for (const r of rowsRes?.results || []) {
+    const h = normalizeAssetHash(r.hash);
+    if (h) candidates.set(h, Number(r.replaced_at || 0));
+  }
+  for (const raw of extraHashes || []) {
+    const h = normalizeAssetHash(raw);
+    if (h && !candidates.has(h)) candidates.set(h, now);
+  }
+  if (candidates.size === 0) return { deletedCount: 0, freedBytes: 0 };
+
+  const toDelete = [];
+  const toUnqueueOnly = [];
+  let freedBytes = 0;
+
+  for (const [h, replacedAt] of candidates.entries()) {
+    const refRow = await env.DB.prepare(
+      "SELECT 1 AS ok FROM sync_asset_refs WHERE asset_hash = ?1 LIMIT 1"
+    ).bind(h).first();
+    if (refRow) {
+      toUnqueueOnly.push(h);
+      continue;
+    }
+    const idxRow = await env.DB.prepare(
+      "SELECT size_bytes, created_at FROM sync_assets_index WHERE hash = ?1"
+    ).bind(h).first();
+    const createdAt = Number(idxRow?.created_at || 0);
+    // Allow immediate reclaim if the replaced blob itself is older than 60s, or if replaced > 60s ago
+    const oldEnough =
+      (createdAt > 0 && now - createdAt >= R2_REPLACED_OVERFLOW_GRACE_MS) ||
+      (replacedAt > 0 && now - replacedAt >= R2_REPLACED_OVERFLOW_GRACE_MS);
+    if (!oldEnough) continue;
+
+    let sizeBytes = Number(idxRow?.size_bytes || 0);
+    if (sizeBytes <= 0) {
+      try {
+        const head = await env.ASSETS_BUCKET.head(`assets/${h}`);
+        if (head && Number(head.size) > 0) sizeBytes = Number(head.size);
+      } catch {}
+    }
+    toDelete.push(h);
+    freedBytes += sizeBytes;
+  }
+
+  if (toDelete.length > 0) {
+    for (let i = 0; i < toDelete.length; i += 100) {
+      const slice = toDelete.slice(i, i + 100);
+      await env.ASSETS_BUCKET.delete(slice.map((h) => `assets/${h}`));
+    }
+  }
+
+  const cleanupStmts = [];
+  for (const h of toDelete) {
+    cleanupStmts.push(
+      env.DB.prepare("DELETE FROM sync_assets_index WHERE hash = ?1").bind(h),
+      env.DB.prepare("DELETE FROM sync_replaced_overflows WHERE hash = ?1").bind(h)
+    );
+  }
+  for (const h of toUnqueueOnly) {
+    cleanupStmts.push(
+      env.DB.prepare("DELETE FROM sync_replaced_overflows WHERE hash = ?1").bind(h)
+    );
+  }
+  for (let i = 0; i < cleanupStmts.length; i += 80) {
+    await env.DB.batch(cleanupStmts.slice(i, i + 80));
+  }
+  return { deletedCount: toDelete.length, freedBytes };
+}
+
+async function runCloudAutoR2Gc(env, opts = {}) {
+  if (!env.DB || !env.ASSETS_BUCKET) {
+    return { ok: false, skipped: true, reason: "R2 not enabled", deleted_count: 0, freed_bytes: 0 };
+  }
+  await ensureQuotaTables(env);
+  const now = Date.now();
+  const graceMs = Number.isFinite(Number(opts.graceMs)) ? Number(opts.graceMs) : R2_AUTO_GC_GRACE_MS;
+
+  // Phase 1: Always reclaim explicitly replaced overflow blobs (safe even before full backfill!)
+  const ovRes = await reclaimReplacedOverflows(env);
+  let totalDeleted = ovRes.deletedCount;
+  let totalFreed = ovRes.freedBytes;
+
+  // Phase 2: Full zero-knowledge orphan sweep ONLY when 100% of live ref-bearing D1 records are covered!
+  const cov = await getAssetRefCoverageStatus(env);
+  if (!cov.coverage_complete) {
+    if (totalDeleted > 0) {
+      await setMeta(env, "r2_last_auto_gc_at", String(now));
+      await setMeta(env, "r2_last_auto_gc_deleted", String(totalDeleted));
+      await setMeta(env, "r2_last_auto_gc_freed_bytes", String(totalFreed));
+    }
+    return {
+      ok: true,
+      full_sweep: false,
+      coverage: cov,
+      deleted_count: totalDeleted,
+      freed_bytes: totalFreed,
+      tombstoned_meta: 0,
+      reconciled_index: 0,
+    };
+  }
+
+  const refRows = await env.DB.prepare("SELECT DISTINCT asset_hash FROM sync_asset_refs").all();
+  const activeRefs = new Set((refRows?.results || []).map((r) => String(r.asset_hash || "").toLowerCase()));
+
+  // Paginate R2 assets/ (cap at 5000 objects per scheduled run to stay well within Worker limits)
+  const r2Objects = [];
+  let cursor = undefined;
+  let truncatedAll = false;
+  for (let page = 0; page < 10; page++) {
+    const listed = await env.ASSETS_BUCKET.list({ prefix: "assets/", cursor, limit: 500 });
+    for (const obj of listed.objects || []) {
+      const key = String(obj.key || "");
+      if (!key.startsWith("assets/")) continue;
+      const sha256 = normalizeAssetHash(key.slice("assets/".length));
+      if (!sha256) continue;
+      const uploadedMs = obj.uploaded instanceof Date
+        ? obj.uploaded.getTime()
+        : Number(new Date(obj.uploaded || 0).getTime() || 0);
+      r2Objects.push({ sha256, size: Number(obj.size || 0), uploadedMs });
+    }
+    if (!listed.truncated || !listed.cursor) {
+      truncatedAll = false;
+      break;
+    }
+    truncatedAll = true;
+    cursor = listed.cursor;
+  }
+
+  const orphanObjects = [];
+  const liveR2Map = new Map();
+  for (const o of r2Objects) {
+    if (activeRefs.has(o.sha256)) {
+      liveR2Map.set(o.sha256, o);
+    } else if (o.uploadedMs > 0 && now - o.uploadedMs < graceMs) {
+      // Respect 10-min grace window for concurrent uploads
+      liveR2Map.set(o.sha256, o);
+    } else {
+      orphanObjects.push(o);
+    }
+  }
+
+  // Delete confirmed orphans in batches of 100
+  if (orphanObjects.length > 0) {
+    for (let i = 0; i < orphanObjects.length; i += 100) {
+      const chunk = orphanObjects.slice(i, i + 100);
+      await env.ASSETS_BUCKET.delete(chunk.map((o) => `assets/${o.sha256}`));
+      const delStmts = chunk.map((o) =>
+        env.DB.prepare("DELETE FROM sync_assets_index WHERE hash = ?1").bind(o.sha256)
+      );
+      await env.DB.batch(delStmts);
+      totalDeleted += chunk.length;
+      for (const o of chunk) totalFreed += o.size;
+    }
+  }
+
+  // Tombstone cloud note_file_meta rows whose R2 objects were just deleted so clients stop re-protecting them
+  let tombstonedMeta = 0;
+  if (orphanObjects.length > 0) {
+    const revStr = await getMeta(env, "latest_rev");
+    let currentRev = Number(revStr || "0") || 0;
+    const metaStmts = [];
+    for (const o of orphanObjects) {
+      const existing = await env.DB.prepare(
+        "SELECT deleted FROM sync_records_v2 WHERE entity_type = 'note_file_meta' AND entity_id = ?1"
+      ).bind(o.sha256).first();
+      if (existing && Number(existing.deleted) === 0) {
+        currentRev += 1;
+        tombstonedMeta += 1;
+        metaStmts.push(
+          env.DB.prepare(
+            "UPDATE sync_records_v2 SET rev = ?1, deleted = 1, updated_at = ?2, ciphertext_b64 = '' WHERE entity_type = 'note_file_meta' AND entity_id = ?3"
+          ).bind(currentRev, now, o.sha256)
+        );
+      }
+    }
+    if (tombstonedMeta > 0) {
+      metaStmts.push(
+        env.DB.prepare(
+          "INSERT INTO sync_meta (key, value, updated_at) VALUES ('latest_rev', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+        ).bind(String(currentRev), now)
+      );
+      for (let i = 0; i < metaStmts.length; i += 80) {
+        await env.DB.batch(metaStmts.slice(i, i + 80));
+      }
+    }
+  }
+
+  // Self-heal sync_assets_index drift against live R2 objects (only when full list completed)
+  let reconciledIndex = 0;
+  if (!truncatedAll) {
+    const idxRes = await env.DB.prepare("SELECT hash, size_bytes FROM sync_assets_index").all();
+    const idxMap = new Map();
+    for (const r of idxRes?.results || []) {
+      idxMap.set(String(r.hash || "").toLowerCase(), Number(r.size_bytes || 0));
+    }
+    const fixStmts = [];
+    for (const [h, obj] of liveR2Map.entries()) {
+      if (!idxMap.has(h) || idxMap.get(h) !== obj.size) {
+        fixStmts.push(
+          env.DB.prepare(
+            `INSERT INTO sync_assets_index (hash, size_bytes, mime, created_at)
+             VALUES (?1, ?2, 'application/octet-stream', ?3)
+             ON CONFLICT(hash) DO UPDATE SET size_bytes = excluded.size_bytes`
+          ).bind(h, obj.size, obj.uploadedMs || now)
+        );
+      }
+    }
+    for (const h of idxMap.keys()) {
+      if (!liveR2Map.has(h)) {
+        fixStmts.push(env.DB.prepare("DELETE FROM sync_assets_index WHERE hash = ?1").bind(h));
+      }
+    }
+    reconciledIndex = fixStmts.length;
+    for (let i = 0; i < fixStmts.length; i += 80) {
+      await env.DB.batch(fixStmts.slice(i, i + 80));
+    }
+  }
+
+  await setMeta(env, "r2_last_auto_gc_at", String(now));
+  await setMeta(env, "r2_last_auto_gc_deleted", String(totalDeleted));
+  await setMeta(env, "r2_last_auto_gc_freed_bytes", String(totalFreed));
+
+  return {
+    ok: true,
+    full_sweep: true,
+    coverage: cov,
+    deleted_count: totalDeleted,
+    freed_bytes: totalFreed,
+    tombstoned_meta: tombstonedMeta,
+    reconciled_index: reconciledIndex,
+  };
+}
+
+async function maybeRunLazyDailyR2Gc(env) {
+  if (!env.DB || !env.ASSETS_BUCKET) return;
+  try {
+    const lastStr = await getMeta(env, "r2_last_auto_gc_at");
+    const lastAt = Number(lastStr || "0") || 0;
+    if (Date.now() - lastAt < R2_AUTO_GC_INTERVAL_MS) return;
+    await runCloudAutoR2Gc(env);
+  } catch {
+    // Non-fatal background maintenance
   }
 }
 
@@ -442,6 +918,24 @@ async function getQuotaSnapshot(env, projected = {}) {
   const warned = metrics.filter((m) => m.pct >= policy.warn_pct && m.pct < policy.stop_pct);
   const stopLossActive = policy.hard_stop && tripped.length > 0;
 
+  let r2SnapshotsCount = 0;
+  let r2SnapshotsBytes = 0;
+  let r2AutoGc = null;
+  if (env.DB && env.ASSETS_BUCKET) {
+    try {
+      const [snapSumStr, cov] = await Promise.all([
+        getMeta(env, "r2_snapshots_summary"),
+        getAssetRefCoverageStatus(env),
+      ]);
+      if (snapSumStr) {
+        const parsed = JSON.parse(snapSumStr);
+        r2SnapshotsCount = Number(parsed?.count || 0);
+        r2SnapshotsBytes = Number(parsed?.bytes || 0);
+      }
+      r2AutoGc = cov;
+    } catch {}
+  }
+
   return {
     ok: true,
     day_utc: day,
@@ -450,6 +944,9 @@ async function getQuotaSnapshot(env, projected = {}) {
     has_r2: Boolean(env.ASSETS_BUCKET),
     record_count: recordCount,
     asset_count: assetCount,
+    r2_snapshots_count: r2SnapshotsCount,
+    r2_snapshots_bytes: r2SnapshotsBytes,
+    r2_auto_gc: r2AutoGc,
     max_pct: Number(maxPct.toFixed(2)),
     warn_active: warned.length > 0 || tripped.length > 0,
     stop_loss_active: stopLossActive,
@@ -2087,6 +2584,8 @@ async function handlePush(request, env, ctx) {
     if (ciphertext.length > 980_000) {
       return errorResp(`Single record exceeds Cloudflare D1 1MB row limit (${entityType}/${entityId})`, 413);
     }
+    const assetRefs = normalizeAssetRefList(m?.asset_refs);
+    const replacedOverflowHash = normalizeAssetHash(m?.replaced_overflow_hash);
     validated.push({
       entityType,
       entityId,
@@ -2095,6 +2594,8 @@ async function handlePush(request, env, ctx) {
       deleted,
       ciphertext,
       updatedAt: Number(m?.updated_at) || now,
+      assetRefs,
+      replacedOverflowHash,
     });
     if (!force && baseRev >= 0) {
       checkIndices.push(i);
@@ -2118,6 +2619,7 @@ async function handlePush(request, env, ctx) {
 
   // Build ONE atomic D1 batch for all writes (1 subrequest instead of 100+!)
   const writeStmts = [];
+  const appliedRefItems = [];
   for (let i = 0; i < validated.length; i++) {
     const item = validated[i];
     if (!item.force && item.baseRev >= 0) {
@@ -2154,6 +2656,9 @@ async function handlePush(request, env, ctx) {
       entity_id: item.entityId,
       rev: currentRev,
     });
+    if (ASSET_REF_ENTITY_TYPES.has(item.entityType)) {
+      appliedRefItems.push(item);
+    }
   }
 
   if (applied.length > 0) {
@@ -2196,14 +2701,36 @@ async function handlePush(request, env, ctx) {
     }
   }
 
+  let refSyncRes = { rowsRead: 0, rowsWritten: 0, replacedCandidates: [] };
+  if (appliedRefItems.length > 0 && env.ASSETS_BUCKET) {
+    try {
+      refSyncRes = await applyEntityAssetRefsBatch(env, appliedRefItems, now);
+    } catch {
+      // Non-fatal: ref table can always be backfilled
+    }
+  }
+
   await recordUsage(env, {
     worker_requests: 1,
-    d1_rows_read: rowsRead,
-    d1_rows_written: rowsWritten + 1,
+    d1_rows_read: rowsRead + refSyncRes.rowsRead,
+    d1_rows_written: rowsWritten + refSyncRes.rowsWritten + 1,
   });
 
-  if (applied.length > 0 && env.ASSETS_BUCKET && ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(maybeRunLazyDailyR2Snapshot(env));
+  if (applied.length > 0 && env.ASSETS_BUCKET) {
+    const bgWork = async () => {
+      if (refSyncRes.replacedCandidates.length > 0) {
+        try {
+          await reclaimReplacedOverflows(env, refSyncRes.replacedCandidates);
+        } catch {}
+      }
+      await maybeRunLazyDailyR2Snapshot(env);
+      await maybeRunLazyDailyR2Gc(env);
+    };
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(bgWork());
+    } else {
+      await bgWork();
+    }
   }
 
   return jsonResp({
@@ -2246,6 +2773,11 @@ async function saveR2SnapshotIndex(env, indexObj) {
   await env.ASSETS_BUCKET.put(R2_SNAPSHOT_INDEX_KEY, bytes, {
     httpMetadata: { contentType: "application/json; charset=utf-8" },
   });
+  try {
+    const list = Array.isArray(indexObj?.snapshots) ? indexObj.snapshots : [];
+    const totalBytes = list.reduce((acc, s) => acc + Number(s?.size_bytes || 0), 0);
+    await setMeta(env, "r2_snapshots_summary", JSON.stringify({ count: list.length, bytes: totalBytes }));
+  } catch {}
   return bytes.byteLength;
 }
 
@@ -2633,6 +3165,15 @@ async function handleRestoreR2Snapshot(request, env) {
     await env.DB.batch(stmts.slice(i, i + CHUNK));
   }
 
+  // Pause full cloud auto-GC after snapshot restore until clients backfill restored records' asset_refs
+  try {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sync_asset_refs"),
+      env.DB.prepare("DELETE FROM sync_asset_ref_entities"),
+      env.DB.prepare("DELETE FROM sync_replaced_overflows"),
+    ]);
+  } catch {}
+
   await recordUsage(env, {
     worker_requests: 1,
     d1_rows_read: (liveRes?.results || []).length + 2,
@@ -2865,6 +3406,80 @@ async function handleGcAssets(request, env) {
     deleted_count: hashes.length,
     freed_bytes: freedBytes,
   });
+}
+
+async function handleGetAssetRefStatus(request, env) {
+  const auth = await requireAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  await ensureQuotaTables(env);
+  const status = await getAssetRefCoverageStatus(env);
+  return jsonResp({ ok: true, ...status });
+}
+
+async function handleSyncAssetRefs(request, env) {
+  const auth = await requireAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  if (!env.ASSETS_BUCKET) {
+    return errorResp("R2 storage is not enabled on this deployment", 501);
+  }
+  await ensureQuotaTables(env);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body", 400);
+  }
+  const rawEntries = Array.isArray(body?.entries) ? body.entries : [];
+  if (rawEntries.length > 500) {
+    return errorResp("Too many entries per batch (max 500)", 400);
+  }
+  const now = Date.now();
+  const normalized = [];
+  for (const e of rawEntries) {
+    const entityType = String(e?.entity_type || "");
+    const entityId = String(e?.entity_id || "");
+    if (!ASSET_REF_ENTITY_TYPES.has(entityType) || !entityId || entityId.length > 256) continue;
+    normalized.push({
+      entityType,
+      entityId,
+      deleted: Boolean(e?.deleted),
+      assetRefs: normalizeAssetRefList(e?.asset_refs) || [],
+      replacedOverflowHash: normalizeAssetHash(e?.replaced_overflow_hash),
+    });
+  }
+  const res = await applyEntityAssetRefsBatch(env, normalized, now);
+  if (res.replacedCandidates.length > 0) {
+    try {
+      await reclaimReplacedOverflows(env, res.replacedCandidates);
+    } catch {}
+  }
+  await recordUsage(env, {
+    worker_requests: 1,
+    d1_rows_read: res.rowsRead + 4,
+    d1_rows_written: res.rowsWritten,
+  });
+  const cov = await getAssetRefCoverageStatus(env);
+  return jsonResp({
+    ok: true,
+    processed: normalized.length,
+    ...cov,
+  });
+}
+
+async function handleRunAutoGc(request, env) {
+  const auth = await requireAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  if (!env.ASSETS_BUCKET) {
+    return errorResp("R2 storage is not enabled on this deployment", 501);
+  }
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {}
+  const res = await runCloudAutoR2Gc(env, {
+    graceMs: body?.grace_ms,
+  });
+  return jsonResp(res);
 }
 
 function encodeCollabControlFrame(frameType, payloadObj) {
@@ -3142,7 +3757,12 @@ export class CollabRoom {
 export default {
   async scheduled(event, env, ctx) {
     if (env.DB && env.ASSETS_BUCKET) {
-      ctx.waitUntil(createR2CloudSnapshot(env, "auto_daily", "每日定时密文快照"));
+      ctx.waitUntil(
+        (async () => {
+          await createR2CloudSnapshot(env, "auto_daily", "每日定时密文快照");
+          await runCloudAutoR2Gc(env);
+        })()
+      );
     }
   },
 
@@ -3254,6 +3874,15 @@ export default {
         }
         if (pathname === "/api/assets" && request.method === "GET") {
           return await handleListAssets(request, env, url);
+        }
+        if (pathname === "/api/assets/refs/status" && request.method === "GET") {
+          return await handleGetAssetRefStatus(request, env);
+        }
+        if (pathname === "/api/assets/refs/sync" && request.method === "POST") {
+          return await handleSyncAssetRefs(request, env);
+        }
+        if (pathname === "/api/assets/gc/auto" && request.method === "POST") {
+          return await handleRunAutoGc(request, env);
         }
         if (pathname === "/api/assets/gc" && request.method === "POST") {
           return await handleGcAssets(request, env);

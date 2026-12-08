@@ -4304,7 +4304,7 @@ checksum = "74765f6d916ee2faa39bc8e68e4f3ed8949b48cccdac59983d287a7cb71ce9c5"
 
 [[package]]
 name = "raccon_v3"
-version = "2.37.0"
+version = "2.38.0"
 dependencies = [
  "aes",
  "aes-gcm",

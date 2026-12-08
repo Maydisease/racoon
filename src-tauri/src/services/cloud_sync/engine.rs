@@ -67,6 +67,26 @@ pub struct CloudQuotaTripped {
     pub pct: f64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloudR2AutoGcStatus {
+    #[serde(default)]
+    pub coverage_complete: bool,
+    #[serde(default)]
+    pub uncovered_count: usize,
+    #[serde(default)]
+    pub tracked_entities: usize,
+    #[serde(default)]
+    pub total_refs: usize,
+    #[serde(default)]
+    pub pending_replaced_overflows: usize,
+    #[serde(default)]
+    pub last_run_at: u64,
+    #[serde(default)]
+    pub last_deleted: usize,
+    #[serde(default)]
+    pub last_freed_bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudQuotaSnapshot {
     pub ok: bool,
@@ -76,6 +96,12 @@ pub struct CloudQuotaSnapshot {
     pub has_r2: bool,
     pub record_count: u64,
     pub asset_count: u64,
+    #[serde(default)]
+    pub r2_snapshots_count: usize,
+    #[serde(default)]
+    pub r2_snapshots_bytes: u64,
+    #[serde(default)]
+    pub r2_auto_gc: Option<CloudR2AutoGcStatus>,
     pub max_pct: f64,
     pub warn_active: bool,
     pub stop_loss_active: bool,
@@ -216,6 +242,7 @@ struct PullResp {
     records: Vec<PullRecord>,
 }
 
+#[derive(Default)]
 struct PendingMutation {
     key: String,
     entity_type: String,
@@ -225,6 +252,63 @@ struct PendingMutation {
     ciphertext_b64: String,
     base_rev: i64,
     fingerprint: String,
+    asset_refs: Option<Vec<String>>,
+    new_overflow_hash: Option<String>,
+    replaced_overflow_hash: Option<String>,
+}
+
+fn collect_note_asset_refs(
+    payload: &SyncedNotePayload,
+    overflow_hash: Option<&str>,
+) -> Vec<String> {
+    let mut set: HashSet<String> = HashSet::new();
+    if let Some(ov) = overflow_hash.map(str::trim).filter(|s| !s.is_empty()) {
+        set.insert(ov.to_ascii_lowercase());
+    }
+    if let Some(th) = payload
+        .thumb_hash
+        .as_deref()
+        .and_then(normalize_note_img_hash_candidate)
+    {
+        set.insert(th);
+    }
+    extract_note_image_hashes_from_content(&payload.content, &mut set);
+    let mut out: Vec<String> = set.into_iter().collect();
+    out.sort();
+    out
+}
+
+fn collect_whiteboard_asset_refs(
+    doc_json: &str,
+    overflow_hash: Option<&str>,
+    wb_asset_sha_cache: &mut HashMap<String, String>,
+) -> Vec<String> {
+    let mut set: HashSet<String> = HashSet::new();
+    if let Some(ov) = overflow_hash.map(str::trim).filter(|s| !s.is_empty()) {
+        set.insert(ov.to_ascii_lowercase());
+    }
+    let mut aids: HashSet<String> = HashSet::new();
+    extract_whiteboard_asset_ids_from_doc_json(doc_json, &mut aids);
+    for aid in aids {
+        if let Some(sha) = wb_asset_sha_cache.get(&aid) {
+            if !sha.is_empty() {
+                set.insert(sha.clone());
+            }
+            continue;
+        }
+        let sha = whiteboard::read_asset_raw_bytes(&aid)
+            .ok()
+            .filter(|b| !b.is_empty())
+            .map(|b| sha256_hex(&b))
+            .unwrap_or_default();
+        wb_asset_sha_cache.insert(aid, sha.clone());
+        if !sha.is_empty() {
+            set.insert(sha);
+        }
+    }
+    let mut out: Vec<String> = set.into_iter().collect();
+    out.sort();
+    out
 }
 
 fn now_unix_secs() -> u64 {
@@ -737,8 +821,8 @@ pub fn submit_yjs_merge_response(req_id: &str, resp: YjsMergeResponse) {
     }
 }
 
-async fn request_frontend_yjs_merge(
-    app: &AppHandle,
+async fn request_frontend_yjs_merge<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     local_state_b64: &str,
     remote_state_b64: &str,
 ) -> Option<YjsMergeResponse> {
@@ -1067,7 +1151,7 @@ fn extract_raw_bytes_from_file(file: &NoteFileDto) -> Option<Vec<u8>> {
     BASE64.decode(clean.trim()).ok()
 }
 
-fn emit_sync_progress(app: &AppHandle, ev: &CloudSyncProgressEvent) {
+fn emit_sync_progress<R: tauri::Runtime>(app: &AppHandle<R>, ev: &CloudSyncProgressEvent) {
     let _ = app.emit_all(EVENT_SYNC_PROGRESS, ev);
 }
 
@@ -1269,12 +1353,12 @@ fn evaluate_cloud_reset_guard(
 
 /// Runs a full bidirectional E2EE delta sync (Pull -> Guard -> Apply -> Diff -> Guard -> Push)
 /// with real-time Desktop & Cloud Worker progress reporting and resumable batch checkpoints.
-pub async fn sync_now(app: &AppHandle, vault_state: &VaultState) -> Result<CloudSyncRunReport, String> {
+pub async fn sync_now<R: tauri::Runtime>(app: &AppHandle<R>, vault_state: &VaultState) -> Result<CloudSyncRunReport, String> {
     sync_now_with_options(app, vault_state, SyncOptions::default()).await
 }
 
-pub async fn sync_now_with_options(
-    app: &AppHandle,
+pub async fn sync_now_with_options<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     vault_state: &VaultState,
     opts: SyncOptions,
 ) -> Result<CloudSyncRunReport, String> {
@@ -1677,6 +1761,8 @@ pub async fn sync_now_with_options(
                             .map(|s| s.trim().to_ascii_lowercase())
                             .filter(|s| s.len() >= 16)
                         {
+                            cfg.overflow_hashes
+                                .insert(format!("{}:{}", rec.entity_type, rec.entity_id), ov_hash.clone());
                             if let Ok(resp) = client
                                 .get(format!("{base}/api/assets/{ov_hash}"))
                                 .bearer_auth(&*auth_proof)
@@ -2114,7 +2200,12 @@ pub async fn sync_now_with_options(
                     cfg.sync_cursors.insert(rec_key, rec.rev);
                 }
                 "note_file_meta" => {
-                    if !rec.deleted && cfg.r2_enabled {
+                    if rec.deleted {
+                        let h_lower = rec.entity_id.trim().to_ascii_lowercase();
+                        cfg.uploaded_assets.remove(&h_lower);
+                        cfg.sync_fingerprints.remove(&rec_key);
+                        cfg.sync_cursors.insert(rec_key.clone(), rec.rev);
+                    } else if cfg.r2_enabled {
                         if let Ok(meta) = serde_json::from_slice::<SyncedNoteFileMeta>(&plaintext) {
                             let h_lower = meta.hash.to_ascii_lowercase();
                             cfg.uploaded_assets.insert(h_lower.clone());
@@ -2591,6 +2682,7 @@ pub async fn sync_now_with_options(
 
     // 2a. Notes (supports automatic R2 encrypted overflow for >800KB notes so D1 1MB limit never fails!)
     let mut skipped_oversized_notes = 0usize;
+    let mut local_referenced_note_img_hashes: HashSet<String> = HashSet::new();
     let all_notes = note_store::get_all_notes()
         .map_err(|e| format!("读取本地笔记库失败，已中止推送以防误删云端: {e}"))?;
     for mut n in all_notes {
@@ -2611,6 +2703,14 @@ pub async fn sync_now_with_options(
         let Some(payload) = note_to_payload(&n) else {
             continue;
         };
+        if let Some(th) = payload
+            .thumb_hash
+            .as_deref()
+            .and_then(normalize_note_img_hash_candidate)
+        {
+            local_referenced_note_img_hashes.insert(th);
+        }
+        extract_note_image_hashes_from_content(&payload.content, &mut local_referenced_note_img_hashes);
         let key = format!("note:{}", payload.hash);
         live_keys.insert(key.clone());
         let fp = canonical_note_fingerprint(
@@ -2622,6 +2722,7 @@ pub async fn sync_now_with_options(
         if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
             let json_bytes = serde_json::to_vec(&payload).map_err(|e| format!("序列化笔记失败: {e}"))?;
             let r2_blob_sha = sha256_hex(&json_bytes);
+            let mut new_overflow_hash: Option<String> = None;
             let mut ct = encrypt_record(&data_keys.record_key, "note", &payload.hash, &json_bytes)?;
             if ct.len() > D1_MAX_CIPHERTEXT_CHARS {
                 if cfg.r2_enabled && json_bytes.len() <= 24 * 1024 * 1024 {
@@ -2668,6 +2769,7 @@ pub async fn sync_now_with_options(
                         cfg.uploaded_assets.insert(r2_blob_sha.clone());
                         assets_uploaded += 1;
                     }
+                    new_overflow_hash = Some(r2_blob_sha.clone());
                     let pointer_bytes = serde_json::to_vec(&json!({
                         "__r2_overflow_hash": r2_blob_sha,
                         "__orig_bytes": json_bytes.len(),
@@ -2685,6 +2787,16 @@ pub async fn sync_now_with_options(
                     continue;
                 }
             }
+            let replaced_overflow_hash = cfg
+                .overflow_hashes
+                .get(&key)
+                .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
+                .cloned();
+            let asset_refs = if cfg.r2_enabled {
+                Some(collect_note_asset_refs(&payload, new_overflow_hash.as_deref()))
+            } else {
+                None
+            };
             let base_rev = cfg.sync_cursors.get(&key).copied().map(|r| r as i64).unwrap_or(-1);
             pending.push(PendingMutation {
                 key,
@@ -2695,6 +2807,9 @@ pub async fn sync_now_with_options(
                 ciphertext_b64: ct,
                 base_rev,
                 fingerprint: fp,
+                asset_refs,
+                new_overflow_hash,
+                replaced_overflow_hash,
             });
         }
     }
@@ -2749,6 +2864,7 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: ct,
                     base_rev,
                     fingerprint: fp,
+                    ..Default::default()
                 });
             }
         }
@@ -2767,6 +2883,10 @@ pub async fn sync_now_with_options(
                 }
                 let h_lower = f.hash.trim().to_ascii_lowercase();
                 if h_lower.len() < 16 || !h_lower.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                // Never upload unreferenced local zombie files (also prevents ping-pong re-upload after Cloud Auto-GC!)
+                if !local_referenced_note_img_hashes.contains(&h_lower) {
                     return None;
                 }
                 Some((f, h_lower))
@@ -2913,6 +3033,7 @@ pub async fn sync_now_with_options(
                         ciphertext_b64: ct,
                         base_rev,
                         fingerprint: fp,
+                        ..Default::default()
                     });
                 }
             }
@@ -2940,6 +3061,7 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: ct,
                     base_rev,
                     fingerprint: fp,
+                    ..Default::default()
                 });
             }
         }
@@ -2960,6 +3082,7 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: ct,
                     base_rev,
                     fingerprint: fp,
+                    ..Default::default()
                 });
             }
         }
@@ -2980,6 +3103,7 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: ct,
                     base_rev,
                     fingerprint: fp,
+                    ..Default::default()
                 });
             }
         }
@@ -2987,6 +3111,7 @@ pub async fn sync_now_with_options(
 
     // 2c-wb. Whiteboards + Whiteboard Assets (supports automatic R2 encrypted overflow >800KB)
     {
+        let mut wb_asset_sha_cache: HashMap<String, String> = HashMap::new();
         let all_wbs = whiteboard::list_all_board_records()
             .map_err(|e| format!("读取本地白板库失败，已中止推送以防误删云端: {e}"))?;
         for wb in all_wbs {
@@ -2996,6 +3121,7 @@ pub async fn sync_now_with_options(
             live_keys.insert(key.clone());
             let json_bytes = serde_json::to_vec(&payload).map_err(|e| format!("序列化白板失败: {e}"))?;
             if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
+                let mut new_overflow_hash: Option<String> = None;
                 let mut ct = encrypt_record(&data_keys.record_key, "whiteboard", &payload.id, &json_bytes)?;
                 if ct.len() > D1_MAX_CIPHERTEXT_CHARS {
                     if cfg.r2_enabled && json_bytes.len() <= 24 * 1024 * 1024 {
@@ -3039,6 +3165,7 @@ pub async fn sync_now_with_options(
                             cfg.uploaded_assets.insert(blob_hash.clone());
                             assets_uploaded += 1;
                         }
+                        new_overflow_hash = Some(blob_hash.clone());
                         let pointer_bytes = serde_json::to_vec(&json!({
                             "__r2_overflow_hash": blob_hash,
                             "__orig_bytes": json_bytes.len(),
@@ -3056,6 +3183,20 @@ pub async fn sync_now_with_options(
                         continue;
                     }
                 }
+                let replaced_overflow_hash = cfg
+                    .overflow_hashes
+                    .get(&key)
+                    .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
+                    .cloned();
+                let asset_refs = if cfg.r2_enabled {
+                    Some(collect_whiteboard_asset_refs(
+                        &payload.doc_json,
+                        new_overflow_hash.as_deref(),
+                        &mut wb_asset_sha_cache,
+                    ))
+                } else {
+                    None
+                };
                 let base_rev = cfg.sync_cursors.get(&key).copied().map(|r| r as i64).unwrap_or(-1);
                 pending.push(PendingMutation {
                     key,
@@ -3066,6 +3207,9 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: ct,
                     base_rev,
                     fingerprint: fp,
+                    asset_refs,
+                    new_overflow_hash,
+                    replaced_overflow_hash,
                 });
             }
         }
@@ -3158,6 +3302,7 @@ pub async fn sync_now_with_options(
                             ciphertext_b64: ct,
                             base_rev,
                             fingerprint: fp,
+                            ..Default::default()
                         });
                     }
                 }
@@ -3174,6 +3319,7 @@ pub async fn sync_now_with_options(
                 };
                 let fp = sha256_hex(&json_bytes);
                 if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
+                    let mut new_overflow_hash: Option<String> = None;
                     let mut ct = encrypt_record(
                         &data_keys.record_key,
                         "whiteboard_snapshot",
@@ -3226,6 +3372,7 @@ pub async fn sync_now_with_options(
                                 cfg.uploaded_assets.insert(blob_hash.clone());
                                 assets_uploaded += 1;
                             }
+                            new_overflow_hash = Some(blob_hash.clone());
                             let pointer_bytes = serde_json::to_vec(&json!({
                                 "__r2_overflow_hash": blob_hash,
                                 "__orig_bytes": json_bytes.len(),
@@ -3246,6 +3393,20 @@ pub async fn sync_now_with_options(
                             continue;
                         }
                     }
+                    let replaced_overflow_hash = cfg
+                        .overflow_hashes
+                        .get(&key)
+                        .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
+                        .cloned();
+                    let asset_refs = if cfg.r2_enabled {
+                        Some(collect_whiteboard_asset_refs(
+                            &snap.doc_json,
+                            new_overflow_hash.as_deref(),
+                            &mut wb_asset_sha_cache,
+                        ))
+                    } else {
+                        None
+                    };
                     let base_rev = cfg
                         .sync_cursors
                         .get(&key)
@@ -3261,6 +3422,9 @@ pub async fn sync_now_with_options(
                         ciphertext_b64: ct,
                         base_rev,
                         fingerprint: fp,
+                        asset_refs,
+                        new_overflow_hash,
+                        replaced_overflow_hash,
                     });
                 }
             }
@@ -3313,6 +3477,7 @@ pub async fn sync_now_with_options(
                                 ciphertext_b64: ct,
                                 base_rev,
                                 fingerprint: fp,
+                                ..Default::default()
                             });
                         }
                     }
@@ -3344,6 +3509,7 @@ pub async fn sync_now_with_options(
                                 "default",
                                 &json_bytes,
                             )?;
+                            let mut new_overflow_hash: Option<String> = None;
                             let mut can_push = true;
                             if ct.len() > D1_MAX_CIPHERTEXT_CHARS {
                                 if cfg.r2_enabled && json_bytes.len() <= 24 * 1024 * 1024 {
@@ -3396,6 +3562,7 @@ pub async fn sync_now_with_options(
                                         cfg.uploaded_assets.insert(blob_hash.clone());
                                         assets_uploaded += 1;
                                     }
+                                    new_overflow_hash = Some(blob_hash.clone());
                                     let pointer_bytes = serde_json::to_vec(&json!({
                                         "__r2_overflow_hash": blob_hash,
                                         "__orig_bytes": json_bytes.len(),
@@ -3413,6 +3580,16 @@ pub async fn sync_now_with_options(
                                 }
                             }
                             if can_push {
+                                let replaced_overflow_hash = cfg
+                                    .overflow_hashes
+                                    .get(&key)
+                                    .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
+                                    .cloned();
+                                let asset_refs = if cfg.r2_enabled {
+                                    Some(new_overflow_hash.iter().cloned().collect())
+                                } else {
+                                    None
+                                };
                                 let base_rev = cfg
                                     .sync_cursors
                                     .get(&key)
@@ -3428,6 +3605,9 @@ pub async fn sync_now_with_options(
                                     ciphertext_b64: ct,
                                     base_rev,
                                     fingerprint: fp,
+                                    asset_refs,
+                                    new_overflow_hash,
+                                    replaced_overflow_hash,
                                 });
                             }
                         }
@@ -3478,6 +3658,9 @@ pub async fn sync_now_with_options(
                 ciphertext_b64: String::new(),
                 base_rev: -1,
                 fingerprint: String::new(),
+                asset_refs: Some(Vec::new()),
+                new_overflow_hash: None,
+                replaced_overflow_hash: cfg.overflow_hashes.get(key.as_str()).cloned(),
             });
         }
     } else {
@@ -3536,6 +3719,9 @@ pub async fn sync_now_with_options(
                     ciphertext_b64: String::new(),
                     base_rev: rev as i64,
                     fingerprint: String::new(),
+                    asset_refs: Some(Vec::new()),
+                    new_overflow_hash: None,
+                    replaced_overflow_hash: cfg.overflow_hashes.get(key.as_str()).cloned(),
                 });
             }
         }
@@ -3649,7 +3835,7 @@ pub async fn sync_now_with_options(
         let mut_json: Vec<Value> = chunk
             .iter()
             .map(|m| {
-                json!({
+                let mut obj = json!({
                     "entity_type": m.entity_type,
                     "entity_id": m.entity_id,
                     "deleted": m.deleted,
@@ -3657,7 +3843,16 @@ pub async fn sync_now_with_options(
                     "ciphertext_b64": m.ciphertext_b64,
                     "base_rev": m.base_rev,
                     "force": true,
-                })
+                });
+                if let Some(map) = obj.as_object_mut() {
+                    if let Some(ref refs) = m.asset_refs {
+                        map.insert("asset_refs".to_string(), json!(refs));
+                    }
+                    if let Some(ref old_ov) = m.replaced_overflow_hash {
+                        map.insert("replaced_overflow_hash".to_string(), json!(old_ov));
+                    }
+                }
+                obj
             })
             .collect();
 
@@ -3741,8 +3936,17 @@ pub async fn sync_now_with_options(
                 if let Some(pm) = chunk.iter().find(|m| m.key == k) {
                     if pm.deleted {
                         cfg.sync_fingerprints.remove(&k);
+                        cfg.overflow_hashes.remove(&k);
                     } else {
-                        cfg.sync_fingerprints.insert(k, pm.fingerprint.clone());
+                        cfg.sync_fingerprints.insert(k.clone(), pm.fingerprint.clone());
+                        if let Some(ref new_ov) = pm.new_overflow_hash {
+                            cfg.overflow_hashes.insert(k.clone(), new_ov.clone());
+                        } else {
+                            cfg.overflow_hashes.remove(&k);
+                        }
+                    }
+                    if let Some(ref old_ov) = pm.replaced_overflow_hash {
+                        cfg.uploaded_assets.remove(old_ov);
                     }
                 }
                 if et.starts_with("bookmark_") {
@@ -3818,7 +4022,31 @@ pub async fn sync_now_with_options(
     emit_sync_progress(app, &ev_done);
     post_cloud_job_status(&client, &base, &auth_proof, &ev_done).await;
 
-    let post_quota = fetch_quota().await.ok();
+    let mut post_quota = fetch_quota().await.ok();
+
+    // One-time best-effort backfill of zero-knowledge R2 hash ref-counting index so Worker Cron auto-GC activates!
+    if cfg.r2_enabled {
+        let needs_backfill = cfg.asset_refs_backfilled_version < 1
+            || post_quota
+                .as_ref()
+                .and_then(|q| q.r2_auto_gc.as_ref())
+                .is_some_and(|g| g.uncovered_count > 0);
+        if needs_backfill {
+            if let Ok(complete) =
+                backfill_cloud_asset_refs(&client, &base, &auth_proof, &data_keys, &mut cfg).await
+            {
+                if complete {
+                    cfg.asset_refs_backfilled_version = 1;
+                }
+                let _ = save_stored_config(&cfg);
+                if complete {
+                    if let Ok(refreshed) = fetch_quota().await {
+                        post_quota = Some(refreshed);
+                    }
+                }
+            }
+        }
+    }
 
     Ok(CloudSyncRunReport {
         ok: true,
@@ -3981,6 +4209,25 @@ pub async fn sync_whiteboard_asset_download_now(asset_id: &str, sha256: &str) ->
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudR2CategoryStat {
+    pub key: String,
+    pub label: String,
+    pub count: usize,
+    pub bytes: u64,
+    pub tone: String, // "active" | "warn" | "orphan"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudR2TopObject {
+    pub sha256: String,
+    pub size: u64,
+    pub uploaded_ms: u64,
+    pub category: String,
+    pub detail: String,
+    pub is_orphan: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudR2GcReport {
     pub total_r2_objects: usize,
     pub total_r2_bytes: u64,
@@ -4002,8 +4249,115 @@ pub struct CloudR2GcReport {
     pub local_deleted_count: usize,
     #[serde(default)]
     pub local_freed_bytes: u64,
+    #[serde(default)]
+    pub breakdown: Vec<CloudR2CategoryStat>,
+    #[serde(default)]
+    pub top_objects: Vec<CloudR2TopObject>,
+    #[serde(default)]
+    pub snapshots_count: usize,
+    #[serde(default)]
+    pub snapshots_bytes: u64,
+    #[serde(default)]
+    pub index_r2_bytes: u64,
     pub dry_run: bool,
     pub message: String,
+}
+
+fn normalize_note_img_hash_candidate(raw: &str) -> Option<String> {
+    let mut s = raw.trim();
+    if s.starts_with('<') && s.ends_with('>') && s.len() > 2 {
+        s = &s[1..s.len() - 1];
+    }
+    s = s.trim_matches('"').trim_matches('\'').trim();
+    if s.is_empty() {
+        return None;
+    }
+    let lower = s.to_ascii_lowercase();
+    let stripped = if let Some(rest) = lower.strip_prefix("racoon-asset://localhost/note/") {
+        rest
+    } else if let Some(rest) = lower.strip_prefix("racoon-asset://localhost/note-thumb/") {
+        rest
+    } else if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with("file://")
+    {
+        return None;
+    } else {
+        lower.trim_start_matches('/')
+    };
+    let clean = stripped
+        .split(|c| c == '?' || c == '#' || c == ' ')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if clean.len() >= 16 && clean.len() <= 128 && clean.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(clean.to_string())
+    } else {
+        None
+    }
+}
+
+fn extract_note_image_hashes_from_content(content: &str, out: &mut HashSet<String>) {
+    if content.is_empty() {
+        return;
+    }
+    let bytes = content.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'!' && i + 1 < len && bytes[i + 1] == b'[' {
+            if let Some(close_bracket_rel) = content[i + 2..].find("](") {
+                let target_start = i + 2 + close_bracket_rel + 2;
+                if let Some(close_paren_rel) = content[target_start..].find(')') {
+                    let raw_inner = content[target_start..target_start + close_paren_rel].trim();
+                    let raw_target = if raw_inner.starts_with('<') {
+                        raw_inner
+                            .find('>')
+                            .map(|gt| &raw_inner[..=gt])
+                            .unwrap_or(raw_inner)
+                    } else {
+                        raw_inner.split_whitespace().next().unwrap_or("")
+                    };
+                    if let Some(h) = normalize_note_img_hash_candidate(raw_target) {
+                        out.insert(h);
+                    }
+                    i = target_start + close_paren_rel + 1;
+                    continue;
+                }
+            }
+        }
+        if bytes[i] == b'<'
+            && i + 4 < len
+            && bytes[i + 1..i + 4].eq_ignore_ascii_case(b"img")
+            && (bytes[i + 4].is_ascii_whitespace() || bytes[i + 4] == b'/')
+        {
+            if let Some(close_gt_rel) = content[i..].find('>') {
+                let tag = &content[i..i + close_gt_rel + 1];
+                let tag_lower = tag.to_ascii_lowercase();
+                if let Some(src_pos) = tag_lower.find("src=") {
+                    let after_eq = tag[src_pos + 4..].trim_start();
+                    let raw_target = if let Some(rest) = after_eq.strip_prefix('"') {
+                        rest.split('"').next().unwrap_or("")
+                    } else if let Some(rest) = after_eq.strip_prefix('\'') {
+                        rest.split('\'').next().unwrap_or("")
+                    } else {
+                        after_eq
+                            .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                            .next()
+                            .unwrap_or("")
+                    };
+                    if let Some(h) = normalize_note_img_hash_candidate(raw_target) {
+                        out.insert(h);
+                    }
+                }
+                i += close_gt_rel + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -4094,13 +4448,231 @@ fn select_local_wb_orphan_files(
     (orphans, skipped_recent)
 }
 
+/// One-time zero-knowledge backfill of `sync_asset_refs` on the Cloudflare Worker for all active
+/// cloud records (`note`, `whiteboard`, `whiteboard_snapshot`, `vault_layout`). Once 100% of live
+/// records are covered, the Worker's daily Cron auto-GC activates autonomously without Desktop.
+async fn backfill_cloud_asset_refs(
+    client: &Client,
+    base: &str,
+    auth_proof: &str,
+    data_keys: &super::crypto::DataKeys,
+    cfg: &mut CloudSyncStoredConfig,
+) -> Result<bool, String> {
+    let mut wb_meta_sha_by_asset_id: HashMap<String, String> = HashMap::new();
+    let mut pending_wb_docs: Vec<(String, String, String, Option<String>)> = Vec::new();
+    let mut entries: Vec<Value> = Vec::new();
+    let mut local_note_by_hash: HashMap<String, NoteDto> = HashMap::new();
+    if let Ok(notes) = note_store::get_all_notes() {
+        for n in notes {
+            if let Some(h) = n.hash.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                local_note_by_hash.insert(h.to_string(), n);
+            }
+        }
+    }
+
+    let mut cursor: u64 = 0;
+    loop {
+        let resp = client
+            .get(format!("{base}/api/sync/pull?since={cursor}&limit=200"))
+            .bearer_auth(auth_proof)
+            .send()
+            .await
+            .map_err(|e| format!("拉取云端引用回填失败: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("拉取云端引用回填失败（HTTP {}）", resp.status().as_u16()));
+        }
+        let body: PullResp = resp
+            .json()
+            .await
+            .map_err(|e| format!("解析云端引用回填失败: {e}"))?;
+        for rec in &body.records {
+            if rec.deleted || rec.ciphertext_b64.trim().is_empty() {
+                continue;
+            }
+            if !matches!(
+                rec.entity_type.as_str(),
+                "note" | "whiteboard" | "whiteboard_snapshot" | "vault_layout" | "whiteboard_asset_meta"
+            ) {
+                continue;
+            }
+            let Ok(plain) = decrypt_record(
+                &data_keys.record_key,
+                &rec.entity_type,
+                &rec.entity_id,
+                &rec.ciphertext_b64,
+            ) else {
+                // Skip undecryptable record -> Worker keeps coverage_complete=false for safety
+                continue;
+            };
+            let val = serde_json::from_slice::<Value>(&plain).unwrap_or(Value::Null);
+            let ov_hash = val
+                .get("__r2_overflow_hash")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| s.len() >= 16);
+            if let Some(ref ov) = ov_hash {
+                cfg.overflow_hashes
+                    .insert(format!("{}:{}", rec.entity_type, rec.entity_id), ov.clone());
+            }
+
+            match rec.entity_type.as_str() {
+                "whiteboard_asset_meta" => {
+                    let aid = val
+                        .get("asset_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&rec.entity_id)
+                        .trim()
+                        .to_string();
+                    let sha = val
+                        .get("sha256")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase();
+                    if !aid.is_empty() && !sha.is_empty() {
+                        wb_meta_sha_by_asset_id.insert(aid, sha);
+                    }
+                }
+                "note" => {
+                    let mut refs: HashSet<String> = HashSet::new();
+                    if let Some(ref ov) = ov_hash {
+                        refs.insert(ov.clone());
+                    }
+                    if let Some(th) = val
+                        .get("thumb_hash")
+                        .and_then(Value::as_str)
+                        .and_then(normalize_note_img_hash_candidate)
+                    {
+                        refs.insert(th);
+                    }
+                    if let Some(c) = val.get("content").and_then(Value::as_str) {
+                        extract_note_image_hashes_from_content(c, &mut refs);
+                    }
+                    // For overflow notes whose body lives in R2, also scan the matching local note content
+                    if let Some(local_n) = local_note_by_hash.get(&rec.entity_id) {
+                        if let Some(th) = local_n
+                            .thumb_hash
+                            .as_deref()
+                            .and_then(normalize_note_img_hash_candidate)
+                        {
+                            refs.insert(th);
+                        }
+                        extract_note_image_hashes_from_content(&local_n.content, &mut refs);
+                    }
+                    let mut list: Vec<String> = refs.into_iter().collect();
+                    list.sort();
+                    entries.push(json!({
+                        "entity_type": "note",
+                        "entity_id": rec.entity_id,
+                        "asset_refs": list,
+                    }));
+                }
+                "vault_layout" => {
+                    let list: Vec<String> = ov_hash.into_iter().collect();
+                    entries.push(json!({
+                        "entity_type": "vault_layout",
+                        "entity_id": rec.entity_id,
+                        "asset_refs": list,
+                    }));
+                }
+                "whiteboard" | "whiteboard_snapshot" => {
+                    let mut doc_json = val
+                        .get("doc_json")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    if doc_json.is_empty() {
+                        if let Some(ref ov) = ov_hash {
+                            if let Ok(ov_resp) = client
+                                .get(format!("{base}/api/assets/{ov}"))
+                                .bearer_auth(auth_proof)
+                                .send()
+                                .await
+                            {
+                                if ov_resp.status().is_success() {
+                                    if let Ok(enc) = ov_resp.bytes().await {
+                                        if let Ok(dec) = decrypt_asset(&data_keys.asset_key, ov, &enc) {
+                                            if let Ok(v2) = serde_json::from_slice::<Value>(&dec) {
+                                                doc_json = v2
+                                                    .get("doc_json")
+                                                    .and_then(Value::as_str)
+                                                    .unwrap_or("")
+                                                    .to_string();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pending_wb_docs.push((rec.entity_type.clone(), rec.entity_id.clone(), doc_json, ov_hash));
+                }
+                _ => {}
+            }
+        }
+        if !body.has_more || body.next_cursor <= cursor {
+            break;
+        }
+        cursor = body.next_cursor;
+    }
+
+    for (etype, eid, doc_json, ov_hash) in pending_wb_docs {
+        let mut refs: HashSet<String> = HashSet::new();
+        if let Some(ov) = ov_hash {
+            refs.insert(ov);
+        }
+        let mut aids: HashSet<String> = HashSet::new();
+        extract_whiteboard_asset_ids_from_doc_json(&doc_json, &mut aids);
+        for aid in aids {
+            if let Some(sha) = wb_meta_sha_by_asset_id.get(&aid) {
+                refs.insert(sha.clone());
+            } else if let Ok(raw) = whiteboard::read_asset_raw_bytes(&aid) {
+                if !raw.is_empty() {
+                    refs.insert(sha256_hex(&raw));
+                }
+            }
+        }
+        let mut list: Vec<String> = refs.into_iter().collect();
+        list.sort();
+        entries.push(json!({
+            "entity_type": etype,
+            "entity_id": eid,
+            "asset_refs": list,
+        }));
+    }
+
+    let mut coverage_complete = false;
+    for chunk in entries.chunks(200) {
+        let resp = client
+            .post(format!("{base}/api/assets/refs/sync"))
+            .bearer_auth(auth_proof)
+            .json(&json!({ "entries": chunk }))
+            .send()
+            .await
+            .map_err(|e| format!("回填云端 R2 引用索引失败: {e}"))?;
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            // Older Worker version without /api/assets/refs/sync — silently defer until Worker is upgraded
+            return Ok(false);
+        }
+        if !resp.status().is_success() {
+            return Err(format!("回填云端 R2 引用索引失败（HTTP {}）", resp.status().as_u16()));
+        }
+        if let Ok(v) = resp.json::<Value>().await {
+            coverage_complete = v.get("coverage_complete").and_then(Value::as_bool).unwrap_or(false);
+        }
+    }
+    Ok(coverage_complete)
+}
+
 /// Scans Cloudflare R2 `assets/` objects (and local `whiteboard_assets/` disk cache) against ALL
 /// active cloud + local references (note attachments, active whiteboard & snapshot image/sticky
 /// assets, and active R2 overflow blobs), protecting anything modified/uploaded within 10 minutes.
-/// When `dry_run == false`, deletes confirmed orphans from R2 (and local disk when `include_local`).
+/// When `dry_run == false`, deletes confirmed orphans from R2 (and local disk when `include_local`,
+/// plus unreferenced zombie note images when `include_zombie_note_images`).
 pub async fn gc_orphan_r2_assets(
     dry_run: bool,
     include_local: bool,
+    include_zombie_note_images: bool,
 ) -> Result<CloudR2GcReport, String> {
     let mut cfg = load_stored_config();
     if !cfg.enabled || !cfg.sync_initialized {
@@ -4118,13 +4690,41 @@ pub async fn gc_orphan_r2_assets(
     let mut referenced_hashes: HashSet<String> = HashSet::new();
     let mut active_wb_asset_ids: HashSet<String> = HashSet::new();
     let mut wb_meta_sha_by_asset_id: HashMap<String, String> = HashMap::new();
+    // Diagnostic classification maps + local note_file id map for optional zombie cleanup
+    let mut active_note_overflow_labels: HashMap<String, String> = HashMap::new();
+    let mut active_other_overflow_labels: HashMap<String, String> = HashMap::new();
+    let mut active_wb_asset_labels: HashMap<String, String> = HashMap::new();
+    let mut note_file_labels: HashMap<String, String> = HashMap::new();
+    let mut local_note_file_ids_by_hash: HashMap<String, Vec<i64>> = HashMap::new();
+    let mut note_body_referenced_hashes: HashSet<String> = HashSet::new();
+    let mut cloud_note_file_meta_hashes: HashSet<String> = HashSet::new();
 
-    // 1a. Local note files, local whiteboard docs, and local whiteboard snapshot docs
+    // 1a. Local notes (including Trash notes so Trash restore never loses images!), local note files,
+    // local whiteboard docs, and local whiteboard snapshot docs
+    if let Ok(local_notes) = note_store::get_all_notes() {
+        for n in local_notes {
+            if let Some(th) = n.thumb_hash.as_deref().and_then(normalize_note_img_hash_candidate) {
+                note_body_referenced_hashes.insert(th);
+            }
+            extract_note_image_hashes_from_content(&n.content, &mut note_body_referenced_hashes);
+        }
+    }
     if let Ok(local_files) = note_store::get_all_file_summaries() {
         for f in local_files {
             let h = f.hash.trim().to_ascii_lowercase();
             if !h.is_empty() {
-                referenced_hashes.insert(h);
+                if let Some(fid) = f.id {
+                    local_note_file_ids_by_hash.entry(h.clone()).or_default().push(fid);
+                }
+                if !include_zombie_note_images {
+                    referenced_hashes.insert(h.clone());
+                }
+                let label = if !f.name.trim().is_empty() {
+                    f.name.trim().to_string()
+                } else {
+                    f.mime.trim().to_string()
+                };
+                note_file_labels.entry(h).or_insert(label);
             }
         }
     }
@@ -4194,6 +4794,31 @@ pub async fn gc_orphan_r2_assets(
                 .filter(|s| !s.is_empty())
             {
                 referenced_hashes.insert(ov_hash.clone());
+                let title_hint = val
+                    .get("title")
+                    .or_else(|| val.get("label"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&rec.entity_id);
+                if rec.entity_type == "note" {
+                    let trash_tag = if val.get("is_delete").and_then(Value::as_bool).unwrap_or(false) {
+                        "（回收站）"
+                    } else {
+                        ""
+                    };
+                    active_note_overflow_labels
+                        .insert(ov_hash.clone(), format!("超长笔记：{title_hint}{trash_tag}"));
+                } else {
+                    let kind_label = match rec.entity_type.as_str() {
+                        "whiteboard" => "大白板",
+                        "whiteboard_snapshot" => "白板快照",
+                        "vault_layout" => "密码库布局",
+                        other => other,
+                    };
+                    active_other_overflow_labels
+                        .insert(ov_hash.clone(), format!("{kind_label}：{title_hint}"));
+                }
                 if rec.entity_type == "whiteboard" || rec.entity_type == "whiteboard_snapshot" {
                     let ov_resp = client
                         .get(format!("{base}/api/assets/{ov_hash}"))
@@ -4218,6 +4843,18 @@ pub async fn gc_orphan_r2_assets(
             }
 
             match rec.entity_type.as_str() {
+                "note" => {
+                    if let Some(th) = val
+                        .get("thumb_hash")
+                        .and_then(Value::as_str)
+                        .and_then(normalize_note_img_hash_candidate)
+                    {
+                        note_body_referenced_hashes.insert(th);
+                    }
+                    if let Some(c) = val.get("content").and_then(Value::as_str) {
+                        extract_note_image_hashes_from_content(c, &mut note_body_referenced_hashes);
+                    }
+                }
                 "note_file_meta" => {
                     let h = val
                         .get("hash")
@@ -4226,7 +4863,18 @@ pub async fn gc_orphan_r2_assets(
                         .trim()
                         .to_ascii_lowercase();
                     if !h.is_empty() {
-                        referenced_hashes.insert(h);
+                        cloud_note_file_meta_hashes.insert(h.clone());
+                        if !include_zombie_note_images {
+                            referenced_hashes.insert(h.clone());
+                        }
+                        let name = val
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .or_else(|| val.get("mime").and_then(Value::as_str))
+                            .unwrap_or("笔记图片");
+                        note_file_labels.entry(h).or_insert_with(|| name.to_string());
                     }
                 }
                 "whiteboard_asset_meta" => {
@@ -4268,11 +4916,19 @@ pub async fn gc_orphan_r2_assets(
     for aid in &active_wb_asset_ids {
         if let Some(sha) = wb_meta_sha_by_asset_id.get(aid) {
             referenced_hashes.insert(sha.clone());
+            active_wb_asset_labels.entry(sha.clone()).or_insert_with(|| format!("白板附件：{aid}"));
         } else if let Ok(raw) = whiteboard::read_asset_raw_bytes(aid) {
             if !raw.is_empty() {
-                referenced_hashes.insert(sha256_hex(&raw));
+                let sha = sha256_hex(&raw);
+                referenced_hashes.insert(sha.clone());
+                active_wb_asset_labels.entry(sha).or_insert_with(|| format!("白板附件：{aid}"));
             }
         }
+    }
+
+    // Always protect every note image actually referenced in ANY local or cloud note (including Trash)
+    for h in &note_body_referenced_hashes {
+        referenced_hashes.insert(h.clone());
     }
 
     // 2. List all R2 asset objects via GET /api/assets (paginated)
@@ -4323,6 +4979,124 @@ pub async fn gc_orphan_r2_assets(
     let orphan_count = orphans.len();
     let orphan_bytes: u64 = orphans.iter().map(|o| o.size).sum();
 
+    // 2b. Read-only storage composition breakdown + Top 12 largest R2 objects + snapshot/index check
+    let mut cat_note_ov = (0usize, 0u64);
+    let mut cat_other_ov = (0usize, 0u64);
+    let mut cat_wb_assets = (0usize, 0u64);
+    let mut cat_note_img_active = (0usize, 0u64);
+    let mut cat_note_img_zombie = (0usize, 0u64);
+    let mut cat_orphan_large = (0usize, 0u64);
+    let mut cat_orphan_small = (0usize, 0u64);
+    let mut classified_objs: Vec<CloudR2TopObject> = Vec::with_capacity(all_r2_objects.len());
+
+    for obj in &all_r2_objects {
+        let h = obj.sha256.trim().to_ascii_lowercase();
+        let (cat_label, detail, is_orphan) = if let Some(lbl) = active_note_overflow_labels.get(&h) {
+            cat_note_ov.0 += 1;
+            cat_note_ov.1 += obj.size;
+            ("活跃超长笔记".to_string(), lbl.clone(), false)
+        } else if let Some(lbl) = active_other_overflow_labels.get(&h) {
+            cat_other_ov.0 += 1;
+            cat_other_ov.1 += obj.size;
+            ("活跃大白板/快照/布局".to_string(), lbl.clone(), false)
+        } else if let Some(lbl) = active_wb_asset_labels.get(&h) {
+            cat_wb_assets.0 += 1;
+            cat_wb_assets.1 += obj.size;
+            ("活跃白板附件".to_string(), lbl.clone(), false)
+        } else if let Some(lbl) = note_file_labels.get(&h) {
+            if note_body_referenced_hashes.contains(&h) {
+                cat_note_img_active.0 += 1;
+                cat_note_img_active.1 += obj.size;
+                ("活跃笔记图片".to_string(), lbl.clone(), false)
+            } else {
+                cat_note_img_zombie.0 += 1;
+                cat_note_img_zombie.1 += obj.size;
+                (
+                    "未被引用的笔记图片".to_string(),
+                    format!("{lbl}（表内残留，正文未引用）"),
+                    include_zombie_note_images,
+                )
+            }
+        } else if obj.size >= 500 * 1024 {
+            cat_orphan_large.0 += 1;
+            cat_orphan_large.1 += obj.size;
+            (
+                "孤儿大对象".to_string(),
+                "疑似历史编辑产生的过期超长笔记/大白板溢出副本".to_string(),
+                true,
+            )
+        } else {
+            cat_orphan_small.0 += 1;
+            cat_orphan_small.1 += obj.size;
+            ("孤儿小附件".to_string(), "未被任何笔记或白板引用".to_string(), true)
+        };
+        classified_objs.push(CloudR2TopObject {
+            sha256: h,
+            size: obj.size,
+            uploaded_ms: obj.uploaded_ms,
+            category: cat_label,
+            detail,
+            is_orphan,
+        });
+    }
+    classified_objs.sort_by(|a, b| b.size.cmp(&a.size));
+    classified_objs.truncate(12);
+
+    let mut breakdown: Vec<CloudR2CategoryStat> = Vec::new();
+    let push_cat = |list: &mut Vec<CloudR2CategoryStat>,
+                    key: &str,
+                    label: &str,
+                    stat: (usize, u64),
+                    tone: &str| {
+        if stat.0 > 0 {
+            list.push(CloudR2CategoryStat {
+                key: key.to_string(),
+                label: label.to_string(),
+                count: stat.0,
+                bytes: stat.1,
+                tone: tone.to_string(),
+            });
+        }
+    };
+    push_cat(&mut breakdown, "orphan_large_overflow", "孤儿大对象（历史过期溢出副本）", cat_orphan_large, "orphan");
+    push_cat(&mut breakdown, "orphan_small_assets", "孤儿小附件（已删白板图/语音等）", cat_orphan_small, "orphan");
+    push_cat(&mut breakdown, "unreferenced_note_images", "未被正文引用的笔记图片（表内僵尸）", cat_note_img_zombie, "warn");
+    push_cat(&mut breakdown, "active_note_overflow", "活跃超长笔记溢出块", cat_note_ov, "active");
+    push_cat(&mut breakdown, "active_other_overflow", "活跃大白板 / 快照 / 布局溢出块", cat_other_ov, "active");
+    push_cat(&mut breakdown, "active_note_images", "活跃笔记图片（正文实引）", cat_note_img_active, "active");
+    push_cat(&mut breakdown, "active_wb_assets", "活跃白板附件（图片/语音）", cat_wb_assets, "active");
+    breakdown.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+
+    // Also read cloud _snapshots/ total & D1 sync_assets_index reported bytes (read-only, best-effort)
+    let mut snapshots_count = 0usize;
+    let mut snapshots_bytes = 0u64;
+    if let Ok(sresp) = client
+        .get(format!("{base}/api/snapshots"))
+        .bearer_auth(&*auth_proof)
+        .send()
+        .await
+    {
+        if sresp.status().is_success() {
+            if let Ok(sv) = sresp.json::<Value>().await {
+                snapshots_count = sv
+                    .get("snapshots")
+                    .and_then(Value::as_array)
+                    .map(|a| a.len())
+                    .unwrap_or(0);
+                snapshots_bytes = sv
+                    .get("total_bytes")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+            }
+        }
+    }
+    let mut index_r2_bytes = 0u64;
+    if let Ok(q) = fetch_quota().await {
+        if let Some(m) = q.metrics.iter().find(|m| m.id == "r2_storage_bytes") {
+            index_r2_bytes = m.used;
+        }
+    }
+
     // 3. Scan local `whiteboard_assets/` directory against the same active_wb_asset_ids & 10-min grace window
     let local_files_meta = whiteboard::list_local_asset_files_with_meta().unwrap_or_default();
     let local_wb_assets_total = local_files_meta.len();
@@ -4339,6 +5113,7 @@ pub async fn gc_orphan_r2_assets(
 
     let mut deleted_count = 0usize;
     let mut freed_bytes = 0u64;
+    let mut deleted_zombie_hashes: Vec<String> = Vec::new();
     if !dry_run && !orphans.is_empty() {
         for chunk in orphans.chunks(100) {
             let hashes: Vec<String> = chunk.iter().map(|o| o.sha256.clone()).collect();
@@ -4359,9 +5134,56 @@ pub async fn gc_orphan_r2_assets(
             freed_bytes += parsed.get("freed_bytes").and_then(Value::as_u64).unwrap_or_else(|| chunk.iter().map(|o| o.size).sum());
             for h in &hashes {
                 cfg.uploaded_assets.remove(h);
+                if include_zombie_note_images && note_file_labels.contains_key(h) && !note_body_referenced_hashes.contains(h) {
+                    deleted_zombie_hashes.push(h.clone());
+                }
+            }
+        }
+        // When user explicitly cleaned zombie note images, also tombstone cloud `note_file_meta` & remove local `note_file`
+        if !deleted_zombie_hashes.is_empty() {
+            let mut meta_tombstones: Vec<Value> = Vec::new();
+            for h in &deleted_zombie_hashes {
+                if let Some(ids) = local_note_file_ids_by_hash.get(h) {
+                    for &fid in ids {
+                        let _ = note_store::delete_file(fid, true);
+                    }
+                }
+                let mk = format!("note_file_meta:{h}");
+                cfg.sync_fingerprints.remove(&mk);
+                if cloud_note_file_meta_hashes.contains(h) {
+                    meta_tombstones.push(json!({
+                        "entity_type": "note_file_meta",
+                        "entity_id": h,
+                        "deleted": true,
+                        "updated_at": now_unix_ms(),
+                        "ciphertext_b64": "",
+                        "base_rev": -1,
+                        "force": true,
+                    }));
+                }
+            }
+            for chunk in meta_tombstones.chunks(50) {
+                let _ = client
+                    .post(format!("{base}/api/sync/push"))
+                    .bearer_auth(&*auth_proof)
+                    .json(&json!({ "mutations": chunk }))
+                    .send()
+                    .await;
             }
         }
         let _ = save_stored_config(&cfg);
+    }
+
+    // Best-effort backfill of Worker's zero-knowledge asset_refs table so daily cloud auto-GC activates immediately
+    if cfg.asset_refs_backfilled_version < 1 {
+        if let Ok(complete) =
+            backfill_cloud_asset_refs(&client, &base, &auth_proof, &data_keys, &mut cfg).await
+        {
+            if complete {
+                cfg.asset_refs_backfilled_version = 1;
+                let _ = save_stored_config(&cfg);
+            }
+        }
     }
 
     let mut local_deleted_count = 0usize;
@@ -4436,6 +5258,11 @@ pub async fn gc_orphan_r2_assets(
         local_orphan_bytes,
         local_deleted_count,
         local_freed_bytes,
+        breakdown,
+        top_objects: classified_objs,
+        snapshots_count,
+        snapshots_bytes,
+        index_r2_bytes,
         dry_run,
         message,
     })
@@ -4823,5 +5650,321 @@ mod safety_guard_tests {
             "桌面端单独改名",
             Some("手机端改的名字"),
         ));
+    }
+
+    /// Real full-stack integration test: executes REAL `engine.rs` (`setup_or_unlock_sync`,
+    /// `sync_now_with_options`, `gc_orphan_r2_assets`, `fetch_quota`) + REAL SQLite `note_store`
+    /// against the REAL `cloud/worker.mjs` HTTP server (`tests/e2e/worker-real-server.mjs`),
+    /// using an isolated temp `RACOON_DATA_DIR`. Never touches real user data.
+    #[tokio::test]
+    #[ignore]
+    async fn real_e2e_r2_auto_gc_with_worker() {
+        let base = std::env::var("RACOON_E2E_WORKER_URL")
+            .expect("Set RACOON_E2E_WORKER_URL=http://127.0.0.1:47989");
+        let bootstrap_token = std::env::var("BOOTSTRAP_TOKEN")
+            .unwrap_or_else(|_| "e2e-bootstrap-token-2026".to_string());
+        let pass = std::env::var("RACOON_E2E_PASS")
+            .unwrap_or_else(|_| "real-e2e-pass-2026".to_string());
+        let _data_dir = std::env::var("RACOON_DATA_DIR")
+            .expect("Must set isolated temp RACOON_DATA_DIR!");
+
+        let app = tauri::test::mock_app();
+        global_variable::init(app.config());
+        crate::services::app_db::install_master_key(&[0x42u8; 32]);
+        crate::model::config::create_table("config");
+        let vault_state = VaultState::default();
+        let http = Client::builder().no_proxy().build().unwrap();
+
+        // 1. Configure & bootstrap sync through REAL `setup_or_unlock_sync`
+        let mut cfg = CloudSyncStoredConfig::default();
+        cfg.enabled = true;
+        cfg.endpoint_url = base.clone();
+        cfg.r2_enabled = true;
+        cfg.bootstrap_token = bootstrap_token;
+        save_stored_config(&cfg).expect("save initial cfg");
+
+        setup_or_unlock_sync(&pass)
+            .await
+            .expect("setup_or_unlock_sync failed");
+
+        let inspect = || async {
+            http.get(format!("{base}/__test/inspect"))
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        };
+        let backdate = |delta_ms: u64| {
+            let hc = http.clone();
+            let url = format!("{base}/__test/backdate");
+            async move {
+                let r = hc
+                    .post(url)
+                    .json(&json!({ "delta_ms": delta_ms }))
+                    .send()
+                    .await
+                    .unwrap();
+                assert!(r.status().is_success());
+            }
+        };
+        let run_cron = || async {
+            let r = http
+                .post(format!("{base}/__test/cron"))
+                .send()
+                .await
+                .unwrap();
+            assert!(r.status().is_success());
+        };
+
+        // 2. Test A: Create a 1 MiB overflow note (>800KB D1 limit) and edit+sync it 5 consecutive times!
+        let big_chunk = "Racoon 1MiB overflow stress line 0123456789 abcdefghij.\n";
+        let base_big = big_chunk.repeat(18_000); // ~1.0 MiB
+        let big_note = note_store::add_note(NoteDto {
+            id: None,
+            title: Some("stress-1mib-real".into()),
+            content: format!("{base_big}\nedit=0"),
+            content_length: None,
+            content_hash: None,
+            desc: None,
+            hash: Some("note-real-overflow-1".into()),
+            thumb_url: None,
+            thumb_hash: None,
+            unread: Some(0),
+            is_delete: Some(false),
+            create_date: Some(now_unix_ms()),
+            update_date: Some(now_unix_ms()),
+            last_visit_date: Some(now_unix_ms()),
+            yjs_state_b64: None,
+        })
+        .expect("add 1MiB note");
+        let big_id = big_note.id.unwrap();
+
+        let rep0 = sync_now_with_options(&app.handle(), &vault_state, SyncOptions::default())
+            .await
+            .expect("sync #0");
+        assert!(rep0.ok, "sync #0 failed: {}", rep0.message);
+        let ins0 = inspect().await;
+        assert_eq!(ins0["r2_assets"].as_array().unwrap().len(), 1, "Initial sync should have 1 overflow blob");
+        let initial_bytes = ins0["r2_assets_bytes"].as_u64().unwrap();
+        assert!(initial_bytes > 900_000, "Overflow blob should be ~1MB, got {initial_bytes}");
+
+        for i in 1..=4 {
+            // Simulate realistic >60s gap between edits so immediate replaced-overflow reclaim triggers!
+            backdate(90_000).await;
+            note_store::update_note(
+                big_id,
+                NotePatchDto {
+                    content: Some(format!("{base_big}\nedit={i}")),
+                    update_date: Some(now_unix_ms() + i * 1000),
+                    ..Default::default()
+                },
+            )
+            .expect("update 1MiB note");
+            let rep = sync_now_with_options(&app.handle(), &vault_state, SyncOptions::default())
+                .await
+                .expect("sync edit");
+            assert!(rep.ok, "sync #{i} failed: {}", rep.message);
+        }
+
+        let ins_after_5 = inspect().await;
+        let assets_after_5 = ins_after_5["r2_assets"].as_array().unwrap();
+        let bytes_after_5 = ins_after_5["r2_assets_bytes"].as_u64().unwrap();
+        println!(
+            "[RUST-E2E-A] After 5 consecutive 1MiB edits: R2 objects={}, total_bytes={} (would have been ~{} without auto-reclaim!)",
+            assets_after_5.len(),
+            bytes_after_5,
+            initial_bytes * 5
+        );
+        assert_eq!(
+            assets_after_5.len(),
+            1,
+            "After 5 edits of a 1MiB overflow note, R2 must still hold ONLY 1 object! Got: {:?}",
+            assets_after_5
+        );
+        assert_eq!(
+            ins_after_5["index_rows"].as_array().unwrap().len(),
+            1,
+            "sync_assets_index must also hold ONLY 1 row!"
+        );
+
+        // 3. Test B: Active note image, Trash note image, and Local Zombie note_file
+        let make_png_b64 = |seed: u8| -> (String, String) {
+            let mut raw = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+            raw.extend(vec![seed; 4096]);
+            let h = sha256_hex(&raw);
+            let data_url = format!("data:image/png;base64,{}", BASE64.encode(&raw));
+            (h, data_url)
+        };
+        let (h_active_img, b64_active) = make_png_b64(0x11);
+        let (h_trash_img, b64_trash) = make_png_b64(0x22);
+        let (h_zombie_img, b64_zombie) = make_png_b64(0x33);
+
+        for (name, h, b64) in [
+            ("active.png", &h_active_img, &b64_active),
+            ("trash.png", &h_trash_img, &b64_trash),
+            ("zombie.png", &h_zombie_img, &b64_zombie),
+        ] {
+            note_store::add_file(NoteFileDto {
+                id: None,
+                name: name.into(),
+                mime: "image/png".into(),
+                size: 4104,
+                last_modified: now_unix_ms(),
+                hash: h.clone(),
+                url: None,
+                base64: Some(b64.clone()),
+                is_temp: Some(false),
+                is_delete: Some(false),
+                create_date: now_unix_ms(),
+                update_date: now_unix_ms(),
+            })
+            .expect("add_file");
+        }
+
+        let active_note = note_store::add_note(NoteDto {
+            id: None,
+            title: Some("note-with-active-img".into()),
+            content: format!("Hello\n\n![active]({h_active_img})\n"),
+            content_length: None,
+            content_hash: None,
+            desc: None,
+            hash: Some("note-active-img-1".into()),
+            thumb_url: None,
+            thumb_hash: Some(h_active_img.clone()),
+            unread: Some(0),
+            is_delete: Some(false),
+            create_date: Some(now_unix_ms()),
+            update_date: Some(now_unix_ms()),
+            last_visit_date: Some(now_unix_ms()),
+            yjs_state_b64: None,
+        })
+        .expect("add active note");
+        let active_note_id = active_note.id.unwrap();
+
+        note_store::add_note(NoteDto {
+            id: None,
+            title: Some("note-in-trash".into()),
+            content: format!("Trashed\n\n![trash]({h_trash_img})\n"),
+            content_length: None,
+            content_hash: None,
+            desc: None,
+            hash: Some("note-trash-img-1".into()),
+            thumb_url: None,
+            thumb_hash: Some(h_trash_img.clone()),
+            unread: Some(0),
+            is_delete: Some(true),
+            create_date: Some(now_unix_ms()),
+            update_date: Some(now_unix_ms()),
+            last_visit_date: Some(now_unix_ms()),
+            yjs_state_b64: None,
+        })
+        .expect("add trash note");
+
+        let rep_img = sync_now_with_options(&app.handle(), &vault_state, SyncOptions::default())
+            .await
+            .expect("sync images");
+        assert!(rep_img.ok, "sync images failed: {}", rep_img.message);
+
+        let ins_img = inspect().await;
+        let r2_hashes: HashSet<String> = ins_img["r2_assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["hash"].as_str().unwrap().to_string())
+            .collect();
+        assert!(r2_hashes.contains(&h_active_img), "Active image must be uploaded");
+        assert!(r2_hashes.contains(&h_trash_img), "Trash note image must be uploaded & protected");
+        assert!(
+            !r2_hashes.contains(&h_zombie_img),
+            "Unreferenced local zombie note_file must NEVER be uploaded to R2!"
+        );
+        let q_after = fetch_quota().await.expect("fetch_quota");
+        assert!(
+            q_after.r2_auto_gc.as_ref().is_some_and(|g| g.coverage_complete),
+            "r2_auto_gc coverage_complete must be true! Got: {:?}",
+            q_after.r2_auto_gc
+        );
+        println!(
+            "[RUST-E2E-B] Active+Trash images uploaded, local zombie skipped, coverage_complete=true (refs={})",
+            q_after.r2_auto_gc.as_ref().unwrap().total_refs
+        );
+
+        // 4. Test C+D: Remove active image from note -> sync -> Cron deletes from R2 & tombstones note_file_meta -> Desktop re-syncs with ZERO ping-pong re-upload!
+        note_store::update_note(
+            active_note_id,
+            NotePatchDto {
+                content: Some("Image removed now!".into()),
+                thumb_hash: Some(String::new()),
+                update_date: Some(now_unix_ms() + 50_000),
+                ..Default::default()
+            },
+        )
+        .expect("remove image from note");
+
+        let rep_rm = sync_now_with_options(&app.handle(), &vault_state, SyncOptions::default())
+            .await
+            .expect("sync after image removal");
+        assert!(rep_rm.ok);
+
+        // Backdate 20 min past grace window and fire REAL Cloudflare Worker Daily Cron `scheduled()`!
+        backdate(20 * 60 * 1000).await;
+        run_cron().await;
+
+        let ins_cron = inspect().await;
+        let hashes_after_cron: HashSet<String> = ins_cron["r2_assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["hash"].as_str().unwrap().to_string())
+            .collect();
+        assert!(
+            !hashes_after_cron.contains(&h_active_img),
+            "Removed image MUST be deleted from R2 by real Worker Cron!"
+        );
+        assert!(
+            hashes_after_cron.contains(&h_trash_img),
+            "Trash note image MUST survive Worker Cron!"
+        );
+        assert_eq!(
+            hashes_after_cron.len(),
+            2,
+            "Only 1MiB overflow + Trash image should remain in R2! Got: {:?}",
+            hashes_after_cron
+        );
+        assert!(
+            ins_cron["r2_snapshots"].as_array().unwrap().len() >= 1,
+            "Worker Cron should also have created daily snapshot"
+        );
+
+        // Now Desktop syncs AGAIN -> MUST NOT ping-pong re-upload the deleted image!
+        let rep_no_pingpong =
+            sync_now_with_options(&app.handle(), &vault_state, SyncOptions::default())
+                .await
+                .expect("re-sync after Cron");
+        assert!(rep_no_pingpong.ok);
+        assert_eq!(
+            rep_no_pingpong.assets_uploaded, 0,
+            "Desktop must NOT ping-pong re-upload Cron-deleted image!"
+        );
+        let ins_final = inspect().await;
+        assert_eq!(
+            ins_final["r2_assets"].as_array().unwrap().len(),
+            2,
+            "R2 object count must remain 2 after Desktop re-sync!"
+        );
+
+        // Verify Desktop manual scan breakdown matches real R2 bucket 100%
+        let gc_rep = gc_orphan_r2_assets(true, false, false)
+            .await
+            .expect("gc_orphan_r2_assets dry_run");
+        assert_eq!(gc_rep.total_r2_objects, 2);
+        assert_eq!(gc_rep.orphan_count, 0);
+        assert!(gc_rep.snapshots_count >= 1);
+        println!(
+            "[RUST-E2E-C+D] Real Worker Cron deleted removed image, preserved Trash+1MiB overflow, Desktop re-sync uploaded 0 (NO ping-pong!), dry_run breakdown={:?}",
+            gc_rep.breakdown
+        );
     }
 }

@@ -1,8 +1,8 @@
-// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.37.0)
+// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.38.0)
 // ONLY caches static app shell assets (HTML, manifest, icons, local collab & lazy Monaco scripts).
 // NEVER caches /api/* or /mtls/* requests (encrypted sync data is managed by IndexedDB cipher cache).
 
-const SHELL_CACHE = 'racoon-pwa-shell-v2.37.0';
+const SHELL_CACHE = 'racoon-pwa-shell-v2.38.0';
 // Keep install precache lean (~150KB) so SW activates immediately on mobile networks
 const PRECACHE_URLS = [
   '/',
@@ -21,11 +21,12 @@ const PRECACHE_URLS = [
   '/icon-192.png',
   '/icon-512.png',
 ];
-// Heavy editor assets (3.3MB Monaco) are cached lazily on first Edit-mode load
+// Heavy editor assets (Monaco + WYSIWYG) are cached lazily on first Edit-mode load
 const RUNTIME_SHELL_URLS = [
   ...PRECACHE_URLS,
   '/monaco-md.bundle.css',
   '/monaco-md.bundle.js',
+  '/wysiwyg-md.bundle.js',
 ];
 
 async function notifyClients(msg) {

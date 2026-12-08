@@ -5,12 +5,192 @@
 
   function createController(deps) {
     const {
-      $, state, webMonaco, isMobileView, closeModal,
+      $, state, webMonaco, webWysiwyg, isMobileView, closeModal,
       setNoteMode, flushWebAutoSave, triggerNoteImageUpload, uploadAndInsertNoteImages,
     } = deps;
 
+    let monacoToolbarRunner = null;
+    let monacoTrackpadBridge = null;
+
+    function isWysiwygEditActive() {
+      return !state.noteReadMode && state.noteEditEngine === 'wysiwyg' && Boolean(webWysiwyg?.ctrl);
+    }
+
     function isTouchMobileViewport() {
       return isMobileView() && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    }
+
+    function moveWysiwygCaretBy(dLine, dChar) {
+      const ctrl = webWysiwyg?.ctrl;
+      const ed = ctrl?.getEditor?.();
+      if (!ed || ed.isDestroyed) return null;
+      const { state: pmState, view } = ed;
+      const curPos = pmState.selection.head;
+      const maxPos = pmState.doc.content.size;
+      let nextPos = curPos;
+      if (dChar !== 0) {
+        let p = curPos + (dChar > 0 ? 1 : -1);
+        while (p >= 1 && p <= maxPos) {
+          try {
+            if (pmState.doc.resolve(p).parent.inlineContent) {
+              nextPos = p;
+              break;
+            }
+          } catch {}
+          p += dChar > 0 ? 1 : -1;
+        }
+      } else if (dLine !== 0) {
+        try {
+          const coords = view.coordsAtPos(curPos);
+          if (coords) {
+            const targetY = coords.top + (coords.bottom - coords.top) * 0.5 + dLine * 28;
+            const hit = view.posAtCoords({ left: coords.left, top: targetY });
+            if (hit && typeof hit.pos === 'number') nextPos = hit.pos;
+          }
+        } catch {}
+      }
+      if (nextPos !== curPos) {
+        ed.commands.setTextSelection(nextPos);
+        ctrl.revealCaretInViewport($('noteWysiwygHost'), 56);
+      }
+      const md = ctrl.getMarkdown();
+      const totalLines = Math.max(1, md.split('\n').length);
+      const ratio = maxPos > 0 ? nextPos / maxPos : 0;
+      const approxLine = Math.max(1, Math.min(totalLines, Math.round(ratio * totalLines) || 1));
+      return { lineNumber: approxLine, column: nextPos };
+    }
+
+    function bindSharedKbdBar() {
+      const kbdBar = $('monacoKbdBar');
+      if (!kbdBar || kbdBar.dataset.bound === '1') return;
+      kbdBar.dataset.bound = '1';
+      let kbdBarTouch = null;
+      let lastKbdActT = 0;
+
+      const triggerKbdBarBtn = (btn) => {
+        if (!btn) return;
+        const now = performance.now();
+        if (now - lastKbdActT < 160) return;
+        lastKbdActT = now;
+        const act = btn.getAttribute('data-mkb');
+        if (isWysiwygEditActive()) {
+          if (act === 'done') {
+            flushWebAutoSave();
+            webWysiwyg.ctrl.blur();
+            return;
+          }
+          if (act === 'image') {
+            triggerNoteImageUpload();
+            return;
+          }
+          if (act === 'left') { moveWysiwygCaretBy(0, -1); return; }
+          if (act === 'right') { moveWysiwygCaretBy(0, 1); return; }
+          if (!webMonaco.readOnly) {
+            webWysiwyg.ctrl.execFormat(act);
+            requestAnimationFrame(() => webWysiwyg.ctrl?.revealCaretInViewport($('noteWysiwygHost'), 56));
+          }
+          return;
+        }
+        if (monacoToolbarRunner) {
+          monacoToolbarRunner(act);
+          if (act !== 'done' && act !== 'image' && webMonaco.iosBridge) {
+            try { webMonaco.iosBridge.focus({ preventScroll: true }); } catch {}
+          }
+        }
+      };
+
+      kbdBar.addEventListener('mousedown', (ev) => { ev.preventDefault(); });
+      kbdBar.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length !== 1) return;
+        const btn = ev.target.closest('[data-mkb]');
+        if (!btn) return;
+        const t = ev.touches[0];
+        kbdBarTouch = { btn, x: t.clientX, y: t.clientY, moved: false };
+        if (!btn.closest('.mkb-scroll') && btn.getAttribute('data-mkb') !== 'image') {
+          ev.preventDefault();
+        }
+      }, { passive: false });
+      kbdBar.addEventListener('touchmove', (ev) => {
+        if (!kbdBarTouch || ev.touches.length !== 1) return;
+        const t = ev.touches[0];
+        if (Math.hypot(t.clientX - kbdBarTouch.x, t.clientY - kbdBarTouch.y) > 8) {
+          kbdBarTouch.moved = true;
+        }
+      }, { passive: true });
+      kbdBar.addEventListener('touchend', (ev) => {
+        const st = kbdBarTouch;
+        kbdBarTouch = null;
+        if (!st || st.moved) return;
+        if (st.btn.getAttribute('data-mkb') === 'image') return;
+        ev.preventDefault();
+        triggerKbdBarBtn(st.btn);
+      }, { passive: false });
+      kbdBar.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-mkb]');
+        if (!btn) return;
+        ev.preventDefault();
+        triggerKbdBarBtn(btn);
+      });
+
+      const nub = $('monacoTrackpadNub');
+      const hud = $('monacoTrackpadHud');
+      if (nub) {
+        let scrub = null;
+        nub.addEventListener('touchstart', (ev) => {
+          if (ev.touches.length !== 1) return;
+          ev.preventDefault();
+          const t = ev.touches[0];
+          const inWys = isWysiwygEditActive();
+          const pos = inWys
+            ? (moveWysiwygCaretBy(0, 0) || { lineNumber: 1, column: 1 })
+            : (monacoTrackpadBridge?.getPos?.() || { lineNumber: 1, column: 1 });
+          scrub = { lastX: t.clientX, lastY: t.clientY, accX: 0, accY: 0, inWys };
+          nub.classList.add('is-scrubbing');
+          if (hud) {
+            hud.textContent = inWys ? `光标 ${pos.column}` : `L${pos.lineNumber} : C${pos.column}`;
+            hud.classList.add('is-visible');
+          }
+        }, { passive: false });
+        nub.addEventListener('touchmove', (ev) => {
+          if (!scrub || ev.touches.length !== 1) return;
+          ev.preventDefault();
+          const t = ev.touches[0];
+          scrub.accX += (t.clientX - scrub.lastX);
+          scrub.accY += (t.clientY - scrub.lastY);
+          scrub.lastX = t.clientX;
+          scrub.lastY = t.clientY;
+          let moved = null;
+          while (Math.abs(scrub.accX) >= 9) {
+            const dir = scrub.accX > 0 ? 1 : -1;
+            scrub.accX -= dir * 9;
+            moved = scrub.inWys
+              ? moveWysiwygCaretBy(0, dir)
+              : monacoTrackpadBridge?.moveBy?.(0, dir);
+          }
+          while (Math.abs(scrub.accY) >= 20) {
+            const dir = scrub.accY > 0 ? 1 : -1;
+            scrub.accY -= dir * 20;
+            moved = scrub.inWys
+              ? moveWysiwygCaretBy(dir, 0)
+              : monacoTrackpadBridge?.moveBy?.(dir, 0);
+          }
+          if (moved && hud) {
+            hud.textContent = scrub.inWys ? `光标 ${moved.column}` : `L${moved.lineNumber} : C${moved.column}`;
+          }
+        }, { passive: false });
+        const endScrub = () => {
+          if (!scrub) return;
+          const wasWys = scrub.inWys;
+          scrub = null;
+          nub.classList.remove('is-scrubbing');
+          if (hud) hud.classList.remove('is-visible');
+          if (!wasWys && webMonaco.iosBridge) {
+            try { webMonaco.iosBridge.focus({ preventScroll: true }); } catch {}
+          }
+        };
+        nub.addEventListener('touchend', endScrub);
+        nub.addEventListener('touchcancel', endScrub);
+      }
     }
 
     // ==================== MOBILE KEYBOARD & VIEWPORT RECOVERY (iOS Safari / PWA) ====================
@@ -46,6 +226,11 @@
       // (never scrolling `window`, so iOS never triggers abnormal outer-viewport bounce-back!).
       const ensureFocusedControlVisible = (el) => {
         if (!isEditableTarget(el) || el.id === 'monacoIosPasteBridge') return;
+        // For tall ProseMirror WYSIWYG contenteditable root, scroll to the exact text caret (NEVER el.bottom!)
+        if (el.classList?.contains('rc-web-pm') || el.closest?.('.note-wysiwyg-host')) {
+          webWysiwyg?.ctrl?.revealCaretInViewport?.($('noteWysiwygHost'), 56);
+          return;
+        }
         const vv = window.visualViewport;
         const vvH = vv ? vv.height : window.innerHeight;
         if (!vvH || vvH < 120) return;
@@ -144,6 +329,11 @@
             }
           });
         }
+        if ((justOpened || (kbdOpen && heightChanged)) && isWysiwygEditActive()) {
+          requestAnimationFrame(() => {
+            webWysiwyg.ctrl?.revealCaretInViewport?.($('noteWysiwygHost'), 56);
+          });
+        }
 
         if (justOpened || (kbdOpen && heightChanged)) {
           clearTimeout(revealTimer);
@@ -196,13 +386,16 @@
         if (target.id === 'noteTitleInp') {
           ev.preventDefault();
           if (state.noteReadMode) {
-            setNoteMode(false);
+            setNoteMode(state.noteEditEngine === 'wysiwyg' ? 'wysiwyg' : false);
+          } else if (isWysiwygEditActive()) {
+            webWysiwyg.ctrl.focus();
+            requestAnimationFrame(() => webWysiwyg.ctrl?.revealCaretInViewport?.($('noteWysiwygHost'), 56));
           } else if (webMonaco.iosBridge && isTouchMobileViewport()) {
             try { webMonaco.iosBridge.focus({ preventScroll: true }); } catch {}
           } else {
             webMonaco.editor?.focus();
           }
-          if (webMonaco.editor) {
+          if (!isWysiwygEditActive() && webMonaco.editor) {
             webMonaco.editor.setPosition({ lineNumber: 1, column: 1 });
             webMonaco.editor.revealPositionInCenterIfOutsideViewport({ lineNumber: 1, column: 1 });
           }
@@ -658,105 +851,12 @@
         }
       };
 
-      const kbdBar = $('monacoKbdBar');
-      if (kbdBar && kbdBar.dataset.bound !== '1') {
-        kbdBar.dataset.bound = '1';
-        let kbdBarTouch = null;
-        let lastKbdActT = 0;
-
-        const triggerKbdBarBtn = (btn) => {
-          if (!btn) return;
-          const now = performance.now();
-          if (now - lastKbdActT < 160) return;
-          lastKbdActT = now;
-          const act = btn.getAttribute('data-mkb');
-          applyMonacoToolbarAction(act);
-          if (act !== 'done' && act !== 'image') {
-            try { bridge.focus({ preventScroll: true }); } catch {}
-          }
-        };
-
-        kbdBar.addEventListener('mousedown', (ev) => { ev.preventDefault(); });
-        kbdBar.addEventListener('touchstart', (ev) => {
-          if (ev.touches.length !== 1) return;
-          const btn = ev.target.closest('[data-mkb]');
-          if (!btn) return;
-          const t = ev.touches[0];
-          kbdBarTouch = { btn, x: t.clientX, y: t.clientY, moved: false };
-          if (!btn.closest('.mkb-scroll') && btn.getAttribute('data-mkb') !== 'image') {
-            ev.preventDefault();
-          }
-        }, { passive: false });
-        kbdBar.addEventListener('touchmove', (ev) => {
-          if (!kbdBarTouch || ev.touches.length !== 1) return;
-          const t = ev.touches[0];
-          if (Math.hypot(t.clientX - kbdBarTouch.x, t.clientY - kbdBarTouch.y) > 8) {
-            kbdBarTouch.moved = true;
-          }
-        }, { passive: true });
-        kbdBar.addEventListener('touchend', (ev) => {
-          const st = kbdBarTouch;
-          kbdBarTouch = null;
-          if (!st || st.moved) return;
-          if (st.btn.getAttribute('data-mkb') === 'image') return;
-          ev.preventDefault();
-          triggerKbdBarBtn(st.btn);
-        }, { passive: false });
-        kbdBar.addEventListener('click', (ev) => {
-          const btn = ev.target.closest('[data-mkb]');
-          if (!btn) return;
-          ev.preventDefault();
-          triggerKbdBarBtn(btn);
-        });
-
-        const nub = $('monacoTrackpadNub');
-        const hud = $('monacoTrackpadHud');
-        if (nub) {
-          let scrub = null;
-          nub.addEventListener('touchstart', (ev) => {
-            if (ev.touches.length !== 1) return;
-            ev.preventDefault();
-            const t = ev.touches[0];
-            const pos = editor.getPosition() || { lineNumber: 1, column: 1 };
-            scrub = { lastX: t.clientX, lastY: t.clientY, accX: 0, accY: 0 };
-            nub.classList.add('is-scrubbing');
-            if (hud) {
-              hud.textContent = `L${pos.lineNumber} : C${pos.column}`;
-              hud.classList.add('is-visible');
-            }
-          }, { passive: false });
-          nub.addEventListener('touchmove', (ev) => {
-            if (!scrub || ev.touches.length !== 1) return;
-            ev.preventDefault();
-            const t = ev.touches[0];
-            scrub.accX += (t.clientX - scrub.lastX);
-            scrub.accY += (t.clientY - scrub.lastY);
-            scrub.lastX = t.clientX;
-            scrub.lastY = t.clientY;
-            let moved = null;
-            while (Math.abs(scrub.accX) >= 9) {
-              const dir = scrub.accX > 0 ? 1 : -1;
-              scrub.accX -= dir * 9;
-              moved = moveMonacoCursorBy(0, dir);
-            }
-            while (Math.abs(scrub.accY) >= 20) {
-              const dir = scrub.accY > 0 ? 1 : -1;
-              scrub.accY -= dir * 20;
-              moved = moveMonacoCursorBy(dir, 0);
-            }
-            if (moved && hud) hud.textContent = `L${moved.lineNumber} : C${moved.column}`;
-          }, { passive: false });
-          const endScrub = () => {
-            if (!scrub) return;
-            scrub = null;
-            nub.classList.remove('is-scrubbing');
-            if (hud) hud.classList.remove('is-visible');
-            try { bridge.focus({ preventScroll: true }); } catch {}
-          };
-          nub.addEventListener('touchend', endScrub);
-          nub.addEventListener('touchcancel', endScrub);
-        }
-      }
+      monacoToolbarRunner = applyMonacoToolbarAction;
+      monacoTrackpadBridge = {
+        getPos: () => editor.getPosition() || { lineNumber: 1, column: 1 },
+        moveBy: (dLine, dCol) => moveMonacoCursorBy(dLine, dCol),
+      };
+      bindSharedKbdBar();
 
       const selectWordAtPosition = (pos) => {
         const model = editor.getModel();
@@ -1050,6 +1150,7 @@
     return {
       isTouchMobileViewport,
       setupMobileKeyboardViewportSync,
+      bindSharedKbdBar,
       ensureMonacoIosBridgeEl,
       installMonacoIosPasteBridge,
     };

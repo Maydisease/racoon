@@ -300,8 +300,9 @@
               </div>
               <div class="nib-right">
                 <div class="seg-toggle">
-                  <button id="modeReadBtn" class="seg-btn active" onclick="setNoteMode(true)">阅读</button>
-                  <button id="modeEditBtn" class="seg-btn" onclick="setNoteMode(false)">编辑</button>
+                  <button id="modeReadBtn" class="seg-btn active" onclick="setNoteMode('read')">阅读</button>
+                  <button id="modeWysiwygBtn" class="seg-btn" onclick="setNoteMode('wysiwyg')">所见</button>
+                  <button id="modeEditBtn" class="seg-btn" onclick="setNoteMode('monaco')">源码</button>
                 </div>
                 <button id="noteTocBtn" class="r-btn sm hidden" title="文档大纲目录" onclick="toggleNoteToc()">目录</button>
                 <button id="noteInsertImgBtn" class="r-btn sm" title="插入加密图片 (支持 ⌘V 粘贴)" onclick="triggerNoteImageUpload()">插图</button>
@@ -329,6 +330,7 @@
                 <div id="noteTagStrip" class="note-tag-strip"></div>
                 <div id="notePreviewBox" class="md-view"></div>
                 <div id="noteEditorStage" class="note-editor-stage hidden">
+                  <div id="noteWysiwygHost" class="note-wysiwyg-host hidden"></div>
                   <div id="noteMonacoHost" class="note-monaco-host"></div>
                   <!-- Native iOS Liquid Glass Keyboard Accessory Bar + 2D Cursor Trackpad (Docked flush above iOS keyboard) -->
                   <div id="monacoKbdBar" class="monaco-kbd-bar" role="toolbar" aria-label="编辑快捷栏">
@@ -384,17 +386,23 @@
                   </svg>
                 </button>
 
-                <!-- Center Compact Capsule: Monochrome Read/Edit Lens Toggle + Trash -->
+                <!-- Center Compact Capsule: Read / WYSIWYG / Source Mode Toggle + Trash -->
                 <div class="note-dock-capsule" role="toolbar" aria-label="模式切换与管理">
-                  <div class="nd-mode-group">
+                  <div class="nd-mode-group is-three-mode">
                     <div id="noteDetailModePill" class="nd-mode-pill" aria-hidden="true"></div>
-                    <button id="mNoteReadBtn" type="button" class="nd-icon-btn active" title="阅读模式" aria-label="阅读模式" onclick="setNoteMode(true)">
+                    <button id="mNoteReadBtn" type="button" class="nd-icon-btn active" title="阅读模式" aria-label="阅读模式" onclick="setNoteMode('read')">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M3.5 6.2A2.2 2.2 0 0 1 5.7 4h4.1A2.2 2.2 0 0 1 12 6.2v13.3a2.4 2.4 0 0 0-2.2-1.2H5.7a2.2 2.2 0 0 1-2.2-2.2V6.2Zm17 0A2.2 2.2 0 0 0 18.3 4h-4.1A2.2 2.2 0 0 0 12 6.2v13.3a2.4 2.4 0 0 1 2.2-1.2h4.1a2.2 2.2 0 0 0 2.2-2.2V6.2Z"/>
                         <path d="M6.5 8.6h2.6M6.5 11.8h2.6M14.9 8.6h2.6M14.9 11.8h2.6"/>
                       </svg>
                     </button>
-                    <button id="mNoteEditBtn" type="button" class="nd-icon-btn" title="编辑模式" aria-label="编辑模式" onclick="setNoteMode(false)">
+                    <button id="mNoteWysiwygBtn" type="button" class="nd-icon-btn" title="所见即所得" aria-label="所见即所得" onclick="setNoteMode('wysiwyg')">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3.5 13.7 8.3 18.5 10l-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7L12 3.5Z"/>
+                        <path d="M18.2 15.2 19 17.5l2.3.8-2.3.8-.8 2.3-.8-2.3-2.3-.8 2.3-.8.8-2.3Z"/>
+                      </svg>
+                    </button>
+                    <button id="mNoteEditBtn" type="button" class="nd-icon-btn" title="源码编辑" aria-label="源码编辑" onclick="setNoteMode('monaco')">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M16.2 3.8a2.3 2.3 0 0 1 3.3 3.3L9.2 17.4 4.8 18.7l1.3-4.4L16.2 3.8Z"/>
                         <path d="M14.3 5.7l3.3 3.3M13.5 19.5h6"/>

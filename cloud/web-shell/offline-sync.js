@@ -17,7 +17,67 @@
       return /Failed to fetch|NetworkError|Load failed|fetch|HTTP 50[234]|timeout|network|offline/i.test(msg);
     }
 
-    async function enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, hasYjs) {
+    function normalizeAssetHash(raw) {
+      const s = String(raw || '').trim().toLowerCase();
+      return /^[a-f0-9]{16,128}$/.test(s) ? s : '';
+    }
+
+    function extractEntityAssetRefs(entityType, obj, deleted) {
+      if (entityType !== 'note' && entityType !== 'whiteboard' && entityType !== 'whiteboard_snapshot' && entityType !== 'vault_layout') {
+        return null;
+      }
+      if (deleted || !obj || typeof obj !== 'object') return [];
+      const set = new Set();
+      const ov = normalizeAssetHash(obj.__r2_overflow_hash);
+      if (ov) set.add(ov);
+
+      if (entityType === 'note') {
+        const th = normalizeAssetHash(obj.thumb_hash);
+        if (th) set.add(th);
+        const content = String(obj.content || '');
+        if (content) {
+          const mdRe = /!\[[^\]]*\]\(([^)\n]+)\)/g;
+          let m;
+          while ((m = mdRe.exec(content))) {
+            let target = String(m[1] || '').trim().replace(/^<|>$/g, '');
+            const sp = target.search(/\s+["']/);
+            if (sp > 0) target = target.slice(0, sp).trim();
+            target = target.replace(/^racoon-asset:\/\/localhost\/note(?:-thumb)?\//i, '').replace(/^\/+/, '').split(/[?#]/)[0];
+            const h = normalizeAssetHash(target);
+            if (h) set.add(h);
+          }
+          const imgRe = /<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi;
+          while ((m = imgRe.exec(content))) {
+            const target = String(m[1] || '').trim().replace(/^racoon-asset:\/\/localhost\/note(?:-thumb)?\//i, '').replace(/^\/+/, '').split(/[?#]/)[0];
+            const h = normalizeAssetHash(target);
+            if (h) set.add(h);
+          }
+        }
+      } else if (entityType === 'whiteboard' || entityType === 'whiteboard_snapshot') {
+        if (typeof obj.doc_json === 'string' && obj.doc_json) {
+          try {
+            const doc = JSON.parse(obj.doc_json);
+            const visit = (node) => {
+              if (!node || typeof node !== 'object') return;
+              if (Array.isArray(node)) { node.forEach(visit); return; }
+              for (const [k, v] of Object.entries(node)) {
+                if ((k === 'assetId' || k === 'asset_id') && typeof v === 'string' && v.trim()) {
+                  const meta = state.wbAssetMetas?.get?.(v.trim());
+                  const sha = normalizeAssetHash(meta?.sha256);
+                  if (sha) set.add(sha);
+                } else if (v && typeof v === 'object') {
+                  visit(v);
+                }
+              }
+            };
+            visit(doc);
+          } catch {}
+        }
+      }
+      return Array.from(set);
+    }
+
+    async function enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, hasYjs, assetRefs) {
       const key = `${entityType}:${entityId}`;
       await idbCache.putOutbox({
         k: key,
@@ -28,6 +88,7 @@
         ciphertext_b64,
         base_rev: baseRev,
         has_yjs: Boolean(hasYjs),
+        asset_refs: Array.isArray(assetRefs) ? assetRefs : null,
         salt_b64: state.saltB64 || '',
       });
       await idbCache.putRecordsAndRev(
@@ -70,6 +131,7 @@
         } catch {}
       }
       const nextCipher = await encryptRecord('note', entityId, payloadObj);
+      const mergedAssetRefs = extractEntityAssetRefs('note', payloadObj, false);
       const res = await apiFetch('/api/sync/push', {
         method: 'POST',
         body: JSON.stringify({
@@ -81,6 +143,7 @@
             ciphertext_b64: nextCipher,
             base_rev: Number(cf.server_rev ?? baseRev),
             force: true,
+            ...(Array.isArray(mergedAssetRefs) ? { asset_refs: mergedAssetRefs } : {}),
           }],
         }),
       });
@@ -126,6 +189,7 @@
                   ciphertext_b64: finalCipher,
                   base_rev: effectiveBaseRev,
                   force: !canTryYjsMerge,
+                  ...(Array.isArray(item.asset_refs) ? { asset_refs: item.asset_refs } : {}),
                 }],
               }),
             });
@@ -185,10 +249,11 @@
 
       let payloadObj = obj;
       let ciphertext_b64 = deleted ? '' : await encryptRecord(entityType, entityId, payloadObj);
+      const assetRefs = extractEntityAssetRefs(entityType, payloadObj, deleted);
 
       // Fast-path (<5ms): when browser knows it's offline, enqueue straight into encrypted IndexedDB Outbox!
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64));
+        await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
         showToast('已暂存至离线队列，恢复网络后自动同步');
         return;
       }
@@ -206,12 +271,13 @@
               ciphertext_b64,
               base_rev: baseRev,
               force: !canOptimisticYjsMerge,
+              ...(Array.isArray(assetRefs) ? { asset_refs: assetRefs } : {}),
             }],
           }),
         });
       } catch (err) {
         if (isOfflinePushError(err)) {
-          await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64));
+          await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
           showToast('已暂存至离线队列，恢复网络后自动同步');
           return;
         }

@@ -1201,15 +1201,21 @@ fn update_note_core(
     let raw_desc = patch.desc.or(existing.desc).unwrap_or_default();
     let hash = patch.hash.or(existing.hash).unwrap_or_default();
     let thumb_url = patch.thumb_url.or(existing.thumb_url).unwrap_or_default();
-    let raw_thumb_hash = if content_updated && patch.thumb_hash.is_none() {
+    let raw_thumb_hash = if let Some(ref explicit) = patch.thumb_hash {
+        let trimmed = explicit.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    } else if content_updated {
         // Content changed without an explicit thumb_hash (e.g. cloud sync / PWA): re-derive from content!
         None
     } else {
-        patch
+        existing
             .thumb_hash
             .as_deref()
             .filter(|s| !s.is_empty())
-            .or(existing.thumb_hash.as_deref().filter(|s| !s.is_empty()))
             .map(|s| s.to_string())
     };
     let (thumb_hash, desc) = resolve_effective_thumb_and_desc(

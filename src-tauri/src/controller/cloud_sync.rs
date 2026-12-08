@@ -304,8 +304,14 @@ pub async fn cloud_sync_delete_r2_snapshot(snapshot_id: String) -> Result<(), St
 pub async fn cloud_sync_gc_orphan_assets(
     dry_run: Option<bool>,
     include_local: Option<bool>,
+    include_zombie_note_images: Option<bool>,
 ) -> Result<engine::CloudR2GcReport, String> {
-    engine::gc_orphan_r2_assets(dry_run.unwrap_or(true), include_local.unwrap_or(true)).await
+    engine::gc_orphan_r2_assets(
+        dry_run.unwrap_or(true),
+        include_local.unwrap_or(true),
+        include_zombie_note_images.unwrap_or(false),
+    )
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]

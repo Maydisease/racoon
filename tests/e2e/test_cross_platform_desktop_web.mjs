@@ -421,6 +421,46 @@ const server = http.createServer(async (req, res) => {
     });
     return sendJson(res, 200, { ok: true, latest_rev: store.latestRev });
   }
+  if (p === '/test/seed-overflow-20mib' && req.method === 'POST') {
+    const now = Date.now();
+    const block = '## Stress Section\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. 0123456789 abcdefghij.\n\n```ts\nconst x = 42;\n```\n\n';
+    const targetBytes = 20 * 1024 * 1024;
+    const reps = Math.ceil(targetBytes / Buffer.byteLength(block, 'utf8'));
+    const hugeContent = block.repeat(reps);
+    const fullNote = {
+      hash: 'note-stress-20mib',
+      title: 'markdown-stress-20MiB',
+      desc: '',
+      content: hugeContent,
+      create_date: now,
+      update_date: now,
+      is_delete: false,
+    };
+    const rawBytes = te.encode(JSON.stringify(fullNote));
+    const sha256 = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', rawBytes)));
+    const encBlob = await encryptAssetBlob(sha256, rawBytes);
+    store.assets.set(sha256, Buffer.from(encBlob));
+    store.latestRev += 1;
+    store.records.push({
+      entity_type: 'note',
+      entity_id: 'note-stress-20mib',
+      rev: store.latestRev,
+      deleted: false,
+      updated_at: now,
+      ciphertext_b64: await encRec('note', 'note-stress-20mib', {
+        hash: 'note-stress-20mib',
+        title: 'markdown-stress-20MiB',
+        desc: '点击按需从 R2 加密桶加载完整内容…',
+        content: '',
+        create_date: now,
+        update_date: now,
+        is_delete: false,
+        __r2_overflow_hash: sha256,
+        __orig_bytes: rawBytes.byteLength,
+      }),
+    });
+    return sendJson(res, 200, { ok: true, hash: 'note-stress-20mib', sha256, orig_bytes: rawBytes.byteLength, latest_rev: store.latestRev });
+  }
   if (p === '/api/quota') return sendJson(res, 200, { ok: true, limits: {}, usage: {}, r2_enabled: true });
   if (p === '/api/passkeys') return sendJson(res, 200, { ok: true, passkeys: [] });
   if (p === '/api/snapshots') return sendJson(res, 200, { ok: true, snapshots: [] });

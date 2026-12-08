@@ -1808,3 +1808,68 @@
     border-color: #FDA4AF;
   }
 }
+
+/* ==================== 实时协同：远端光标、选区着色、姓名牌与 2.5s 荧光笔渐隐 ==================== */
+::ng-deep .wysiwyg-editor-host .ProseMirror {
+  .rc-pm-collab-block {
+    box-shadow: -3px 0 0 0 var(--rc-peer-color, #34D399);
+    background-image: linear-gradient(90deg, rgba(52, 211, 153, .05), transparent 65%);
+    border-radius: 2px;
+  }
+
+  .rc-pm-collab-sel {
+    background: rgba(52, 211, 153, .20);
+    border-radius: 2px;
+  }
+
+  .rc-pm-collab-caret {
+    position: relative;
+    display: inline-block;
+    width: 0;
+    height: 1.15em;
+    vertical-align: text-bottom;
+    border-left: 2px solid var(--rc-peer-color, #34D399);
+    margin-left: -1px;
+    margin-right: -1px;
+    pointer-events: none;
+    user-select: none;
+    z-index: 12;
+  }
+
+  .rc-pm-collab-tag {
+    position: absolute;
+    left: -2px;
+    bottom: calc(100% + 2px);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 4px 4px 4px 1px;
+    background: var(--rc-peer-color, #34D399);
+    color: #0B1217;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .32);
+    pointer-events: none;
+    z-index: 14;
+
+    .rc-pct-state {
+      opacity: .78;
+      font-weight: 500;
+      font-size: 9.5px;
+    }
+  }
+
+  .rc-pm-collab-flash {
+    background: rgba(52, 211, 153, .28);
+    border-radius: 3px;
+    transition: background-color .85s ease-out;
+
+    &.rc-pm-collab-flash-fade {
+      background: transparent;
+    }
+  }
+}

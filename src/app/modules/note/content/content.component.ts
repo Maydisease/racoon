@@ -608,6 +608,9 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.releaseHugeEditorModelIfNeeded();
       this.noteCollab?.notifyModeChange(true);
       this.cdr.detectChanges();
+      if (this.isFullDocWysiwygActive && this.collabPeers.length > 0) {
+        this.syncCollabPeersToWysiwyg(this.collabPeers);
+      }
       if (this.isFullDocWysiwygActive && this.searchPanelService.keyword && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
         this.wysiwygEditorRef?.setSearchKeyword(this.searchPanelService.keyword, false);
       }
@@ -1760,6 +1763,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.noteCollab = null;
     this.collabPeers = [];
     this.collabStatus = null;
+    this.wysiwygEditorRef?.setCollabPeers([], '');
   }
 
   private startNoteCollab(note: NoteItem): void {
@@ -1791,6 +1795,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         onPeersChange: (peers) => {
           this.zone.run(() => {
             this.collabPeers = peers;
+            this.syncCollabPeersToWysiwyg(peers);
             this.cdr.markForCheck();
           });
         },
@@ -1847,8 +1852,38 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     void adapter.start();
   }
 
+  public onWysiwygCollabCursor(ev: {
+    headOffset: number;
+    anchorOffset: number;
+    status: 'typing' | 'viewing';
+  }): void {
+    if (this.isTrashNote || !this.noteItem) return;
+    this.noteCollab?.updateExternalCursor(ev.headOffset, ev.anchorOffset, ev.status);
+  }
+
+  private syncCollabPeersToWysiwyg(peers: NoteCollabPeerView[]): void {
+    if (!this.isFullDocWysiwygActive || !this.wysiwygEditorRef) return;
+    const md = this.noteCollab?.getCurrentContent() ?? this.noteItem?.content ?? '';
+    this.wysiwygEditorRef.setCollabPeers(
+      peers.map((p) => ({
+        peerId: p.peerId,
+        deviceName: p.deviceName,
+        color: p.color,
+        status: p.status,
+        isRecent: p.isRecent,
+        headOffset: p.offset,
+        anchorOffset: p.anchorOffset,
+      })),
+      md,
+    );
+  }
+
   public jumpToCollabPeer(peer: NoteCollabPeerView): void {
     if (!this.noteItem || this.isTrashNote) return;
+    if (this.isFullDocWysiwygActive && this.wysiwygEditorRef) {
+      this.wysiwygEditorRef.revealCollabPeerOffset(peer.offset);
+      return;
+    }
     if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
       this.pendingJumpLine = Math.max(1, peer.line);
       this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT);

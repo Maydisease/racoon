@@ -116,6 +116,23 @@ export interface SyncSafetyAlert {
   sample_items: string[];
 }
 
+export interface CloudR2CategoryStat {
+  key: string;
+  label: string;
+  count: number;
+  bytes: number;
+  tone: 'active' | 'warn' | 'orphan' | string;
+}
+
+export interface CloudR2TopObject {
+  sha256: string;
+  size: number;
+  uploaded_ms: number;
+  category: string;
+  detail: string;
+  is_orphan: boolean;
+}
+
 export interface CloudR2GcReport {
   total_r2_objects: number;
   total_r2_bytes: number;
@@ -131,6 +148,11 @@ export interface CloudR2GcReport {
   local_orphan_bytes: number;
   local_deleted_count: number;
   local_freed_bytes: number;
+  breakdown?: CloudR2CategoryStat[];
+  top_objects?: CloudR2TopObject[];
+  snapshots_count?: number;
+  snapshots_bytes?: number;
+  index_r2_bytes?: number;
   dry_run: boolean;
   message: string;
 }
@@ -300,6 +322,17 @@ export interface CloudQuotaTripped {
   pct: number;
 }
 
+export interface CloudR2AutoGcStatus {
+  coverage_complete: boolean;
+  uncovered_count: number;
+  tracked_entities: number;
+  total_refs: number;
+  pending_replaced_overflows: number;
+  last_run_at: number;
+  last_deleted: number;
+  last_freed_bytes: number;
+}
+
 export interface CloudQuotaSnapshot {
   ok: boolean;
   day_utc: string;
@@ -308,6 +341,9 @@ export interface CloudQuotaSnapshot {
   has_r2: boolean;
   record_count: number;
   asset_count: number;
+  r2_snapshots_count?: number;
+  r2_snapshots_bytes?: number;
+  r2_auto_gc?: CloudR2AutoGcStatus | null;
   max_pct: number;
   warn_active: boolean;
   stop_loss_active: boolean;
@@ -554,10 +590,11 @@ export const CloudSyncApi = {
     });
   },
 
-  gcOrphanAssets(dryRun = true, includeLocal = true): Promise<CloudR2GcReport> {
+  gcOrphanAssets(dryRun = true, includeLocal = true, includeZombieNoteImages = false): Promise<CloudR2GcReport> {
     return invoke<CloudR2GcReport>('cloud_sync_gc_orphan_assets', {
       dry_run: dryRun,
       include_local: includeLocal,
+      include_zombie_note_images: includeZombieNoteImages,
     });
   },
 

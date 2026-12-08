@@ -789,9 +789,12 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 999px;
+    width: max-content;
+    max-width: min(520px, calc(100vw - 32px));
+    min-height: 36px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    border-radius: 20px;
     background: rgba(22, 27, 35, .92);
     backdrop-filter: blur(18px) saturate(1.4);
     -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -800,6 +803,9 @@
     color: #E6F1FF;
     font-size: 12.5px;
     font-weight: 500;
+    line-height: 1.45;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     pointer-events: none;
     animation: mdDropFadeIn 160ms cubic-bezier(.22, 1, .36, 1);
 
@@ -878,12 +884,18 @@
     bottom: 24px;
     transform: translateX(-50%);
     z-index: 320;
+    width: max-content;
+    max-width: min(480px, calc(100vw - 32px));
+    box-sizing: border-box;
     padding: 8px 16px;
     border-radius: 10px;
     background: rgba(30, 32, 38, .92);
     border: 1px solid rgba(255, 255, 255, .14);
     color: #F0F1F3;
     font-size: 12.5px;
+    line-height: 1.45;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     box-shadow: 0 12px 28px rgba(0, 0, 0, .48);
     pointer-events: none;
   }

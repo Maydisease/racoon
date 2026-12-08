@@ -9,6 +9,7 @@ import {
   CollabStatusSnapshot,
   u8ToB64,
 } from '../../../share/services/collab';
+import { applyMultiHunkDiffToYText, mdOffsetToLineCol } from '../../../share/markdown-ast';
 
 type EditorInst = monaco.editor.IStandaloneCodeEditor;
 type IModelDeltaDecoration = monaco.editor.IModelDeltaDecoration;
@@ -43,29 +44,7 @@ interface ActiveFlash {
 }
 
 function applyStringDiffToYText(yText: Y.Text, nextValue: string, origin: string): void {
-  const prev = yText.toString();
-  if (prev === nextValue) return;
-  let start = 0;
-  const minLen = Math.min(prev.length, nextValue.length);
-  while (start < minLen && prev.charCodeAt(start) === nextValue.charCodeAt(start)) {
-    start++;
-  }
-  let prevEnd = prev.length;
-  let nextEnd = nextValue.length;
-  while (
-    prevEnd > start &&
-    nextEnd > start &&
-    prev.charCodeAt(prevEnd - 1) === nextValue.charCodeAt(nextEnd - 1)
-  ) {
-    prevEnd--;
-    nextEnd--;
-  }
-  const delLen = prevEnd - start;
-  const insText = nextValue.slice(start, nextEnd);
-  yText.doc?.transact(() => {
-    if (delLen > 0) yText.delete(start, delLen);
-    if (insText.length > 0) yText.insert(start, insText);
-  }, origin);
+  applyMultiHunkDiffToYText(yText, nextValue, origin);
 }
 
 /**
@@ -94,6 +73,7 @@ export class NoteCollabAdapter {
   private typingIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private labelRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private localStatus: 'typing' | 'viewing' = 'viewing';
+  private externalCursor: { headOffset: number; anchorOffset: number } | null = null;
 
   constructor(
     private readonly collabManager: CollabManagerService,
@@ -204,6 +184,9 @@ export class NoteCollabAdapter {
 
     this.cursorDisp = editor.onDidChangeCursorSelection(() => {
       if (this.applyingRemote || !this.ready) return;
+      if (editor.hasTextFocus()) {
+        this.externalCursor = null;
+      }
       this.broadcastLocalCursor(this.localStatus);
     });
     this.blurDisp = editor.onDidBlurEditorText(() => {
@@ -237,6 +220,7 @@ export class NoteCollabAdapter {
 
   public handleLocalMonacoChange(event: monaco.editor.IModelContentChangedEvent): void {
     if (this.destroyed || this.applyingRemote || event.isFlush) return;
+    this.externalCursor = null;
     if (!this.ready || !this.yContent || !this.session) {
       // Capture latest local content in case room hasn't finished SERVER_HELLO yet
       const val = this.editor?.getModel()?.getValue();
@@ -258,6 +242,34 @@ export class NoteCollabAdapter {
     }, 'local-editor');
 
     this.markTypingAndBroadcast();
+  }
+
+  public getCurrentContent(): string {
+    return this.yContent ? this.yContent.toString() : this.initialContent;
+  }
+
+  public updateExternalCursor(
+    headOffset: number,
+    anchorOffset: number,
+    status: 'typing' | 'viewing' = 'viewing',
+  ): void {
+    this.externalCursor = { headOffset, anchorOffset };
+    if (this.destroyed || !this.ready || !this.yContent || !this.session) return;
+    this.localStatus = status;
+    this.broadcastExternalCursor(headOffset, anchorOffset, status);
+    if (status === 'typing') {
+      if (this.typingIdleTimer) clearTimeout(this.typingIdleTimer);
+      this.typingIdleTimer = setTimeout(() => {
+        this.localStatus = 'viewing';
+        if (!this.destroyed && this.ready && this.externalCursor) {
+          this.broadcastExternalCursor(
+            this.externalCursor.headOffset,
+            this.externalCursor.anchorOffset,
+            'viewing',
+          );
+        }
+      }, 3000);
+    }
   }
 
   public applyLocalContentSnapshot(nextContent: string): void {
@@ -321,8 +333,38 @@ export class NoteCollabAdapter {
     }, 3000);
   }
 
+  private broadcastExternalCursor(
+    headOffset: number,
+    anchorOffset: number,
+    status: 'typing' | 'viewing',
+  ): void {
+    if (!this.session || !this.ready || !this.yContent) return;
+    const text = this.yContent.toString();
+    const safeHead = Math.max(0, Math.min(text.length, Math.round(headOffset)));
+    const safeAnchor = Math.max(0, Math.min(text.length, Math.round(anchorOffset)));
+    const { line, column } = mdOffsetToLineCol(text, safeHead);
+    const cursorRel = u8ToB64(
+      Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(this.yContent, safeHead)),
+    );
+    const anchorRel = u8ToB64(
+      Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(this.yContent, safeAnchor)),
+    );
+    this.session.updateAwareness({
+      status,
+      line,
+      column,
+      cursorRel,
+      anchorRel,
+    });
+  }
+
   private broadcastLocalCursor(status: 'typing' | 'viewing'): void {
     if (!this.session || !this.ready || !this.yContent) return;
+    // When WYSIWYG owns the cursor (Monaco not focused), broadcast WYSIWYG's offset instead of stale Monaco (1,1)
+    if (this.externalCursor && (!this.editor || !this.editor.hasTextFocus())) {
+      this.broadcastExternalCursor(this.externalCursor.headOffset, this.externalCursor.anchorOffset, status);
+      return;
+    }
     let line = 1;
     let column = 1;
     let cursorRel = '';
@@ -519,6 +561,10 @@ export class NoteCollabAdapter {
               const pos = model.getPositionAt(Math.min(model.getValueLength(), offset));
               line = pos.lineNumber;
               column = pos.column;
+            } else if (this.yContent) {
+              const lc = mdOffsetToLineCol(this.yContent.toString(), offset);
+              line = lc.line;
+              column = lc.column;
             }
           }
         } catch {}
