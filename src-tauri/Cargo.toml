@@ -1,6 +1,6 @@
 [package]
 name = "raccon_v3"
-version = "2.38.0"
+version = "2.38.1"
 description = "A Tauri App"
 authors = ["you"]
 license = ""

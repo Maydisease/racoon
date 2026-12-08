@@ -2,11 +2,13 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.38.0";
+const API_VERSION = "2.38.1";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
 const R2_SNAPSHOT_MAX_PRE_RESTORE = 6;
+const R2_SNAPSHOT_MAX_PRE_UPGRADE = 3;
+const R2_LAZY_SNAPSHOT_INTERVAL_MS = 26 * 60 * 60 * 1000;
 const R2_AUTO_GC_GRACE_MS = 10 * 60 * 1000;
 const R2_REPLACED_OVERFLOW_GRACE_MS = 60 * 1000;
 const R2_AUTO_GC_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -2855,6 +2857,36 @@ async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
     if (existing) {
       if (kind === "auto_daily") {
         await setMeta(env, "r2_last_snapshot_day", dayUtc);
+        await setMeta(env, "r2_last_snapshot_at", String(now));
+      }
+      // Still trim excess count-capped pre_upgrade (>3) snapshots even when content is unchanged
+      const sortedExisting = index.snapshots
+        .filter(Boolean)
+        .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+      let preUpSeen = 0;
+      const keptExisting = [];
+      const dropKeys = [];
+      for (const item of sortedExisting) {
+        const isPreUp =
+          item.kind === "pre_upgrade" ||
+          (item.kind === "manual" && typeof item.note === "string" && item.note.startsWith("升级前保护快照"));
+        if (isPreUp) {
+          preUpSeen += 1;
+          if (preUpSeen <= R2_SNAPSHOT_MAX_PRE_UPGRADE) keptExisting.push(item);
+          else dropKeys.push(`_snapshots/${item.id}.json`);
+        } else {
+          keptExisting.push(item);
+        }
+      }
+      if (dropKeys.length > 0) {
+        for (const k of dropKeys) {
+          try { await env.ASSETS_BUCKET.delete(k); } catch {}
+        }
+        await saveR2SnapshotIndex(env, {
+          version: 1,
+          last_auto_day: kind === "auto_daily" ? dayUtc : index.last_auto_day,
+          snapshots: keptExisting,
+        });
       }
       await recordUsage(env, {
         worker_requests: 1,
@@ -2927,12 +2959,20 @@ async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
     nextList = kept;
   }
 
-  // Rolling 30-day retention for auto_daily (always keep at least 10 most recent auto_daily)
+  // Sort newest-first before applying count-based & rolling retention rules
+  nextList.sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+
+  // Rolling 30-day retention for auto_daily (always keep at least 10 most recent auto_daily),
+  // count-based retention for pre_restore (latest 6) and pre_upgrade (latest 3).
   const cutoffMs = now - R2_SNAPSHOT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
   let autoSeen = 0;
   let preSeen = 0;
+  let preUpgradeSeen = 0;
   const prunedList = [];
   for (const item of nextList) {
+    const isPreUpgrade =
+      item.kind === "pre_upgrade" ||
+      (item.kind === "manual" && typeof item.note === "string" && item.note.startsWith("升级前保护快照"));
     if (item.kind === "auto_daily") {
       autoSeen += 1;
       if (autoSeen <= R2_SNAPSHOT_MIN_AUTO_KEEP || Number(item.created_at || 0) >= cutoffMs) {
@@ -2947,8 +2987,15 @@ async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
       } else {
         toDeleteKeys.push(`_snapshots/${item.id}.json`);
       }
+    } else if (isPreUpgrade) {
+      preUpgradeSeen += 1;
+      if (preUpgradeSeen <= R2_SNAPSHOT_MAX_PRE_UPGRADE) {
+        prunedList.push(item);
+      } else {
+        toDeleteKeys.push(`_snapshots/${item.id}.json`);
+      }
     } else {
-      // Manual snapshots are never auto-pruned
+      // User-triggered manual snapshots are never auto-pruned
       prunedList.push(item);
     }
   }
@@ -2969,6 +3016,7 @@ async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
 
   if (kind === "auto_daily") {
     await setMeta(env, "r2_last_snapshot_day", dayUtc);
+    await setMeta(env, "r2_last_snapshot_at", String(now));
   }
 
   await recordUsage(env, {
@@ -2991,9 +3039,24 @@ async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
 async function maybeRunLazyDailyR2Snapshot(env) {
   try {
     if (!env.DB || !env.ASSETS_BUCKET) return;
+    const now = Date.now();
+    // Only act as a true fallback if the daily Cron (19:15 UTC / 03:15 UTC+8) missed a run (>26h ago),
+    // preventing a second same-local-day auto snapshot from firing right after 00:00 UTC (08:00 UTC+8).
+    const lastAt = Number((await getMeta(env, "r2_last_snapshot_at")) || "0") || 0;
+    if (lastAt > 0 && now - lastAt < R2_LAZY_SNAPSHOT_INTERVAL_MS) return;
     const today = utcDayStr();
     const lastDay = await getMeta(env, "r2_last_snapshot_day");
     if (lastDay === today) return;
+    if (lastAt === 0) {
+      const idx = await loadR2SnapshotIndex(env);
+      const latestAuto = (idx.snapshots || [])
+        .filter((s) => s && s.kind === "auto_daily")
+        .reduce((max, s) => Math.max(max, Number(s.created_at || 0)), 0);
+      if (latestAuto > 0 && now - latestAuto < R2_LAZY_SNAPSHOT_INTERVAL_MS) {
+        await setMeta(env, "r2_last_snapshot_at", String(latestAuto));
+        return;
+      }
+    }
     await createR2CloudSnapshot(env, "auto_daily", "每日自动密文快照");
   } catch {
     // Non-blocking background safeguard
@@ -3042,7 +3105,11 @@ async function handleCreateR2Snapshot(request, env) {
     body = await request.json();
   } catch {}
   const note = typeof body?.note === "string" ? body.note.slice(0, 120) : "手动云端快照";
-  const res = await createR2CloudSnapshot(env, "manual", note);
+  const reqKind =
+    body?.kind === "pre_upgrade" || note.startsWith("升级前保护快照")
+      ? "pre_upgrade"
+      : "manual";
+  const res = await createR2CloudSnapshot(env, reqKind, note);
   if (!res.ok) return errorResp(res.error || "创建云端快照失败", 500);
   return jsonResp(res);
 }

@@ -49,6 +49,10 @@ export class OutputComponent implements OnInit, OnDestroy {
   public showLegacyBins = false;
   public deletingLegacyName = '';
 
+  public readonly snapshotPreviewLimit = 5;
+  public showAllLocalSnapshots = false;
+  public showAllR2Snapshots = false;
+
   public r2Snapshots: CloudR2SnapshotsOverview | null = null;
   public r2Loading = false;
   public r2Error = '';
@@ -454,6 +458,57 @@ export class OutputComponent implements OnInit, OnDestroy {
     }
   }
 
+  get visibleLocalSnapshots(): BackupSnapshotSummary[] {
+    const all = this.overview?.snapshots || [];
+    return this.showAllLocalSnapshots ? all : all.slice(0, this.snapshotPreviewLimit);
+  }
+
+  get hiddenLocalSnapshotCount(): number {
+    const total = this.overview?.snapshots?.length || 0;
+    return Math.max(0, total - this.snapshotPreviewLimit);
+  }
+
+  get visibleR2Snapshots(): CloudR2SnapshotSummary[] {
+    const all = this.r2Snapshots?.snapshots || [];
+    return this.showAllR2Snapshots ? all : all.slice(0, this.snapshotPreviewLimit);
+  }
+
+  get hiddenR2SnapshotCount(): number {
+    const total = this.r2Snapshots?.snapshots?.length || 0;
+    return Math.max(0, total - this.snapshotPreviewLimit);
+  }
+
+  isR2PreUpgrade(snap: CloudR2SnapshotSummary): boolean {
+    return (
+      snap.kind === 'pre_upgrade' ||
+      (snap.kind === 'manual' && Boolean(snap.note?.startsWith('升级前保护快照')))
+    );
+  }
+
+  r2KindLabel(snap: CloudR2SnapshotSummary): string {
+    if (this.isR2PreUpgrade(snap)) return '升级前';
+    return this.kindLabel(snap.kind);
+  }
+
+  r2KindBadgeClass(snap: CloudR2SnapshotSummary): string {
+    if (this.isR2PreUpgrade(snap)) return 'warn';
+    return this.kindBadgeClass(snap.kind);
+  }
+
+  displayR2SnapNote(snap: CloudR2SnapshotSummary): string {
+    const note = (snap.note || '').trim();
+    if (!note) return '';
+    if (
+      snap.kind === 'auto_daily' ||
+      note === '手动云端快照' ||
+      note === '每日定时密文快照' ||
+      note === '每日自动密文快照'
+    ) {
+      return '';
+    }
+    return note;
+  }
+
   kindLabel(kind: string): string {
     switch (kind) {
       case 'manual':
@@ -461,6 +516,8 @@ export class OutputComponent implements OnInit, OnDestroy {
       case 'auto_stable':
       case 'auto_daily':
         return '自动';
+      case 'pre_upgrade':
+        return '升级前';
       case 'pre_restore':
         return '恢复前';
       case 'pre_sync':
@@ -479,6 +536,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       case 'auto_stable':
       case 'auto_daily':
         return 'ok';
+      case 'pre_upgrade':
       case 'pre_restore':
       case 'pre_sync':
         return 'warn';

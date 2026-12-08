@@ -559,6 +559,51 @@
   gap: 4px;
 }
 
+.snap-collapse-toggle {
+  width: 100%;
+  margin-top: 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(15, 19, 27, .38);
+  border: 1px dashed rgba(255, 255, 255, .09);
+  color: rgba(148, 163, 184, .88);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, .035);
+    border-color: rgba(255, 255, 255, .16);
+    color: #E2E8F0;
+  }
+
+  .sct-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sct-chev {
+    width: 13px;
+    height: 13px;
+    opacity: .78;
+    transition: transform .18s ease;
+
+    &.open {
+      transform: rotate(90deg);
+    }
+  }
+
+  .sct-hint {
+    font-size: 11.2px;
+    color: rgba(148, 163, 184, .62);
+  }
+}
+
 /* ==================== 旧版 .bin 清理 ==================== */
 
 .legacy-card {

@@ -210,7 +210,7 @@
         <div class="empty-state">暂无备份，点击上方「立即备份」创建第一份完整加密备份。</div>
       } @else {
         <div class="snap-list">
-          @for (snap of overview.snapshots; track snap.id) {
+          @for (snap of visibleLocalSnapshots; track snap.id) {
             <div class="snap-row">
               <div class="snap-info">
                 <div class="snap-top">
@@ -278,6 +278,33 @@
             </div>
           }
         </div>
+
+        @if (hiddenLocalSnapshotCount > 0) {
+          <button
+            type="button"
+            class="snap-collapse-toggle"
+            [attr.aria-expanded]="showAllLocalSnapshots"
+            (click)="showAllLocalSnapshots = !showAllLocalSnapshots"
+          >
+            <span class="sct-left">
+              <svg
+                class="sct-chev"
+                [class.open]="showAllLocalSnapshots"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 4l4 4-4 4"/>
+              </svg>
+              <span>{{ showAllLocalSnapshots ? '收起历史备份' : ('展开其余 ' + hiddenLocalSnapshotCount + ' 份备份') }}</span>
+            </span>
+            <span class="sct-hint">{{ showAllLocalSnapshots ? ('仅展示最近 ' + snapshotPreviewLimit + ' 份') : ('共 ' + overview.snapshots.length + ' 份') }}</span>
+          </button>
+        }
       }
     </div>
 
@@ -318,12 +345,15 @@
           </div>
         } @else {
           <div class="snap-list">
-            @for (snap of r2Snapshots.snapshots; track snap.id) {
+            @for (snap of visibleR2Snapshots; track snap.id) {
               <div class="snap-row">
                 <div class="snap-info">
                   <div class="snap-top">
                     <span class="snap-time">{{ formatTime(snap.created_at) }}</span>
-                    <span class="badge sm" [ngClass]="kindBadgeClass(snap.kind)">{{ kindLabel(snap.kind) }}</span>
+                    <span class="badge sm" [ngClass]="r2KindBadgeClass(snap)">{{ r2KindLabel(snap) }}</span>
+                    @if (displayR2SnapNote(snap); as note) {
+                      <span class="snap-note">{{ note }}</span>
+                    }
                   </div>
                   <div class="snap-sub">
                     <span>笔记 {{ snap.counts.note }}</span>
@@ -395,6 +425,33 @@
               </div>
             }
           </div>
+
+          @if (hiddenR2SnapshotCount > 0) {
+            <button
+              type="button"
+              class="snap-collapse-toggle"
+              [attr.aria-expanded]="showAllR2Snapshots"
+              (click)="showAllR2Snapshots = !showAllR2Snapshots"
+            >
+              <span class="sct-left">
+                <svg
+                  class="sct-chev"
+                  [class.open]="showAllR2Snapshots"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 4l4 4-4 4"/>
+                </svg>
+                <span>{{ showAllR2Snapshots ? '收起历史快照' : ('展开其余 ' + hiddenR2SnapshotCount + ' 份快照') }}</span>
+              </span>
+              <span class="sct-hint">{{ showAllR2Snapshots ? ('仅展示最近 ' + snapshotPreviewLimit + ' 份') : ('共 ' + r2Snapshots.snapshots.length + ' 份') }}</span>
+            </button>
+          }
         }
       </div>
     }
