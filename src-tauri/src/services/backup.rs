@@ -1112,6 +1112,40 @@ pub fn get_overview() -> Result<BackupOverview, String> {
     Ok(get_overview_at(&app_dir, &db_path))
 }
 
+fn validate_manifest_paths(manifest: &BackupManifest) -> Result<(), String> {
+    if let Some(ref db) = manifest.db_file {
+        if db.rel_path != "database.sqlite3" || !is_valid_sha256_hex(&db.sha256) {
+            return Err("备份清单中的主数据库路径或校验和无效".to_string());
+        }
+    }
+    if let Some(ref vf) = manifest.vault_file {
+        if vf.rel_path != "vault.sqlite3" || !is_valid_sha256_hex(&vf.sha256) {
+            return Err("备份清单中的密码库路径或校验和无效".to_string());
+        }
+    }
+    for ef in &manifest.extra_files {
+        let Some(name) = ef.rel_path.strip_prefix("extras/") else {
+            return Err(format!("备份清单包含非法附加文件路径: {}", ef.rel_path));
+        };
+        if !is_safe_single_name(name)
+            || !EXTRA_FILES.contains(&name)
+            || !is_valid_sha256_hex(&ef.sha256)
+        {
+            return Err(format!("备份清单包含未授权附加文件: {}", ef.rel_path));
+        }
+    }
+    for a in manifest
+        .note_assets
+        .iter()
+        .chain(manifest.whiteboard_assets.iter())
+    {
+        if !is_safe_single_name(&a.name) || !is_valid_sha256_hex(&a.sha256) {
+            return Err(format!("备份清单包含非法资产条目: {}", a.name));
+        }
+    }
+    Ok(())
+}
+
 fn load_snapshot_manifest(backup_dir: &Path, snapshot_id: &str) -> Result<(PathBuf, BackupManifest), String> {
     if !is_safe_single_name(snapshot_id) {
         return Err("无效的快照 ID".to_string());
@@ -1125,6 +1159,7 @@ fn load_snapshot_manifest(backup_dir: &Path, snapshot_id: &str) -> Result<(PathB
         .map_err(|e| format!("读取快照清单失败: {e}"))?;
     let manifest: BackupManifest =
         serde_json::from_str(&raw).map_err(|e| format!("解析快照清单失败: {e}"))?;
+    validate_manifest_paths(&manifest)?;
     Ok((snap_dir, manifest))
 }
 
@@ -1711,6 +1746,7 @@ pub fn import_snapshot_bundle_at(
         }
 
         let mut imported_manifest = header.manifest;
+        validate_manifest_paths(&imported_manifest)?;
         let orig_note = imported_manifest.note.trim().to_string();
         let src_name = src_path
             .file_name()

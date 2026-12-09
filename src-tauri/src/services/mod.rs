@@ -1,4 +1,3 @@
-pub mod date;
 mod output;
 pub mod convert_png2icon;
 pub mod convert_text2base64;

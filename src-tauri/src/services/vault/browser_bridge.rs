@@ -213,15 +213,24 @@ struct ParsedRequest {
     method: String,
     path: String,
     headers: HashMap<String, String>,
-    body: Vec<u8>,
+    body: zeroize::Zeroizing<Vec<u8>>,
 }
 
 async fn read_http_request(stream: &mut TcpStream) -> Option<ParsedRequest> {
-    let mut buf = Vec::with_capacity(2048);
-    let mut tmp = [0u8; 2048];
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        read_http_request_inner(stream),
+    )
+    .await
+    .ok()?
+}
+
+async fn read_http_request_inner(stream: &mut TcpStream) -> Option<ParsedRequest> {
+    let mut buf = zeroize::Zeroizing::new(Vec::with_capacity(2048));
+    let mut tmp = zeroize::Zeroizing::new([0u8; 2048]);
     let header_end;
     loop {
-        let n = stream.read(&mut tmp).await.ok()?;
+        let n = stream.read(&mut *tmp).await.ok()?;
         if n == 0 {
             return None;
         }
@@ -258,9 +267,9 @@ async fn read_http_request(stream: &mut TcpStream) -> Option<ParsedRequest> {
         return None;
     }
 
-    let mut body = buf[header_end..].to_vec();
+    let mut body = zeroize::Zeroizing::new(buf[header_end..].to_vec());
     while body.len() < content_len {
-        let n = stream.read(&mut tmp).await.ok()?;
+        let n = stream.read(&mut *tmp).await.ok()?;
         if n == 0 {
             break;
         }

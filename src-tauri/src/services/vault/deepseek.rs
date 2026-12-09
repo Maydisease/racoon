@@ -41,15 +41,15 @@ const PROMPT: &str = r#"自动适应任意粘贴格式（Markdown、随手记、
 
 1. 标题标准化与【属性】归类（便于排序聚拢与搜索）：
 - 常见品牌统一标准名：如 AppleId / AppId / appstore 统一为 "Apple ID"；google账号 统一为 "Google"；Chat GPT 统一为 "ChatGPT"；github 统一为 "GitHub"；huggingface 统一为 "Hugging Face"；microsoft 统一为 "Microsoft"；qq / 新QQ 统一为 "QQ"。
-- 带有国家/地区、环境、归属人或子角色时，统一使用全角方括号后缀 `服务名【属性】`：例如 `Apple ID【美区】`、`Apple ID【英国】`、`Apple ID【台湾】`、`Google【美区】`、`ERP【beta】`、`163 邮箱【谈岁晏】`、`Apple ID【谈岁晏】`、`QQ【新】`。
+- 带有国家/地区、环境、归属人或子角色时，统一使用全角方括号后缀 `服务名【属性】`：例如 `Apple ID【美区】`、`Apple ID【英国】`、`Apple ID【台湾】`、`Google【美区】`、`ERP【beta】`、`163 邮箱【个人】`、`Apple ID【工作】`、`QQ【新】`。
 - 组内地区标注（如单独一行的 `(美区)`）仅作用于其下方紧随的账号，不要套用到上方的默认账号。
-- 若标题行直接含网址（如 `https://ikuuu.org vpn`），提炼简洁标题（如 `ikuuu VPN`）并将该网址原样放入 `urls`。
+- 若标题行直接含网址（如 `https://example.com vpn`），提炼简洁标题（如 `Example VPN`）并将该网址原样放入 `urls`。
 
 2. 典型资产提取规则：
 - QQ / 社交与双标识账号：同时含邮箱、纯数字号（QQ 号 / UID / 手机号）和密码时，仅真正的登录口令填 `password`；邮箱填 `username`，数字号填公开字段 `QQ 号`（或反之），绝不能把数字账号标成第二个密码。
 - Apple ID / Google 等生态账号：密保问题答案（如朋友、工作、父母等）一律设为隐藏字段（`hidden: true`）；生日、账单地址、手机号设为公开字段（`hidden: false`）。
 - AI 与开发者服务（ChatGPT、Claude、Hugging Face 等）：同一账号下的登录密码、2FA 密钥、附带的 API Key / BASE_TOKEN / Session Key（去掉 `Bearer ` 前缀取密钥子串，设为隐藏字段）合并为同一张卡片；套餐说明（如 20x）可体现在标题【属性】或备注。
-- 服务器 / VPS / 堡垒机套组：同一厂商或机器下若有 `【IDC】`、`【VPS】`、`【sub2api】` 等多个独立登录块，必须拆成多张独立卡片，标题均带上前级名称（如 `vmiss【IDC】`、`vmiss【VPS】`、`洛杉矶 VPS【VPS】`、`洛杉矶 VPS【IDC】`），共享服务器 IP 填入对应卡片的公开字段 `IP 地址`，不要为顶层标题单独生成无凭证空卡。命令行如 `ssh user@host -p 2222` 拆出 `username` 为 `user`，公开字段 `主机名` 为 `host`、`SSH 端口` 为 `2222`。
+- 服务器 / VPS / 堡垒机套组：同一厂商或机器下若有 `【IDC】`、`【VPS】`、`【sub2api】` 等多个独立登录块，必须拆成多张独立卡片，标题均带上前级名称（如 `CloudHost【IDC】`、`CloudHost【VPS】`、`洛杉矶 VPS【VPS】`、`洛杉矶 VPS【IDC】`），共享服务器 IP 填入对应卡片的公开字段 `IP 地址`，不要为顶层标题单独生成无凭证空卡。命令行如 `ssh user@host -p 2222` 拆出 `username` 为 `user`，公开字段 `主机名` 为 `host`、`SSH 端口` 为 `2222`。
 - 云主子账号与多密码金融账号（腾讯云、交易所等）：主账号 ID / 子账号 ID 填公开字段；包含多个口令（如登录密码、bycard 密码、邮箱密码）时，主口令填 `password`，其余口令一律逐个放入隐藏自定义字段（`hidden: true`），不要混入普通 `notes`。合法 Base32 的 2FA / GPT-2FA 优先填入 `totp`（若已有主 `totp`，额外的填隐藏字段）。
 - 独立令牌与纯链接书签：无用户名的独立令牌（如 Cloudflare 令牌）单独成卡，令牌放入 `password` 或隐藏字段；任何带标题的纯网址或内网监控/文档链接（即使有多条内网 URL 且无账号密码）也必须单独成卡并将全部链接放入 `urls`。
 

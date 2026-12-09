@@ -312,19 +312,35 @@ async fn window_toggle_maximize_commit_ctrl(
 }
 
 fn append_note_switch_trace_line(line: String) {
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = line;
+        return;
+    }
+    #[cfg(debug_assertions)]
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Write;
-        let path = std::path::Path::new("/tmp/racoon-note-switch.log");
-        if let Ok(meta) = std::fs::metadata(path) {
+        #[cfg(unix)]
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        let Ok(app_dir) = services::app_db::app_dir() else {
+            return;
+        };
+        let logs_dir = app_dir.join("logs");
+        #[cfg(unix)]
+        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&logs_dir);
+        #[cfg(not(unix))]
+        let _ = std::fs::create_dir_all(&logs_dir);
+        let path = logs_dir.join("note-switch.log");
+        if let Ok(meta) = std::fs::metadata(&path) {
             if meta.len() > 2 * 1024 * 1024 {
-                let _ = std::fs::write(path, b"");
+                let _ = std::fs::write(&path, b"");
             }
         }
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.create(true).append(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        if let Ok(mut f) = opts.open(&path) {
             let ts = chrono::Local::now().format("%H:%M:%S%.3f");
             let _ = writeln!(f, "[{}] {}", ts, line);
         }
@@ -666,6 +682,11 @@ fn main() {
             };
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
 
+            let allowed_origin = if cfg!(debug_assertions) {
+                "http://localhost:4200"
+            } else {
+                "tauri://localhost"
+            };
             match lookup {
                 Ok(Some((bytes, mime))) => {
                     if kind == "note" || elapsed_ms >= 6.0 {
@@ -678,20 +699,40 @@ fn main() {
                             elapsed_ms
                         ));
                     }
+                    let safe_mime = match mime.trim().to_ascii_lowercase().as_str() {
+                        "image/png" => "image/png",
+                        "image/jpeg" | "image/jpg" => "image/jpeg",
+                        "image/webp" => "image/webp",
+                        "image/gif" => "image/gif",
+                        "image/bmp" => "image/bmp",
+                        "image/avif" => "image/avif",
+                        "image/heic" => "image/heic",
+                        "image/x-icon" | "image/vnd.microsoft.icon" => "image/x-icon",
+                        "audio/webm" => "audio/webm",
+                        "audio/mp4" => "audio/mp4",
+                        "audio/mpeg" => "audio/mpeg",
+                        "audio/wav" => "audio/wav",
+                        "audio/ogg" => "audio/ogg",
+                        _ => "application/octet-stream",
+                    };
                     tauri::http::ResponseBuilder::new()
                         .status(200)
-                        .header("Content-Type", mime)
+                        .header("Content-Type", safe_mime)
+                        .header("X-Content-Type-Options", "nosniff")
+                        .header("Content-Security-Policy", "default-src 'none'; sandbox")
                         .header("Cache-Control", "public, max-age=31536000, immutable")
-                        .header("Access-Control-Allow-Origin", "*")
+                        .header("Access-Control-Allow-Origin", allowed_origin)
                         .body(bytes)
                 }
                 Ok(None) => tauri::http::ResponseBuilder::new()
                     .status(404)
-                    .header("Access-Control-Allow-Origin", "*")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Access-Control-Allow-Origin", allowed_origin)
                     .body(Vec::new()),
                 Err(_) => tauri::http::ResponseBuilder::new()
                     .status(500)
-                    .header("Access-Control-Allow-Origin", "*")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Access-Control-Allow-Origin", allowed_origin)
                     .body(Vec::new()),
             }
         })

@@ -138,18 +138,37 @@ pub fn note_audit_save_llm_config(input: NoteLlmConfigInput) -> Result<NoteLlmCo
     })
 }
 
+fn same_origin(a: &str, b: &str) -> bool {
+    let Ok(ua) = reqwest::Url::parse(a.trim()) else {
+        return false;
+    };
+    let Ok(ub) = reqwest::Url::parse(b.trim()) else {
+        return false;
+    };
+    ua.scheme() == ub.scheme()
+        && ua.host_str().map(|h| h.to_ascii_lowercase()) == ub.host_str().map(|h| h.to_ascii_lowercase())
+        && ua.port_or_known_default() == ub.port_or_known_default()
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_audit_test_llm(input: NoteLlmConfigInput) -> Result<String, String> {
     let prev = note_audit::load_llm_config().unwrap_or_default();
+    let target_url = input.base_url.trim().to_string();
     let key = if input.clear_api_key {
         String::new()
     } else if !input.api_key.trim().is_empty() {
         input.api_key.trim().to_string()
-    } else {
+    } else if !prev.api_key.trim().is_empty() {
+        // Never send the stored API key to a different origin than the one it was saved for
+        if !same_origin(&prev.base_url, &target_url) {
+            return Err("修改 Base URL 主机后，请重新输入对应的 API Key 再测试连接".to_string());
+        }
         prev.api_key
+    } else {
+        String::new()
     };
     let cfg = NoteLlmConfigStored {
-        base_url: input.base_url.trim().to_string(),
+        base_url: target_url,
         model: input.model.trim().to_string(),
         api_key: key,
     };

@@ -49,22 +49,30 @@ jobs:
       - name: Resolve release version
         id: meta
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            VER="${{ inputs.version }}"
+          if [ -n "${INPUT_VERSION}" ]; then
+            VER="${INPUT_VERSION}"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
           else
             VER=$(node -p "require('./src-tauri/tauri.conf.json').package.version")
           fi
           VER="${VER#v}"
+          if ! [[ "${VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release version format: ${VER}" >&2
+            exit 1
+          fi
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
           echo "Building Racoon v${VER}"
 
       - name: Sync version files to release version
         shell: bash
-        run: node scripts/bump-version.mjs "${{ steps.meta.outputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: node scripts/bump-version.mjs "${RELEASE_VERSION}"
 
       - name: Install frontend dependencies
         run: yarn install --frozen-lockfile
@@ -143,18 +151,36 @@ jobs:
             const sigB64 = crypto.sign(null, sha256Buf, privPem).toString("base64");
 
             const baseDl = `https://github.com/${repo}/releases/download/${tag}`;
+            const tarUrl = `${baseDl}/${tarName}`;
+            const dmgUrl = `${baseDl}/${dmgName}`;
+            const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
+            const canonicalManifest = [
+              "racoon-manifest:v1",
+              ver.trim(),
+              "darwin-aarch64",
+              sha256Hex.toLowerCase(),
+              String(tarBuf.length),
+              tarUrl,
+              dmgUrl,
+              releaseUrl,
+            ].join("\n");
+            const manifestSigB64 = crypto
+              .sign(null, Buffer.from(canonicalManifest, "utf8"), privPem)
+              .toString("base64");
+
             const manifest = {
               version: ver,
               pub_date: new Date().toISOString(),
               notes: process.env.COMPUTED_NOTES || `Racoon Desktop v${ver}`,
-              release_url: `https://github.com/${repo}/releases/tag/${tag}`,
+              release_url: releaseUrl,
               platforms: {
                 "darwin-aarch64": {
-                  url: `${baseDl}/${tarName}`,
-                  dmg_url: `${baseDl}/${dmgName}`,
+                  url: tarUrl,
+                  dmg_url: dmgUrl,
                   sha256: sha256Hex,
                   size: tarBuf.length,
                   ed25519_sig: sigB64,
+                  manifest_sig: manifestSigB64,
                 },
               },
             };

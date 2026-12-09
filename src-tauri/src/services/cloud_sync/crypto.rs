@@ -35,18 +35,18 @@ pub fn random_nonce_12() -> [u8; 12] {
 /// Standard RFC 2898 / RFC 6070 PBKDF2-HMAC-SHA256 producing a 32-byte key.
 pub fn pbkdf2_hmac_sha256_32(password: &[u8], salt: &[u8], iterations: u32) -> Zeroizing<[u8; 32]> {
     let iters = iterations.max(1);
-    let mut u = [0u8; 32];
+    let mut u = Zeroizing::new([0u8; 32]);
     let mut t = Zeroizing::new([0u8; 32]);
 
     let mut mac = <HmacSha256 as Mac>::new_from_slice(password).expect("HMAC accepts any key length");
     mac.update(salt);
     mac.update(&1u32.to_be_bytes());
     u.copy_from_slice(&mac.finalize().into_bytes());
-    t.copy_from_slice(&u);
+    t.copy_from_slice(&*u);
 
     for _ in 1..iters {
         let mut step = <HmacSha256 as Mac>::new_from_slice(password).expect("HMAC accepts any key length");
-        step.update(&u);
+        step.update(&*u);
         u.copy_from_slice(&step.finalize().into_bytes());
         for i in 0..32 {
             t[i] ^= u[i];

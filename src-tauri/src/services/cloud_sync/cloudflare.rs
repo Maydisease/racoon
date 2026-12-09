@@ -1667,6 +1667,11 @@ async fn wait_for_cf_doh_record(client: &Client, fqdn: &str) {
 
 pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthReport, String> {
     let base = endpoint_url.trim().trim_end_matches('/');
+    #[cfg(not(test))]
+    if !base.starts_with("https://") {
+        return Err("请输入以 https:// 开头的有效云端地址".to_string());
+    }
+    #[cfg(test)]
     if !base.starts_with("https://") && !base.starts_with("http://") {
         return Err("请输入以 https:// 开头的有效云端地址".to_string());
     }
@@ -1685,8 +1690,7 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
     if is_configured_node {
         if !stored.sync_auth_proof_hex.trim().is_empty() {
             req = req.header("Authorization", format!("Bearer {}", stored.sync_auth_proof_hex.trim()));
-        }
-        if !stored.bootstrap_token.trim().is_empty() {
+        } else if !stored.bootstrap_token.trim().is_empty() {
             req = req.header("X-Bootstrap-Token", stored.bootstrap_token.trim());
         }
     }

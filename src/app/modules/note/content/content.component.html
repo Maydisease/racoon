@@ -122,6 +122,7 @@
       *ngIf="wysiwygEverMounted"
       [class.active]="isFullDocWysiwygActive"
       [class.is-wide]="noteService.readingWidth === 'wide'"
+      [class.has-lightbox]="noteService.isImageLightboxOpen"
     >
       <wysiwyg-editor
         #wysiwygEditorRef

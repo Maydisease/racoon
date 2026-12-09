@@ -265,22 +265,51 @@
       }
     }
 
-    _buildWsUrl() {
+    async _fetchCollabTicket() {
+      const resp = await fetch('/api/collab/ticket', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.authProof}`,
+        },
+        body: JSON.stringify({ room_id: this.roomId }),
+        cache: 'no-store',
+      });
+      if (!resp.ok) {
+        throw new Error(`ticket HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      if (!data?.ticket) throw new Error('missing collab ticket');
+      return String(data.ticket);
+    }
+
+    _buildWsUrl(ticket) {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const encodedRoom = encodeURIComponent(this.roomId);
       const q = new URLSearchParams({
-        auth: this.authProof,
+        ticket: String(ticket || ''),
         peer: this.peerId,
       });
       return `${proto}//${location.host}/api/collab/room/${encodedRoom}?${q.toString()}`;
     }
 
-    _connect() {
+    async _connect() {
       if (this.destroyed) return;
+      const gen = (this._connectGen = (this._connectGen || 0) + 1);
       this._emitStatus('connecting');
+      let ticket;
+      try {
+        ticket = await this._fetchCollabTicket();
+      } catch {
+        if (!this.destroyed && this._connectGen === gen) {
+          this._scheduleReconnect();
+        }
+        return;
+      }
+      if (this.destroyed || this._connectGen !== gen) return;
       let ws;
       try {
-        ws = new WebSocket(this._buildWsUrl());
+        ws = new WebSocket(this._buildWsUrl(ticket));
         ws.binaryType = 'arraybuffer';
       } catch {
         this._scheduleReconnect();

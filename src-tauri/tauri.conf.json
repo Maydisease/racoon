@@ -7,15 +7,19 @@
   },
   "package": {
     "productName": "racoon",
-    "version": "2.39.0"
+    "version": "2.40.0"
   },
   "tauri": {
     "allowlist": {
       "fs": {
-        "all": true
+        "all": false,
+        "writeFile": true
       },
       "dialog": {
-        "all": true
+        "all": false,
+        "open": true,
+        "save": true,
+        "confirm": true
       },
       "all": false,
       "globalShortcut": {

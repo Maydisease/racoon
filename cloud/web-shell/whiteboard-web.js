@@ -537,6 +537,32 @@
     return { minX, minY, maxX, maxY, empty: false };
   }
 
+  function safeCssColor(raw, fallback) {
+    const s = String(raw ?? '').trim();
+    if (!s) return fallback;
+    if (s === 'transparent' || s === 'none') return s;
+    if (/^#[0-9a-fA-F]{3,8}$/.test(s)) return s;
+    if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(s)) return s;
+    if (/^hsla?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}%?\s*,\s*\d{1,3}%?(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(s)) return s;
+    return fallback;
+  }
+
+  function safeCssAlign(raw, fallback = 'left') {
+    const s = String(raw ?? '').trim().toLowerCase();
+    return s === 'left' || s === 'center' || s === 'right' || s === 'justify' ? s : fallback;
+  }
+
+  function safeNum(raw, fallback, min = -1e7, max = 1e7) {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function safeImgDataUrl(raw) {
+    const s = String(raw ?? '').trim();
+    return /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : '';
+  }
+
   function buildMiniSvgPreview(wb) {
     const doc = normalizeDoc(wb.doc_json);
     if (doc.nodes.length === 0 && doc.strokes.length === 0) {
@@ -559,21 +585,25 @@
     let svg = `<svg class="wb-mini-svg" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
     for (const n of doc.nodes) {
       if (n.type !== 'frame') continue;
-      svg += `<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="12" fill="${n.data?.tint || 'rgba(148,163,184,0.08)'}" stroke="${n.data?.border || 'rgba(148,163,184,0.35)'}" stroke-width="${Math.max(2, vw * 0.003)}"/>`;
+      const fx = safeNum(n.x, 0), fy = safeNum(n.y, 0);
+      const fw = safeNum(n.width, 240, 24, 50000), fh = safeNum(n.height, 160, 24, 50000);
+      const ftint = safeCssColor(n.data?.tint, 'rgba(148,163,184,0.08)');
+      const fborder = safeCssColor(n.data?.border, 'rgba(148,163,184,0.35)');
+      svg += `<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="12" fill="${ftint}" stroke="${fborder}" stroke-width="${Math.max(2, vw * 0.003)}"/>`;
     }
     for (const e of doc.edges) {
       const geo = buildEdgeSvgGeometry(e, nodeById);
-      if (geo) svg += `<path d="${geo.d}" fill="none" stroke="${e.color || '#7FA6D8'}" stroke-opacity="0.72" stroke-width="${Math.max(2.5, vw * 0.004)}"/>`;
+      if (geo) svg += `<path d="${geo.d}" fill="none" stroke="${safeCssColor(e.color, '#7FA6D8')}" stroke-opacity="0.72" stroke-width="${Math.max(2.5, vw * 0.004)}"/>`;
     }
     for (const n of doc.nodes) {
       if (n.type === 'frame') continue;
-      const x = Number(n.x || 0), y = Number(n.y || 0);
-      const w = Math.max(24, Number(n.width || 180)), h = Math.max(18, Number(n.height || 100));
+      const x = safeNum(n.x, 0), y = safeNum(n.y, 0);
+      const w = safeNum(n.width, 180, 24, 50000), h = safeNum(n.height, 100, 18, 50000);
       let fill = 'rgba(51, 65, 85, 0.78)', stroke = 'rgba(148, 163, 184, 0.35)';
       if (n.type === 'sticky') { const pal = STICKY_PALETTES[n.data?.color] || STICKY_PALETTES.amber; fill = pal.swatch + '36'; stroke = pal.swatch; }
-      else if (n.type === 'shape') { fill = n.data?.fill && n.data.fill !== 'transparent' ? n.data.fill : 'rgba(59,130,246,0.18)'; stroke = n.data?.stroke || '#60A5FA'; }
+      else if (n.type === 'shape') { fill = n.data?.fill && n.data.fill !== 'transparent' ? safeCssColor(n.data.fill, 'rgba(59,130,246,0.18)') : 'rgba(59,130,246,0.18)'; stroke = safeCssColor(n.data?.stroke, '#60A5FA'); }
       else if (n.type === 'image') { fill = 'rgba(99, 102, 241, 0.25)'; stroke = 'rgba(165, 180, 252, 0.5)'; }
-      else if (n.type === 'markdown' || n.type === 'note_ref') { fill = 'rgba(30, 41, 59, 0.9)'; stroke = n.data?.accent || '#58A6FF'; }
+      else if (n.type === 'markdown' || n.type === 'note_ref') { fill = 'rgba(30, 41, 59, 0.9)'; stroke = safeCssColor(n.data?.accent, '#58A6FF'); }
       else if (n.type === 'checklist') { fill = 'rgba(16, 185, 129, 0.18)'; stroke = '#34D399'; }
       else if (n.type === 'text') { fill = 'rgba(226, 232, 240, 0.22)'; stroke = 'none'; }
       if (n.type === 'shape' && n.data?.shape === 'ellipse') {
@@ -586,7 +616,7 @@
     }
     for (const s of doc.strokes) {
       const d = buildStrokePath(s.points);
-      if (d) svg += `<path d="${d}" fill="none" stroke="${s.color || '#38BDF8'}" stroke-opacity="${s.opacity || 0.85}" stroke-width="${Math.max(3, Number(s.width || 4))}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if (d) svg += `<path d="${d}" fill="none" stroke="${safeCssColor(s.color, '#38BDF8')}" stroke-opacity="${safeNum(s.opacity, 0.85, 0.05, 1)}" stroke-width="${safeNum(s.width, 4, 1, 64)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     return svg + '</svg>';
   }
@@ -1100,7 +1130,7 @@
   // ==================== CONTROLLER ====================
   function createController(deps) {
     const {
-      state, escHtml, fmtDate, renderMarkdown, loadEncryptedAssetUrl,
+      state, escHtml, escJsAttr, sanitizeHttpUrl, fmtDate, renderMarkdown, loadEncryptedAssetUrl,
       decryptAssetBlob, uploadEncryptedWbAsset, wbUploads, pushMutation, updateCounts,
       showToast, openModal, openActionSheet, closeModal, openImgLightbox,
       switchTab, isMobileView, updateMobileHeader, getDeviceLabel,
@@ -2149,10 +2179,10 @@
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04);border:0.5px solid rgba(255,255,255,.09);">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-              <button type="button" class="wbc-voice-pill${isPlaying ? ' playing' : ''}${upTask?.status === 'error' ? ' is-up-error' : ''}" data-voice-asset="${escHtml(aid)}" onclick="RacoonWb.toggleVoiceClipPlayback('${escHtml(aid)}', this)" style="flex-shrink:0;">▶ ${escHtml(durLabel)}${buildVoiceInlineRingHtml(upTask)}</button>
+              <button type="button" class="wbc-voice-pill${isPlaying ? ' playing' : ''}${upTask?.status === 'error' ? ' is-up-error' : ''}" data-voice-asset="${escHtml(aid)}" onclick="RacoonWb.toggleVoiceClipPlayback('${escJsAttr(aid)}', this)" style="flex-shrink:0;">▶ ${escHtml(durLabel)}${buildVoiceInlineRingHtml(upTask)}</button>
               <span style="font-size:11.5px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(timeLabel)}</span>
             </div>
-            <button type="button" class="r-btn sm danger" title="删除语音条" onclick="RacoonWb.deleteStickyVoiceClip('${escHtml(node.id)}', '${escHtml(clipKey)}')" style="padding:3px 9px;font-size:11.5px;flex-shrink:0;">删除</button>
+            <button type="button" class="r-btn sm danger" title="删除语音条" onclick="RacoonWb.deleteStickyVoiceClip('${escJsAttr(node.id)}', '${escJsAttr(clipKey)}')" style="padding:3px 9px;font-size:11.5px;flex-shrink:0;">删除</button>
           </div>`;
       }).join('');
     }
@@ -2633,9 +2663,9 @@
       const boxStyle = `left:${x}px;top:${y}px;width:${w}px;min-height:${h}px;height:${autoH ? 'auto' : h + 'px'};z-index:${n.type === 'frame' ? Math.max(1, z) : z + 10};`;
 
       if (n.type === 'frame') {
-        const tint = d.tint || 'rgba(148,163,184,0.06)';
-        const border = d.border || 'rgba(148,163,184,0.28)';
-        const accent = d.accent || '#94A3B8';
+        const tint = safeCssColor(d.tint, 'rgba(148,163,184,0.06)');
+        const border = safeCssColor(d.border, 'rgba(148,163,184,0.28)');
+        const accent = safeCssColor(d.accent, '#94A3B8');
         return `<div class="wbc-node wbc-frame${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${Math.max(1, z)};background:${tint};border-color:${border};">
           <div class="wbc-frame-label" style="color:${accent};border-color:${border};">${escHtml(d.title || '分组框')}</div>
           ${overlay}
@@ -2645,7 +2675,7 @@
       if (n.type === 'sticky') {
         const pal = STICKY_PALETTES[d.color] || STICKY_PALETTES.amber;
         const fs = clamp(Number(d.fontSize || 14), 11, 28);
-        const ta = d.textAlign || 'left';
+        const ta = safeCssAlign(d.textAlign, 'left');
         const atts = Array.isArray(d.attachments) ? d.attachments : [];
         const voices = Array.isArray(d.voiceClips) ? d.voiceClips : [];
         return `<div class="wbc-node wbc-sticky${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}background:${pal.bg};border-color:${pal.border};color:${pal.text};">
@@ -2669,18 +2699,18 @@
       if (n.type === 'text') {
         const fs = clamp(Number(d.fontSize || 18), 11, 64);
         const fw = d.fontWeight === 'bold' ? 700 : 400;
-        const col = d.color || '#EDF2FA';
-        const ta = d.align || 'left';
+        const col = safeCssColor(d.color, '#EDF2FA');
+        const ta = safeCssAlign(d.align, 'left');
         return `<div class="wbc-node wbc-text${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="left:${x}px;top:${y}px;width:${w}px;min-height:${h}px;z-index:${z + 10};font-size:${fs}px;font-weight:${fw};color:${col};text-align:${ta};">${escHtml(d.text || '')}${overlay}</div>`;
       }
 
       if (n.type === 'shape') {
         const shape = d.shape || 'rounded';
-        const fill = d.fill || 'rgba(35,42,56,0.72)';
-        const stroke = d.stroke || '#60A5FA';
-        const sw = Number(d.strokeWidth || 2);
+        const fill = safeCssColor(d.fill, 'rgba(35,42,56,0.72)');
+        const stroke = safeCssColor(d.stroke, '#60A5FA');
+        const sw = safeNum(d.strokeWidth, 2, 0, 32);
         const dashed = d.strokeStyle === 'dashed';
-        const tc = d.textColor || '#EDF2FA';
+        const tc = safeCssColor(d.textColor, '#EDF2FA');
         const fs = clamp(Number(d.fontSize || 14), 11, 32);
         if (shape === 'diamond') {
           return `<div class="wbc-node wbc-shape wbc-shape-diamond${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z + 10};">
@@ -2716,7 +2746,7 @@
       }
 
       if (n.type === 'markdown') {
-        const accent = d.accent || '#58A6FF';
+        const accent = safeCssColor(d.accent, '#58A6FF');
         const rendered = typeof renderMarkdown === 'function' ? renderMarkdown(String(d.markdown || '')) : escHtml(d.markdown || '');
         return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
           <div class="wbc-card-head"><span class="wbc-card-dot"></span><span>${escHtml(d.title || 'Markdown 卡片')}</span></div>
@@ -2726,7 +2756,7 @@
       }
 
       if (n.type === 'checklist') {
-        const accent = d.accent || '#34D399';
+        const accent = safeCssColor(d.accent, '#34D399');
         const items = Array.isArray(d.items) ? d.items : [];
         const doneCount = items.filter((it) => it.done).length;
         return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
@@ -2745,7 +2775,7 @@
       }
 
       if (n.type === 'code') {
-        const accent = d.accent || '#38BDF8';
+        const accent = safeCssColor(d.accent, '#38BDF8');
         return `<div class="wbc-node wbc-card-node wbc-code-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
           <div class="wbc-card-head">
             <span class="wbc-card-dot"></span><span>${escHtml(d.title || '代码片段')}</span>
@@ -2757,20 +2787,21 @@
       }
 
       if (n.type === 'link') {
-        const accent = d.accent || '#38BDF8';
+        const accent = safeCssColor(d.accent, '#38BDF8');
+        const safeHref = sanitizeHttpUrl(d.url);
         let host = d.url || ''; try { host = new URL(d.url).hostname; } catch {}
         return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
           <div class="wbc-card-head"><span class="wbc-card-dot"></span><span>${escHtml(d.title || host || '网页链接')}</span></div>
           <div class="wbc-link-body">
             ${d.note ? `<div class="wbc-link-note">${escHtml(d.note)}</div>` : ''}
-            ${d.url ? `<a class="wbc-link-url mono" href="${escHtml(d.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">↗ ${escHtml(d.url)}</a>` : ''}
+            ${safeHref ? `<a class="wbc-link-url mono" href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">↗ ${escHtml(d.url)}</a>` : (d.url ? `<div class="wbc-link-url mono">${escHtml(d.url)}</div>` : '')}
           </div>
           ${overlay}
         </div>`;
       }
 
       if (n.type === 'note_ref') {
-        const accent = d.accent || '#F39A56';
+        const accent = safeCssColor(d.accent, '#F39A56');
         return `<div class="wbc-node wbc-card-node wbc-noteref${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" data-noteref-hash="${escHtml(d.noteHash || '')}" style="${boxStyle}--node-accent:${accent};">
           <div class="wbc-card-head">
             <span class="wbc-card-dot"></span><span>${escHtml(d.title || '关联笔记')}</span>
@@ -2782,7 +2813,7 @@
       }
 
       if (n.type === 'table') {
-        const accent = d.accent || '#60A5FA';
+        const accent = safeCssColor(d.accent, '#60A5FA');
         const cols = Array.isArray(d.columns) ? d.columns : [];
         const rows = Array.isArray(d.rows) ? d.rows : [];
         return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
@@ -2796,12 +2827,12 @@
       }
 
       if (n.type === 'timeline') {
-        const accent = d.accent || '#A78BFA';
+        const accent = safeCssColor(d.accent, '#A78BFA');
         const items = Array.isArray(d.items) ? d.items : [];
         return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
           <div class="wbc-card-head"><span class="wbc-card-dot"></span><span>${escHtml(d.title || '时间轴')}</span></div>
           <div class="wbc-timeline">${items.map((it) => `<div class="wbc-tl-item">
-            <span class="wbc-tl-dot" style="background:${it.color || accent};"></span>
+            <span class="wbc-tl-dot" style="background:${safeCssColor(it.color, accent)};"></span>
             <div class="wbc-tl-body">
               <div class="wbc-tl-top"><span class="wbc-tl-title">${escHtml(it.title || '')}</span><span class="wbc-tl-date mono">${escHtml(it.date || '')}</span></div>
               ${it.detail ? `<div class="wbc-tl-detail">${escHtml(it.detail)}</div>` : ''}
@@ -2811,7 +2842,7 @@
         </div>`;
       }
 
-      const accent = d.accent || '#94A3B8';
+      const accent = safeCssColor(d.accent, '#94A3B8');
       const headTitle = d.title || d.name || n.type;
       const bodyTxt = d.note || d.description || d.path || d.url || (Array.isArray(d.markers) ? `${d.markers.length} 个地图标记点` : '');
       return `<div class="wbc-node wbc-card-node${selCls}${lockCls}" data-node-id="${escHtml(n.id)}" style="${boxStyle}--node-accent:${accent};">
@@ -2829,8 +2860,8 @@
         const geo = buildEdgeSvgGeometry(e, nodeById);
         if (!geo) continue;
         const isSel = ui.selectedEdgeId === e.id;
-        const col = isSel ? '#58A6FF' : (e.color || '#7FA6D8');
-        const sw = Number(e.strokeWidth || 2) + (isSel ? 1.2 : 0);
+        const col = isSel ? '#58A6FF' : safeCssColor(e.color, '#7FA6D8');
+        const sw = safeNum(e.strokeWidth, 2, 0.5, 24) + (isSel ? 1.2 : 0);
         const markerId = `wbc-arr-${String(e.id || '').replace(/[^a-zA-Z0-9_-]/g, '')}`;
         if (e.arrowEnd !== false) {
           defs += `<marker id="${markerId}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
@@ -2871,8 +2902,8 @@
       for (const s of allStrokes) {
         const d = buildStrokePath(s.points);
         if (!d) continue;
-        const opacity = s.tool === 'highlighter' ? (s.opacity || 0.36) : (s.opacity || 0.95);
-        strokesMarkup += `<path d="${d}" fill="none" stroke="${s.color || '#38BDF8'}" stroke-opacity="${opacity}" stroke-width="${Number(s.width || 3)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        const opacity = safeNum(s.opacity, s.tool === 'highlighter' ? 0.36 : 0.95, 0.05, 1);
+        strokesMarkup += `<path d="${d}" fill="none" stroke="${safeCssColor(s.color, '#38BDF8')}" stroke-opacity="${opacity}" stroke-width="${safeNum(s.width, 3, 0.5, 64)}" stroke-linecap="round" stroke-linejoin="round"/>`;
       }
       return `<svg class="wbc-strokes-layer" overflow="visible">${strokesMarkup}</svg>`;
     }
@@ -4162,7 +4193,7 @@
           </div>
           <div class="modal-foot">
             <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escHtml(node.id)}')">保存</button>
+            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escJsAttr(node.id)}')">保存</button>
           </div>
         `);
       } else if (node.type === 'markdown' || node.type === 'code' || node.type === 'checklist') {
@@ -4180,7 +4211,7 @@
           </div>
           <div class="modal-foot">
             <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escHtml(node.id)}')">保存</button>
+            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escJsAttr(node.id)}')">保存</button>
           </div>
         `);
       } else if (node.type === 'frame') {
@@ -4189,7 +4220,7 @@
           <input id="wbEdTitle" class="r-inp" enterkeyhint="done" placeholder="分组名称" value="${escHtml(d.title || '')}" />
           <div class="modal-foot">
             <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escHtml(node.id)}')">保存</button>
+            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escJsAttr(node.id)}')">保存</button>
           </div>
         `);
       } else {
@@ -4204,8 +4235,8 @@
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;">
               <span id="wbStickyMediaMeta" style="font-size:12px;color:#8E8E93;">附图 ${attCount} · 语音 ${voiceCount}</span>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <button type="button" id="wbVoiceRecBtn" class="r-btn sm" onclick="RacoonWb.toggleStickyVoiceRecord('${escHtml(node.id)}')">🎙 录制加密语音</button>
-                <button type="button" class="r-btn sm" onclick="RacoonWb.triggerStickyPhotoUpload('${escHtml(node.id)}')">+ 插入加密附图</button>
+                <button type="button" id="wbVoiceRecBtn" class="r-btn sm" onclick="RacoonWb.toggleStickyVoiceRecord('${escJsAttr(node.id)}')">🎙 录制加密语音</button>
+                <button type="button" class="r-btn sm" onclick="RacoonWb.triggerStickyPhotoUpload('${escJsAttr(node.id)}')">+ 插入加密附图</button>
               </div>
             </div>
             <div id="wbStickyVoicesList" data-sticky-node-id="${escHtml(node.id)}" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
@@ -4213,7 +4244,7 @@
             </div>` : ''}
           <div class="modal-foot">
             <button type="button" class="r-btn" onclick="RacoonWb.cancelStickyVoiceRecord(true);closeModal()">取消</button>
-            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escHtml(node.id)}')">保存</button>
+            <button type="button" class="r-btn primary" onclick="RacoonWb.commitNodeEdit('${escJsAttr(node.id)}')">保存</button>
           </div>
         `);
       }
@@ -4522,15 +4553,15 @@
                 const isSel = ui.batchMode && ui.batchSelectedIds.has(b.id);
                 const isConflict = isConflictCopyTitle(b.title);
                 const upSummary = wbUploads?.getBoardSummary?.(b.id) || null;
-                const clickAct = ui.batchMode ? `RacoonWb.toggleBatchSelect('${escHtml(b.id)}')` : `RacoonWb.openBoard('${escHtml(b.id)}')`;
+                const clickAct = ui.batchMode ? `RacoonWb.toggleBatchSelect('${escJsAttr(b.id)}')` : `RacoonWb.openBoard('${escJsAttr(b.id)}')`;
                 return `
                 <article class="wbg-card${isSel ? ' is-batch-sel' : ''}" data-board-id="${escHtml(b.id)}" onclick="${clickAct}">
                   <div class="wbg-preview">
-                    ${b.thumbnail && b.thumbnail.startsWith('data:image/')
-                      ? `<img class="wbg-thumb-img" src="${escHtml(b.thumbnail)}" alt="${escHtml(b.title)}" draggable="false" />`
+                    ${safeImgDataUrl(b.thumbnail)
+                      ? `<img class="wbg-thumb-img" src="${escHtml(safeImgDataUrl(b.thumbnail))}" alt="${escHtml(b.title)}" draggable="false" />`
                       : buildMiniSvgPreview(b)}
                     ${upSummary ? wbUploads.buildRingHtml(upSummary, true, false) : ''}
-                    ${!ui.batchMode && isConflict ? `<button type="button" class="wbg-conflict-diff-pill" title="对比原件差异并解决冲突" onclick="event.stopPropagation();RacoonWb.openConflictDiffModal('${escHtml(b.id)}')" style="position:absolute;top:8px;left:8px;z-index:3;padding:3px 9px;border-radius:999px;border:0.5px solid rgba(251,191,36,.46);background:rgba(24,20,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#FCD34D;font-size:11px;font-weight:600;line-height:1.35;cursor:pointer;">对比差异</button>` : ''}
+                    ${!ui.batchMode && isConflict ? `<button type="button" class="wbg-conflict-diff-pill" title="对比原件差异并解决冲突" onclick="event.stopPropagation();RacoonWb.openConflictDiffModal('${escJsAttr(b.id)}')" style="position:absolute;top:8px;left:8px;z-index:3;padding:3px 9px;border-radius:999px;border:0.5px solid rgba(251,191,36,.46);background:rgba(24,20,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#FCD34D;font-size:11px;font-weight:600;line-height:1.35;cursor:pointer;">对比差异</button>` : ''}
                     ${b.pinned ? `<span class="wbg-fav-pill" aria-label="已收藏"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 13.4s-4.7-2.95-4.7-6.35A2.75 2.75 0 0 1 8 5.15a2.75 2.75 0 0 1 4.7 1.9C12.7 10.45 8 13.4 8 13.4Z"/></svg></span>` : ''}
                     ${ui.batchMode ? `<span class="wbg-batch-check${isSel ? ' checked' : ''}" aria-hidden="true">${isSel ? '✓' : ''}</span>` : ''}
                   </div>
@@ -4539,7 +4570,7 @@
                       <div class="wbg-card-title">${escHtml(b.title || '无标题白板')}</div>
                       <div class="wbg-card-meta"><span>${fmtRelDate(b.updated_at)}</span><span>·</span><span>${Number(b.node_count || 0)} 个元素</span></div>
                     </div>
-                    ${ui.batchMode ? '' : `<button type="button" class="wbg-card-more" title="更多操作" aria-label="更多操作" onclick="event.stopPropagation();RacoonWb.openBoardMenu('${escHtml(b.id)}')">${moreSvg}</button>`}
+                    ${ui.batchMode ? '' : `<button type="button" class="wbg-card-more" title="更多操作" aria-label="更多操作" onclick="event.stopPropagation();RacoonWb.openBoardMenu('${escJsAttr(b.id)}')">${moreSvg}</button>`}
                   </div>
                 </article>`;
               }).join('')}</div>`
@@ -4547,18 +4578,18 @@
                 const isSel = ui.batchMode && ui.batchSelectedIds.has(b.id);
                 const isConflict = isConflictCopyTitle(b.title);
                 const upSummary = wbUploads?.getBoardSummary?.(b.id) || null;
-                const clickAct = ui.batchMode ? `RacoonWb.toggleBatchSelect('${escHtml(b.id)}')` : `RacoonWb.openBoard('${escHtml(b.id)}')`;
+                const clickAct = ui.batchMode ? `RacoonWb.toggleBatchSelect('${escJsAttr(b.id)}')` : `RacoonWb.openBoard('${escJsAttr(b.id)}')`;
                 return `
                 <div class="wbg-list-row${isSel ? ' is-batch-sel' : ''}" data-board-id="${escHtml(b.id)}" onclick="${clickAct}" style="position:relative;">
-                  <div class="wbg-list-thumb" style="position:relative;">${b.thumbnail && b.thumbnail.startsWith('data:image/') ? `<img src="${escHtml(b.thumbnail)}" alt="" />` : buildMiniSvgPreview(b)}${upSummary ? wbUploads.buildRingHtml(upSummary, true, false) : ''}</div>
+                  <div class="wbg-list-thumb" style="position:relative;">${safeImgDataUrl(b.thumbnail) ? `<img src="${escHtml(safeImgDataUrl(b.thumbnail))}" alt="" />` : buildMiniSvgPreview(b)}${upSummary ? wbUploads.buildRingHtml(upSummary, true, false) : ''}</div>
                   <div class="wbg-list-info">
                     <div class="wbg-card-title">${b.pinned ? '<span style="color:#FB7185;margin-right:4px;">♥</span>' : ''}${escHtml(b.title || '无标题白板')}</div>
                     <div class="wbg-card-meta"><span>${fmtRelDate(b.updated_at)}</span><span>·</span><span>${Number(b.node_count || 0)} 个元素</span></div>
                   </div>
-                  ${!ui.batchMode && isConflict ? `<button type="button" class="wbg-conflict-diff-pill" title="对比原件差异并解决冲突" onclick="event.stopPropagation();RacoonWb.openConflictDiffModal('${escHtml(b.id)}')" style="padding:4px 10px;border-radius:999px;border:0.5px solid rgba(251,191,36,.46);background:rgba(251,191,36,.12);color:#FCD34D;font-size:11.5px;font-weight:600;line-height:1.3;cursor:pointer;flex-shrink:0;margin-right:4px;">对比差异</button>` : ''}
+                  ${!ui.batchMode && isConflict ? `<button type="button" class="wbg-conflict-diff-pill" title="对比原件差异并解决冲突" onclick="event.stopPropagation();RacoonWb.openConflictDiffModal('${escJsAttr(b.id)}')" style="padding:4px 10px;border-radius:999px;border:0.5px solid rgba(251,191,36,.46);background:rgba(251,191,36,.12);color:#FCD34D;font-size:11.5px;font-weight:600;line-height:1.3;cursor:pointer;flex-shrink:0;margin-right:4px;">对比差异</button>` : ''}
                   ${ui.batchMode
                     ? `<span class="wbg-batch-check${isSel ? ' checked' : ''}" style="position:static;">${isSel ? '✓' : ''}</span>`
-                    : `<button type="button" class="wbg-card-more" title="更多操作" onclick="event.stopPropagation();RacoonWb.openBoardMenu('${escHtml(b.id)}')">${moreSvg}</button>`}
+                    : `<button type="button" class="wbg-card-more" title="更多操作" onclick="event.stopPropagation();RacoonWb.openBoardMenu('${escJsAttr(b.id)}')">${moreSvg}</button>`}
                 </div>`;
               }).join('')}</div>`}
           </section>
@@ -4672,7 +4703,7 @@
           <div class="wbc-top-bar">
             <div class="wbc-glass-pill">
               <span id="wbSyncDot" class="wbc-sync-dot" title="已端到端加密同步"></span>
-              <button id="wbCanvasTitle" type="button" class="wbc-title-btn" title="点击重命名" onclick="RacoonWb.promptRenameBoard('${escHtml(wb.id)}')">${escHtml(wb.title || '无标题白板')}</button>
+              <button id="wbCanvasTitle" type="button" class="wbc-title-btn" title="点击重命名" onclick="RacoonWb.promptRenameBoard('${escJsAttr(wb.id)}')">${escHtml(wb.title || '无标题白板')}</button>
             </div>
 
             <div class="wbc-top-right">
@@ -6054,9 +6085,9 @@
         actions.push({ label: ui.showMinimap ? '隐藏小地图' : '显示小地图', onclick: 'closeModal();RacoonWb.toggleMinimap()' });
       }
       if (!isQuickSticky) {
-        actions.push({ label: wb.pinned ? '取消个人收藏' : '加入个人收藏 ♥', onclick: `closeModal();RacoonWb.toggleFavorite('${escHtml(wb.id)}')` });
-        actions.push({ label: '重命名看板', onclick: `closeModal();RacoonWb.promptRenameBoard('${escHtml(wb.id)}')` });
-        actions.push({ label: '删除看板', danger: true, onclick: `closeModal();RacoonWb.confirmDeleteBoard('${escHtml(wb.id)}')` });
+        actions.push({ label: wb.pinned ? '取消个人收藏' : '加入个人收藏 ♥', onclick: `closeModal();RacoonWb.toggleFavorite('${escJsAttr(wb.id)}')` });
+        actions.push({ label: '重命名看板', onclick: `closeModal();RacoonWb.promptRenameBoard('${escJsAttr(wb.id)}')` });
+        actions.push({ label: '删除看板', danger: true, onclick: `closeModal();RacoonWb.confirmDeleteBoard('${escJsAttr(wb.id)}')` });
       }
       if (typeof openActionSheet === 'function') {
         openActionSheet(wb.title || '无标题白板', `${ui.doc.nodes.length} 个元素 · ${ui.doc.edges.length} 条连线 · 缩放 ${zoomPct}%`, actions);
@@ -6134,7 +6165,7 @@
           ? '空白画布'
           : (tpl.edgeCount > 0 ? `${tpl.nodeCount} 节点 · ${tpl.edgeCount} 连线` : `${tpl.nodeCount} 个预设元素`);
         return `
-          <button type="button" onclick="RacoonWb.createBoardFromTemplate('${escHtml(tpl.id)}')" style="display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.038);text-align:left;cursor:pointer;color:inherit;transition:background .15s ease,border-color .15s ease;">
+          <button type="button" onclick="RacoonWb.createBoardFromTemplate('${escJsAttr(tpl.id)}')" style="display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.038);text-align:left;cursor:pointer;color:inherit;transition:background .15s ease,border-color .15s ease;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
               <span style="width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;background:${tpl.accent}24;color:${tpl.accent};border:0.5px solid ${tpl.accent}52;flex-shrink:0;">${escHtml(tpl.icon)}</span>
               <span style="padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:${tpl.accent}1C;color:${tpl.accent};border:0.5px solid ${tpl.accent}3D;white-space:nowrap;">${escHtml(tpl.badge)}</span>
@@ -6241,7 +6272,7 @@
         <input id="wbRenameInp" class="r-inp" type="text" enterkeyhint="done" value="${escHtml(wb.title || '')}" />
         <div class="modal-foot">
           <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-          <button type="button" class="r-btn primary" onclick="RacoonWb.commitRenameBoard('${escHtml(id)}')">保存</button>
+          <button type="button" class="r-btn primary" onclick="RacoonWb.commitRenameBoard('${escJsAttr(id)}')">保存</button>
         </div>
       `);
       setTimeout(() => { const el = document.getElementById('wbRenameInp'); el?.focus(); el?.select(); }, 50);
@@ -6270,12 +6301,12 @@
       if (typeof openActionSheet === 'function') {
         const actions = [];
         if (isConflictCopyTitle(wb.title)) {
-          actions.push({ label: '对比原件差异（冲突解决）', onclick: `closeModal();RacoonWb.openConflictDiffModal('${escHtml(id)}')` });
+          actions.push({ label: '对比原件差异（冲突解决）', onclick: `closeModal();RacoonWb.openConflictDiffModal('${escJsAttr(id)}')` });
         }
         actions.push(
-          { label: '重命名看板', onclick: `closeModal();RacoonWb.promptRenameBoard('${escHtml(id)}')` },
-          { label: wb.pinned ? '取消个人收藏' : '加入个人收藏 ♥', onclick: `closeModal();RacoonWb.toggleFavorite('${escHtml(id)}')` },
-          { label: '删除看板', danger: true, onclick: `closeModal();RacoonWb.confirmDeleteBoard('${escHtml(id)}')` }
+          { label: '重命名看板', onclick: `closeModal();RacoonWb.promptRenameBoard('${escJsAttr(id)}')` },
+          { label: wb.pinned ? '取消个人收藏' : '加入个人收藏 ♥', onclick: `closeModal();RacoonWb.toggleFavorite('${escJsAttr(id)}')` },
+          { label: '删除看板', danger: true, onclick: `closeModal();RacoonWb.confirmDeleteBoard('${escJsAttr(id)}')` }
         );
         openActionSheet(wb.title || '无标题白板', `${Number(wb.node_count || 0)} 个元素 · ${fmtRelDate(wb.updated_at)}`, actions);
       }
@@ -6286,7 +6317,7 @@
       if (!wb || id === QUICK_STICKY_BOARD_ID) return;
       if (typeof openActionSheet === 'function') {
         openActionSheet('删除看板？', `将永久删除「${wb.title || '无标题白板'}」并同步到桌面端`, [
-          { label: '确认删除', danger: true, onclick: `RacoonWb.deleteBoardNow('${escHtml(id)}')` },
+          { label: '确认删除', danger: true, onclick: `RacoonWb.deleteBoardNow('${escJsAttr(id)}')` },
         ]);
       }
     }
@@ -6496,8 +6527,8 @@
         ${listHtml}
         <div class="modal-foot" style="flex-wrap:wrap;gap:8px;">
           <button type="button" class="r-btn" onclick="closeModal()">关闭</button>
-          <button type="button" class="r-btn danger" onclick="RacoonWb.resolveConflictKeepOriginal('${escHtml(conflictId)}')">保留原件并删除此副本</button>
-          ${origWb ? `<button type="button" class="r-btn primary" onclick="RacoonWb.resolveConflictOverwriteOriginal('${escHtml(conflictId)}','${escHtml(origWb.id)}')">用此副本覆盖原件</button>` : ''}
+          <button type="button" class="r-btn danger" onclick="RacoonWb.resolveConflictKeepOriginal('${escJsAttr(conflictId)}')">保留原件并删除此副本</button>
+          ${origWb ? `<button type="button" class="r-btn primary" onclick="RacoonWb.resolveConflictOverwriteOriginal('${escJsAttr(conflictId)}','${escJsAttr(origWb.id)}')">用此副本覆盖原件</button>` : ''}
         </div>
       `);
     }
@@ -6673,8 +6704,8 @@
                   <div class="wbg-snap-sub">${fmtDate(s.created_at)} · ${Number(s.node_count || 0)} 卡片 · ${Number(s.stroke_count || 0)} 笔迹</div>
                 </div>
                 <div class="wbg-snap-acts">
-                  <button type="button" class="r-btn sm primary" onclick="RacoonWb.restoreBoardSnapshot('${escHtml(s.id)}')">恢复</button>
-                  <button type="button" class="r-btn sm danger" onclick="RacoonWb.deleteBoardSnapshot('${escHtml(s.id)}')">删</button>
+                  <button type="button" class="r-btn sm primary" onclick="RacoonWb.restoreBoardSnapshot('${escJsAttr(s.id)}')">恢复</button>
+                  <button type="button" class="r-btn sm danger" onclick="RacoonWb.deleteBoardSnapshot('${escJsAttr(s.id)}')">删</button>
                 </div>
               </div>
             `).join('')}

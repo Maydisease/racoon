@@ -100,7 +100,7 @@ function makeControlFrame(frameType, obj) {
 }
 
 const salt = crypto.getRandomValues(new Uint8Array(16));
-const iterations = 10000;
+const iterations = 600000;
 const pwKey = await crypto.subtle.importKey('raw', te.encode(PASS), 'PBKDF2', false, ['deriveBits']);
 const pwSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, pwKey, 256));
 const kekBytes = await hkdf32(pwSecret, salt, 'racoon-kek-v1');
@@ -133,6 +133,15 @@ async function encRec(entityType, entityId, obj) {
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, recordKey, te.encode(JSON.stringify(obj))));
   const out = new Uint8Array(12 + ct.length); out.set(iv, 0); out.set(ct, 12);
   return u8ToB64(out);
+}
+
+async function decRec(entityType, entityId, b64) {
+  const raw = b64ToU8(b64);
+  const iv = raw.subarray(0, 12);
+  const ct = raw.subarray(12);
+  const aad = te.encode(`racoon-e2ee:v1:${entityType}:${entityId}`);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad }, recordKey, ct);
+  return JSON.parse(td.decode(pt));
 }
 
 // Simulated real Desktop Client joined directly to the SAME Durable Object rooms via exact Desktop CollabSession logic!
@@ -397,15 +406,72 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/sync/push' && req.method === 'POST') {
     const body = JSON.parse((await readBody(req)).toString('utf8'));
     const applied = [];
+    const conflicts = [];
+    const strictConflicts = process.env.ENABLE_STRICT_CONFLICTS === '1';
     for (const m of body.mutations || []) {
+      const idx = store.records.findIndex((r) => r.entity_type === m.entity_type && r.entity_id === m.entity_id);
+      if (strictConflicts && !m.force && idx >= 0 && Number(m.base_rev) !== store.records[idx].rev) {
+        store.conflictCount = (store.conflictCount || 0) + 1;
+        conflicts.push({
+          entity_type: m.entity_type,
+          entity_id: m.entity_id,
+          server_rev: store.records[idx].rev,
+          deleted: Boolean(store.records[idx].deleted),
+          ciphertext_b64: store.records[idx].ciphertext_b64 || '',
+        });
+        continue;
+      }
       store.latestRev += 1;
       const rec = { entity_type: m.entity_type, entity_id: m.entity_id, rev: store.latestRev, deleted: Boolean(m.deleted), updated_at: m.updated_at || Date.now(), ciphertext_b64: m.ciphertext_b64 || '' };
-      const idx = store.records.findIndex((r) => r.entity_type === rec.entity_type && r.entity_id === rec.entity_id);
       if (idx >= 0) store.records[idx] = rec; else store.records.push(rec);
-      store.pushLog.push({ entity_type: rec.entity_type, entity_id: rec.entity_id, rev: rec.rev });
+      store.pushLog.push({ entity_type: rec.entity_type, entity_id: rec.entity_id, rev: rec.rev, base_rev: m.base_rev, force: Boolean(m.force) });
       applied.push({ entity_type: rec.entity_type, entity_id: rec.entity_id, rev: rec.rev });
     }
-    return sendJson(res, 200, { ok: true, applied, conflicts: [], latest_rev: store.latestRev });
+    return sendJson(res, 200, { ok: true, applied, conflicts, latest_rev: store.latestRev });
+  }
+  if (p === '/test/sync-stats' && req.method === 'GET') {
+    return sendJson(res, 200, {
+      ok: true,
+      latest_rev: store.latestRev,
+      conflict_count: store.conflictCount || 0,
+      push_log: store.pushLog,
+    });
+  }
+  if (p === '/test/note-plain' && req.method === 'GET') {
+    const hash = url.searchParams.get('hash') || '';
+    const rec = store.records.find((r) => r.entity_type === 'note' && r.entity_id === hash);
+    if (!rec || !rec.ciphertext_b64) return sendJson(res, 404, { error: 'not found' });
+    const obj = await decRec('note', hash, rec.ciphertext_b64);
+    return sendJson(res, 200, { ok: true, rev: rec.rev, note: obj });
+  }
+  if (p === '/test/inject-remote-note' && req.method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf8'));
+    const hash = String(body.hash || '');
+    const now = Number(body.update_date || Date.now());
+    const obj = {
+      hash,
+      title: String(body.title || '无标题笔记'),
+      content: String(body.content || ''),
+      desc: String(body.content || '').replace(/\s+/g, ' ').slice(0, 120),
+      is_delete: false,
+      create_date: Number(body.create_date || now),
+      update_date: now,
+      last_visit_date: now,
+      yjs_state_b64: String(body.yjs_state_b64 || ''),
+      __writer_session: String(body.__writer_session || 'remote-desktop-mac'),
+    };
+    store.latestRev += 1;
+    const rec = {
+      entity_type: 'note',
+      entity_id: hash,
+      rev: store.latestRev,
+      deleted: false,
+      updated_at: now,
+      ciphertext_b64: await encRec('note', hash, obj),
+    };
+    const idx = store.records.findIndex((r) => r.entity_type === 'note' && r.entity_id === hash);
+    if (idx >= 0) store.records[idx] = rec; else store.records.push(rec);
+    return sendJson(res, 200, { ok: true, rev: store.latestRev });
   }
   if (p === '/test/seed-colored-bookmarks' && req.method === 'POST') {
     const now = Date.now();

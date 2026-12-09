@@ -1,4 +1,4 @@
-import { Extension, Node, mergeAttributes } from '@tiptap/core';
+import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Table from '@tiptap/extension-table';
@@ -9,7 +9,7 @@ import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
 import type { RacoonImageHandlers, WysiwygSearchRange } from './types';
@@ -375,6 +375,14 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           }
           handlers.onImageClick?.(currentSrc, img.alt || '', img);
         });
+
+        if (useZoomBtn) {
+          img.addEventListener('dblclick', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            handlers.onImageClick?.(currentSrc, img.alt || '', img);
+          });
+        }
 
         loadSrc(
           String(node.attrs['src'] || ''),
@@ -852,6 +860,278 @@ export const RacoonListSpreadExtension = Extension.create({
   },
 });
 
+export const EPHEMERAL_TRAILING_PARAGRAPH_META = 'racoonEphemeralTrailingParagraph';
+
+/**
+ * Checks whether a ProseMirror paragraph node contains only inline image(s) (no text).
+ */
+function isImageOnlyParagraph(node: { type: { name: string }; childCount: number; child: (i: number) => { type: { name: string } } } | null | undefined): boolean {
+  if (!node || node.type.name !== 'paragraph' || node.childCount === 0) return false;
+  for (let i = 0; i < node.childCount; i++) {
+    if (node.child(i).type.name !== 'racoonImage') return false;
+  }
+  return true;
+}
+
+/**
+ * Click-below-to-type helper shared by Desktop and Mobile/Web WYSIWYG.
+ * - If the last top-level block is already an empty paragraph: focuses inside it (returns `{ createdEphemeral: false }`).
+ * - Otherwise: appends a fresh empty paragraph tagged with `EPHEMERAL_TRAILING_PARAGRAPH_META` + `addToHistory: false`
+ *   so it never dirties Markdown or triggers cloud sync unless the user actually types into it.
+ */
+export function focusOrInsertEphemeralTrailingParagraph(editor: Editor | null | undefined): {
+  focused: boolean;
+  createdEphemeral: boolean;
+} {
+  if (!editor || editor.isDestroyed || !editor.isEditable) {
+    return { focused: false, createdEphemeral: false };
+  }
+  const { state, view } = editor;
+  const { doc, schema } = state;
+  const last = doc.lastChild;
+  if (last && last.type.name === 'paragraph' && last.content.size === 0) {
+    const pos = Math.max(1, doc.content.size - 1);
+    const tr = state.tr.setSelection(TextSelection.create(doc, pos)).scrollIntoView();
+    view.dispatch(tr);
+    view.focus();
+    return { focused: true, createdEphemeral: false };
+  }
+  const paraType = schema.nodes['paragraph'];
+  if (!paraType) return { focused: false, createdEphemeral: false };
+  const insertPos = doc.content.size;
+  const tr = state.tr
+    .insert(insertPos, paraType.create())
+    .setMeta(EPHEMERAL_TRAILING_PARAGRAPH_META, 'insert')
+    .setMeta('addToHistory', false);
+  tr.setSelection(TextSelection.create(tr.doc, insertPos + 1)).scrollIntoView();
+  view.dispatch(tr);
+  view.focus();
+  return { focused: true, createdEphemeral: true };
+}
+
+/**
+ * Trims ALL consecutive trailing empty `<p></p>` blocks at the very end of the document
+ * (always keeping at least 1 block so a completely blank note retains its single empty paragraph).
+ * Tagged with `EPHEMERAL_TRAILING_PARAGRAPH_META: 'revert'` + `addToHistory: false` so unused
+ * trailing blank lines created by clicking the hint, pressing Enter/ArrowDown on an image/code/table,
+ * or inserting an image never linger below the document or push the bottom hint downward.
+ */
+export function trimTrailingEmptyParagraphs(editor: Editor | null | undefined): boolean {
+  if (!editor || editor.isDestroyed) return false;
+  const { state, view } = editor;
+  const { doc } = state;
+  if (doc.childCount < 2) return false;
+
+  let deleteFrom = doc.content.size;
+  let remaining = doc.childCount;
+  for (let i = doc.childCount - 1; i >= 1 && remaining > 1; i--) {
+    const child = doc.child(i);
+    if (child.type.name === 'paragraph' && child.content.size === 0) {
+      deleteFrom -= child.nodeSize;
+      remaining -= 1;
+    } else {
+      break;
+    }
+  }
+  if (deleteFrom >= doc.content.size) return false;
+
+  const tr = state.tr
+    .delete(deleteFrom, doc.content.size)
+    .setMeta(EPHEMERAL_TRAILING_PARAGRAPH_META, 'revert')
+    .setMeta('addToHistory', false);
+  view.dispatch(tr);
+  return true;
+}
+
+/**
+ * Alias kept for clarity when reverting an unused ephemeral trailing empty paragraph.
+ */
+export function revertEphemeralTrailingParagraphIfEmpty(editor: Editor | null | undefined): boolean {
+  return trimTrailingEmptyParagraphs(editor);
+}
+
+/**
+ * Checks whether the current selection is still inside the trailing empty paragraph.
+ */
+export function isSelectionInTrailingEmptyParagraph(editor: Editor | null | undefined): boolean {
+  if (!editor || editor.isDestroyed) return false;
+  const { doc, selection } = editor.state;
+  if (doc.childCount < 2) return false;
+  const last = doc.lastChild;
+  if (!last || last.type.name !== 'paragraph' || last.content.size !== 0) return false;
+  const lastStart = doc.content.size - last.nodeSize;
+  return selection.from >= lastStart && selection.to <= doc.content.size;
+}
+
+function insertParagraphAfterAndFocus(editor: Editor, afterPos: number): boolean {
+  const { state, view } = editor;
+  const paraType = state.schema.nodes['paragraph'];
+  if (!paraType) return false;
+  const safePos = Math.max(0, Math.min(afterPos, state.doc.content.size));
+  // If an empty paragraph ALREADY exists immediately at safePos, focus it instead of stacking another empty line!
+  if (safePos < state.doc.content.size) {
+    const existingNext = state.doc.nodeAt(safePos);
+    if (existingNext && existingNext.type.name === 'paragraph' && existingNext.content.size === 0) {
+      const tr = state.tr.setSelection(TextSelection.create(state.doc, safePos + 1)).scrollIntoView();
+      view.dispatch(tr);
+      view.focus();
+      return true;
+    }
+  }
+  const isAtDocTail = safePos >= state.doc.content.size;
+  const tr = state.tr.insert(safePos, paraType.create());
+  if (isAtDocTail) {
+    // Mark tail-inserted empty paragraphs as ephemeral so blurring without typing auto-cleans them
+    // without dirtying Markdown or polluting undo history.
+    tr.setMeta(EPHEMERAL_TRAILING_PARAGRAPH_META, 'insert').setMeta('addToHistory', false);
+  }
+  tr.setSelection(TextSelection.create(tr.doc, safePos + 1)).scrollIntoView();
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}
+
+export const RacoonBlockExitExtension = Extension.create({
+  name: 'racoonBlockExit',
+  priority: 120,
+
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state } = this.editor;
+        const { selection, doc } = state;
+
+        // 1) NodeSelection on image / horizontalRule / rawHtmlBlock / rawMarkdownBlock -> insert/focus single paragraph below
+        if (selection instanceof NodeSelection) {
+          const name = selection.node.type.name;
+          if (
+            name === 'racoonImage' ||
+            name === 'horizontalRule' ||
+            name === 'rawHtmlBlock' ||
+            name === 'rawMarkdownBlock'
+          ) {
+            const afterPos = selection.node.isInline && selection.$from.depth >= 1
+              ? selection.$from.after(1)
+              : selection.to;
+            return insertParagraphAfterAndFocus(this.editor, afterPos);
+          }
+        }
+
+        // 2) Caret inside top-level empty paragraph -> NEVER extend another empty line downward!
+        if (selection.empty && selection.$from.depth === 1) {
+          const parent = selection.$from.parent;
+          if (parent.type.name === 'paragraph' && parent.content.size === 0) {
+            return true;
+          }
+          // 3) Caret at the very end of the LAST non-empty paragraph/heading -> open 1 ephemeral trailing line
+          // (skip fenced code block prefixes like ```js so CodeBlockLowlight's Enter rule converts them first)
+          if (
+            (parent.type.name === 'paragraph' || parent.type.name === 'heading') &&
+            selection.$from.parentOffset >= parent.content.size &&
+            selection.$from.after(1) >= doc.content.size &&
+            !/^\s*(`{3,}|~{3,})/.test(parent.textContent)
+          ) {
+            return insertParagraphAfterAndFocus(this.editor, doc.content.size);
+          }
+        }
+
+        // 4) Caret at the end of an image-only paragraph -> cleanly start/focus a single paragraph below
+        if (selection.empty && selection.$from.depth >= 1) {
+          const parent = selection.$from.parent;
+          if (isImageOnlyParagraph(parent) && selection.$from.parentOffset >= parent.content.size) {
+            return insertParagraphAfterAndFocus(this.editor, selection.$from.after(1));
+          }
+        }
+
+        return false;
+      },
+
+      'Mod-Enter': () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        const { $from } = selection;
+        if ($from.depth < 1) return false;
+        const topNode = $from.node(1);
+        const topName = topNode.type.name;
+        if (
+          topName === 'codeBlock' ||
+          topName === 'table' ||
+          topName === 'blockquote' ||
+          isImageOnlyParagraph(topNode)
+        ) {
+          return insertParagraphAfterAndFocus(this.editor, $from.after(1));
+        }
+        return false;
+      },
+
+      ArrowDown: () => {
+        const { state, view } = this.editor;
+        const { selection, doc } = state;
+
+        // 1) ArrowDown on NodeSelection (image / HR / raw block)
+        if (selection instanceof NodeSelection) {
+          const name = selection.node.type.name;
+          if (
+            name === 'racoonImage' ||
+            name === 'horizontalRule' ||
+            name === 'rawHtmlBlock' ||
+            name === 'rawMarkdownBlock'
+          ) {
+            const afterPos = selection.node.isInline && selection.$from.depth >= 1
+              ? selection.$from.after(1)
+              : selection.to;
+            if (afterPos >= doc.content.size) {
+              return insertParagraphAfterAndFocus(this.editor, doc.content.size);
+            }
+            const nextSel = TextSelection.near(doc.resolve(afterPos), 1);
+            view.dispatch(state.tr.setSelection(nextSel).scrollIntoView());
+            return true;
+          }
+        }
+
+        if (!selection.empty || selection.$from.depth < 1) return false;
+        const { $from } = selection;
+        const topAfter = $from.after(1);
+        const isLastTopBlock = topAfter >= doc.content.size;
+        if (!isLastTopBlock) return false;
+
+        const topNode = $from.node(1);
+        const topName = topNode.type.name;
+
+        // 2) Last block is image-only paragraph & caret at end
+        if (isImageOnlyParagraph(topNode) && $from.parentOffset >= topNode.content.size) {
+          return insertParagraphAfterAndFocus(this.editor, doc.content.size);
+        }
+
+        // 3) Last block is codeBlock & caret on its last line
+        if (topName === 'codeBlock') {
+          const textAfter = topNode.textContent.slice($from.parentOffset);
+          if (!textAfter.includes('\n')) {
+            return insertParagraphAfterAndFocus(this.editor, doc.content.size);
+          }
+        }
+
+        // 4) Last block is table & caret is in the last row
+        if (topName === 'table') {
+          // Find tableRow depth (depth 2 inside table at depth 1)
+          for (let d = $from.depth; d >= 2; d--) {
+            if ($from.node(d).type.name === 'tableRow') {
+              const rowIndex = $from.index(d - 1);
+              const totalRows = $from.node(d - 1).childCount;
+              if (rowIndex === totalRows - 1) {
+                return insertParagraphAfterAndFocus(this.editor, doc.content.size);
+              }
+              break;
+            }
+          }
+        }
+
+        return false;
+      },
+    };
+  },
+});
+
 export interface CreateRacoonExtensionsOptions {
   placeholder?: string;
   imageHandlers?: RacoonImageHandlers;
@@ -902,5 +1182,6 @@ export function createRacoonTipTapExtensions(opts: CreateRacoonExtensionsOptions
     SearchHighlightExtension,
     BlockDragAnimExtension,
     RacoonCollabExtension,
+    RacoonBlockExitExtension,
   ];
 }

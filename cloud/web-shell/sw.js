@@ -1,8 +1,8 @@
-// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.39.0)
+// Racoon Cloud Zero-Knowledge PWA Service Worker (v2.40.0)
 // ONLY caches static app shell assets (HTML, manifest, icons, local collab & lazy Monaco scripts).
 // NEVER caches /api/* or /mtls/* requests (encrypted sync data is managed by IndexedDB cipher cache).
 
-const SHELL_CACHE = 'racoon-pwa-shell-v2.39.0';
+const SHELL_CACHE = 'racoon-pwa-shell-v2.40.0';
 // Keep install precache lean so SW activates immediately on mobile networks
 const PRECACHE_URLS = [
   '/',

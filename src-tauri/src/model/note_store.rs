@@ -2066,13 +2066,41 @@ pub fn delete_visit_at(db_path: &Path, id: i64) -> Result<bool, String> {
 // ==================== Chunked Verified IDB -> SQLite Migration ====================
 
 pub fn migrate_begin_at(db_path: &Path, assets_dir: &Path) -> Result<(), String> {
-    // Backup current SQLite before replacing legacy mirror rows
+    // Backup current SQLite before replacing legacy mirror rows (restrict permissions + encrypt when key unlocked)
     if db_path.exists() {
         if let Some(parent) = db_path.parent() {
             let backup_dir = parent.join("migrations_backup");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(&backup_dir);
+            }
+            #[cfg(not(unix))]
             let _ = fs::create_dir_all(&backup_dir);
-            let dst = backup_dir.join(format!("pre_note_idb_migration_{}.sqlite3", now_ms()));
-            let _ = fs::copy(db_path, dst);
+
+            let ts = now_ms();
+            if let Some(asset_key) = app_db::current_asset_key() {
+                if let Ok(raw) = fs::read(db_path) {
+                    if let Ok(enc) = app_db::encrypt_asset_bytes_with_key(&asset_key, &raw) {
+                        let dst = backup_dir.join(format!("pre_note_idb_migration_{ts}.sqlite3.rcne"));
+                        let _ = fs::write(&dst, enc);
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = fs::set_permissions(&dst, fs::Permissions::from_mode(0o600));
+                        }
+                    }
+                }
+            } else {
+                let dst = backup_dir.join(format!("pre_note_idb_migration_{ts}.sqlite3"));
+                if fs::copy(db_path, &dst).is_ok() {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = fs::set_permissions(&dst, fs::Permissions::from_mode(0o600));
+                    }
+                }
+            }
         }
     }
 

@@ -101,3 +101,14 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
 - `story_wall`/`todo_list`/`holiday`/`window` 的 controller 和 model 是旧项目遗留，未注册。
 - 流程图编辑器是预编译产物（`src/assets/flowchart-exp/`，自定义元素 `flowchart-exp-package`），通过 window 上的 `V2_GUEST_BRIDGE@...` CustomEvent 通信，源码不在本仓库。
 - 只支持 macOS：`main.rs` 的 Windows 分支引用了未定义变量，`controller/output.rs` 依赖 `std::os::unix`。
+
+## 官网（website/）
+
+- 纯静态页面：`index.html`、`styles.css`、`main.js`，没有构建步骤，不加载任何外部资源（字体用系统字体栈）。预览：`python3 -m http.server 4311 --bind 127.0.0.1 --directory website`。
+- 风格约束（用户明确要求）：只用黑、白和中性灰；液态玻璃质感；文案简短。应用图标用的是去色版（`assets/icon.webp`，由 `src-tauri/icons/icon.icns` 按 0.15R + 0.15G + 0.70B 混合得到，这样橙色铅笔变深、纸面保持白）。
+- 界面展示采用真实应用截图（`assets/shots/*.webp`，由隔离数据目录截取并裁切为整窗、分屏长图与浮层切片），外包液态玻璃画框（`.bezel.glass`）并结合单 rAF 滚动/鼠标视差引擎（首屏 3D 倾角与 Dock 切换、笔记长文滚屏阅读、白板五层景深错位、密码库 Sticky Pin 镜头推进与明文交叉溶解、Bento 图内视差、云同步三层硬件景深）。
+- 玻璃的边缘折射只有 Chromium 有：`main.js` 的 `initLens` 给带 `data-lens` 的元素生成位移贴图，通过 `backdrop-filter: url(#…)` 引用。WKWebView 里实测没有折射，显示的是 CSS 里的模糊与高光。地址加 `?lens=0` 可以关掉折射做对比。
+- 玻璃元素不能嵌套：Chromium 里带 `backdrop-filter` 的元素内部再放一个带 `backdrop-filter` 的子元素，子元素模糊不到页面上更靠后的内容（实测）。需要叠放时做成兄弟节点，首屏的画框和 Dock 就是这样；`.sec.vault` 必须用 `overflow: clip`（不要用 `overflow: hidden`），以免破坏内部 `.pin-inner` 的 `position: sticky`。
+- 文案里的数字要和代码对得上：白板 15 种节点、5 套模板，12 个编解码工具，密码库"100,000 条约 1.5 秒"来自上面密码库一节的实测（页脚有脚注）。功能增减后要同步改。
+- 下载按钮指向 `https://github.com/Maydisease/racoon-releases/releases/latest`。
+- 检查 WebKit 里的样子：`/tmp/vault-bench-webkit --url http://127.0.0.1:4311/ --scale 2 --focus 0 --width 1440 --height 928 --eval '<js>' --snapshot a.png --capture b.png`。必须带 `--snapshot`，否则 `--eval` 和 `--capture` 都不会执行。

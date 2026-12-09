@@ -8,8 +8,28 @@
       $, state, idbCache, apiFetch, encryptRecord, decryptRecord,
       setCloudOnlineState, updateMobileHeader, showToast,
       publishWebSyncSignal, refreshQuota, refreshCacheStats,
-      setActiveNoteContent, syncFromCloud, reconnectCollabOnResume,
+      setActiveNoteContent, applyMergedNoteToEditor, syncFromCloud, reconnectCollabOnResume,
     } = deps;
+
+    const localWriterSessionId =
+      (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `ws-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    // Strict per-entity serialization queue: prevents concurrent pushes for the same note/entity
+    // from sending identical stale base_rev and self-conflicting on slow cellular/5G networks!
+    const entityPushChains = new Map();
+    const lastLivePushTsByKey = new Map();
+    function serializeEntityOp(key, fn) {
+      const prev = entityPushChains.get(key) || Promise.resolve();
+      const next = prev.catch(() => {}).then(fn);
+      entityPushChains.set(key, next);
+      const cleanup = () => {
+        if (entityPushChains.get(key) === next) entityPushChains.delete(key);
+      };
+      next.then(cleanup, cleanup);
+      return next;
+    }
 
     function isOfflinePushError(err) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
@@ -102,33 +122,72 @@
     }
 
     // Losslessly merge a local note payload with a remote conflicting note ciphertext via Yjs CRDT!
-    async function mergeNoteConflictAndPush(entityId, localObj, cf, fallbackUpdatedAt, baseRev) {
+    async function mergeNoteConflictAndPush(entityId, localObj, cf, fallbackUpdatedAt, baseRev, editMeta = null) {
       let payloadObj = localObj;
       let mergedApplied = false;
-      if (payloadObj && !cf.deleted && cf.ciphertext_b64 && window.RacoonCollab?.mergeOfflineNoteYjsStates) {
+      let remoteYjsB64 = '';
+      const localSnapContent = String(localObj?.content ?? '');
+      const localSnapTitle = String(localObj?.title ?? '');
+      const localSnapYjsB64 = String(localObj?.yjs_state_b64 ?? '');
+      let skipStaleOverwrite = false;
+
+      if (payloadObj && !cf.deleted && cf.ciphertext_b64) {
         try {
           const remoteObj = await decryptRecord('note', entityId, cf.ciphertext_b64);
-          if (remoteObj && !remoteObj.is_delete && remoteObj.yjs_state_b64 && payloadObj.yjs_state_b64) {
-            const merged = window.RacoonCollab.mergeOfflineNoteYjsStates(
-              payloadObj.yjs_state_b64,
-              remoteObj.yjs_state_b64
-            );
-            if (merged && (merged.content.trim() || (!payloadObj.content?.trim() && !remoteObj.content?.trim()))) {
-              const mergedTitle = (merged.title || payloadObj.title || remoteObj.title || '无标题笔记').trim();
-              payloadObj = {
-                ...payloadObj,
-                title: mergedTitle,
-                content: merged.content,
-                desc: merged.content.replace(/\s+/g, ' ').slice(0, 120),
-                yjs_state_b64: merged.yjs_state_b64,
-                update_date: Math.max(fallbackUpdatedAt, Number(remoteObj.update_date || 0)) + 1,
-              };
-              const cur = state.notes.get(entityId);
-              if (cur) Object.assign(cur, payloadObj);
-              mergedApplied = true;
+          if (remoteObj && !remoteObj.is_delete) {
+            const isSameSession =
+              Boolean(remoteObj.__writer_session) &&
+              remoteObj.__writer_session === localWriterSessionId;
+            const sameSessionOlder =
+              isSameSession &&
+              Number(remoteObj.update_date || 0) <= Number(payloadObj.update_date || fallbackUpdatedAt);
+            const sameSessionNewer =
+              isSameSession &&
+              Number(remoteObj.update_date || 0) > Number(payloadObj.update_date || fallbackUpdatedAt);
+            const identicalText =
+              String(remoteObj.content ?? '') === localSnapContent &&
+              String(remoteObj.title ?? '') === localSnapTitle;
+
+            if (sameSessionNewer) {
+              // Server already holds a newer snapshot from this exact browser tab (e.g. stale outbox retry).
+              // Do NOT overwrite the newer server copy or merge/duplicate our own edits.
+              skipStaleOverwrite = true;
+              payloadObj = remoteObj;
+            } else if (!sameSessionOlder && !identicalText && remoteObj.yjs_state_b64 && payloadObj.yjs_state_b64 && window.RacoonCollab?.mergeOfflineNoteYjsStates) {
+              remoteYjsB64 = String(remoteObj.yjs_state_b64 || '');
+              const merged = window.RacoonCollab.mergeOfflineNoteYjsStates(
+                payloadObj.yjs_state_b64,
+                remoteObj.yjs_state_b64
+              );
+              if (merged && (merged.content.trim() || (!payloadObj.content?.trim() && !remoteObj.content?.trim()))) {
+                const mergedTitle = (merged.title || payloadObj.title || remoteObj.title || '无标题笔记').trim();
+                const remoteActuallyChanged =
+                  merged.content !== localSnapContent || mergedTitle !== localSnapTitle;
+                payloadObj = {
+                  ...payloadObj,
+                  title: mergedTitle,
+                  content: merged.content,
+                  desc: merged.content.replace(/\s+/g, ' ').slice(0, 120),
+                  yjs_state_b64: merged.yjs_state_b64,
+                  update_date: Math.max(fallbackUpdatedAt, Number(remoteObj.update_date || 0)) + 1,
+                };
+                if (remoteActuallyChanged) {
+                  mergedApplied = true;
+                }
+              }
             }
           }
         } catch {}
+      }
+      if (skipStaleOverwrite) {
+        const serverRev = Number(cf.server_rev ?? baseRev);
+        return {
+          res: { applied: [{ rev: serverRev }], latest_rev: Math.max(state.latestRev, serverRev) },
+          ciphertext_b64: cf.ciphertext_b64,
+          updatedAt: Number(payloadObj?.update_date || fallbackUpdatedAt),
+          mergedApplied: false,
+          payloadObj,
+        };
       }
       const nextCipher = await encryptRecord('note', entityId, payloadObj);
       const mergedAssetRefs = extractEntityAssetRefs('note', payloadObj, false);
@@ -147,16 +206,37 @@
           }],
         }),
       });
-      if (mergedApplied && state.activeNoteHash === entityId) {
-        if ($('noteTitleInp') && $('noteTitleInp').value !== payloadObj.title) {
-          $('noteTitleInp').value = payloadObj.title;
+      if (mergedApplied) {
+        if (typeof applyMergedNoteToEditor === 'function') {
+          const applied = applyMergedNoteToEditor({
+            entityId,
+            title: payloadObj.title,
+            content: payloadObj.content,
+            mergedYjsB64: payloadObj.yjs_state_b64 || '',
+            remoteYjsB64,
+            localSnapContent,
+            localSnapTitle,
+            localSnapYjsB64,
+            editGen: editMeta?.editGen,
+          });
+          if (applied) showToast('已自动合并多端离线修改');
+        } else if (state.activeNoteHash === entityId) {
+          if ($('noteTitleInp') && $('noteTitleInp').value !== payloadObj.title) {
+            $('noteTitleInp').value = payloadObj.title;
+          }
+          if (typeof setActiveNoteContent === 'function') {
+            setActiveNoteContent(payloadObj.content, true);
+          }
+          showToast('已自动合并多端离线修改');
         }
-        if (typeof setActiveNoteContent === 'function') {
-          setActiveNoteContent(payloadObj.content);
-        }
-        showToast('已自动合并多端离线修改');
       }
-      return { res, ciphertext_b64: nextCipher, updatedAt: payloadObj?.update_date || fallbackUpdatedAt };
+      return {
+        res,
+        ciphertext_b64: nextCipher,
+        updatedAt: payloadObj?.update_date || fallbackUpdatedAt,
+        mergedApplied,
+        payloadObj,
+      };
     }
 
     let flushingOutbox = false;
@@ -172,52 +252,69 @@
 
         for (const item of pending) {
           try {
-            const effectiveBaseRev = Number(item.base_rev ?? state.cursorMap.get(item.k) ?? -1);
-            // For offline note edits with Yjs state, attempt optimistic conflict-checked push FIRST
-            // so concurrent Desktop edits are losslessly merged via Yjs CRDT instead of overwritten!
-            const canTryYjsMerge = item.entity_type === 'note' && !item.deleted && Boolean(item.ciphertext_b64) && effectiveBaseRev >= 0;
-            let finalCipher = item.ciphertext_b64 || '';
-            let finalUpdatedAt = Number(item.updated_at || Date.now());
-            let res = await apiFetch('/api/sync/push', {
-              method: 'POST',
-              body: JSON.stringify({
-                mutations: [{
-                  entity_type: item.entity_type,
-                  entity_id: item.entity_id,
-                  deleted: Boolean(item.deleted),
-                  updated_at: finalUpdatedAt,
-                  ciphertext_b64: finalCipher,
-                  base_rev: effectiveBaseRev,
-                  force: !canTryYjsMerge,
-                  ...(Array.isArray(item.asset_refs) ? { asset_refs: item.asset_refs } : {}),
-                }],
-              }),
+            await serializeEntityOp(item.k, async () => {
+              // Re-check INSIDE the per-entity lock: if a newer live pushMutation already succeeded
+              // (or deleted this outbox item) while flushOfflineOutbox was waiting on getOutbox/lock,
+              // NEVER replay the stale outbox snapshot over the newer server record!
+              const latestLiveTs = Number(lastLivePushTsByKey.get(item.k) || 0);
+              const itemTs = Number(item.updated_at || 0);
+              if (latestLiveTs >= itemTs && latestLiveTs > 0) {
+                await idbCache.deleteOutbox(item.k);
+                return;
+              }
+              const currentOutbox = await idbCache.getOutbox(state.saltB64);
+              const stillQueued = currentOutbox.find((x) => x.k === item.k);
+              if (!stillQueued || Number(stillQueued.updated_at || 0) !== itemTs) {
+                return;
+              }
+
+              const effectiveBaseRev = Number(item.base_rev ?? state.cursorMap.get(item.k) ?? -1);
+              // For offline note edits with Yjs state, attempt optimistic conflict-checked push FIRST
+              // so concurrent Desktop edits are losslessly merged via Yjs CRDT instead of overwritten!
+              const canTryYjsMerge = item.entity_type === 'note' && !item.deleted && Boolean(item.ciphertext_b64) && effectiveBaseRev >= 0;
+              let finalCipher = item.ciphertext_b64 || '';
+              let finalUpdatedAt = Number(item.updated_at || Date.now());
+              let res = await apiFetch('/api/sync/push', {
+                method: 'POST',
+                body: JSON.stringify({
+                  mutations: [{
+                    entity_type: item.entity_type,
+                    entity_id: item.entity_id,
+                    deleted: Boolean(item.deleted),
+                    updated_at: finalUpdatedAt,
+                    ciphertext_b64: finalCipher,
+                    base_rev: effectiveBaseRev,
+                    force: !canTryYjsMerge,
+                    ...(Array.isArray(item.asset_refs) ? { asset_refs: item.asset_refs } : {}),
+                  }],
+                }),
+              });
+
+              if (canTryYjsMerge && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
+                const localObj = await decryptRecord('note', item.entity_id, item.ciphertext_b64).catch(() => null);
+                const merged = await mergeNoteConflictAndPush(item.entity_id, localObj, res.conflicts[0], finalUpdatedAt, effectiveBaseRev, null);
+                res = merged.res;
+                finalCipher = merged.ciphertext_b64;
+                finalUpdatedAt = merged.updatedAt;
+                if (merged.mergedApplied) mergedCount += 1;
+              }
+
+              const appliedRev = res.applied?.[0]?.rev ?? res.latest_rev ?? state.latestRev;
+              if (res.latest_rev > state.latestRev) state.latestRev = res.latest_rev;
+              if (res.applied?.[0]) state.cursorMap.set(item.k, res.applied[0].rev);
+              await idbCache.deleteOutbox(item.k);
+              await idbCache.putRecordsAndRev(
+                [{ entity_type: item.entity_type, entity_id: item.entity_id, deleted: Boolean(item.deleted), rev: appliedRev, updated_at: finalUpdatedAt, ciphertext_b64: finalCipher }],
+                state.latestRev,
+                state.saltB64
+              );
+              if (String(item.entity_type || '').startsWith('bookmark_')) {
+                publishWebSyncSignal('bookmark', appliedRev);
+              } else if (item.entity_type === 'vault_item') {
+                publishWebSyncSignal('vault', appliedRev);
+              }
+              flushed += 1;
             });
-
-            if (canTryYjsMerge && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
-              const localObj = await decryptRecord('note', item.entity_id, item.ciphertext_b64).catch(() => null);
-              const merged = await mergeNoteConflictAndPush(item.entity_id, localObj, res.conflicts[0], finalUpdatedAt, effectiveBaseRev);
-              res = merged.res;
-              finalCipher = merged.ciphertext_b64;
-              finalUpdatedAt = merged.updatedAt;
-              mergedCount += 1;
-            }
-
-            const appliedRev = res.applied?.[0]?.rev ?? res.latest_rev ?? state.latestRev;
-            if (res.latest_rev > state.latestRev) state.latestRev = res.latest_rev;
-            if (res.applied?.[0]) state.cursorMap.set(item.k, res.applied[0].rev);
-            await idbCache.deleteOutbox(item.k);
-            await idbCache.putRecordsAndRev(
-              [{ entity_type: item.entity_type, entity_id: item.entity_id, deleted: Boolean(item.deleted), rev: appliedRev, updated_at: finalUpdatedAt, ciphertext_b64: finalCipher }],
-              state.latestRev,
-              state.saltB64
-            );
-            if (String(item.entity_type || '').startsWith('bookmark_')) {
-              publishWebSyncSignal('bookmark', appliedRev);
-            } else if (item.entity_type === 'vault_item') {
-              publishWebSyncSignal('vault', appliedRev);
-            }
-            flushed += 1;
           } catch (err) {
             if (isOfflinePushError(err)) break;
             // Non-network permanent error (e.g. malformed payload) -> stop loop safely without discarding item silently
@@ -240,79 +337,98 @@
       }
     }
 
-    async function pushMutation(entityType, entityId, obj, deleted = false) {
+    async function pushMutation(entityType, entityId, obj, deleted = false, editMeta = null) {
       const key = `${entityType}:${entityId}`;
-      const updatedAt = Date.now();
-      const baseRev = state.cursorMap.get(key) ?? -1;
-      const canOptimisticYjsMerge =
-        entityType === 'note' && !deleted && Boolean(obj?.yjs_state_b64) && baseRev >= 0;
+      return serializeEntityOp(key, async () => {
+        const updatedAt = Date.now();
+        // Read baseRev INSIDE serialized lock so sequential pushes for the same entity
+        // always see the latest server rev applied by the immediately preceding push!
+        const baseRev = state.cursorMap.get(key) ?? -1;
+        const canOptimisticYjsMerge =
+          entityType === 'note' && !deleted && Boolean(obj?.yjs_state_b64) && baseRev >= 0;
 
-      let payloadObj = obj;
-      let ciphertext_b64 = deleted ? '' : await encryptRecord(entityType, entityId, payloadObj);
-      const assetRefs = extractEntityAssetRefs(entityType, payloadObj, deleted);
+        let payloadObj =
+          entityType === 'note' && !deleted && obj && typeof obj === 'object'
+            ? { ...obj, __writer_session: localWriterSessionId }
+            : obj;
+        let ciphertext_b64 = deleted ? '' : await encryptRecord(entityType, entityId, payloadObj);
+        const assetRefs = extractEntityAssetRefs(entityType, payloadObj, deleted);
 
-      // Fast-path (<5ms): when browser knows it's offline, enqueue straight into encrypted IndexedDB Outbox!
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
-        showToast('已暂存至离线队列，恢复网络后自动同步');
-        return;
-      }
-
-      let res;
-      try {
-        res = await apiFetch('/api/sync/push', {
-          method: 'POST',
-          body: JSON.stringify({
-            mutations: [{
-              entity_type: entityType,
-              entity_id: entityId,
-              deleted,
-              updated_at: updatedAt,
-              ciphertext_b64,
-              base_rev: baseRev,
-              force: !canOptimisticYjsMerge,
-              ...(Array.isArray(assetRefs) ? { asset_refs: assetRefs } : {}),
-            }],
-          }),
-        });
-      } catch (err) {
-        if (isOfflinePushError(err)) {
+        // Fast-path (<5ms): when browser knows it's offline, enqueue straight into encrypted IndexedDB Outbox!
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
           showToast('已暂存至离线队列，恢复网络后自动同步');
           return;
         }
-        throw err;
-      }
 
-      if (canOptimisticYjsMerge && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
-        const merged = await mergeNoteConflictAndPush(entityId, payloadObj, res.conflicts[0], updatedAt, baseRev);
-        res = merged.res;
-        ciphertext_b64 = merged.ciphertext_b64;
-        if (payloadObj && typeof payloadObj === 'object') payloadObj.update_date = merged.updatedAt;
-      }
+        let res;
+        try {
+          res = await apiFetch('/api/sync/push', {
+            method: 'POST',
+            body: JSON.stringify({
+              mutations: [{
+                entity_type: entityType,
+                entity_id: entityId,
+                deleted,
+                updated_at: updatedAt,
+                ciphertext_b64,
+                base_rev: baseRev,
+                force: !canOptimisticYjsMerge,
+                ...(Array.isArray(assetRefs) ? { asset_refs: assetRefs } : {}),
+              }],
+            }),
+          });
+        } catch (err) {
+          if (isOfflinePushError(err)) {
+            await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
+            showToast('已暂存至离线队列，恢复网络后自动同步');
+            return;
+          }
+          throw err;
+        }
 
-      const appliedRev = res.applied?.[0]?.rev ?? res.latest_rev ?? state.latestRev;
-      if (res.latest_rev > state.latestRev) state.latestRev = res.latest_rev;
-      if (res.applied?.[0]) state.cursorMap.set(key, res.applied[0].rev);
-      // Clear any stale outbox entry for this entity now that live push succeeded!
-      if (state.outboxCount > 0) {
-        await idbCache.deleteOutbox(key);
-        state.outboxCount = await idbCache.countOutbox(state.saltB64);
-      }
-      await idbCache.putRecordsAndRev(
-        [{ entity_type: entityType, entity_id: entityId, deleted, rev: appliedRev, updated_at: payloadObj?.update_date || updatedAt, ciphertext_b64 }],
-        state.latestRev,
-        state.saltB64
-      );
-      if ($('revBadge')) $('revBadge').textContent = `#${state.latestRev}`;
-      if ($('mobileRevBadge')) $('mobileRevBadge').textContent = `#${state.latestRev}`;
-      if (String(entityType || '').startsWith('bookmark_')) {
-        publishWebSyncSignal('bookmark', appliedRev);
-      } else if (entityType === 'vault_item') {
-        publishWebSyncSignal('vault', appliedRev);
-      }
-      void refreshQuota();
-      void refreshCacheStats();
+        if (canOptimisticYjsMerge && Array.isArray(res.conflicts) && res.conflicts.length > 0) {
+          const merged = await mergeNoteConflictAndPush(entityId, payloadObj, res.conflicts[0], updatedAt, baseRev, editMeta);
+          res = merged.res;
+          ciphertext_b64 = merged.ciphertext_b64;
+          if (obj && typeof obj === 'object') {
+            obj.update_date = merged.updatedAt;
+            if (merged.mergedApplied && merged.payloadObj) {
+              obj.title = merged.payloadObj.title;
+              obj.content = merged.payloadObj.content;
+              obj.desc = merged.payloadObj.desc;
+              obj.yjs_state_b64 = merged.payloadObj.yjs_state_b64;
+            }
+          }
+        }
+
+        const appliedRev = res.applied?.[0]?.rev ?? res.latest_rev ?? state.latestRev;
+        if (res.latest_rev > state.latestRev) state.latestRev = res.latest_rev;
+        if (res.applied?.[0]) state.cursorMap.set(key, res.applied[0].rev);
+        const committedTs = Number(payloadObj?.update_date || updatedAt);
+        if (committedTs > Number(lastLivePushTsByKey.get(key) || 0)) {
+          lastLivePushTsByKey.set(key, committedTs);
+        }
+        // Clear any stale outbox entry for this entity now that live push succeeded!
+        if (state.outboxCount > 0) {
+          await idbCache.deleteOutbox(key);
+          state.outboxCount = await idbCache.countOutbox(state.saltB64);
+        }
+        await idbCache.putRecordsAndRev(
+          [{ entity_type: entityType, entity_id: entityId, deleted, rev: appliedRev, updated_at: payloadObj?.update_date || updatedAt, ciphertext_b64 }],
+          state.latestRev,
+          state.saltB64
+        );
+        if ($('revBadge')) $('revBadge').textContent = `#${state.latestRev}`;
+        if ($('mobileRevBadge')) $('mobileRevBadge').textContent = `#${state.latestRev}`;
+        if (String(entityType || '').startsWith('bookmark_')) {
+          publishWebSyncSignal('bookmark', appliedRev);
+        } else if (entityType === 'vault_item') {
+          publishWebSyncSignal('vault', appliedRev);
+        }
+        void refreshQuota();
+        void refreshCacheStats();
+      });
     }
 
     let hiddenSinceTs = 0;
@@ -338,6 +454,7 @@
       pushMutation,
       markAppBackgrounded,
       onForegroundNetworkResume,
+      getWriterSessionId: () => localWriterSessionId,
     };
   }
 

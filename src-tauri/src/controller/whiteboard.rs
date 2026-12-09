@@ -468,21 +468,105 @@ fn extract_meta_content(html: &str, patterns: &[&str]) -> Option<String> {
     None
 }
 
+fn is_blocked_ssrf_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.octets()[0] == 0
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
+                || v6
+                    .to_ipv4_mapped()
+                    .map(|v4| is_blocked_ssrf_ip(std::net::IpAddr::V4(v4)))
+                    .unwrap_or(false)
+        }
+    }
+}
+
+fn validate_safe_external_url(url: &reqwest::Url) -> Result<(), String> {
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err("仅支持 http/https 链接".to_string());
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "网址缺少有效主机名".to_string())?
+        .trim()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "metadata.google.internal"
+    {
+        return Err("出于安全考虑，拒绝访问本机或云元数据地址".to_string());
+    }
+    if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
+        if is_blocked_ssrf_ip(ip) {
+            return Err("出于安全考虑，拒绝访问本机环回或链路本地地址".to_string());
+        }
+    }
+    let port = url.port_or_known_default().unwrap_or(80);
+    if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)) {
+        for sa in addrs {
+            if is_blocked_ssrf_ip(sa.ip()) {
+                return Err("目标域名解析到了受限的本机/元数据地址，已拒绝访问".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn ssrf_safe_redirect_policy(max_hops: usize) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() >= max_hops {
+            return attempt.error("重定向次数过多");
+        }
+        if let Err(msg) = validate_safe_external_url(attempt.url()) {
+            return attempt.error(msg);
+        }
+        attempt.follow()
+    })
+}
+
+async fn read_response_capped(mut resp: reqwest::Response, max_bytes: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(max_bytes.min(16 * 1024));
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        let remaining = max_bytes.saturating_sub(out.len());
+        if remaining == 0 {
+            break;
+        }
+        let take = chunk.len().min(remaining);
+        out.extend_from_slice(&chunk[..take]);
+        if out.len() >= max_bytes {
+            break;
+        }
+    }
+    out
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_fetch_link_meta(url: String) -> Result<WhiteboardLinkMeta, String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
-        return Err("仅支持 http/https 链接".to_string());
-    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    validate_safe_external_url(&parsed)?;
+
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(6))
-        .redirect(reqwest::redirect::Policy::limited(4))
+        .redirect(ssrf_safe_redirect_policy(4))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
         .build()
         .map_err(|e| format!("初始化网络客户端失败: {}", e))?;
 
     let resp = client
-        .get(trimmed)
+        .get(parsed)
         .send()
         .await
         .map_err(|e| format!("请求链接失败: {}", e))?;
@@ -491,12 +575,8 @@ pub async fn whiteboard_fetch_link_meta(url: String) -> Result<WhiteboardLinkMet
         return Err(format!("页面返回状态码 {}", resp.status()));
     }
 
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("读取页面内容失败: {}", e))?;
-    let cap = bytes.len().min(256 * 1024);
-    let html = String::from_utf8_lossy(&bytes[..cap]);
+    let bytes = read_response_capped(resp, 256 * 1024).await;
+    let html = String::from_utf8_lossy(&bytes);
 
     let title = extract_meta_content(
         &html,
@@ -573,28 +653,18 @@ fn check_frame_block_reason(headers: &reqwest::header::HeaderMap) -> Option<Stri
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_inspect_embed_url(url: String) -> Result<WhiteboardEmbedProbe, String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
-        return Err("仅支持 http/https 网址".to_string());
-    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    validate_safe_external_url(&parsed)?;
 
-    let is_local = trimmed.starts_with("http://localhost")
-        || trimmed.starts_with("http://127.0.0.1")
-        || trimmed.starts_with("https://localhost")
-        || trimmed.starts_with("https://127.0.0.1");
-
-    let mut builder = reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(7))
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15");
-    if is_local {
-        builder = builder.no_proxy();
-    }
-    let client = builder
+        .redirect(ssrf_safe_redirect_policy(5))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
         .build()
         .map_err(|e| format!("初始化网络客户端失败: {}", e))?;
 
     let resp = client
-        .get(trimmed)
+        .get(parsed)
         .send()
         .await
         .map_err(|e| format!("无法访问该网址: {}", e))?;
@@ -604,9 +674,8 @@ pub async fn whiteboard_inspect_embed_url(url: String) -> Result<WhiteboardEmbed
     let block_reason = check_frame_block_reason(resp.headers()).unwrap_or_default();
     let embeddable = block_reason.is_empty();
 
-    let bytes = resp.bytes().await.unwrap_or_default();
-    let cap = bytes.len().min(256 * 1024);
-    let html = String::from_utf8_lossy(&bytes[..cap]);
+    let bytes = read_response_capped(resp, 256 * 1024).await;
+    let html = String::from_utf8_lossy(&bytes);
 
     let title = extract_meta_content(
         &html,
@@ -674,6 +743,8 @@ pub fn whiteboard_open_web_window(
     title: Option<String>,
 ) -> Result<(), String> {
     let trimmed = url.trim();
+    let req_parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    validate_safe_external_url(&req_parsed)?;
     let parsed = tauri::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("仅支持打开 http/https 网页".to_string());
@@ -750,24 +821,23 @@ pub fn whiteboard_quicklook_file(path: String) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("文件路径不能为空".to_string());
     }
-    let p = std::path::Path::new(trimmed);
-    if !p.exists() {
-        return Err("原文件不存在或已被移动".to_string());
-    }
+    let canonical = std::path::Path::new(trimmed)
+        .canonicalize()
+        .map_err(|_| "原文件不存在或已被移动".to_string())?;
     #[cfg(target_os = "macos")]
     {
         use std::process::{Command, Stdio};
-        if p.is_dir() {
-            Command::new("open")
-                .arg(trimmed)
+        if canonical.is_dir() {
+            Command::new("/usr/bin/open")
+                .arg(&canonical)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
                 .map_err(|e| format!("打开文件夹失败: {}", e))?;
         } else {
-            Command::new("qlmanage")
+            Command::new("/usr/bin/qlmanage")
                 .arg("-p")
-                .arg(trimmed)
+                .arg(&canonical)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
@@ -781,24 +851,63 @@ pub fn whiteboard_quicklook_file(path: String) -> Result<(), String> {
     }
 }
 
+fn is_dangerous_executable_path(path: &std::path::Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if matches!(
+        ext.as_str(),
+        "app"
+            | "command"
+            | "sh"
+            | "zsh"
+            | "bash"
+            | "scpt"
+            | "applescript"
+            | "pkg"
+            | "mpkg"
+            | "dmg"
+            | "workflow"
+            | "action"
+            | "terminal"
+            | "tool"
+            | "py"
+            | "rb"
+            | "pl"
+            | "jar"
+    ) {
+        return true;
+    }
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::metadata(path) {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.is_file() && (meta.permissions().mode() & 0o111) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn whiteboard_open_local_file(path: String, reveal_in_finder: bool) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("文件路径不能为空".to_string());
     }
-    let p = std::path::Path::new(trimmed);
-    if !p.exists() {
-        return Err("原文件不存在或已被移动".to_string());
-    }
+    let canonical = std::path::Path::new(trimmed)
+        .canonicalize()
+        .map_err(|_| "原文件不存在或已被移动".to_string())?;
     #[cfg(target_os = "macos")]
     {
         use std::process::{Command, Stdio};
-        let mut cmd = Command::new("open");
-        if reveal_in_finder {
+        let force_reveal = reveal_in_finder || is_dangerous_executable_path(&canonical);
+        let mut cmd = Command::new("/usr/bin/open");
+        if force_reveal {
             cmd.arg("-R");
         }
-        cmd.arg(trimmed)
+        cmd.arg(&canonical)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -825,13 +934,21 @@ pub fn whiteboard_import_local_image(path: String) -> Result<WhiteboardAssetMeta
         return Err("单张图片大小不能超过 30 MB".to_string());
     }
     let bytes = std::fs::read(p).map_err(|e| format!("读取图片失败: {}", e))?;
-    let ext = p
-        .extension()
-        .map(|s| s.to_string_lossy().to_lowercase())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "png".to_string());
+    let detected = image::guess_format(&bytes)
+        .map_err(|_| "所选文件不是有效的位图图片格式，已拒绝导入".to_string())?;
+    let ext = match detected {
+        image::ImageFormat::Png => "png",
+        image::ImageFormat::Jpeg => "jpg",
+        image::ImageFormat::Gif => "gif",
+        image::ImageFormat::WebP => "webp",
+        image::ImageFormat::Bmp => "bmp",
+        image::ImageFormat::Ico => "ico",
+        image::ImageFormat::Tiff => "tiff",
+        image::ImageFormat::Avif => "avif",
+        _ => return Err("不支持的图片格式".to_string()),
+    };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    let meta = whiteboard::save_asset(&b64, &ext)?;
+    let meta = whiteboard::save_asset(&b64, ext)?;
     let aid = meta.asset_id.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _ = whiteboard::ensure_asset_ocr(&aid);

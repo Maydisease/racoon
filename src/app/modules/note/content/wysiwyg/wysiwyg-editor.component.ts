@@ -15,18 +15,22 @@ import {
   ViewChild,
 } from '@angular/core';
 import { Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { open as openExternal } from '@tauri-apps/api/shell';
 import { MenuDataItem } from '../../../../share/components/contextMenu/contextMenu.component';
 import { GlassPopoverAnchorRect } from '../../../../share/components/glassConfirmPopover/glass-confirm-popover.component';
+import { ImageLightboxComponent, LightboxImageItem } from '../../../../share/components/imageLightbox/image-lightbox.component';
 import {
   applyRemoteMarkdownPatch,
   buildMdPmOffsetMap,
   clampCollabCaretTags,
   createRacoonTipTapExtensions,
+  EPHEMERAL_TRAILING_PARAGRAPH_META,
   extractTocFromPmJson,
+  focusOrInsertEphemeralTrailingParagraph,
+  isSelectionInTrailingEmptyParagraph,
   markdownToPmJson,
   mdOffsetToPmPos,
   MdPmOffsetMap,
@@ -34,8 +38,10 @@ import {
   PmJsonNode,
   pmPosToMdOffset,
   RacoonImageAssetInfo,
+  revertEphemeralTrailingParagraphIfEmpty,
   SEARCH_HIGHLIGHT_KEY,
   threeWayMergeMarkdown,
+  trimTrailingEmptyParagraphs,
   WYSIWYG_COLLAB_KEY,
   WYSIWYG_REMOTE_PATCH_META,
   WysiwygPeerCursor,
@@ -207,6 +213,28 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   @ViewChild('slashMenuRef') slashMenuRef?: ElementRef<HTMLElement>;
   @ViewChild('imageFileInputRef') imageFileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('tableGridCanvasRef') tableGridCanvasRef?: ElementRef<HTMLElement>;
+  @ViewChild('imageLightboxRef') imageLightboxRef?: ImageLightboxComponent;
+
+  public isEditorFocused = false;
+  private ephemeralTrailingActive = false;
+  private trailingRevealTimer: any = null;
+
+  readonly getLightboxLeftOffset = (): number => {
+    const wrapEl = this.scrollerRef?.nativeElement.closest('.content-wrap') as HTMLElement | null;
+    return wrapEl ? Math.max(0, Math.round(wrapEl.getBoundingClientRect().left)) : 0;
+  };
+
+  public get showTrailingHint(): boolean {
+    if (this.readonly || this.sectionMode || this.isEditorFocused || !this.editor || this.editor.isDestroyed) {
+      return false;
+    }
+    const doc = this.editor.state.doc;
+    const isBlankSinglePara =
+      doc.childCount === 1 &&
+      doc.firstChild?.type.name === 'paragraph' &&
+      doc.firstChild.content.size === 0;
+    return !isBlankSinglePara;
+  }
 
   // Shared macOS frosted-glass context menu state (used for Table row/col/cell & Block menus)
   public glassMenuData: MenuDataItem[] = [];
@@ -426,9 +454,15 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         }
       } else {
         this.unregisterAsActiveRichEditor();
+        this.clearTrailingRevealAnimation();
+        this.revertEphemeralTrailingIfNeeded();
+        this.isEditorFocused = false;
         this.hideFloatingMenus();
         this.hideCustomCaret();
         this.cancelScheduledHydration();
+        if (this.imageLightboxRef?.isOpen) {
+          this.imageLightboxRef.close();
+        }
       }
     }
 
@@ -453,8 +487,13 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     // Unified single hydration path: eliminates the previous double remark-parse + setContent on note switch
     if (noteChanged || (activeChanged && this.pendingHydrateWhileInactive)) {
       this.pendingHydrateWhileInactive = false;
+      this.ephemeralTrailingActive = false;
       this.dirty = false;
       this.lastEmittedMarkdown = '';
+      if (this.imageLightboxRef?.isOpen) {
+        this.imageLightboxRef.close();
+      }
+      this.imageLightboxRef?.clearOptimizedCache();
       if (noteChanged || incoming !== this.loadedMarkdown || this.noteId !== this.loadedNoteId) {
         this.scheduleNoteSwitchHydration(incoming);
       }
@@ -469,6 +508,12 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   ngOnDestroy(): void {
+    this.clearTrailingRevealAnimation();
+    this.revertEphemeralTrailingIfNeeded();
+    if (this.imageLightboxRef?.isOpen) {
+      this.imageLightboxRef.close();
+    }
+    this.imageLightboxRef?.clearOptimizedCache();
     this.cancelScheduledHydration();
     clearTimeout(this.emitTimer);
     clearTimeout(this.tocTimer);
@@ -595,6 +640,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   public flushPendingMarkdown(): string | null {
     clearTimeout(this.emitTimer);
     this.emitTimer = null;
+    this.revertEphemeralTrailingIfNeeded();
     if (!this.dirty || !this.editor) {
       return null;
     }
@@ -616,24 +662,42 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       return;
     }
 
-    let targetMd = nextMarkdown;
-    let needsPushMerged = false;
-    if (this.dirty) {
-      clearTimeout(this.emitTimer);
-      this.emitTimer = null;
-      const localMd = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
-      targetMd = threeWayMergeMarkdown(this.loadedMarkdown, localMd, nextMarkdown);
-      needsPushMerged = targetMd !== nextMarkdown;
-    }
+    const preserveEphemeralTail =
+      !this.readonly &&
+      this.ephemeralTrailingActive &&
+      Boolean(this.editor.isFocused) &&
+      isSelectionInTrailingEmptyParagraph(this.editor);
 
     this.hydrating = true;
     try {
+      if (this.ephemeralTrailingActive) {
+        this.ephemeralTrailingActive = false;
+        trimTrailingEmptyParagraphs(this.editor);
+      }
+
+      let targetMd = nextMarkdown;
+      let needsPushMerged = false;
+      if (this.dirty) {
+        clearTimeout(this.emitTimer);
+        this.emitTimer = null;
+        const localMd = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
+        targetMd = threeWayMergeMarkdown(this.loadedMarkdown, localMd, nextMarkdown);
+        needsPushMerged = targetMd !== nextMarkdown;
+      }
+
       const result = applyRemoteMarkdownPatch(this.editor.view, targetMd);
       this.loadedMarkdown = targetMd;
       this.lastEmittedMarkdown = targetMd;
       this.dirty = false;
       this.cachedOffsetMap = null;
       this.latestCollabMarkdown = targetMd;
+
+      if (preserveEphemeralTail && !this.editor.isDestroyed && this.editor.isFocused) {
+        const restored = focusOrInsertEphemeralTrailingParagraph(this.editor);
+        if (restored.createdEphemeral) {
+          this.ephemeralTrailingActive = true;
+        }
+      }
 
       if (result.applied && result.insertedRanges.length > 0) {
         this.flashCollabRemoteInserts(result.insertedRanges);
@@ -645,6 +709,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         this.readStats = computeReadStats(targetMd);
         this.scheduleTocEmit();
       }
+      this.updateFocusedEmptyLinePlus();
       this.scheduleCustomCaretUpdate(false);
       this.scheduleOverlayGeometrySync();
       this.cdr.markForCheck();
@@ -1016,15 +1081,23 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
   public insertImage(src: string, alt = ''): void {
     if (!this.editor || !src) return;
-    this.editor.chain().focus().insertContent({
-      type: 'racoonImage',
-      attrs: { src, alt: alt || 'image', title: null },
-    }).run();
+    this.ephemeralTrailingActive = false;
+    this.editor
+      .chain()
+      .focus()
+      .insertContent([
+        {
+          type: 'paragraph',
+          content: [{ type: 'racoonImage', attrs: { src, alt: alt || 'image', title: null } }],
+        },
+        { type: 'paragraph' },
+      ])
+      .run();
   }
 
   public insertImageFiles(files: FileItem[]): void {
     if (!this.editor || !files.length) return;
-    const nodes = files
+    const nodes: Array<Record<string, unknown>> = files
       .filter((f) => Boolean(f.hash))
       .map((f) => ({
         type: 'paragraph',
@@ -1036,7 +1109,116 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         ],
       }));
     if (nodes.length > 0) {
+      this.ephemeralTrailingActive = false;
+      // Leave a ready-to-type trailing paragraph right below the inserted image(s)
+      nodes.push({ type: 'paragraph' });
       this.editor.chain().focus().insertContent(nodes).run();
+    }
+  }
+
+  public onLightboxOpenChange(open: boolean): void {
+    this.noteService.setLightboxOpen(open);
+    this.cdr.markForCheck();
+  }
+
+  public openImageLightbox(clickedImg: HTMLImageElement): void {
+    if (!clickedImg?.src) return;
+    const hostEl = this.editorHostRef?.nativeElement;
+    const allImgs = hostEl
+      ? Array.from(hostEl.querySelectorAll<HTMLImageElement>('img.rc-pm-img')).filter((img) => Boolean(img.src))
+      : [];
+    const images: LightboxImageItem[] =
+      allImgs.length > 0
+        ? allImgs.map((img) => ({
+            src: img.src,
+            alt: img.alt || '',
+            naturalWidth: img.naturalWidth || 1200,
+            naturalHeight: img.naturalHeight || 800,
+          }))
+        : [
+            {
+              src: clickedImg.src,
+              alt: clickedImg.alt || '',
+              naturalWidth: clickedImg.naturalWidth || 1200,
+              naturalHeight: clickedImg.naturalHeight || 800,
+            },
+          ];
+    let idx = allImgs.indexOf(clickedImg);
+    if (idx < 0) {
+      idx = images.findIndex((item) => item.src === clickedImg.src);
+    }
+    this.imageLightboxRef?.open(images, Math.max(0, idx));
+  }
+
+  public onTrailingHintClick(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.focusOrCreateTrailingLine();
+  }
+
+  private focusOrCreateTrailingLine(): void {
+    if (this.readonly || !this.editor || this.editor.isDestroyed) return;
+    const res = focusOrInsertEphemeralTrailingParagraph(this.editor);
+    if (res.focused) {
+      if (res.createdEphemeral) {
+        this.ephemeralTrailingActive = true;
+      }
+      this.triggerTrailingRevealAnimation();
+      this.zone.run(() => {
+        this.isEditorFocused = true;
+        this.cdr.markForCheck();
+      });
+      this.scheduleCustomCaretUpdate(true);
+      this.updateFocusedEmptyLinePlus();
+    }
+  }
+
+  private triggerTrailingRevealAnimation(): void {
+    if (!this.editor || this.editor.isDestroyed) return;
+    clearTimeout(this.trailingRevealTimer);
+    const pmEl = this.editor.view.dom;
+    pmEl.classList.remove('is-trailing-reveal');
+    void pmEl.offsetWidth;
+    pmEl.classList.add('is-trailing-reveal');
+    this.trailingRevealTimer = setTimeout(() => {
+      this.trailingRevealTimer = null;
+      if (!this.editor?.isDestroyed) {
+        this.editor?.view.dom.classList.remove('is-trailing-reveal');
+      }
+    }, 520);
+  }
+
+  private clearTrailingRevealAnimation(): void {
+    clearTimeout(this.trailingRevealTimer);
+    this.trailingRevealTimer = null;
+    if (!this.editor?.isDestroyed) {
+      this.editor?.view.dom.classList.remove('is-trailing-reveal');
+    }
+  }
+
+  private revertEphemeralTrailingIfNeeded(): void {
+    if (!this.ephemeralTrailingActive || !this.editor || this.editor.isDestroyed) {
+      this.ephemeralTrailingActive = false;
+      return;
+    }
+    this.ephemeralTrailingActive = false;
+    revertEphemeralTrailingParagraphIfEmpty(this.editor);
+  }
+
+  private cleanupTrailingEmptyParagraphsOnBlur(): void {
+    this.ephemeralTrailingActive = false;
+    if (this.readonly || this.sectionMode || !this.editor || this.editor.isDestroyed) return;
+    const trimmed = trimTrailingEmptyParagraphs(this.editor);
+    if (!trimmed) return;
+    this.hoveredBlock = null;
+    const cleanMd = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
+    if (cleanMd === this.loadedMarkdown && cleanMd === this.lastEmittedMarkdown) {
+      clearTimeout(this.emitTimer);
+      this.emitTimer = null;
+      this.dirty = false;
+    } else if (cleanMd !== this.lastEmittedMarkdown) {
+      this.dirty = true;
+      this.scheduleMarkdownEmit();
     }
   }
 
@@ -1073,10 +1255,22 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
                 this.noteId,
                 this.activationScheduler.activeToken?.signal,
               ),
+            zoomTrigger: 'button',
             onImageClick: (src, alt, imgEl) => {
               this.zone.run(() => {
+                this.openImageLightbox(imgEl);
                 this.imageClick.emit({ src, alt, url: imgEl.src || src });
               });
+            },
+            onImageSelect: (pos) => {
+              if (!this.editor || this.editor.isDestroyed || pos < 0) return;
+              try {
+                const { state, view } = this.editor;
+                const safePos = Math.max(0, Math.min(pos, state.doc.content.size - 1));
+                const tr = state.tr.setSelection(NodeSelection.create(state.doc, safePos));
+                view.dispatch(tr);
+                view.focus();
+              } catch {}
             },
           },
         }),
@@ -1088,6 +1282,12 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         },
         onFocus: () => {
           this.registerAsActiveRichEditor();
+          if (!this.isEditorFocused) {
+            this.zone.run(() => {
+              this.isEditorFocused = true;
+              this.cdr.markForCheck();
+            });
+          }
           this.scheduleCustomCaretUpdate(true);
           this.updateFocusedEmptyLinePlus();
         },
@@ -1095,6 +1295,17 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
           this.hideCustomCaret();
           this.isPointerSelecting = false;
           const related = event?.relatedTarget as HTMLElement | null;
+          const keepTrailingForMenu = Boolean(related?.closest('.rc-slash-menu, .rc-empty-line-add, .rc-bubble-bar'));
+          if (!keepTrailingForMenu) {
+            this.clearTrailingRevealAnimation();
+            this.cleanupTrailingEmptyParagraphsOnBlur();
+          }
+          if (this.isEditorFocused) {
+            this.zone.run(() => {
+              this.isEditorFocused = false;
+              this.cdr.markForCheck();
+            });
+          }
           if (!this.bubbleLinkOpen && !related?.closest('.rc-bubble-bar') && this.bubbleVisible) {
             this.zone.run(() => {
               this.bubbleVisible = false;
@@ -1115,6 +1326,21 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         },
         onUpdate: ({ transaction }) => {
           if (this.hydrating || !transaction.docChanged || transaction.getMeta(WYSIWYG_REMOTE_PATCH_META)) return;
+          const ephemeralMeta = transaction.getMeta(EPHEMERAL_TRAILING_PARAGRAPH_META);
+          if (ephemeralMeta) {
+            if (ephemeralMeta === 'insert') {
+              this.ephemeralTrailingActive = true;
+            }
+            this.updateFocusedEmptyLinePlus();
+            this.scheduleCustomCaretUpdate(true);
+            this.scheduleOverlayGeometrySync();
+            this.zone.run(() => this.cdr.markForCheck());
+            return;
+          }
+          if (this.ephemeralTrailingActive) {
+            this.ephemeralTrailingActive = false;
+          }
+          this.clearTrailingRevealAnimation();
           this.dirty = true;
           this.cachedOffsetMap = null;
           this.updateSlashMenuState();
@@ -1134,13 +1360,18 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
           }
         },
         onSelectionUpdate: () => {
+          if (this.ephemeralTrailingActive && !isSelectionInTrailingEmptyParagraph(this.editor)) {
+            this.revertEphemeralTrailingIfNeeded();
+          }
           this.updateFloatingToolbars();
           this.updateSlashMenuState();
           this.updateFocusedEmptyLinePlus();
           this.scheduleCustomCaretUpdate(true);
           this.syncTableControlsFromSelection();
           this.scheduleOverlayGeometrySync();
-          if (!this.hydrating && this.editor?.isFocused) {
+          const inEphemeralTail =
+            this.ephemeralTrailingActive && isSelectionInTrailingEmptyParagraph(this.editor);
+          if (!this.hydrating && this.editor?.isFocused && !inEphemeralTail) {
             this.scheduleCollabCursorEmit('viewing');
           }
         },
@@ -1602,6 +1833,18 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (this.tableGridOpen && event.key === 'Escape') {
       event.preventDefault();
       this.zone.run(() => this.closeTableGridPopover());
+      return true;
+    }
+
+    if (
+      event.key === 'Escape' &&
+      !this.slashVisible &&
+      this.ephemeralTrailingActive &&
+      isSelectionInTrailingEmptyParagraph(this.editor)
+    ) {
+      event.preventDefault();
+      this.revertEphemeralTrailingIfNeeded();
+      this.editor?.commands.blur();
       return true;
     }
 

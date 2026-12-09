@@ -3,7 +3,7 @@
   'use strict';
   function createController(deps) {
     const {
-      state, $, escHtml, hostOf, avatarChar, bmToneClass, BM_TONES, isMobileView,
+      state, $, escHtml, escJsAttr, sanitizeHttpUrl, hostOf, avatarChar, bmToneClass, BM_TONES, isMobileView,
       pushMutation, updateCounts, updateMobileHeader, showToast,
       openModal, openActionSheet, closeModal, copyText, renderSyncingStageHtml,
     } = deps;
@@ -93,7 +93,7 @@
       $('bmSpacePills').classList.remove('hidden');
       $('bmSpacePills').innerHTML = `<div class="dock-sep"></div>` +
         `<button class="dock-pill ${state.bmSpaceFilter === 'all' ? 'active' : ''}" onclick="setBmSpace('all')">全部</button>` +
-        spaces.map((s) => `<button class="dock-pill ${state.bmSpaceFilter === s.id ? 'active' : ''}" onclick="setBmSpace('${escHtml(s.id)}')">${escHtml(s.name)}</button>`).join('');
+        spaces.map((s) => `<button class="dock-pill ${state.bmSpaceFilter === s.id ? 'active' : ''}" onclick="setBmSpace('${escJsAttr(s.id)}')">${escHtml(s.name)}</button>`).join('');
     } else {
       $('bmSpacePills').classList.add('hidden');
       $('bmSpacePills').innerHTML = '';
@@ -168,15 +168,14 @@
       const rowsHtml = shownList.map((it) => {
         const host = hostOf(it.url);
         const subExtra = it.note || it.description || '';
-        const hasFav = it.favicon && (/^https?:\/\//i.test(it.favicon) || it.favicon.startsWith('data:image/'));
-        const monoChar = escHtml(avatarChar(it.title || host));
-        const favHtml = hasFav
-          ? `<div class="bm-fav has-img"><img src="${escHtml(it.favicon)}" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-img');this.parentElement.textContent='${monoChar}'"/></div>`
+        const safeFav = it.favicon && (/^https?:\/\//i.test(it.favicon) || /^data:image\/(?:png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon|avif);base64,/i.test(it.favicon));
+        const rawMono = avatarChar(it.title || host);
+        const monoChar = escHtml(rawMono);
+        const favHtml = safeFav
+          ? `<div class="bm-fav has-img"><img src="${escHtml(it.favicon)}" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-img');this.parentElement.textContent='${escJsAttr(rawMono)}'"/></div>`
           : `<div class="bm-fav">${monoChar}</div>`;
-        return `
-          <div class="bm-row" onclick="onBmRowTap(event, '${escHtml(it.id)}')">
-            ${favHtml}
-            <a class="bm-row-main" href="${escHtml(it.url)}" target="_blank" rel="noopener noreferrer" onclick="return onBmLinkClick(event, '${escHtml(it.id)}')">
+        const safeHref = sanitizeHttpUrl(it.url);
+        const mainInner = `
               <span class="bm-row-tline">
                 <span class="bm-row-t">${hlMatch(it.title || host, q)}</span>
                 ${it.pinned ? `<span class="bm-row-pin" title="已置顶">★</span>` : ''}
@@ -184,11 +183,17 @@
               <span class="bm-row-sub">
                 <span class="bm-row-dom mono">${hlMatch(host, q)}</span>
                 ${subExtra ? `<span style="opacity:.4;">·</span><span class="bm-row-note">${hlMatch(subExtra, q)}</span>` : ''}
-              </span>
-            </a>
+              </span>`;
+        const mainEl = safeHref
+          ? `<a class="bm-row-main" href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" onclick="return onBmLinkClick(event, '${escJsAttr(it.id)}')">${mainInner}</a>`
+          : `<div class="bm-row-main">${mainInner}</div>`;
+        return `
+          <div class="bm-row" onclick="onBmRowTap(event, '${escJsAttr(it.id)}')">
+            ${favHtml}
+            ${mainEl}
             <div class="bm-row-acts">
-              <button class="r-icon-btn" title="复制链接" onclick="event.stopPropagation();copyBmUrl('${escHtml(it.id)}')">${copyIco}</button>
-              <button class="r-icon-btn danger" title="删除书签" onclick="event.stopPropagation();deleteBookmark('${escHtml(it.id)}')">${delIco}</button>
+              <button class="r-icon-btn" title="复制链接" onclick="event.stopPropagation();copyBmUrl('${escJsAttr(it.id)}')">${copyIco}</button>
+              <button class="r-icon-btn danger" title="删除书签" onclick="event.stopPropagation();deleteBookmark('${escJsAttr(it.id)}')">${delIco}</button>
             </div>
             <span class="bm-mobile-more" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -197,7 +202,7 @@
       }).join('');
 
       const footHtml = (!q && b.list.length > BM_COLLAPSE_LIMIT)
-        ? `<div class="bm-cat-foot"><button class="bm-more-btn" onclick="toggleBmCatExpand('${escHtml(b.id)}')">${isExpanded ? '收起列表' : `展开剩余 ${hiddenCnt} 条`}</button></div>`
+        ? `<div class="bm-cat-foot"><button class="bm-more-btn" onclick="toggleBmCatExpand('${escJsAttr(b.id)}')">${isExpanded ? '收起列表' : `展开剩余 ${hiddenCnt} 条`}</button></div>`
         : '';
 
       best.html.push(`
@@ -229,7 +234,7 @@
     const cats = Array.from(state.bmCategories.values()).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     selectedModalBmCat = cats[0]?.id || '';
     const catChips = cats.length
-      ? cats.map((c) => `<button type="button" class="cat-pick-btn ${c.id === selectedModalBmCat ? 'active' : ''}" data-cat-id="${escHtml(c.id)}" onclick="pickModalBmCat('${escHtml(c.id)}')">${escHtml(c.name)}</button>`).join('')
+      ? cats.map((c) => `<button type="button" class="cat-pick-btn ${c.id === selectedModalBmCat ? 'active' : ''}" data-cat-id="${escHtml(c.id)}" onclick="pickModalBmCat('${escJsAttr(c.id)}')">${escHtml(c.name)}</button>`).join('')
       : `<button type="button" class="cat-pick-btn active" data-cat-id="" onclick="pickModalBmCat('')">默认分类</button>`;
     openModal(`
       <div class="modal-title">添加新书签</div>
@@ -291,9 +296,9 @@
       it.title || hostOf(it.url),
       hostOf(it.url) || it.url,
       [
-        { label: '新页面打开链接', href: it.url },
-        { label: '复制网址', onclick: `copyBmUrl('${escHtml(it.id)}');closeModal()` },
-        { label: '删除书签', danger: true, onclick: `closeModal();deleteBookmark('${escHtml(it.id)}')` },
+        { label: '新页面打开链接', href: sanitizeHttpUrl(it.url) || undefined, onclick: sanitizeHttpUrl(it.url) ? undefined : `showToast('不支持打开此协议链接');closeModal()` },
+        { label: '复制网址', onclick: `copyBmUrl('${escJsAttr(it.id)}');closeModal()` },
+        { label: '删除书签', danger: true, onclick: `closeModal();deleteBookmark('${escJsAttr(it.id)}')` },
       ]
     );
   };

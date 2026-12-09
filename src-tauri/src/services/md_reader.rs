@@ -326,6 +326,9 @@ pub fn take_pending_payloads(app: &AppHandle) -> MdReaderBatchResult {
 
 pub fn read_markdown_file(path_str: &str) -> Result<MdReaderFilePayload, String> {
     let path = PathBuf::from(path_str);
+    if !is_markdown_path(&path) {
+        return Err(format!("仅支持读取 Markdown 文档（.md/.markdown/.mdx）：{}", path_str));
+    }
     if !path.exists() {
         return Err(format!("文件不存在：{}", path_str));
     }
@@ -424,33 +427,38 @@ pub fn read_local_image_asset(base_dir: &str, raw_src: &str) -> Result<MdReaderA
     let without_query = without_frag.split('?').next().unwrap_or(without_frag);
     let decoded = percent_decode(without_query);
 
-    let candidate = if let Some(rest) = decoded.strip_prefix("file://") {
-        PathBuf::from(rest)
-    } else if Path::new(&decoded).is_absolute() {
-        PathBuf::from(&decoded)
-    } else {
-        if base_dir.trim().is_empty() {
-            return Err("缺少文档目录，无法解析相对图片路径".to_string());
-        }
-        Path::new(base_dir).join(&decoded)
-    };
-
-    if !candidate.is_file() {
-        return Err(format!("找不到本地图片：{}", candidate.display()));
+    let trimmed_base = base_dir.trim();
+    if trimmed_base.is_empty() {
+        return Err("缺少文档目录，无法解析相对图片路径".to_string());
+    }
+    if decoded.starts_with("file://") || Path::new(&decoded).is_absolute() {
+        return Err("出于安全考虑，仅支持读取文档所在目录内的相对路径图片".to_string());
+    }
+    let canonical_base = Path::new(trimmed_base)
+        .canonicalize()
+        .map_err(|_| "文档目录无效".to_string())?;
+    let candidate = canonical_base.join(&decoded);
+    let canonical = candidate
+        .canonicalize()
+        .map_err(|_| format!("找不到本地图片：{}", decoded))?;
+    if !canonical.starts_with(&canonical_base) {
+        return Err("拒绝读取文档目录之外的本地文件".to_string());
+    }
+    if !canonical.is_file() {
+        return Err(format!("找不到本地图片：{}", decoded));
     }
 
-    let mime = guess_image_mime(&candidate)
-        .ok_or_else(|| format!("不支持的图片格式：{}", candidate.display()))?;
+    let mime = guess_image_mime(&canonical)
+        .ok_or_else(|| format!("不支持的图片格式：{}", canonical.display()))?;
 
-    let meta = fs::metadata(&candidate).map_err(|e| format!("读取图片信息失败：{}", e))?;
+    let meta = fs::metadata(&canonical).map_err(|e| format!("读取图片信息失败：{}", e))?;
     if meta.len() > MAX_IMAGE_BYTES {
         return Err("图片体积超过 25 MB".to_string());
     }
 
-    let bytes = fs::read(&candidate).map_err(|e| format!("读取本地图片失败：{}", e))?;
+    let bytes = fs::read(&canonical).map_err(|e| format!("读取本地图片失败：{}", e))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let data_url = format!("data:{};base64,{}", mime, b64);
-    let canonical = candidate.canonicalize().unwrap_or(candidate);
     let file_name = canonical
         .file_name()
         .and_then(|n| n.to_str())
@@ -466,14 +474,14 @@ pub fn read_local_image_asset(base_dir: &str, raw_src: &str) -> Result<MdReaderA
 }
 
 pub fn reveal_in_finder(path_str: &str) -> Result<(), String> {
-    let path = Path::new(path_str);
-    if !path.exists() {
-        return Err("文件不存在".to_string());
-    }
+    let canonical = Path::new(path_str.trim())
+        .canonicalize()
+        .map_err(|_| "文件不存在".to_string())?;
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
-            .args(["-R", path_str])
+        std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(&canonical)
             .spawn()
             .map_err(|e| format!("无法在 Finder 中打开：{}", e))?;
         Ok(())

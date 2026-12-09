@@ -80,25 +80,48 @@ pub struct BackupDeleteReq {
     filename: String,
 }
 
+const MAX_LEGACY_IMPORT_BYTES: u64 = 64 * 1024 * 1024;
+
+fn resolve_safe_output_bin(filename: &str) -> Result<PathBuf, String> {
+    let name = filename.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+        || !name.ends_with(".bin")
+    {
+        return Err("非法备份文件名".to_string());
+    }
+    let data_output_path = config::global_variable::get("PATH_DATA_OUTPUT")
+        .ok_or_else(|| "文件导出路径不存在".to_string())?;
+    let base_dir = PathBuf::from(&data_output_path);
+    let canonical_base = base_dir
+        .canonicalize()
+        .map_err(|_| "导出目录不存在".to_string())?;
+    let candidate = canonical_base.join(name);
+    let canonical_target = candidate
+        .canonicalize()
+        .map_err(|_| "目标备份文件不存在".to_string())?;
+    if !canonical_target.starts_with(&canonical_base) || !canonical_target.is_file() {
+        return Err("备份文件路径越权".to_string());
+    }
+    Ok(canonical_target)
+}
+
 #[tauri::command]
 pub fn backup_delete_ctrl(msg: String) -> String {
-    let payload = msg_unpack!(&msg, BackupDeleteReq).expect("解析失败") as BackupDeleteReq;
-    let data_output_path = config::global_variable::get("PATH_DATA_OUTPUT").expect("文件导出路径不存在");
-    let mut path = PathBuf::from(data_output_path);
-    path.push(payload.filename);
-
-    return if path.clone().exists() {
-        match fs::remove_file(path) {
-            Ok(_) => {
-                msg_echo!((), 1)
-            }
-            Err(_) => {
-                msg_echo!((), 0)
-            }
-        }
-    } else {
-        msg_echo!((), 0)
+    let Ok(payload) = msg_unpack!(&msg, BackupDeleteReq) else {
+        return msg_echo!((), 0);
     };
+    let Ok(path) = resolve_safe_output_bin(&payload.filename) else {
+        return msg_echo!((), 0);
+    };
+    match fs::remove_file(path) {
+        Ok(_) => msg_echo!((), 1),
+        Err(_) => msg_echo!((), 0),
+    }
 }
 
 #[tauri::command]
@@ -181,20 +204,39 @@ pub fn output_data_ctrl(msg: String) -> String {
 
 #[tauri::command]
 pub fn import_data_ctrl(msg: String) -> String {
-    let payload: ImportDataReq = msg_unpack!(&msg, ImportDataReq).expect("解析失败");
-    let data_output_path = config::global_variable::get("PATH_DATA_OUTPUT").expect("文件导出路径不存在");
-    let mut output_dir_path = PathBuf::from(data_output_path);
-    output_dir_path.push(payload.filename);
-    if output_dir_path.clone().exists() {
-        let mut file = File::open(output_dir_path).unwrap();
-        let mut buffer = Vec::new();
-        file.read_to_end(&mut buffer).unwrap();
-        let response: OutputDataRequest = bincode::deserialize(&buffer).map_err(|e| {
-            io::Error::new(io::ErrorKind::InvalidData, e)
-        }).unwrap();
-        msg_echo!(response, 1)
-    } else {
-        msg_echo!((), 1)
+    use bincode::Options as _;
+    let Ok(payload) = msg_unpack!(&msg, ImportDataReq) else {
+        return msg_echo!((), 0);
+    };
+    let Ok(path) = resolve_safe_output_bin(&payload.filename) else {
+        return msg_echo!((), 0);
+    };
+    let Ok(meta) = fs::metadata(&path) else {
+        return msg_echo!((), 0);
+    };
+    if meta.len() > MAX_LEGACY_IMPORT_BYTES {
+        return msg_echo!((), 0);
+    }
+    let Ok(file) = File::open(&path) else {
+        return msg_echo!((), 0);
+    };
+    let mut buffer = Vec::new();
+    if file
+        .take(MAX_LEGACY_IMPORT_BYTES + 1)
+        .read_to_end(&mut buffer)
+        .is_err()
+        || (buffer.len() as u64) > MAX_LEGACY_IMPORT_BYTES
+    {
+        return msg_echo!((), 0);
+    }
+    let decoded: Result<OutputDataRequest, _> = bincode::DefaultOptions::new()
+        .with_fixint_encoding()
+        .allow_trailing_bytes()
+        .with_limit(MAX_LEGACY_IMPORT_BYTES)
+        .deserialize(&buffer);
+    match decoded {
+        Ok(response) => msg_echo!(response, 1),
+        Err(_) => msg_echo!((), 0),
     }
 }
 

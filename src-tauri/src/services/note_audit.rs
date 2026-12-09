@@ -217,15 +217,22 @@ pub fn redact_text(input: &str) -> String {
 }
 
 fn build_http_client(base_url: &str, timeout_secs: u64) -> Result<reqwest::Client, String> {
-    let is_local = Url::parse(base_url)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .map(|h| h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "[::1]")
-        .unwrap_or(false);
+    let parsed = Url::parse(base_url.trim())
+        .map_err(|_| "无效的模型 Base URL，请填写合法的 https:// 地址".to_string())?;
+    let host = parsed.host_str().map(|h| h.to_lowercase()).unwrap_or_default();
+    let is_local = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]";
+    match parsed.scheme() {
+        "https" => {}
+        "http" if is_local => {}
+        _ => {
+            return Err("非本机模型服务必须使用 https:// 加密连接".to_string());
+        }
+    }
 
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
-        .connect_timeout(Duration::from_secs(15));
+        .connect_timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none());
     if is_local {
         builder = builder.no_proxy();
     }

@@ -1113,7 +1113,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       getDomNode: function () {
         let domNode = document.createElement('div');
-        domNode.innerHTML = text;
+        domNode.textContent = text;
         domNode.style.color = '#999'; // 设置为你想要的颜色
         domNode.style.position = 'absolute';
         domNode.style.top = '160px'; // 根据需要调整位置

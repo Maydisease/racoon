@@ -334,6 +334,14 @@ fn endpoint_base(cfg: &CloudSyncStoredConfig) -> Result<String, String> {
     if base.is_empty() {
         return Err("尚未配置云端同步节点，请先完成 Cloudflare 部署".to_string());
     }
+    #[cfg(not(test))]
+    if !base.starts_with("https://") {
+        return Err("云端同步节点必须使用 https:// 加密连接".to_string());
+    }
+    #[cfg(test)]
+    if !base.starts_with("https://") && !base.starts_with("http://") {
+        return Err("无效的云端同步节点地址".to_string());
+    }
     Ok(base)
 }
 
@@ -412,7 +420,13 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
         // First device: generate fresh 32-byte salt + 32-byte Sync Master Key, wrap SMK, upload keyslot.
         let salt = random_bytes_32();
         let smk = random_bytes_32();
-        let pk = derive_passphrase_keys(pass, &*salt, DEFAULT_PBKDF2_ITERS);
+        let pass_owned = Zeroizing::new(pass.to_string());
+        let salt_for_kdf = (*salt).to_vec();
+        let pk = tokio::task::spawn_blocking(move || {
+            derive_passphrase_keys(&pass_owned, &salt_for_kdf, DEFAULT_PBKDF2_ITERS)
+        })
+        .await
+        .map_err(|e| format!("派生加密密钥失败: {e}"))?;
         let wrapped = wrap_smk(&pk.kek, &smk)?;
         let salt_b64 = BASE64.encode(&*salt);
 
@@ -457,19 +471,41 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
         let slot = boot_val
             .get("keyslot")
             .ok_or_else(|| "云端缺少密钥槽数据".to_string())?;
+        let kdf_alg = slot
+            .get("kdf")
+            .and_then(Value::as_str)
+            .unwrap_or("pbkdf2-sha256");
+        if kdf_alg != "pbkdf2-sha256" {
+            return Err(format!("不支持的云端 KDF 算法: {kdf_alg}"));
+        }
         let salt_b64 = slot
             .get("salt_b64")
             .and_then(Value::as_str)
             .ok_or_else(|| "云端密钥槽缺少 salt_b64".to_string())?;
-        let iters = slot
+        let raw_iters = slot
             .pointer("/kdf_params/iterations")
             .and_then(Value::as_u64)
-            .unwrap_or(DEFAULT_PBKDF2_ITERS as u64) as u32;
+            .unwrap_or(DEFAULT_PBKDF2_ITERS as u64);
+        if !(600_000..=5_000_000).contains(&raw_iters) {
+            return Err(format!(
+                "云端 KDF 迭代参数异常（{raw_iters}），疑似被降级或篡改，已拒绝解锁"
+            ));
+        }
+        let iters = raw_iters as u32;
         let salt = BASE64
             .decode(salt_b64.trim())
             .map_err(|_| "云端盐值解码失败".to_string())?;
+        if !(16..=64).contains(&salt.len()) {
+            return Err(format!("云端盐值长度异常（{} 字节），已拒绝解锁", salt.len()));
+        }
 
-        let pk = derive_passphrase_keys(pass, &salt, iters);
+        let pass_owned = Zeroizing::new(pass.to_string());
+        let salt_for_kdf = salt.clone();
+        let pk = tokio::task::spawn_blocking(move || {
+            derive_passphrase_keys(&pass_owned, &salt_for_kdf, iters)
+        })
+        .await
+        .map_err(|e| format!("派生加密密钥失败: {e}"))?;
         let wrapped_owned: String = if let Some(w) = slot.get("wrapped_dek_b64").and_then(Value::as_str) {
             w.to_string()
         } else {

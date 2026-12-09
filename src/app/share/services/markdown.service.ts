@@ -1011,9 +1011,10 @@ export class MarkdownService {
       const configItem = (noteId !== undefined
         ? this.imageConfigs.find((item) => item.noteId === noteId && item.hash === hash)
         : undefined) || this.imageConfigs.find((item) => item.hash === hash);
-      const style = configItem ? `width:${configItem.width}px;max-width:100%;` : '';
+      const safeIdHash = hash.replace(/[^a-zA-Z0-9._-]/g, '');
+      const style = configItem ? `width:${Number(configItem.width) || 0}px;max-width:100%;` : '';
       const sizedClass = configItem ? ' is-sized' : '';
-      img.outerHTML = `<div style="${style}" id="img-pic-${idx}-${hash}" class="md-pic-container${sizedClass}">${img.outerHTML}${actionsHtml}</div>`;
+      img.outerHTML = `<div style="${style}" id="img-pic-${idx}-${safeIdHash}" class="md-pic-container${sizedClass}">${img.outerHTML}${actionsHtml}</div>`;
     });
     return {html: body.innerHTML, nextIndex: idx, unresolvedLocalImg};
   }

@@ -1267,14 +1267,13 @@
     }
     .note-wysiwyg-host .rc-web-pm {
       outline: none;
-      min-height: 240px;
+      min-height: 0;
       caret-color: #60A5FA;
       user-select: text;
       -webkit-user-select: text;
       -webkit-touch-callout: default;
     }
     .note-wysiwyg-host .rc-web-pm p.is-editor-empty:first-child::before,
-    .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > p.is-empty::before,
     .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > h1.is-empty::before,
     .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > h2.is-empty::before,
     .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > h3.is-empty::before {
@@ -1283,6 +1282,45 @@
       color: rgba(139, 152, 173, .48);
       pointer-events: none;
       height: 0;
+    }
+    .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > p.is-empty {
+      position: relative;
+    }
+    .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > p.is-empty::before {
+      content: attr(data-placeholder);
+      position: absolute;
+      left: 0;
+      top: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: rgba(139, 152, 173, .52);
+      font-size: 14px;
+      line-height: 27.3px;
+      pointer-events: none;
+    }
+    .note-wysiwyg-host .rc-web-pm.is-trailing-reveal.ProseMirror-focused > p.is-empty:last-child::before {
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0) 56%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0) 56%);
+      -webkit-mask-size: 240% 100%;
+      mask-size: 240% 100%;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      animation: rcWwTrailingTypewriter .46s cubic-bezier(.22, 1, .36, 1) both;
+    }
+    @keyframes rcWwTrailingTypewriter {
+      0% { opacity: 0; -webkit-mask-position: 100% 0; mask-position: 100% 0; clip-path: inset(0 100% 0 0); }
+      18% { opacity: .72; }
+      100% { opacity: 1; -webkit-mask-position: 0% 0; mask-position: 0% 0; clip-path: inset(0 0% 0 0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .note-wysiwyg-host .rc-web-pm.is-trailing-reveal.ProseMirror-focused > p.is-empty:last-child::before {
+        animation: none;
+        -webkit-mask-image: none;
+        mask-image: none;
+        clip-path: none;
+      }
     }
     :is(.md-view, .note-wysiwyg-host .rc-web-pm) :is(h1, h2, h3, h4, h5, h6) {
       color: #F5F8FD;
@@ -1459,6 +1497,24 @@
     .note-wysiwyg-host .rc-web-pm .rc-pm-img-wrap.is-error .rc-pm-img-zoom { display: none; }
     .note-wysiwyg-host .rc-web-pm .rc-pm-img-wrap.is-tiny .rc-pm-img-zoom { top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 6px; }
     .note-wysiwyg-host .rc-web-pm .rc-pm-img-wrap.is-tiny .rc-pm-img-zoom svg { width: 12px; height: 12px; }
+    .note-wysiwyg-host .rc-ww-trailing-hint {
+      display: block;
+      width: fit-content;
+      height: 27.3px;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: rgba(139, 152, 173, .36);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      font-size: 14px;
+      line-height: 27.3px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: color .16s ease;
+    }
+    .note-wysiwyg-host .rc-ww-trailing-hint:hover { color: rgba(139, 152, 173, .56); }
+    .note-wysiwyg-host .rc-ww-trailing-hint.hidden { display: none; }
     :is(.md-view, .note-wysiwyg-host .rc-web-pm) .rc-pm-img-fallback {
       display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 7px;
       font-size: 12px; line-height: 1.4; color: #94A3B8; background: rgba(148, 163, 184, .10);
@@ -4872,6 +4928,8 @@
       .rc-ww-outline[data-tone="media"]   { --blk-surface: #19121E; }
       .rc-ww-outline[data-tone="meta"]    { --blk-surface: #15181F; }
       .note-wysiwyg-host .rc-web-pm { font-size: 16px; line-height: 1.75; }
+      .note-wysiwyg-host .rc-web-pm.ProseMirror-focused > p.is-empty::before { font-size: 14.5px; line-height: 28px; }
+      .note-wysiwyg-host .rc-ww-trailing-hint { font-size: 14.5px; line-height: 28px; height: 28px; }
       html.is-kbd-open .note-scroll.is-wysiwyg-edit { padding-bottom: 0; }
       html.is-kbd-open .note-wysiwyg-host { padding-bottom: 32px; }
       html.is-standalone .note-scroll.is-monaco-edit { padding-bottom: 0; }

@@ -1,6 +1,3 @@
-pub mod story_wall;
-pub mod todo_list;
-pub mod holiday;
 pub mod note_tags;
 pub mod note;
 pub mod config;

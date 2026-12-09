@@ -2,7 +2,7 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.39.0";
+const API_VERSION = "2.40.0";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
@@ -27,14 +27,22 @@ const COLLAB_FRAME_SERVER_HELLO = 0x10;
 const COLLAB_FRAME_SERVER_PEER_LEFT = 0x11;
 const COLLAB_FRAME_SERVER_ACK = 0x12;
 const COLLAB_MAX_FRAME_BYTES = 512 * 1024;
+const COLLAB_MIN_ENCRYPTED_FRAME_BYTES = 2 + 12 + 16 + 1; // ver + type + 12B IV + 16B GCM tag + >=1B payload
 const COLLAB_MAX_LOG_ROWS = 400;
+const COLLAB_MAX_SOCKETS = 32;
+const COLLAB_MAX_HELLO_BYTES = 700 * 1024; // Stay safely under Cloudflare 1 MiB WS frame limit
+const COLLAB_TICKET_TTL_MS = 30_000;
 const SYNC_JOB_STALE_MS = 45_000;
 const PRESENCE_TTL_MS = 150_000;        // 2.5 minutes online window (covers 60s desktop probe + 18s web poll)
 const PRESENCE_WRITE_MIN_MS = 55_000;   // Throttle D1 presence writes to ~1/min/client to protect free tier
 const PRESENCE_MAX_CLIENTS = 16;
 const MTLS_CLAIM_MAX_ATTEMPTS = 5;
+const MTLS_CLAIM_MAX_TTL_MS = 15 * 60 * 1000;
 const AUTH_MAX_FAILS = 5;
+const AUTH_GLOBAL_MAX_FAILS = 25;
 const AUTH_LOCKOUT_MS = 15 * 60 * 1000;
+const MIN_PBKDF2_ITERS = 600_000;
+const MAX_PBKDF2_ITERS = 5_000_000;
 const WEBAUTHN_CHALLENGE_TTL_MS = 3 * 60 * 1000;
 const MAX_PUSH_BATCH = 200;
 const MAX_PULL_LIMIT = 500;
@@ -80,8 +88,22 @@ const SECURITY_HEADERS_BASE = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
-const WEB_CSP =
-  "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; connect-src 'self' wss:; font-src 'self' data:; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const MTLS_PAGE_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+function buildWebCsp(host = "") {
+  const safeHost = String(host || "").trim();
+  const wsOrigin = safeHost && /^[a-zA-Z0-9.:-]+$/.test(safeHost) ? ` wss://${safeHost}` : "";
+  return `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; connect-src 'self'${wsOrigin}; font-src 'self' data:; manifest-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+}
+
+function safeDecodeUriParam(raw) {
+  try {
+    return decodeURIComponent(String(raw ?? ""));
+  } catch {
+    return null;
+  }
+}
 
 function jsonResp(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -95,12 +117,12 @@ function jsonResp(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function withWebSecurityHeaders(resp, pathname = "") {
+function withWebSecurityHeaders(resp, pathname = "", host = "") {
   const headers = new Headers(resp.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS_BASE)) {
     headers.set(k, v);
   }
-  headers.set("Content-Security-Policy", WEB_CSP);
+  headers.set("Content-Security-Policy", buildWebCsp(host));
   const ct = (headers.get("Content-Type") || "").toLowerCase();
   if (pathname === "/sw.js") {
     headers.set("Content-Type", "application/javascript; charset=utf-8");
@@ -269,6 +291,13 @@ async function ensureQuotaTables(env) {
         `CREATE TABLE IF NOT EXISTS sync_replaced_overflows (
           hash TEXT PRIMARY KEY,
           replaced_at INTEGER NOT NULL
+        )`
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS sync_collab_tickets (
+          ticket TEXT PRIMARY KEY,
+          room_id TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
         )`
       ),
     ]);
@@ -543,7 +572,10 @@ async function runCloudAutoR2Gc(env, opts = {}) {
   }
   await ensureQuotaTables(env);
   const now = Date.now();
-  const graceMs = Number.isFinite(Number(opts.graceMs)) ? Number(opts.graceMs) : R2_AUTO_GC_GRACE_MS;
+  const parsedGrace = Number(opts.graceMs);
+  const graceMs = Number.isFinite(parsedGrace)
+    ? Math.max(R2_AUTO_GC_GRACE_MS, parsedGrace)
+    : R2_AUTO_GC_GRACE_MS;
 
   // Phase 1: Always reclaim explicitly replaced overflow blobs (safe even before full backfill!)
   const ovRes = await reclaimReplacedOverflows(env);
@@ -879,6 +911,24 @@ async function getQuotaSnapshot(env, projected = {}) {
     ),
   ];
 
+  let r2SnapshotsCount = 0;
+  let r2SnapshotsBytes = 0;
+  let r2AutoGc = null;
+  if (env.DB && env.ASSETS_BUCKET) {
+    try {
+      const [snapSumStr, cov] = await Promise.all([
+        getMeta(env, "r2_snapshots_summary"),
+        getAssetRefCoverageStatus(env),
+      ]);
+      if (snapSumStr) {
+        const parsed = JSON.parse(snapSumStr);
+        r2SnapshotsCount = Number(parsed?.count || 0);
+        r2SnapshotsBytes = Number(parsed?.bytes || 0);
+      }
+      r2AutoGc = cov;
+    } catch {}
+  }
+
   if (env.ASSETS_BUCKET) {
     metrics.push(
       makeMetric(
@@ -886,7 +936,7 @@ async function getQuotaSnapshot(env, projected = {}) {
         "R2 加密附件容量",
         "total",
         "bytes",
-        r2Bytes + (projected.r2_storage_bytes || 0),
+        r2Bytes + r2SnapshotsBytes + (projected.r2_storage_bytes || 0),
         FREE_LIMITS.r2_storage_bytes,
         policy.warn_pct,
         policy.stop_pct
@@ -918,24 +968,6 @@ async function getQuotaSnapshot(env, projected = {}) {
   const tripped = metrics.filter((m) => m.pct >= policy.stop_pct);
   const warned = metrics.filter((m) => m.pct >= policy.warn_pct && m.pct < policy.stop_pct);
   const stopLossActive = policy.hard_stop && tripped.length > 0;
-
-  let r2SnapshotsCount = 0;
-  let r2SnapshotsBytes = 0;
-  let r2AutoGc = null;
-  if (env.DB && env.ASSETS_BUCKET) {
-    try {
-      const [snapSumStr, cov] = await Promise.all([
-        getMeta(env, "r2_snapshots_summary"),
-        getAssetRefCoverageStatus(env),
-      ]);
-      if (snapSumStr) {
-        const parsed = JSON.parse(snapSumStr);
-        r2SnapshotsCount = Number(parsed?.count || 0);
-        r2SnapshotsBytes = Number(parsed?.bytes || 0);
-      }
-      r2AutoGc = cov;
-    } catch {}
-  }
 
   return {
     ok: true,
@@ -1073,7 +1105,7 @@ function derSigToP1363(der) {
 }
 
 async function getGuardKey(request) {
-  const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
+  const ip = (request.headers.get("CF-Connecting-IP") || "").trim() || "unknown";
   const h = await sha256Hex(`ip:${ip}`);
   return `ip_${h.slice(0, 24)}`;
 }
@@ -1082,7 +1114,7 @@ async function checkAuthLockout(request, env) {
   if (!env.DB) return null;
   const now = Date.now();
   const ipKey = await getGuardKey(request);
-  try {
+  const queryLockout = async () => {
     const { results } = await env.DB.prepare(
       "SELECT guard_key, fail_count, locked_until FROM sync_auth_guard WHERE guard_key IN (?1, 'global')"
     )
@@ -1099,43 +1131,69 @@ async function checkAuthLockout(request, env) {
         });
       }
     }
+    return null;
+  };
+  try {
+    return await queryLockout();
   } catch {
-    await ensureQuotaTables(env);
+    try {
+      await ensureQuotaTables(env);
+      return await queryLockout();
+    } catch {
+      return errorResp("Authentication guard temporarily unavailable", 503);
+    }
   }
-  return null;
+}
+
+async function bumpGuardBucket(env, key, maxFails, now) {
+  const windowResetCutoff = now - AUTH_LOCKOUT_MS;
+  const row = await env.DB.prepare(
+    `INSERT INTO sync_auth_guard (guard_key, fail_count, locked_until, updated_at)
+     VALUES (?1, 1, CASE WHEN 1 >= ?4 THEN ?2 + ?5 ELSE 0 END, ?2)
+     ON CONFLICT(guard_key) DO UPDATE SET
+       fail_count = CASE
+         WHEN sync_auth_guard.locked_until > ?2 THEN sync_auth_guard.fail_count + 1
+         WHEN sync_auth_guard.updated_at < ?3 THEN 1
+         ELSE sync_auth_guard.fail_count + 1
+       END,
+       locked_until = CASE
+         WHEN (
+           CASE
+             WHEN sync_auth_guard.locked_until > ?2 THEN sync_auth_guard.fail_count + 1
+             WHEN sync_auth_guard.updated_at < ?3 THEN 1
+             ELSE sync_auth_guard.fail_count + 1
+           END
+         ) >= ?4 THEN ?2 + ?5
+         ELSE 0
+       END,
+       updated_at = ?2
+     RETURNING fail_count, locked_until`
+  )
+    .bind(key, now, windowResetCutoff, maxFails, AUTH_LOCKOUT_MS)
+    .first();
+  const next = Number(row?.fail_count || 1);
+  const lockUntil = Number(row?.locked_until || 0);
+  return { fail_count: next, locked_until: lockUntil };
 }
 
 async function recordAuthFailure(request, env) {
-  if (!env.DB) return { remaining: AUTH_MAX_FAILS };
+  if (!env.DB) return { remaining: AUTH_MAX_FAILS, locked_until: 0 };
   const now = Date.now();
   const ipKey = await getGuardKey(request);
   try {
     await ensureQuotaTables(env);
-    const row = await env.DB.prepare(
-      "SELECT fail_count, locked_until FROM sync_auth_guard WHERE guard_key = ?1"
-    )
-      .bind(ipKey)
-      .first();
-    const prev = row && Number(row.locked_until || 0) <= now ? Number(row.fail_count || 0) : 0;
-    const next = prev + 1;
-    const lockUntil = next >= AUTH_MAX_FAILS ? now + AUTH_LOCKOUT_MS : 0;
-    await env.DB.prepare(
-      `INSERT INTO sync_auth_guard (guard_key, fail_count, locked_until, updated_at)
-       VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(guard_key) DO UPDATE SET
-         fail_count = excluded.fail_count,
-         locked_until = excluded.locked_until,
-         updated_at = excluded.updated_at`
-    )
-      .bind(ipKey, next, lockUntil, now)
-      .run();
+    const [ipRes, globalRes] = await Promise.all([
+      bumpGuardBucket(env, ipKey, AUTH_MAX_FAILS, now),
+      bumpGuardBucket(env, "global", AUTH_GLOBAL_MAX_FAILS, now),
+    ]);
+    const lockUntil = Math.max(ipRes.locked_until, globalRes.locked_until);
     return {
-      fail_count: next,
-      remaining: Math.max(0, AUTH_MAX_FAILS - next),
+      fail_count: ipRes.fail_count,
+      remaining: Math.max(0, AUTH_MAX_FAILS - ipRes.fail_count),
       locked_until: lockUntil,
     };
   } catch {
-    return { remaining: AUTH_MAX_FAILS };
+    return { remaining: 0, locked_until: now + 60_000 };
   }
 }
 
@@ -1143,15 +1201,45 @@ async function clearAuthFailure(request, env) {
   if (!env.DB) return;
   const ipKey = await getGuardKey(request);
   try {
-    await env.DB.prepare("DELETE FROM sync_auth_guard WHERE guard_key = ?1").bind(ipKey).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sync_auth_guard WHERE guard_key = ?1").bind(ipKey),
+      env.DB.prepare("DELETE FROM sync_auth_guard WHERE guard_key = 'global'"),
+    ]);
   } catch {}
 }
 
-async function requireAuth(request, env, trackFailures = false) {
-  if (trackFailures) {
-    const locked = await checkAuthLockout(request, env);
-    if (locked) return { ok: false, resp: locked };
+async function verifyBootstrapToken(request, env) {
+  const locked = await checkAuthLockout(request, env);
+  if (locked) return { ok: false, resp: locked };
+  const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
+  if (!expectedBootstrap || expectedBootstrap.length < 16) {
+    return {
+      ok: false,
+      resp: errorResp("Server BOOTSTRAP_TOKEN is not configured; refusing unprotected administrative access", 503),
+    };
   }
+  const supplied = (request.headers.get("X-Bootstrap-Token") || "").trim();
+  if (!supplied || !constantTimeEqual(expectedBootstrap, supplied)) {
+    const f = await recordAuthFailure(request, env);
+    if (f.locked_until > 0) {
+      return {
+        ok: false,
+        resp: errorResp("auth_locked", 429, {
+          message: "连续验证失败次数过多，已触发 15 分钟防爆破保护锁",
+          retry_after_sec: Math.ceil(AUTH_LOCKOUT_MS / 1000),
+          locked_until: f.locked_until,
+        }),
+      };
+    }
+    return { ok: false, resp: errorResp("Invalid bootstrap token", 403) };
+  }
+  await clearAuthFailure(request, env);
+  return { ok: true };
+}
+
+async function requireAuth(request, env, trackFailures = true) {
+  const locked = await checkAuthLockout(request, env);
+  if (locked) return { ok: false, resp: locked };
   const storedHash = await getMeta(env, "auth_proof_hash");
   if (!storedHash) {
     return { ok: false, resp: errorResp("Sync vault is not initialized yet", 409) };
@@ -1168,7 +1256,7 @@ async function requireAuth(request, env, trackFailures = false) {
         return {
           ok: false,
           resp: errorResp("auth_locked", 429, {
-            message: "连续 5 次主密码错误，已触发 15 分钟防爆破保护锁",
+            message: "连续 5 次验证失败，已触发 15 分钟防爆破保护锁",
             retry_after_sec: Math.ceil(AUTH_LOCKOUT_MS / 1000),
             locked_until: f.locked_until,
           }),
@@ -1184,9 +1272,7 @@ async function requireAuth(request, env, trackFailures = false) {
     }
     return { ok: false, resp: errorResp("Invalid sync credentials", 401) };
   }
-  if (trackFailures) {
-    await clearAuthFailure(request, env);
-  }
+  await clearAuthFailure(request, env);
   return { ok: true };
 }
 
@@ -1348,6 +1434,7 @@ function readMtlsInfo(request) {
       cn: "",
       subject_dn: "",
       sha1: "",
+      sha256: "",
       not_after: "",
     };
   }
@@ -1367,18 +1454,37 @@ function readMtlsInfo(request) {
     cn,
     subject_dn: subjectDn,
     sha1: String(t.certFingerprintSHA1 || "").trim().toLowerCase(),
+    sha256: String(t.certFingerprintSHA256 || "").trim().toLowerCase().replace(/:/g, ""),
     not_after: String(t.certNotAfter || "").trim(),
   };
 }
 
-async function lookupMtlsCert(env, serialNorm) {
-  if (!env.DB || !serialNorm) return null;
+async function lookupMtlsCert(env, mtls) {
+  if (!env.DB || !mtls) return null;
+  const serialNorm = String(mtls.serial || "").trim();
+  const sha256Norm = String(mtls.sha256 || "").trim().toLowerCase().replace(/:/g, "");
+  const rawHexAlt = (() => {
+    const cleaned = String(mtls.serial_raw || "").trim().replace(/^0x/i, "").replace(/[:\s-]/g, "");
+    if (!cleaned || !/^[0-9a-fA-F]+$/.test(cleaned)) return "";
+    try { return BigInt("0x" + cleaned).toString(16).toLowerCase(); } catch { return ""; }
+  })();
+  if (!serialNorm && !sha256Norm && !rawHexAlt) return null;
   await ensureMtlsTables(env);
   try {
-    const row = await env.DB.prepare(
-      "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs WHERE serial = ?1 LIMIT 1"
-    ).bind(serialNorm).first();
-    return row || null;
+    if (sha256Norm) {
+      const byFp = await env.DB.prepare(
+        "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs WHERE REPLACE(LOWER(fingerprint_sha256), ':', '') = ?1 LIMIT 1"
+      ).bind(sha256Norm).first();
+      if (byFp) return byFp;
+    }
+    const candidates = Array.from(new Set([serialNorm, rawHexAlt].filter(Boolean)));
+    for (const s of candidates) {
+      const row = await env.DB.prepare(
+        "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs WHERE serial = ?1 LIMIT 1"
+      ).bind(s).first();
+      if (row) return row;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -1403,7 +1509,12 @@ function renderMtlsBlockHtml(reason) {
 <div class="box"><div class="ico">🔒</div><h1>需要受信任的设备证书</h1><p>${escClaimHtml(reason)}</p></div>
 </body></html>`, {
     status: 403,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS_BASE },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": MTLS_PAGE_CSP,
+      ...SECURITY_HEADERS_BASE,
+    },
   });
 }
 
@@ -1458,27 +1569,22 @@ function renderMtlsClaimPage({ token, label, expiresAt, errorMsg, expired }) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
+      "Content-Security-Policy": MTLS_PAGE_CSP,
       ...SECURITY_HEADERS_BASE,
     },
   });
 }
 
 async function enforceMtlsGate(request, env, pathname) {
-  // Always allow one-time certificate claim flow & authenticated strict-mode escape hatch
-  if (
-    pathname.startsWith("/mtls/claim/") ||
-    pathname.startsWith("/api/mtls/claim/") ||
-    (pathname === "/api/mtls/policy" && request.method === "PUT")
-  ) {
-    return null;
-  }
   if (!env.DB) return null;
 
   const mtls = readMtlsInfo(request);
-  const certRow = mtls.serial ? await lookupMtlsCert(env, mtls.serial) : null;
+  const certRow = mtls.presented ? await lookupMtlsCert(env, mtls) : null;
   const revokedInDb = Boolean(certRow && Number(certRow.revoked) === 1);
+  const now = Date.now();
+  const expiredInDb = Boolean(certRow && Number(certRow.expires_at || 0) > 0 && Number(certRow.expires_at) <= now);
 
-  // Always block explicitly revoked certificates even in compatible observation mode
+  // ALWAYS block explicitly revoked certificates first (even on exempted claim/policy routes)
   if (mtls.presented && (mtls.revoked || revokedInDb)) {
     if (pathname.startsWith("/api/")) {
       return errorResp("该设备客户端证书已被吊销，请重新签发", 403);
@@ -1486,29 +1592,40 @@ async function enforceMtlsGate(request, env, pathname) {
     return renderMtlsBlockHtml("当前设备的客户端证书已被桌面端吊销，无法继续访问。");
   }
 
+  // Allow one-time certificate claim flow (public PIN-protected download for newly issued devices)
+  if (pathname.startsWith("/mtls/claim/") || pathname.startsWith("/api/mtls/claim/")) {
+    return null;
+  }
+
   // Record verified mTLS handshake activity (throttled to 1 D1 write/min/cert) even on `/` or `/api/health`
-  if (mtls.presented && mtls.verified && !mtls.revoked && certRow) {
-    const now = Date.now();
+  if (mtls.presented && mtls.verified && !mtls.revoked && certRow && !expiredInDb) {
     if ((now - Number(certRow.last_seen_at || 0)) >= PRESENCE_WRITE_MIN_MS) {
-      const ip = (request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "").slice(0, 64);
+      const ip = (request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64);
       const ua = (request.headers.get("User-Agent") || "").trim().slice(0, 280);
       await env.DB.prepare(
         "UPDATE sync_mtls_certs SET last_seen_at = ?1, last_ip = ?2, last_ua = ?3 WHERE serial = ?4"
-      ).bind(now, ip, ua, mtls.serial).run().catch(() => {});
+      ).bind(now, ip, ua, certRow.serial).run().catch(() => {});
     }
   }
 
   const strictFlag = await getMeta(env, "mtls_strict");
   if (strictFlag !== "1") return null;
 
-  if (!mtls.presented || !mtls.verified) {
-    if (pathname.startsWith("/api/")) {
-      return errorResp("已开启 mTLS 严格门禁：当前客户端未携带有效双向证书", 403);
-    }
-    return renderMtlsBlockHtml("云端已开启 mTLS 严格门禁，仅允许安装了受信任客户端证书的设备访问。请在 Mac 桌面端签发二维码证书后扫码安装。");
+  // In strict mode, require a verified, allowlisted, non-revoked, non-expired client certificate in sync_mtls_certs
+  const hasTrustedCert = Boolean(mtls.presented && mtls.verified && certRow && !revokedInDb && !expiredInDb);
+  if (hasTrustedCert) return null;
+
+  // Emergency break-glass for PUT /api/mtls/policy ONLY when out-of-band BOOTSTRAP_TOKEN is also presented
+  if (pathname === "/api/mtls/policy" && request.method === "PUT") {
+    const bootCheck = await verifyBootstrapToken(request, env);
+    if (bootCheck.ok) return null;
+    return errorResp("已开启 mTLS 严格门禁：修改策略需要有效受信任客户端证书或应急 BOOTSTRAP_TOKEN", 403);
   }
 
-  return null;
+  if (pathname.startsWith("/api/")) {
+    return errorResp("已开启 mTLS 严格门禁：当前客户端未携带已授权的有效双向证书", 403);
+  }
+  return renderMtlsBlockHtml("云端已开启 mTLS 严格门禁，仅允许安装了受信任客户端证书的设备访问。请在 Mac 桌面端签发二维码证书后扫码安装。");
 }
 
 async function handleGetMtlsClaimPage(env, token) {
@@ -1537,13 +1654,25 @@ function timingSafeEqualHex(a, b) {
 
 async function handlePostMtlsClaimDownload(request, env, token) {
   await ensureMtlsTables(env);
+  const locked = await checkAuthLockout(request, env);
+  if (locked) {
+    return renderMtlsClaimPage({
+      token, label: "", expiresAt: 0, expired: true,
+      errorMsg: "当前 IP 尝试次数过多，请稍后再试。",
+    });
+  }
   const now = Date.now();
   await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE expires_at < ?1").bind(now).run().catch(() => {});
-  const row = await env.DB.prepare(
-    "SELECT token, serial, label, pin_hash, mobileconfig_b64, attempts, expires_at FROM sync_mtls_claims WHERE token = ?1 LIMIT 1"
-  ).bind(token).first();
 
-  if (!row || Number(row.expires_at) < now) {
+  // Atomically consume an attempt slot BEFORE verifying PIN to prevent concurrent brute-force TOCTOU races
+  const row = await env.DB.prepare(
+    `UPDATE sync_mtls_claims
+     SET attempts = attempts + 1
+     WHERE token = ?1 AND expires_at >= ?2 AND attempts < ?3
+     RETURNING token, serial, label, pin_hash, mobileconfig_b64, attempts, expires_at`
+  ).bind(token, now, MTLS_CLAIM_MAX_ATTEMPTS).first();
+
+  if (!row) {
     return renderMtlsClaimPage({ token, label: "", expiresAt: 0, expired: true });
   }
 
@@ -1560,32 +1689,36 @@ async function handlePostMtlsClaimDownload(request, env, token) {
 
   const candidateHash = await sha256Hex(`${token}:${pin}`);
   if (!pin || !timingSafeEqualHex(candidateHash, String(row.pin_hash || ""))) {
-    const nextAttempts = Number(row.attempts || 0) + 1;
-    if (nextAttempts >= MTLS_CLAIM_MAX_ATTEMPTS) {
-      await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE token = ?1").bind(token).run();
+    const usedAttempts = Number(row.attempts || MTLS_CLAIM_MAX_ATTEMPTS);
+    await recordAuthFailure(request, env);
+    if (usedAttempts >= MTLS_CLAIM_MAX_ATTEMPTS) {
+      await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE token = ?1").bind(token).run().catch(() => {});
       return renderMtlsClaimPage({
         token, label: row.label, expiresAt: 0, expired: true,
         errorMsg: "提取码连续错误次数过多，该领证链接已自动销毁，请在桌面端重新签发。",
       });
     }
-    await env.DB.prepare("UPDATE sync_mtls_claims SET attempts = ?1 WHERE token = ?2")
-      .bind(nextAttempts, token).run();
     return renderMtlsClaimPage({
       token, label: row.label, expiresAt: row.expires_at, expired: false,
-      errorMsg: `提取码不正确，还可重试 ${MTLS_CLAIM_MAX_ATTEMPTS - nextAttempts} 次`,
+      errorMsg: `提取码不正确，还可重试 ${MTLS_CLAIM_MAX_ATTEMPTS - usedAttempts} 次`,
     });
   }
 
-  // Burn immediately on first successful verification (1-time download!) & mark cert as claimed
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM sync_mtls_claims WHERE token = ?1").bind(token),
-    env.DB.prepare("UPDATE sync_mtls_certs SET claimed_at = ?1 WHERE serial = ?2").bind(now, row.serial),
-  ]);
+  // Atomically burn on first successful verification (prevents concurrent multi-download!)
+  const burned = await env.DB.prepare(
+    "DELETE FROM sync_mtls_claims WHERE token = ?1 RETURNING serial, label, mobileconfig_b64"
+  ).bind(token).first();
+  if (!burned) {
+    return renderMtlsClaimPage({ token, label: "", expiresAt: 0, expired: true });
+  }
+  await env.DB.prepare("UPDATE sync_mtls_certs SET claimed_at = ?1 WHERE serial = ?2")
+    .bind(now, burned.serial).run().catch(() => {});
+  await clearAuthFailure(request, env);
 
-  const binStr = atob(String(row.mobileconfig_b64 || ""));
+  const binStr = atob(String(burned.mobileconfig_b64 || ""));
   const bytes = new Uint8Array(binStr.length);
   for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-  const safeFile = String(row.label || "racoon-device").replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 40) || "racoon-device";
+  const safeFile = String(burned.label || "racoon-device").replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 40) || "racoon-device";
 
   return new Response(bytes, {
     status: 200,
@@ -1677,8 +1810,9 @@ async function handleRegisterMtlsCert(request, env) {
     const token = String(body.claim.token || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
     const pinHash = String(body.claim.pin_hash || "").trim().toLowerCase();
     const mcB64 = String(body.claim.mobileconfig_b64 || "").trim();
-    const claimExp = Number(body.claim.expires_at || (now + 180_000));
-    if (token.length >= 16 && pinHash.length === 64 && mcB64.length > 0 && mcB64.length < 200_000) {
+    const rawExp = Number(body.claim.expires_at || (now + 180_000));
+    const claimExp = Math.min(Math.max(now + 60_000, Number.isFinite(rawExp) ? rawExp : now + 180_000), now + MTLS_CLAIM_MAX_TTL_MS);
+    if (token.length >= 16 && /^[a-f0-9]{64}$/.test(pinHash) && mcB64.length > 0 && mcB64.length < 200_000) {
       await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE expires_at < ?1").bind(now).run().catch(() => {});
       await env.DB.prepare(
         `INSERT INTO sync_mtls_claims (token, serial, label, pin_hash, mobileconfig_b64, attempts, expires_at, created_at)
@@ -1896,20 +2030,30 @@ async function handlePostSyncStatus(request, env) {
 
 async function isHealthAuthorized(request, env) {
   if (!env.DB) return false;
+  const bearer = extractBearer(request);
+  const suppliedBootstrap = (request.headers.get("X-Bootstrap-Token") || "").trim();
+  if (!bearer && !suppliedBootstrap) return false;
+
+  const locked = await checkAuthLockout(request, env);
+  if (locked) return false;
+
   try {
     const storedHash = await getMeta(env, "auth_proof_hash");
-    if (storedHash) {
-      const bearer = extractBearer(request);
-      if (bearer) {
-        const h = await sha256Hex(bearer);
-        if (constantTimeEqual(storedHash, h)) return true;
+    if (storedHash && bearer) {
+      const h = await sha256Hex(bearer);
+      if (constantTimeEqual(storedHash, h)) {
+        await clearAuthFailure(request, env);
+        return true;
       }
     }
     const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
-    if (expectedBootstrap) {
-      const supplied = (request.headers.get("X-Bootstrap-Token") || "").trim();
-      if (supplied && constantTimeEqual(expectedBootstrap, supplied)) return true;
+    if (expectedBootstrap && expectedBootstrap.length >= 16 && suppliedBootstrap) {
+      if (constantTimeEqual(expectedBootstrap, suppliedBootstrap)) {
+        await clearAuthFailure(request, env);
+        return true;
+      }
     }
+    await recordAuthFailure(request, env);
   } catch {}
   return false;
 }
@@ -1982,6 +2126,9 @@ async function handleGetQuota(request, env) {
   if (initialized) {
     const auth = await requireAuth(request, env);
     if (!auth.ok) return auth.resp;
+  } else {
+    const boot = await verifyBootstrapToken(request, env);
+    if (!boot.ok) return boot.resp;
   }
   const snap = await getQuotaSnapshot(env);
   return jsonResp(snap);
@@ -1993,13 +2140,8 @@ async function handlePutQuota(request, env) {
     const auth = await requireAuth(request, env);
     if (!auth.ok) return auth.resp;
   } else {
-    const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
-    if (expectedBootstrap) {
-      const supplied = (request.headers.get("X-Bootstrap-Token") || "").trim();
-      if (!constantTimeEqual(expectedBootstrap, supplied)) {
-        return errorResp("Invalid bootstrap token", 403);
-      }
-    }
+    const boot = await verifyBootstrapToken(request, env);
+    if (!boot.ok) return boot.resp;
   }
 
   let body;
@@ -2103,6 +2245,9 @@ async function issueWebAuthnChallenge(env, purpose) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sync_webauthn_challenges WHERE expires_at < ?1").bind(now),
     env.DB.prepare(
+      "DELETE FROM sync_webauthn_challenges WHERE challenge_b64u NOT IN (SELECT challenge_b64u FROM sync_webauthn_challenges ORDER BY expires_at DESC LIMIT 63)"
+    ),
+    env.DB.prepare(
       "INSERT INTO sync_webauthn_challenges (challenge_b64u, purpose, expires_at) VALUES (?1, ?2, ?3)"
     ).bind(ch, purpose, now + WEBAUTHN_CHALLENGE_TTL_MS),
   ]);
@@ -2112,16 +2257,13 @@ async function issueWebAuthnChallenge(env, purpose) {
 async function consumeWebAuthnChallenge(env, challengeB64u, expectedPurpose) {
   if (!challengeB64u) return false;
   const now = Date.now();
+  // Atomic single-statement DELETE ... RETURNING prevents concurrent TOCTOU challenge replay
   const row = await env.DB.prepare(
-    "SELECT purpose, expires_at FROM sync_webauthn_challenges WHERE challenge_b64u = ?1"
+    "DELETE FROM sync_webauthn_challenges WHERE challenge_b64u = ?1 AND purpose = ?2 AND expires_at >= ?3 RETURNING challenge_b64u"
   )
-    .bind(challengeB64u)
+    .bind(challengeB64u, expectedPurpose, now)
     .first();
-  if (!row) return false;
-  await env.DB.prepare("DELETE FROM sync_webauthn_challenges WHERE challenge_b64u = ?1")
-    .bind(challengeB64u)
-    .run();
-  return row.purpose === expectedPurpose && Number(row.expires_at || 0) >= now;
+  return Boolean(row && row.challenge_b64u);
 }
 
 async function handleListPasskeys(request, env) {
@@ -2157,7 +2299,7 @@ async function handlePasskeyRegisterOptions(request, env) {
   });
 }
 
-async function handlePasskeyRegisterVerify(request, env) {
+async function handlePasskeyRegisterVerify(request, env, reqUrl) {
   const auth = await requireAuth(request, env);
   if (!auth.ok) return auth.resp;
 
@@ -2167,13 +2309,79 @@ async function handlePasskeyRegisterVerify(request, env) {
   } catch {
     return errorResp("Invalid JSON body", 400);
   }
-  const { cred_id, label, spki_b64, prf_salt_b64, wrapped_secret_b64, challenge_b64u } = body || {};
-  if (!cred_id || !spki_b64 || !prf_salt_b64 || !wrapped_secret_b64 || !challenge_b64u) {
+  const {
+    cred_id,
+    label,
+    spki_b64,
+    prf_salt_b64,
+    wrapped_secret_b64,
+    challenge_b64u,
+    client_data_b64,
+    authenticator_data_b64,
+  } = body || {};
+  if (
+    !cred_id ||
+    !spki_b64 ||
+    !prf_salt_b64 ||
+    !wrapped_secret_b64 ||
+    !challenge_b64u ||
+    !client_data_b64 ||
+    !authenticator_data_b64
+  ) {
     return errorResp("Missing passkey registration fields", 400);
   }
+
+  let clientDataBytes, authDataBytes;
+  try {
+    clientDataBytes = b64ToBytes(client_data_b64);
+    authDataBytes = b64ToBytes(authenticator_data_b64);
+  } catch {
+    return errorResp("Malformed Base64 in passkey registration", 400);
+  }
+
+  let clientData;
+  try {
+    clientData = JSON.parse(new TextDecoder().decode(clientDataBytes));
+  } catch {
+    return errorResp("Invalid clientDataJSON", 400);
+  }
+  if (clientData.type !== "webauthn.create") {
+    return errorResp("Invalid WebAuthn registration ceremony type", 400);
+  }
+  if (reqUrl && clientData.origin !== reqUrl.origin) {
+    return errorResp("WebAuthn registration origin mismatch", 400);
+  }
+  if (String(clientData.challenge || "") !== String(challenge_b64u)) {
+    return errorResp("WebAuthn registration challenge mismatch", 400);
+  }
+
+  // Verify authenticatorData rpIdHash + UP/UV flags
+  if (authDataBytes.length < 37) {
+    return errorResp("Invalid authenticatorData length", 400);
+  }
+  if (reqUrl) {
+    const expectedRpHash = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(reqUrl.hostname))
+    );
+    let rpDiff = 0;
+    for (let i = 0; i < 32; i++) rpDiff |= authDataBytes[i] ^ expectedRpHash[i];
+    if (rpDiff !== 0) {
+      return errorResp("WebAuthn registration RP ID mismatch", 400);
+    }
+  }
+  const regFlags = authDataBytes[32];
+  if ((regFlags & 0x01) === 0 || (regFlags & 0x04) === 0) {
+    return errorResp("通行密钥注册未通过生物识别用户核验（UP/UV）", 400);
+  }
+
   const validChallenge = await consumeWebAuthnChallenge(env, String(challenge_b64u), "register");
   if (!validChallenge) {
     return errorResp("Passkey registration challenge expired or invalid", 400);
+  }
+
+  const expectedPrfSalt = await getOrCreateVaultPrfSalt(env);
+  if (!constantTimeEqual(String(prf_salt_b64), expectedPrfSalt)) {
+    return errorResp("Passkey PRF salt mismatch", 400);
   }
 
   // Validate SPKI is a genuine ECDSA P-256 public key before storing
@@ -2186,18 +2394,16 @@ async function handlePasskeyRegisterVerify(request, env) {
 
   const now = Date.now();
   const cleanLabel = String(label || "生物识别设备").slice(0, 64);
-  await env.DB.prepare(
-    `INSERT INTO sync_passkeys (cred_id, label, public_key_spki_b64, prf_salt_b64, wrapped_secret_b64, sign_count, created_at, last_used_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
-     ON CONFLICT(cred_id) DO UPDATE SET
-       label = excluded.label,
-       public_key_spki_b64 = excluded.public_key_spki_b64,
-       prf_salt_b64 = excluded.prf_salt_b64,
-       wrapped_secret_b64 = excluded.wrapped_secret_b64,
-       last_used_at = excluded.last_used_at`
-  )
-    .bind(String(cred_id), cleanLabel, String(spki_b64), String(prf_salt_b64), String(wrapped_secret_b64), now)
-    .run();
+  try {
+    await env.DB.prepare(
+      `INSERT INTO sync_passkeys (cred_id, label, public_key_spki_b64, prf_salt_b64, wrapped_secret_b64, sign_count, created_at, last_used_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)`
+    )
+      .bind(String(cred_id), cleanLabel, String(spki_b64), expectedPrfSalt, String(wrapped_secret_b64), now)
+      .run();
+  } catch {
+    return errorResp("该通行密钥已存在，请先撤销旧密钥再重新绑定", 409);
+  }
 
   return jsonResp({ ok: true, cred_id: String(cred_id), label: cleanLabel });
 }
@@ -2205,6 +2411,8 @@ async function handlePasskeyRegisterVerify(request, env) {
 async function handlePasskeyAuthOptions(request, env) {
   const locked = await checkAuthLockout(request, env);
   if (locked) return locked;
+  const blocked = await enforceQuotaStopLoss(env, { worker_requests: 1, d1_rows_written: 2 });
+  if (blocked) return blocked;
   await ensureQuotaTables(env);
   const [pkRes, metaSalt] = await Promise.all([
     env.DB.prepare("SELECT cred_id, prf_salt_b64 FROM sync_passkeys").all(),
@@ -2336,13 +2544,18 @@ async function handlePasskeyAuthVerify(request, env, reqUrl) {
     return errorResp("通行密钥签名校验失败", 401);
   }
 
-  await clearAuthFailure(request, env);
   const newSignCount =
     ((authDataBytes[33] << 24) | (authDataBytes[34] << 16) | (authDataBytes[35] << 8) | authDataBytes[36]) >>> 0;
+  const storedSignCount = Number(pk.sign_count || 0);
+  if (storedSignCount > 0 && newSignCount > 0 && newSignCount <= storedSignCount) {
+    await recordAuthFailure(request, env);
+    return errorResp("检测到疑似克隆通行密钥（计数器异常），已拒绝登录", 401);
+  }
+  await clearAuthFailure(request, env);
   await env.DB.prepare(
     "UPDATE sync_passkeys SET last_used_at = ?1, sign_count = ?2 WHERE cred_id = ?3"
   )
-    .bind(Date.now(), newSignCount, pk.cred_id)
+    .bind(Date.now(), Math.max(storedSignCount, newSignCount), pk.cred_id)
     .run();
 
   const revStr = await getMeta(env, "latest_rev");
@@ -2369,13 +2582,8 @@ async function handlePostBootstrap(request, env) {
     const auth = await requireAuth(request, env);
     if (!auth.ok) return auth.resp;
   } else {
-    const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
-    if (expectedBootstrap) {
-      const supplied = (request.headers.get("X-Bootstrap-Token") || "").trim();
-      if (!constantTimeEqual(expectedBootstrap, supplied)) {
-        return errorResp("Invalid bootstrap token", 403);
-      }
-    }
+    const boot = await verifyBootstrapToken(request, env);
+    if (!boot.ok) return boot.resp;
   }
 
   const { auth_proof, kdf, kdf_params, salt_b64, wrapped_dek_b64 } = body || {};
@@ -2384,6 +2592,23 @@ async function handlePostBootstrap(request, env) {
   }
   if (!salt_b64 || !wrapped_dek_b64) {
     return errorResp("Missing salt_b64 or wrapped_dek_b64", 400);
+  }
+  const kdfName = String(kdf || "pbkdf2-sha256");
+  if (kdfName !== "pbkdf2-sha256") {
+    return errorResp("Unsupported KDF algorithm", 400);
+  }
+  const iterations = Number(kdf_params?.iterations ?? MIN_PBKDF2_ITERS);
+  if (!Number.isInteger(iterations) || iterations < MIN_PBKDF2_ITERS || iterations > MAX_PBKDF2_ITERS) {
+    return errorResp(`Invalid KDF iterations (must be ${MIN_PBKDF2_ITERS}–${MAX_PBKDF2_ITERS})`, 400);
+  }
+  let saltBytes;
+  try {
+    saltBytes = b64ToBytes(salt_b64);
+  } catch {
+    return errorResp("Malformed salt_b64", 400);
+  }
+  if (saltBytes.length < 16 || saltBytes.length > 64) {
+    return errorResp("Invalid salt length (must be 16–64 bytes)", 400);
   }
 
   const now = Date.now();
@@ -2406,8 +2631,8 @@ async function handlePostBootstrap(request, env) {
        updated_at = excluded.updated_at`
   )
     .bind(
-      String(kdf || "pbkdf2-sha256"),
-      JSON.stringify(kdf_params || { iterations: 600000 }),
+      kdfName,
+      JSON.stringify({ iterations }),
       String(salt_b64),
       String(wrapped_dek_b64),
       now
@@ -3417,6 +3642,8 @@ async function handleGcAssets(request, env) {
   if (!env.ASSETS_BUCKET) {
     return errorResp("R2 storage is not enabled on this deployment", 501);
   }
+  const blocked = await enforceQuotaStopLoss(env, { worker_requests: 1 });
+  if (blocked) return blocked;
   let body;
   try {
     body = await request.json();
@@ -3501,18 +3728,29 @@ async function handleSyncAssetRefs(request, env) {
   }
   const now = Date.now();
   const normalized = [];
+  let totalRefsInBatch = 0;
   for (const e of rawEntries) {
     const entityType = String(e?.entity_type || "");
     const entityId = String(e?.entity_id || "");
     if (!ASSET_REF_ENTITY_TYPES.has(entityType) || !entityId || entityId.length > 256) continue;
+    const refs = normalizeAssetRefList(e?.asset_refs) || [];
+    totalRefsInBatch += refs.length;
+    if (totalRefsInBatch > 20_000) {
+      return errorResp("Too many total asset_refs in single batch (max 20000)", 400);
+    }
     normalized.push({
       entityType,
       entityId,
       deleted: Boolean(e?.deleted),
-      assetRefs: normalizeAssetRefList(e?.asset_refs) || [],
+      assetRefs: refs,
       replacedOverflowHash: normalizeAssetHash(e?.replaced_overflow_hash),
     });
   }
+  const blocked = await enforceQuotaStopLoss(env, {
+    worker_requests: 1,
+    d1_rows_written: normalized.length * 2 + totalRefsInBatch,
+  });
+  if (blocked) return blocked;
   const res = await applyEntityAssetRefsBatch(env, normalized, now);
   if (res.replacedCandidates.length > 0) {
     try {
@@ -3565,35 +3803,81 @@ function toUint8(val) {
   return null;
 }
 
-async function requireCollabAuth(request, env, url) {
-  const storedHash = await getMeta(env, "auth_proof_hash");
-  if (!storedHash) {
-    return { ok: false, resp: errorResp("Sync vault is not initialized yet", 409) };
+async function handleIssueCollabTicket(request, env) {
+  const auth = await requireAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  if (!env.COLLAB_ROOM) {
+    return errorResp("实时协同 Durable Object 尚未启用，请重新一键升级部署 Worker", 501);
   }
-  const bearer = extractBearer(request) || String(url.searchParams.get("auth") || "").trim();
-  if (!bearer) {
-    return { ok: false, resp: errorResp("Missing collab authorization token", 401) };
+  const blocked = await enforceQuotaStopLoss(env, { worker_requests: 1, d1_rows_written: 2 });
+  if (blocked) return blocked;
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body", 400);
   }
-  const presentedHash = await sha256Hex(bearer);
-  if (!constantTimeEqual(storedHash, presentedHash)) {
-    return { ok: false, resp: errorResp("Invalid collab credentials", 401) };
+  const roomId = String(body?.room_id || "").trim();
+  if (!/^[a-z0-9_-]{1,32}:[a-zA-Z0-9._-]{1,128}$/.test(roomId)) {
+    return errorResp("Invalid collab room id", 400);
   }
-  return { ok: true };
+  await ensureQuotaTables(env);
+  const now = Date.now();
+  const ticket = randomB64Url(32);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sync_collab_tickets WHERE expires_at < ?1").bind(now),
+    env.DB.prepare(
+      "INSERT INTO sync_collab_tickets (ticket, room_id, expires_at) VALUES (?1, ?2, ?3)"
+    ).bind(ticket, roomId, now + COLLAB_TICKET_TTL_MS),
+  ]);
+  return jsonResp({ ok: true, ticket, expires_in_ms: COLLAB_TICKET_TTL_MS });
+}
+
+async function requireCollabAuth(request, env, url, roomId) {
+  const locked = await checkAuthLockout(request, env);
+  if (locked) return { ok: false, resp: locked };
+
+  // 1. Preferred browser path: short-lived single-use ticket (?ticket=...) bound to roomId
+  const ticket = String(url.searchParams.get("ticket") || "").trim();
+  if (ticket) {
+    await ensureQuotaTables(env);
+    const now = Date.now();
+    const row = await env.DB.prepare(
+      "DELETE FROM sync_collab_tickets WHERE ticket = ?1 AND room_id = ?2 AND expires_at >= ?3 RETURNING ticket"
+    )
+      .bind(ticket, roomId, now)
+      .first();
+    if (!row || !row.ticket) {
+      await recordAuthFailure(request, env);
+      return { ok: false, resp: errorResp("Invalid or expired collab ticket", 401) };
+    }
+    await clearAuthFailure(request, env);
+    return { ok: true };
+  }
+
+  // 2. Desktop native client path: Authorization: Bearer <auth_proof> header (NEVER URL ?auth=)
+  return await requireAuth(request, env, true);
 }
 
 async function handleCollabRoomUpgrade(request, env, url, rawRoomId) {
-  const auth = await requireCollabAuth(request, env, url);
+  const decodedRoom = safeDecodeUriParam(rawRoomId);
+  if (decodedRoom === null) {
+    return errorResp("Malformed collab room id", 400);
+  }
+  const roomId = decodedRoom.trim();
+  if (!/^[a-z0-9_-]{1,32}:[a-zA-Z0-9._-]{1,128}$/.test(roomId)) {
+    return errorResp("Invalid collab room id", 400);
+  }
+  const auth = await requireCollabAuth(request, env, url, roomId);
   if (!auth.ok) return auth.resp;
   if (!env.COLLAB_ROOM) {
     return errorResp("实时协同 Durable Object 尚未启用，请重新一键升级部署 Worker 至 v2.15.0", 501);
   }
+  const blocked = await enforceQuotaStopLoss(env, { worker_requests: 1 });
+  if (blocked) return blocked;
   const upgrade = (request.headers.get("Upgrade") || "").toLowerCase();
   if (upgrade !== "websocket") {
     return errorResp("Expected WebSocket upgrade", 426);
-  }
-  const roomId = decodeURIComponent(rawRoomId || "").trim();
-  if (!/^[a-z0-9_-]{1,32}:[a-zA-Z0-9._-]{1,128}$/.test(roomId)) {
-    return errorResp("Invalid collab room id", 400);
   }
   const rawPeer = String(url.searchParams.get("peer") || "").trim().replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64);
   const peerId = rawPeer || `peer-${randomB64Url(9)}`;
@@ -3601,9 +3885,15 @@ async function handleCollabRoomUpgrade(request, env, url, rawRoomId) {
   const internalUrl = new URL("https://collab-room.internal/ws");
   internalUrl.searchParams.set("room", roomId);
   internalUrl.searchParams.set("peer", peerId);
+  // Only forward safe WebSocket handshake headers — strip Authorization / Cookie / X-Bootstrap-Token
+  const safeHeaders = new Headers();
+  for (const hName of ["Upgrade", "Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol"]) {
+    const val = request.headers.get(hName);
+    if (val) safeHeaders.set(hName, val);
+  }
   const forwarded = new Request(internalUrl.toString(), {
     method: "GET",
-    headers: request.headers,
+    headers: safeHeaders,
   });
   return stub.fetch(forwarded);
 }
@@ -3656,6 +3946,9 @@ export class CollabRoom {
       return new Response("Expected WebSocket", { status: 426 });
     }
     this.ensureSql();
+    if (this.ctx.getWebSockets().length >= COLLAB_MAX_SOCKETS) {
+      return new Response("Too many concurrent sockets in collab room", { status: 429 });
+    }
     const u = new URL(request.url);
     const roomId = u.searchParams.get("room") || "";
     const peerId = u.searchParams.get("peer") || `peer-${Date.now()}`;
@@ -3667,32 +3960,42 @@ export class CollabRoom {
     // Cloudflare Hibernation API: zero idle GB-second cost while sockets wait for messages
     this.ctx.acceptWebSocket(server, [peerId]);
 
-    // Load latest encrypted snapshot + tail encrypted updates for instant catch-up
+    // Load latest encrypted snapshot + tail encrypted updates bounded safely under 1 MiB WS frame limit
     let snapshotB64 = null;
     let latestSeq = 0;
     const updatesB64 = [];
+    let helloBudget = COLLAB_MAX_HELLO_BYTES;
     try {
       const stateRows = this.ctx.storage.sql
         .exec("SELECT snapshot, snapshot_seq FROM collab_state WHERE id = 1")
         .toArray();
       if (stateRows.length > 0) {
         const snapBytes = toUint8(stateRows[0].snapshot);
-        if (snapBytes && snapBytes.byteLength > 0) {
-          snapshotB64 = bytesToB64(snapBytes);
+        if (snapBytes && snapBytes.byteLength >= COLLAB_MIN_ENCRYPTED_FRAME_BYTES) {
+          const b64 = bytesToB64(snapBytes);
+          if (b64.length <= helloBudget) {
+            snapshotB64 = b64;
+            helloBudget -= b64.length;
+          }
         }
         latestSeq = Number(stateRows[0].snapshot_seq || 0);
       }
       const updRows = this.ctx.storage.sql
-        .exec("SELECT seq, payload FROM collab_updates ORDER BY seq ASC LIMIT 500")
+        .exec("SELECT seq, payload FROM collab_updates ORDER BY seq DESC LIMIT 500")
         .toArray();
+      const selected = [];
       for (const r of updRows) {
-        const b = toUint8(r.payload);
-        if (b && b.byteLength > 0) {
-          updatesB64.push(bytesToB64(b));
-        }
         const s = Number(r.seq || 0);
         if (s > latestSeq) latestSeq = s;
+        const b = toUint8(r.payload);
+        if (!b || b.byteLength < COLLAB_MIN_ENCRYPTED_FRAME_BYTES) continue;
+        const b64Len = Math.ceil(b.byteLength / 3) * 4 + 4;
+        if (b64Len > helloBudget) break;
+        helloBudget -= b64Len;
+        selected.push(bytesToB64(b));
       }
+      selected.reverse();
+      updatesB64.push(...selected);
     } catch {}
 
     const peerCount = this.ctx.getWebSockets().length;
@@ -3732,6 +4035,7 @@ export class CollabRoom {
     const now = Date.now();
 
     if (frameType === COLLAB_FRAME_DOC_UPDATE) {
+      if (bytes.byteLength < COLLAB_MIN_ENCRYPTED_FRAME_BYTES) return;
       let seq = 0;
       try {
         this.ctx.storage.sql.exec(
@@ -3763,6 +4067,8 @@ export class CollabRoom {
     }
 
     if (frameType === COLLAB_FRAME_DOC_SNAPSHOT) {
+      // Reject tiny/corrupted frames that could wipe valid history
+      if (bytes.byteLength < COLLAB_MIN_ENCRYPTED_FRAME_BYTES) return;
       let latestSeq = 0;
       try {
         const maxRows = this.ctx.storage.sql.exec("SELECT COALESCE(MAX(seq), 0) AS m FROM collab_updates").toArray();
@@ -3779,8 +4085,14 @@ export class CollabRoom {
           latestSeq,
           now
         );
+        // Preserve concurrent updates from the last 5 seconds so fast multi-peer edits aren't lost during compaction
+        const safeCutoff = now - 5000;
         if (latestSeq > 0) {
-          this.ctx.storage.sql.exec("DELETE FROM collab_updates WHERE seq <= ?", latestSeq);
+          this.ctx.storage.sql.exec(
+            "DELETE FROM collab_updates WHERE seq <= ? AND created_at < ?",
+            latestSeq,
+            safeCutoff
+          );
         }
       } catch {}
 
@@ -3822,11 +4134,17 @@ export class CollabRoom {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.DB && env.ASSETS_BUCKET) {
+    if (env.DB) {
       ctx.waitUntil(
         (async () => {
-          await createR2CloudSnapshot(env, "auto_daily", "每日定时密文快照");
-          await runCloudAutoR2Gc(env);
+          const now = Date.now();
+          await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          await env.DB.prepare("DELETE FROM sync_webauthn_challenges WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          await env.DB.prepare("DELETE FROM sync_collab_tickets WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          if (env.ASSETS_BUCKET) {
+            await createR2CloudSnapshot(env, "auto_daily", "每日定时密文快照");
+            await runCloudAutoR2Gc(env);
+          }
         })()
       );
     }
@@ -3836,22 +4154,26 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
 
+    // Enforce mTLS certificate revocation & optional strict gate on all protected routes FIRST
+    const mtlsBlocked = await enforceMtlsGate(request, env, pathname);
+    if (mtlsBlocked) return mtlsBlocked;
+
     // Public one-time mTLS certificate claim page (iOS Safari QR flow, PIN-protected)
     if (pathname.startsWith("/mtls/claim/") && request.method === "GET") {
       if (!env.DB) return errorResp("D1 database binding (DB) is missing", 500);
-      const token = decodeURIComponent(pathname.slice("/mtls/claim/".length)).replace(/[^a-zA-Z0-9_-]/g, "");
+      const rawTok = safeDecodeUriParam(pathname.slice("/mtls/claim/".length));
+      if (rawTok === null) return errorResp("Invalid claim token", 400);
+      const token = rawTok.replace(/[^a-zA-Z0-9_-]/g, "");
       return await handleGetMtlsClaimPage(env, token);
     }
-
-    // Enforce mTLS certificate revocation & optional strict gate on all protected routes
-    const mtlsBlocked = await enforceMtlsGate(request, env, pathname);
-    if (mtlsBlocked) return mtlsBlocked;
 
     if (pathname.startsWith("/api/")) {
       try {
         if (pathname.startsWith("/api/mtls/claim/") && request.method === "POST") {
           if (!env.DB) return errorResp("D1 database binding (DB) is missing", 500);
-          const token = decodeURIComponent(pathname.slice("/api/mtls/claim/".length)).replace(/[^a-zA-Z0-9_-]/g, "");
+          const rawTok = safeDecodeUriParam(pathname.slice("/api/mtls/claim/".length));
+          if (rawTok === null) return errorResp("Invalid claim token", 400);
+          const token = rawTok.replace(/[^a-zA-Z0-9_-]/g, "");
           return await handlePostMtlsClaimDownload(request, env, token);
         }
         if (pathname === "/api/health" && request.method === "GET") {
@@ -3891,14 +4213,15 @@ export default {
           return await handleListPasskeys(request, env);
         }
         if (pathname.startsWith("/api/passkeys/") && request.method === "DELETE") {
-          const credId = decodeURIComponent(pathname.slice("/api/passkeys/".length));
+          const credId = safeDecodeUriParam(pathname.slice("/api/passkeys/".length));
+          if (credId === null) return errorResp("Malformed cred_id", 400);
           return await handleDeletePasskey(request, env, credId);
         }
         if (pathname === "/api/passkey/register/options" && request.method === "POST") {
           return await handlePasskeyRegisterOptions(request, env);
         }
         if (pathname === "/api/passkey/register/verify" && request.method === "POST") {
-          return await handlePasskeyRegisterVerify(request, env);
+          return await handlePasskeyRegisterVerify(request, env, url);
         }
         if (pathname === "/api/passkey/auth/options" && request.method === "POST") {
           return await handlePasskeyAuthOptions(request, env);
@@ -3931,8 +4254,12 @@ export default {
           return await handleRestoreR2Snapshot(request, env);
         }
         if (pathname.startsWith("/api/snapshots/") && request.method === "DELETE") {
-          const snapId = decodeURIComponent(pathname.slice("/api/snapshots/".length));
+          const snapId = safeDecodeUriParam(pathname.slice("/api/snapshots/".length));
+          if (snapId === null) return errorResp("Malformed snapshot id", 400);
           return await handleDeleteR2Snapshot(request, env, snapId);
+        }
+        if (pathname === "/api/collab/ticket" && request.method === "POST") {
+          return await handleIssueCollabTicket(request, env);
         }
         if (pathname.startsWith("/api/collab/room/") && request.method === "GET") {
           const roomId = pathname.slice("/api/collab/room/".length);
@@ -3958,15 +4285,15 @@ export default {
           return await handleAsset(request, env, hash);
         }
         return errorResp("Not found", 404);
-      } catch (err) {
-        return errorResp(err instanceof Error ? err.message : "Internal error", 500);
+      } catch {
+        return errorResp("Internal server error", 500);
       }
     }
 
     // Serve Workers Static Assets (Online Web App SPA) with strict CSP & security headers
     if (env.ASSETS) {
       const resp = await env.ASSETS.fetch(request);
-      return withWebSecurityHeaders(resp, pathname);
+      return withWebSecurityHeaders(resp, pathname, url.host);
     }
     return new Response("Racoon Cloud Worker is running. Static web assets are not attached.", {
       status: 200,

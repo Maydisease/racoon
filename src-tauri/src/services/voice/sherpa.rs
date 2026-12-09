@@ -5,10 +5,14 @@
 //! Both share the same `libsherpa-onnx-c-api.dylib` (~8.7 MB), zero extra Cargo deps.
 
 use futures::StreamExt;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::ffi::{c_char, c_float, c_int, c_void, CStr, CString};
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -18,6 +22,12 @@ use std::time::{Duration, Instant};
 use crate::config::global_variable;
 
 pub const SHERPA_VERSION: &str = "v2.0.3";
+#[cfg(target_arch = "aarch64")]
+pub const SHERPA_RUNTIME_SHA256: &str =
+    "fb8854a17d2abd0704217da577a555a6b4b949f509f54f6e5386ded7c74b8818";
+#[cfg(not(target_arch = "aarch64"))]
+pub const SHERPA_RUNTIME_SHA256: &str =
+    "cd652ba19061af79af4c475681ae2a204e413f529d1e696c1d9517ac23214c07";
 #[cfg(target_arch = "aarch64")]
 pub const SHERPA_RUNTIME_URLS: &[&str] = &[
     "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts-lib.tar.bz2",
@@ -339,6 +349,7 @@ where
             url,
             &archive,
             1_000_000,
+            Some(SHERPA_RUNTIME_SHA256),
             cancel_flag,
             |done, total| {
                 let ratio = if total > 0 {
@@ -427,6 +438,7 @@ where
                     &url,
                     &part,
                     spec.min_bytes,
+                    None,
                     cancel_flag,
                     |done, _file_total| {
                         let agg_done = (base_done + done).min(grand_total);
@@ -607,6 +619,7 @@ async fn download_file_with_progress<F>(
     url: &str,
     dest: &Path,
     min_bytes: u64,
+    expected_sha256: Option<&str>,
     cancel_flag: &AtomicBool,
     mut on_chunk: F,
 ) -> Result<(), String>
@@ -625,6 +638,7 @@ where
     let mut file = fs::File::create(dest).map_err(|e| format!("创建临时文件失败: {}", e))?;
     let mut stream = resp.bytes_stream();
     let mut downloaded: u64 = 0;
+    let mut hasher = Sha256::new();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
 
     while let Some(chunk_res) = stream.next().await {
@@ -636,6 +650,7 @@ where
         let chunk = chunk_res.map_err(|e| format!("读取下载流失败: {}", e))?;
         file.write_all(&chunk)
             .map_err(|e| format!("写入文件失败: {}", e))?;
+        hasher.update(&chunk);
         downloaded += chunk.len() as u64;
         if last_emit.elapsed() >= Duration::from_millis(120) {
             last_emit = Instant::now();
@@ -650,14 +665,50 @@ where
             downloaded, min_bytes
         ));
     }
+    if let Some(exp) = expected_sha256 {
+        let actual = hex::encode(hasher.finalize());
+        if !actual.eq_ignore_ascii_case(exp.trim()) {
+            let _ = fs::remove_file(dest);
+            return Err("运行时压缩包 SHA-256 完整性校验失败，疑似镜像源返回异常文件".to_string());
+        }
+    }
     on_chunk(downloaded, total.max(downloaded));
     Ok(())
 }
 
+fn validate_tar_entries(archive: &Path) -> Result<(), String> {
+    let out = Command::new("/usr/bin/tar")
+        .arg("-tjf")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("检查压缩包目录失败: {}", e))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("读取压缩包目录失败: {}", stderr.trim()));
+    }
+    let listing = String::from_utf8_lossy(&out.stdout);
+    for raw_line in listing.lines() {
+        let entry = raw_line.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if entry.starts_with('/') || entry.contains('\0') {
+            return Err(format!("压缩包包含非法绝对路径条目: {}", entry));
+        }
+        for comp in Path::new(entry).components() {
+            if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
+                return Err(format!("压缩包包含越权路径条目: {}", entry));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn extract_tar_bz2(archive: &Path, dest: &Path) -> Result<(), String> {
+    validate_tar_entries(archive)?;
     let _ = fs::remove_dir_all(dest);
     fs::create_dir_all(dest).map_err(|e| format!("创建解压目录失败: {}", e))?;
-    let out = Command::new("tar")
+    let out = Command::new("/usr/bin/tar")
         .arg("-xjf")
         .arg(archive)
         .arg("-C")
@@ -673,27 +724,74 @@ fn extract_tar_bz2(archive: &Path, dest: &Path) -> Result<(), String> {
 
 fn copy_dylibs_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     let mut stack = vec![src.to_path_buf()];
+    let mut digests: HashMap<String, String> = HashMap::new();
     while let Some(cur) = stack.pop() {
         let Ok(entries) = fs::read_dir(&cur) else {
             continue;
         };
         for ent in entries.flatten() {
             let p = ent.path();
-            if p.is_dir() {
+            let Ok(meta) = fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
                 stack.push(p);
+                continue;
+            }
+            if !meta.is_file() {
                 continue;
             }
             let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
                 continue;
             };
-            if name.ends_with(".dylib") {
+            if name.ends_with(".dylib") && !name.contains('/') && !name.contains('\\') && name != "." && name != ".." {
                 if let Ok(bytes) = fs::read(&p) {
+                    let digest = hex::encode(Sha256::digest(&bytes));
                     let target = dst.join(name);
-                    fs::write(&target, bytes)
+                    fs::write(&target, &bytes)
                         .map_err(|e| format!("复制动态库 {} 失败: {}", name, e))?;
+                    #[cfg(unix)]
+                    let _ = fs::set_permissions(&target, fs::Permissions::from_mode(0o755));
+                    digests.insert(name.to_string(), digest);
                 }
             }
         }
+    }
+    if !digests.is_empty() {
+        let manifest_path = dst.join("runtime_digests.json");
+        if let Ok(json) = serde_json::to_string_pretty(&digests) {
+            let _ = fs::write(&manifest_path, json);
+            #[cfg(unix)]
+            let _ = fs::set_permissions(&manifest_path, fs::Permissions::from_mode(0o600));
+        }
+    }
+    Ok(())
+}
+
+fn verify_dylib_digest_if_pinned(ldir: &Path, dylib_path: &Path) -> Result<(), String> {
+    let manifest_path = ldir.join("runtime_digests.json");
+    if !manifest_path.is_file() {
+        return Ok(());
+    }
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("读取运行时校验清单失败: {}", e))?;
+    let map: HashMap<String, String> = serde_json::from_str(&raw)
+        .map_err(|e| format!("解析运行时校验清单失败: {}", e))?;
+    let name = dylib_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "无效动态库文件名".to_string())?;
+    let Some(expected) = map.get(name) else {
+        return Err(format!("动态库 {} 不在已校验清单内，拒绝加载", name));
+    };
+    let bytes = fs::read(dylib_path)
+        .map_err(|e| format!("读取动态库 {} 失败: {}", name, e))?;
+    let actual = hex::encode(Sha256::digest(&bytes));
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(format!("动态库 {} 完整性校验失败，请重新下载语音模型", name));
     }
     Ok(())
 }
@@ -1174,6 +1272,9 @@ fn get_or_load_api() -> Result<Arc<SherpaApi>, String> {
         .ok_or_else(|| "未找到 libonnxruntime.dylib，请先在「设置 → 语音便签」下载模型".to_string())?;
     let c_api_dylib = find_dylib(&ldir, "libsherpa-onnx-c-api")
         .ok_or_else(|| "未找到 libsherpa-onnx-c-api.dylib，请先在「设置 → 语音便签」下载模型".to_string())?;
+
+    verify_dylib_digest_if_pinned(&ldir, &ort_dylib)?;
+    verify_dylib_digest_if_pinned(&ldir, &c_api_dylib)?;
 
     unsafe {
         let c_ort = CString::new(ort_dylib.to_string_lossy().as_bytes())

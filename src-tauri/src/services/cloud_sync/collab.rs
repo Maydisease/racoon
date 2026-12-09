@@ -378,6 +378,10 @@ pub fn join_room(app: AppHandle, room_id_raw: String, peer_id: String) -> Result
     if !cfg.enabled || endpoint_base.is_empty() || !cfg.sync_initialized || auth_proof.is_empty() {
         return Err("云端同步未开启，无法开启实时协同".to_string());
     }
+    #[cfg(not(test))]
+    if !endpoint_base.starts_with("https://") {
+        return Err("实时协同必须使用 https:// 加密连接".to_string());
+    }
 
     // Stop any previous session for the same room before opening a fresh one
     leave_room(&room_id);

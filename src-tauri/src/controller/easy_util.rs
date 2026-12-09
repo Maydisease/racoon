@@ -98,22 +98,27 @@ pub async fn easy_util_for_random_id_ctrl(msg: String) -> String {
 
 #[tauri::command]
 pub fn easy_util_for_open_folder_ctl(msg: String) {
-    let payload = msg_unpack!(&msg, EasyUtilForOpenFolderReq).expect("解析失败");
+    let Ok(payload) = msg_unpack!(&msg, EasyUtilForOpenFolderReq) else {
+        return;
+    };
+    let Ok(canonical) = std::path::Path::new(payload.path.trim()).canonicalize() else {
+        return;
+    };
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .args(["/select,", &payload.path]) // The comma after select is not a typo
-            .spawn()
-            .unwrap();
+        let _ = Command::new("explorer")
+            .arg("/select,")
+            .arg(&canonical)
+            .spawn();
     }
 
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
-            .args(["-R", &payload.path])
-            .spawn()
-            .unwrap();
+        let _ = Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(&canonical)
+            .spawn();
     }
 }
 

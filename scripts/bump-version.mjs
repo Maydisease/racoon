@@ -27,6 +27,7 @@ replaceInFile('src-tauri/Cargo.toml', /(^\[package\][\s\S]*?^version\s*=\s*)"[^"
 replaceInFile('src-tauri/Cargo.lock', /(name = "raccon_v3"\nversion = )"[^"]+"/, `$1"${raw}"`);
 replaceInFile('cloud/worker.mjs', /const API_VERSION = "[^"]+";/, `const API_VERSION = "${raw}";`);
 replaceInFile('cloud/web-shell/app.js', /serverVersion:\s*'[^']+'/, `serverVersion: '${raw}'`);
+replaceInFile('cloud/web-shell/index.html', /\/app\.css\?v=[^"]+/, `/app.css?v=${raw}`);
 replaceInFile('cloud/web-shell/sw.js', /Service Worker \(v[^)]+\)/, `Service Worker (v${raw})`);
 replaceInFile('cloud/web-shell/sw.js', /const SHELL_CACHE = 'racoon-pwa-shell-v[^']+';/, `const SHELL_CACHE = 'racoon-pwa-shell-v${raw}';`);
 replaceInFile('src-tauri/src/services/cloud_sync/mod.rs', /pub const BUNDLED_CLOUD_VERSION: &str = "[^"]+";/, `pub const BUNDLED_CLOUD_VERSION: &str = "${raw}";`);

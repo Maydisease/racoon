@@ -1,25 +1,3 @@
-use std::fmt::Display;
-
-#[macro_export]
-macro_rules! create_insert_sql {
-    ($table:expr, $( $col:expr => $val:expr ),*) => {{
-        let mut columns = Vec::new();
-        let mut values = Vec::new();
-
-        $(
-            columns.push(String::from($col));
-            values.push(format!("'{}'", $val));
-        )*
-
-        format!(
-            "INSERT INTO {} ({}) VALUES ({});",
-            $table,
-            columns.join(", "),
-            values.join(", ")
-        )
-    }};
-}
-
 #[macro_export]
 macro_rules! msg_unpack {
     ($msg:expr, $ty:ty) => {{
@@ -89,24 +67,5 @@ macro_rules! msg_echo {
                 "data": null
             }).to_string())
         }
-    }};
-}
-
-
-#[macro_export]
-macro_rules! create_update_sql {
-    ($table:expr, $( $col:expr => $val:expr ),* , where $condition:expr) => {{
-        let mut parts = Vec::new();
-
-        $(
-            parts.push(format!("{} = '{}'", $col, $val));
-        )*
-
-        format!(
-            "UPDATE {} SET {} WHERE {};",
-            $table,
-            parts.join(", "),
-            $condition
-        )
     }};
 }

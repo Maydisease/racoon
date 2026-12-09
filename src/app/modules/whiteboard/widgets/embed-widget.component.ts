@@ -123,7 +123,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
             class="wb-emb-frame"
             [src]="safeEmbedUrl"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
-            allow="fullscreen; autoplay; clipboard-read; clipboard-write"
+            allow="fullscreen; autoplay"
             allowfullscreen
             referrerpolicy="no-referrer-when-downgrade"
           ></iframe>
@@ -901,6 +901,6 @@ export class EmbedWidgetComponent
     const raw = (this.data.url || '').trim();
     const resolved = resolveSmartEmbedUrl(raw);
     if (!resolved) return;
-    void shell.open(resolved.openUrl).catch(() => window.open(resolved.openUrl, '_blank'));
+    void shell.open(resolved.openUrl).catch(() => window.open(resolved.openUrl, '_blank', 'noopener,noreferrer'));
   }
 }

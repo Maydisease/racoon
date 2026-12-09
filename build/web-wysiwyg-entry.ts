@@ -1,5 +1,5 @@
 import { Editor, Extension } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   applyMultiHunkDiffToYText,
@@ -7,6 +7,9 @@ import {
   buildMdPmOffsetMap,
   clampCollabCaretTags,
   createRacoonTipTapExtensions,
+  EPHEMERAL_TRAILING_PARAGRAPH_META,
+  focusOrInsertEphemeralTrailingParagraph,
+  isSelectionInTrailingEmptyParagraph,
   lineColToMdOffset,
   markdownToPmJson,
   mdOffsetToLineCol,
@@ -15,7 +18,9 @@ import {
   pmJsonToMarkdown,
   PmJsonNode,
   pmPosToMdOffset,
+  revertEphemeralTrailingParagraphIfEmpty,
   threeWayMergeMarkdown,
+  trimTrailingEmptyParagraphs,
   WYSIWYG_COLLAB_KEY,
   WYSIWYG_REMOTE_PATCH_META,
   WysiwygPeerCursor,
@@ -267,6 +272,12 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     </button>
   `;
   stageEl.appendChild(mobileBarEl);
+
+  const trailingHintEl = document.createElement('div');
+  trailingHintEl.className = 'rc-ww-trailing-hint hidden';
+  trailingHintEl.textContent = '点击此处继续输入…';
+  stageEl.appendChild(trailingHintEl);
+
   hostEl.appendChild(stageEl);
 
   // Floating glass popovers mounted on document.body so they never clip inside scroll containers
@@ -328,6 +339,8 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   };
   const resolveBlockFromSelection = (ed: Editor) => resolveBlockAtPos(ed);
   let imageSelectionPinned = false;
+  let ephemeralTrailingActive = false;
+  let trailingRevealTimer: ReturnType<typeof setTimeout> | null = null;
   let lastFormatState: WebWysiwygFormatState | null = null;
   let isGutterHovered = false;
   let hoverRafId = 0;
@@ -1354,9 +1367,18 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
           if (editor.isDestroyed || pos < 0) return;
           const resolved = resolveBlockAtPos(editor, pos);
           if (!resolved) return;
-          imageSelectionPinned = true;
-          if (isMobileLayout() && editor.isFocused) {
-            editor.commands.blur();
+          if (isMobileLayout()) {
+            imageSelectionPinned = true;
+            if (editor.isFocused) {
+              editor.commands.blur();
+            }
+          } else {
+            try {
+              const { state, view } = editor;
+              const safePos = Math.max(0, Math.min(pos, state.doc.content.size - 1));
+              view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, safePos)));
+              view.focus();
+            } catch {}
           }
           activeBlock = resolved;
           renderActiveBlockOverlay();
@@ -1412,6 +1434,14 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
           closeConfirm();
           return true;
         }
+        if (event.key === 'Escape' && ephemeralTrailingActive && isSelectionInTrailingEmptyParagraph(editor)) {
+          event.preventDefault();
+          ephemeralTrailingActive = false;
+          revertEphemeralTrailingParagraphIfEmpty(editor);
+          editor.commands.blur();
+          syncTrailingHintVisibility();
+          return true;
+        }
         return false;
       },
       handlePaste: (_view, event) => {
@@ -1435,13 +1465,35 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     },
     onFocus: () => {
       imageSelectionPinned = false;
+      syncTrailingHintVisibility();
       emitFormatState();
       if (isMobileLayout()) {
         scheduleOverlaySync();
       }
       opts.onFocus?.();
     },
-    onBlur: () => {
+    onBlur: ({ event }) => {
+      const related = event?.relatedTarget as HTMLElement | null;
+      const keepForMenu = Boolean(related?.closest('.rc-ww-glass-menu, .rc-ww-mobile-bar, .rc-ww-gutter'));
+      if (!keepForMenu) {
+        clearTrailingReveal();
+        ephemeralTrailingActive = false;
+        const trimmed = trimTrailingEmptyParagraphs(editor);
+        if (trimmed) {
+          const cleanMd = pmJsonToMarkdown(editor.getJSON() as PmJsonNode);
+          if (cleanMd === loadedMarkdown && cleanMd === lastEmittedMarkdown) {
+            if (emitTimer) {
+              clearTimeout(emitTimer);
+              emitTimer = null;
+            }
+            dirty = false;
+          } else if (cleanMd !== lastEmittedMarkdown) {
+            dirty = true;
+            scheduleMarkdownEmit();
+          }
+        }
+      }
+      syncTrailingHintVisibility();
       scheduleCursorEmit('viewing');
       setTimeout(() => {
         if (!slashOpen && !blockMenuOpen && !confirmOpen && !imageSelectionPinned && isMobileLayout() && !editor.isFocused) {
@@ -1452,8 +1504,22 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     },
     onUpdate: ({ transaction }) => {
       if (hydrating || !transaction.docChanged || transaction.getMeta(WYSIWYG_REMOTE_PATCH_META)) return;
+      const ephemeralMeta = transaction.getMeta(EPHEMERAL_TRAILING_PARAGRAPH_META);
+      if (ephemeralMeta) {
+        if (ephemeralMeta === 'insert') {
+          ephemeralTrailingActive = true;
+        }
+        syncTrailingHintVisibility();
+        scheduleOverlaySync();
+        return;
+      }
+      if (ephemeralTrailingActive) {
+        ephemeralTrailingActive = false;
+      }
+      clearTrailingReveal();
       dirty = true;
       cachedMap = null;
+      syncTrailingHintVisibility();
       emitFormatState();
       updateSlashMenuFromSelection();
       scheduleOverlaySync();
@@ -1463,13 +1529,22 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       }
     },
     onSelectionUpdate: () => {
+      if (ephemeralTrailingActive && !isSelectionInTrailingEmptyParagraph(editor)) {
+        ephemeralTrailingActive = false;
+        revertEphemeralTrailingParagraphIfEmpty(editor);
+      }
       if (editor.isFocused) imageSelectionPinned = false;
+      syncTrailingHintVisibility();
       emitFormatState();
       updateSlashMenuFromSelection();
       scheduleOverlaySync();
+      const inEphemeralTail =
+        ephemeralTrailingActive && isSelectionInTrailingEmptyParagraph(editor);
       if (!hydrating && editor.isFocused) {
         opts.onCaretMove?.();
-        scheduleCursorEmit('viewing');
+        if (!inEphemeralTail) {
+          scheduleCursorEmit('viewing');
+        }
       }
     },
   });
@@ -1561,6 +1636,64 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     }
   };
 
+  const syncTrailingHintVisibility = () => {
+    if (editor.isDestroyed) {
+      trailingHintEl.classList.add('hidden');
+      return;
+    }
+    const doc = editor.state.doc;
+    const isBlankSinglePara =
+      doc.childCount === 1 &&
+      doc.firstChild?.type.name === 'paragraph' &&
+      doc.firstChild.content.size === 0;
+    const show = !editor.isFocused && !isBlankSinglePara;
+    trailingHintEl.classList.toggle('hidden', !show);
+  };
+
+  const clearTrailingReveal = () => {
+    if (trailingRevealTimer) {
+      clearTimeout(trailingRevealTimer);
+      trailingRevealTimer = null;
+    }
+    pmDom.classList.remove('is-trailing-reveal');
+  };
+
+  const triggerTrailingReveal = () => {
+    clearTrailingReveal();
+    void pmDom.offsetWidth;
+    pmDom.classList.add('is-trailing-reveal');
+    trailingRevealTimer = setTimeout(() => {
+      trailingRevealTimer = null;
+      pmDom.classList.remove('is-trailing-reveal');
+    }, 520);
+  };
+
+  const focusOrCreateTrailingLine = () => {
+    if (editor.isDestroyed) return;
+    clearActiveBlock();
+    const res = focusOrInsertEphemeralTrailingParagraph(editor);
+    if (res.focused && res.createdEphemeral) {
+      ephemeralTrailingActive = true;
+    }
+    if (res.focused) {
+      triggerTrailingReveal();
+    }
+    syncTrailingHintVisibility();
+  };
+
+  const onTrailingHintMouseDown = (ev: MouseEvent) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  const onTrailingHintClick = (ev: MouseEvent) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    focusOrCreateTrailingLine();
+  };
+
+  trailingHintEl.addEventListener('mousedown', onTrailingHintMouseDown);
+  trailingHintEl.addEventListener('click', onTrailingHintClick);
+
   pmDom.addEventListener('compositionstart', onCompStart);
   pmDom.addEventListener('compositionend', onCompEnd);
   pmDom.addEventListener('load', onMediaLoad, true);
@@ -1568,6 +1701,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   stageEl.addEventListener('mouseleave', onStageMouseLeave);
   hostEl.addEventListener('scroll', onHostScroll, { passive: true });
   window.addEventListener('mousedown', onWinMouseDownOutside, true);
+  syncTrailingHintVisibility();
 
   let resizeObs: ResizeObserver | null = null;
   let lastStageW = 0;
@@ -1604,6 +1738,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         lastEmittedMarkdown = normalized;
         latestCollabMarkdown = normalized;
         dirty = false;
+        ephemeralTrailingActive = false;
         editor.commands.setContent(markdownToPmJson(normalized), false);
         editor.view.dispatch(editor.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { clearAll: true }));
         if (latestPeers.length > 0) {
@@ -1611,6 +1746,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         } else {
           renderPeerBlockOverlays();
         }
+        syncTrailingHintVisibility();
         emitFormatState();
       } finally {
         hydrating = false;
@@ -1628,32 +1764,51 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         return false;
       }
 
-      let targetMd = normalized;
-      let needsPushMerged = false;
-      if (dirty) {
-        if (emitTimer) {
-          clearTimeout(emitTimer);
-          emitTimer = null;
-        }
-        const localMd = pmJsonToMarkdown(editor.getJSON() as PmJsonNode);
-        targetMd = threeWayMergeMarkdown(loadedMarkdown, localMd, normalized);
-        needsPushMerged = targetMd !== normalized;
-      }
+      const preserveEphemeralTail =
+        ephemeralTrailingActive &&
+        editor.isFocused &&
+        isSelectionInTrailingEmptyParagraph(editor);
 
       hydrating = true;
       try {
+        if (ephemeralTrailingActive) {
+          ephemeralTrailingActive = false;
+          trimTrailingEmptyParagraphs(editor);
+        }
+
+        let targetMd = normalized;
+        let needsPushMerged = false;
+        if (dirty) {
+          if (emitTimer) {
+            clearTimeout(emitTimer);
+            emitTimer = null;
+          }
+          const localMd = pmJsonToMarkdown(editor.getJSON() as PmJsonNode);
+          targetMd = threeWayMergeMarkdown(loadedMarkdown, localMd, normalized);
+          needsPushMerged = targetMd !== normalized;
+        }
+
         const res = applyRemoteMarkdownPatch(editor.view, targetMd);
         loadedMarkdown = targetMd;
         lastEmittedMarkdown = targetMd;
         latestCollabMarkdown = targetMd;
         dirty = false;
         cachedMap = null;
+
+        if (preserveEphemeralTail && !editor.isDestroyed && editor.isFocused) {
+          const restored = focusOrInsertEphemeralTrailingParagraph(editor);
+          if (restored.createdEphemeral) {
+            ephemeralTrailingActive = true;
+          }
+        }
+
         if (res.applied && res.insertedRanges.length > 0) {
           flashInserts(res.insertedRanges);
         }
         if (latestPeers.length > 0) {
           dispatchPeers(latestPeers, targetMd);
         }
+        syncTrailingHintVisibility();
         emitFormatState();
         scheduleOverlaySync();
         if (needsPushMerged) {
@@ -1733,6 +1888,10 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         clearTimeout(emitTimer);
         emitTimer = null;
       }
+      if (ephemeralTrailingActive) {
+        ephemeralTrailingActive = false;
+        revertEphemeralTrailingParagraphIfEmpty(editor);
+      }
       if (!dirty || editor.isDestroyed) return null;
       const md = pmJsonToMarkdown(editor.getJSON() as PmJsonNode);
       lastEmittedMarkdown = md;
@@ -1766,10 +1925,17 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
 
     insertImage(src: string, alt = 'image') {
       if (editor.isDestroyed || !src) return;
+      ephemeralTrailingActive = false;
       editor
         .chain()
         .focus()
-        .insertContent({ type: 'racoonImage', attrs: { src, alt: alt || 'image' } })
+        .insertContent([
+          {
+            type: 'paragraph',
+            content: [{ type: 'racoonImage', attrs: { src, alt: alt || 'image' } }],
+          },
+          { type: 'paragraph' },
+        ])
         .run();
     },
 
@@ -1866,6 +2032,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     },
 
     destroy() {
+      clearTrailingReveal();
       cancelOverlayAnims();
       if (emitTimer) clearTimeout(emitTimer);
       if (cursorTimer) clearTimeout(cursorTimer);
@@ -1874,6 +2041,8 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       if (peerSyncRafId) cancelAnimationFrame(peerSyncRafId);
       clearFlashTimers();
       resizeObs?.disconnect();
+      trailingHintEl.removeEventListener('mousedown', onTrailingHintMouseDown);
+      trailingHintEl.removeEventListener('click', onTrailingHintClick);
       pmDom.removeEventListener('compositionstart', onCompStart);
       pmDom.removeEventListener('compositionend', onCompEnd);
       pmDom.removeEventListener('load', onMediaLoad, true);

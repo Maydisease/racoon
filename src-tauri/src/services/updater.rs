@@ -1,6 +1,8 @@
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -77,6 +79,8 @@ pub struct ReleasePlatformEntry {
     #[serde(default)]
     pub size: u64,
     pub ed25519_sig: String,
+    #[serde(default)]
+    pub manifest_sig: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -165,9 +169,77 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
     }
 }
 
+pub fn validate_mirror_prefix(raw: &str) -> Result<String, String> {
+    let p = raw.trim();
+    if p.is_empty() {
+        return Ok(String::new());
+    }
+    let parsed = reqwest::Url::parse(p)
+        .map_err(|_| "镜像加速前缀格式无效，必须为合法的 https:// 地址".to_string())?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none() {
+        return Err("镜像加速前缀必须使用 https:// 加密地址".to_string());
+    }
+    Ok(p.to_string())
+}
+
+fn is_official_release_url(raw: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let host = u.host_str().unwrap_or("").to_ascii_lowercase();
+    let expected_prefix = format!("/{}/releases/", RELEASE_REPO.to_ascii_lowercase());
+    host == "github.com" && u.path().to_ascii_lowercase().starts_with(&expected_prefix)
+}
+
+fn canonical_manifest_payload(
+    version: &str,
+    platform: &str,
+    entry: &ReleasePlatformEntry,
+    release_url: &str,
+) -> String {
+    format!(
+        "racoon-manifest:v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        version.trim(),
+        platform.trim(),
+        entry.sha256.trim().to_ascii_lowercase(),
+        entry.size,
+        entry.url.trim(),
+        entry.dmg_url.as_deref().unwrap_or("").trim(),
+        release_url.trim(),
+    )
+}
+
+fn verify_manifest_entry(
+    manifest: &ReleaseManifest,
+    platform: &str,
+    entry: &ReleasePlatformEntry,
+) -> Result<(), String> {
+    if !is_official_release_url(&entry.url) {
+        return Err("更新清单中的下载地址不在官方发布仓库内，已拒绝".to_string());
+    }
+    if let Some(dmg) = entry.dmg_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if !is_official_release_url(dmg) {
+            return Err("更新清单中的 DMG 地址不在官方发布仓库内，已拒绝".to_string());
+        }
+    }
+    let rel_url = manifest.release_url.trim();
+    if !rel_url.is_empty() && !is_official_release_url(rel_url) {
+        return Err("更新清单中的发布页地址不在官方发布仓库内，已拒绝".to_string());
+    }
+    if let Some(msig) = entry.manifest_sig.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let payload = canonical_manifest_payload(&manifest.version, platform, entry, rel_url);
+        verify_ed25519_sig(payload.as_bytes(), msig)
+            .map_err(|_| "更新清单 Ed25519 签名校验未通过，疑似被篡改或重放".to_string())?;
+    }
+    Ok(())
+}
+
 pub fn apply_mirror_url(raw_url: &str, mirror_prefix: &str) -> String {
     let p = mirror_prefix.trim();
-    if p.is_empty() {
+    if p.is_empty() || !p.starts_with("https://") {
         return raw_url.to_string();
     }
     let normalized = if p.ends_with('/') {
@@ -214,8 +286,10 @@ pub fn load_config() -> UpdaterConfig {
 }
 
 pub fn save_config(cfg: &UpdaterConfig) -> Result<(), String> {
+    let mut clean = cfg.clone();
+    clean.mirror_prefix = validate_mirror_prefix(&cfg.mirror_prefix)?;
     let path = updater_config_path()?;
-    let val = serde_json::to_string_pretty(cfg).map_err(|e| format!("序列化更新配置失败: {e}"))?;
+    let val = serde_json::to_string_pretty(&clean).map_err(|e| format!("序列化更新配置失败: {e}"))?;
     fs::write(&path, val).map_err(|e| format!("保存更新配置失败: {e}"))?;
     Ok(())
 }
@@ -379,6 +453,7 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
         .platforms
         .get(&platform)
         .ok_or_else(|| format!("最新版本 v{} 暂未包含当前架构（{}）的安装包", manifest.version, platform))?;
+    verify_manifest_entry(&manifest, &platform, entry)?;
 
     let newer = is_newer_version(&manifest.version, &cur);
     let skipped = newer && !cfg.skipped_version.is_empty() && cfg.skipped_version == manifest.version;
@@ -432,9 +507,43 @@ fn find_extracted_app_bundle(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-fn shell_quote(path: &Path) -> String {
-    let s = path.to_string_lossy();
-    format!("'{}'", s.replace('\'', "'\\''"))
+fn read_plist_string(plist_path: &Path, key: &str) -> Option<String> {
+    let out = Command::new("/usr/libexec/PlistBuddy")
+        .args(["-c", &format!("Print :{key}")])
+        .arg(plist_path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
+fn validate_tar_gz_entries(archive: &Path) -> Result<(), String> {
+    let out = Command::new("/usr/bin/tar")
+        .arg("-tzf")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("检查更新压缩包目录失败: {e}"))?;
+    if !out.status.success() {
+        return Err("无法读取更新压缩包目录".to_string());
+    }
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let entry = line.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if entry.starts_with('/') || entry.contains('\0') {
+            return Err(format!("更新压缩包包含非法绝对路径: {entry}"));
+        }
+        for comp in Path::new(entry).components() {
+            if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
+                return Err(format!("更新压缩包包含越权路径: {entry}"));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
@@ -463,6 +572,7 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
         .platforms
         .get(platform)
         .ok_or_else(|| format!("最新版本不包含 {platform} 安装包"))?;
+    verify_manifest_entry(&manifest, platform, entry)?;
 
     if !is_newer_version(&manifest.version, current_version()) {
         return Err("当前已是最新版本，无需重复升级".to_string());
@@ -472,9 +582,17 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let stage_dir = std::env::temp_dir().join(format!("racoon-update-{now_ts}"));
+    let stage_id = uuid::Uuid::new_v4();
+    let stage_dir = std::env::temp_dir().join(format!("racoon-update-{stage_id}"));
     let archive_path = stage_dir.join("update.app.tar.gz");
     let extract_dir = stage_dir.join("extracted");
+    #[cfg(unix)]
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&stage_dir)
+        .map_err(|e| format!("创建临时升级目录失败: {e}"))?;
+    #[cfg(not(unix))]
+    fs::create_dir_all(&stage_dir).map_err(|e| format!("创建临时升级目录失败: {e}"))?;
     fs::create_dir_all(&extract_dir).map_err(|e| format!("创建临时升级目录失败: {e}"))?;
 
     // Stream download with live progress + incremental SHA-256 hashing
@@ -576,6 +694,10 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
             message: "签名验证通过，正在解压新版应用…".into(),
         },
     );
+    if let Err(err) = validate_tar_gz_entries(&archive_path) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(err);
+    }
     let tar_status = Command::new("/usr/bin/tar")
         .arg("-xzf")
         .arg(&archive_path)
@@ -595,6 +717,22 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
         let _ = fs::remove_dir_all(&stage_dir);
         "更新包中未找到有效的 .app 应用目录".to_string()
     })?;
+
+    // Verify extracted bundle identifier and short version match expected manifest (blocks historical downgrade replay)
+    let staged_plist = staged_app.join("Contents/Info.plist");
+    let bundle_id = read_plist_string(&staged_plist, "CFBundleIdentifier").unwrap_or_default();
+    if bundle_id != "com.medivh-racoon.dev" {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(format!("更新包 Bundle Identifier 异常（{bundle_id}），已中止安装"));
+    }
+    let staged_ver = read_plist_string(&staged_plist, "CFBundleShortVersionString").unwrap_or_default();
+    let expected_ver = manifest.version.trim().trim_start_matches(['v', 'V']);
+    if staged_ver.trim().trim_start_matches(['v', 'V']) != expected_ver || !is_newer_version(&staged_ver, current_version()) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(format!(
+            "更新包内部版本（{staged_ver}）与清单声明（{expected_ver}）不一致或存在降级风险，已中止安装"
+        ));
+    }
 
     // Verify target parent directory is writable before exiting
     let target_parent = target_app
@@ -633,25 +771,32 @@ pub async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
     let custom_data_dir = std::env::var("RACOON_DATA_DIR")
         .ok()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let open_cmd = match &custom_data_dir {
-        Some(dir) => format!(
-            "/usr/bin/open -n --env {} \"$TARGET\"",
-            shell_quote(Path::new(&format!("RACOON_DATA_DIR={dir}")))
-        ),
-        None => "/usr/bin/open -n \"$TARGET\"".to_string(),
-    };
-    let pid = std::process::id();
-    let script = format!(
-        r#"
-LOG="/tmp/racoon-update-last.log"
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
+    let log_path = app_db::app_dir()
+        .map(|d| {
+            let logs = d.join("logs");
+            #[cfg(unix)]
+            let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(&logs);
+            #[cfg(not(unix))]
+            let _ = fs::create_dir_all(&logs);
+            logs.join("updater.log")
+        })
+        .unwrap_or_else(|_| stage_dir.join("updater.log"));
+    let pid = std::process::id().to_string();
+
+    // 100% static shell script — all dynamic paths passed strictly as positional args ($1..$7)
+    const STATIC_SWAP_SCRIPT: &str = r#"
+PID="$1"
+TARGET="$2"
+STAGED="$3"
+BACKUP="$4"
+STAGE_ROOT="$5"
+LOG="$6"
+CUSTOM_DATA_DIR="$7"
+umask 077
 exec >"$LOG" 2>&1
-echo "[racoon-updater] start pid={pid} target={target}"
-PID={pid}
-TARGET={target}
-STAGED={staged}
-BACKUP={backup}
-STAGE_ROOT={stage_root}
+echo "[racoon-updater] start pid=$PID target=$TARGET"
 i=0
 while kill -0 "$PID" 2>/dev/null && [ $i -lt 150 ]; do
   sleep 0.1
@@ -665,29 +810,37 @@ if mv "$TARGET" "$BACKUP"; then
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" 2>/dev/null || true
     rm -rf "$BACKUP" "$STAGE_ROOT"
     echo "[racoon-updater] swapped successfully, relaunching..."
-    {open_cmd}
+    if [ -n "$CUSTOM_DATA_DIR" ]; then
+      /usr/bin/open -n --env "RACOON_DATA_DIR=$CUSTOM_DATA_DIR" "$TARGET"
+    else
+      /usr/bin/open -n "$TARGET"
+    fi
     echo "[racoon-updater] relaunch command exited $?"
   else
     echo "[racoon-updater] mv staged failed, rolling back"
-    mv "$BACKUP" "$TARGET" 2>/dev/null || true
+    if [ -d "$BACKUP" ]; then
+      rm -rf "$TARGET"
+      mv "$BACKUP" "$TARGET" 2>/dev/null || true
+    fi
     rm -rf "$STAGE_ROOT"
   fi
 else
   echo "[racoon-updater] mv target to backup failed"
   rm -rf "$STAGE_ROOT"
 fi
-"#,
-        pid = pid,
-        target = shell_quote(&target_app),
-        staged = shell_quote(&staged_app),
-        backup = shell_quote(&backup_app),
-        stage_root = shell_quote(&stage_dir),
-        open_cmd = open_cmd,
-    );
+"#;
 
     Command::new("/bin/sh")
         .arg("-c")
-        .arg(script)
+        .arg(STATIC_SWAP_SCRIPT)
+        .arg("--")
+        .arg(&pid)
+        .arg(&target_app)
+        .arg(&staged_app)
+        .arg(&backup_app)
+        .arg(&stage_dir)
+        .arg(&log_path)
+        .arg(&custom_data_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

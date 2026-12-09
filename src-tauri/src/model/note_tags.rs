@@ -5,7 +5,7 @@ use rusqlite::params;
 
 use serde::{Deserialize, Serialize};
 use crate::services::app_db;
-use crate::{create_insert_sql, utils};
+use crate::utils;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct NoteTagsItem {
@@ -49,15 +49,10 @@ pub fn add(note_hash: &str, tag: &str) -> u64 {
     let time = utils::date::create_timestamp();
     let hash_id = utils::random::get_random_id(None);
 
-    let sql = create_insert_sql!(
-        "note_tags",
-        "hash" => hash_id,
-        "note_hash" => note_hash,
-        "tag" => tag,
-        "create_time" => time
+    let _ = tx.execute(
+        "INSERT INTO note_tags (hash, note_hash, tag, create_time) VALUES (?1, ?2, ?3, ?4)",
+        params![hash_id, note_hash, tag, time as i64],
     );
-
-    let _ = tx.execute_batch(&sql);
     let insert_id = tx.last_insert_rowid() as u64;
     let _ = tx.commit();
     insert_id

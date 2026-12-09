@@ -10,7 +10,8 @@
 //!   to the cloud Worker.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -100,8 +101,10 @@ impl TempKeyDir {
         rand::thread_rng().fill_bytes(&mut rnd);
         let name = format!("racoon-mtls-{}", hex::encode(rnd));
         let path = std::env::temp_dir().join(name);
-        fs::create_dir_all(&path).map_err(|e| format!("创建临时密钥目录失败: {e}"))?;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o700));
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map_err(|e| format!("创建临时密钥目录失败: {e}"))?;
         Ok(Self(path))
     }
 
@@ -328,18 +331,29 @@ fn package_pkcs12(
     fs::write(&cert_path, cert_pem.as_bytes()).map_err(|e| format!("写入临时证书失败: {e}"))?;
 
     let bin = openssl_bin();
-    let pass_arg = format!("pass:{p12_pass}");
-    let out = Command::new(bin)
-        .stdin(Stdio::null())
+    let mut child = Command::new(bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .args(["pkcs12", "-export", "-inkey"])
         .arg(&key_path)
         .arg("-in")
         .arg(&cert_path)
         .args(["-name", &sanitize_cn(label), "-out"])
         .arg(&p12_path)
-        .args(["-passout", &pass_arg])
-        .output()
+        .args(["-passout", "stdin"])
+        .spawn()
         .map_err(|e| format!("调用 openssl 打包 PKCS#12 失败: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut line = Zeroizing::new(format!("{p12_pass}\n"));
+        stdin
+            .write_all(line.as_bytes())
+            .map_err(|e| format!("向 openssl 传入 PKCS#12 密码失败: {e}"))?;
+        line.clear();
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("等待 openssl 打包 PKCS#12 失败: {e}"))?;
     if !out.status.success() {
         return Err(format!(
             "openssl 打包 PKCS#12 失败: {}",
@@ -614,11 +628,20 @@ async fn issue_cf_client_cert(
     })
 }
 
-async fn worker_json(method: Method, path: &str, body: Option<Value>) -> Result<Value, String> {
+async fn worker_json_with_bootstrap(
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+    include_bootstrap: bool,
+) -> Result<Value, String> {
     let cfg = load_stored_config();
     let base = cfg.endpoint_url.trim().trim_end_matches('/');
     if base.is_empty() || !cfg.sync_initialized || cfg.sync_auth_proof_hex.is_empty() {
         return Err("请先完成云同步初始化并解锁主密码".to_string());
+    }
+    #[cfg(not(test))]
+    if !base.starts_with("https://") {
+        return Err("云端同步节点必须使用 https:// 加密连接".to_string());
     }
     let ident = desktop_client_identity();
     let client = build_cloud_http_client(15, &ident.user_agent)?;
@@ -626,6 +649,9 @@ async fn worker_json(method: Method, path: &str, body: Option<Value>) -> Result<
     let mut req = client
         .request(method, &url)
         .bearer_auth(&cfg.sync_auth_proof_hex);
+    if include_bootstrap && !cfg.bootstrap_token.trim().is_empty() {
+        req = req.header("X-Bootstrap-Token", cfg.bootstrap_token.trim());
+    }
     if let Some(b) = body {
         req = req.json(&b);
     }
@@ -643,12 +669,16 @@ async fn worker_json(method: Method, path: &str, body: Option<Value>) -> Result<
             .and_then(Value::as_str)
             .unwrap_or("");
         return Err(if msg.is_empty() {
-            format!("云端 Worker 返回 HTTP {}（请先将云端 Worker 更新部署至 v2.14.0）", status.as_u16())
+            format!("云端 Worker 返回 HTTP {}（请先将云端 Worker 更新部署至最新版）", status.as_u16())
         } else {
             msg.to_string()
         });
     }
     Ok(val)
+}
+
+async fn worker_json(method: Method, path: &str, body: Option<Value>) -> Result<Value, String> {
+    worker_json_with_bootstrap(method, path, body, false).await
 }
 
 pub async fn get_mtls_state() -> Result<CloudMtlsState, String> {
@@ -849,11 +879,17 @@ pub async fn revoke_cert(serial: String, cf_cert_id: String) -> Result<CloudMtls
 
     // 1. Revoke on Cloudflare Managed CA (best-effort if token available)
     if let Ok((token, zone_id, _host)) = resolve_zone_and_host().await {
-        if !cf_cert_id.trim().is_empty() {
+        let clean_cert_id = cf_cert_id.trim();
+        let valid_cert_id = !clean_cert_id.is_empty()
+            && clean_cert_id.len() <= 128
+            && clean_cert_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if valid_cert_id {
             let _ = cf_json(
                 &token,
                 Method::DELETE,
-                &format!("/zones/{zone_id}/client_certificates/{}", cf_cert_id.trim()),
+                &format!("/zones/{zone_id}/client_certificates/{clean_cert_id}"),
                 None,
             )
             .await;
@@ -903,10 +939,13 @@ pub async fn revoke_cert(serial: String, cf_cert_id: String) -> Result<CloudMtls
 }
 
 pub async fn set_strict_mode(strict_mode: bool) -> Result<CloudMtlsState, String> {
-    worker_json(
+    // Include out-of-band BOOTSTRAP_TOKEN when disabling strict mode as emergency break-glass
+    // in case the desktop client certificate was lost or revoked.
+    worker_json_with_bootstrap(
         Method::PUT,
         "/api/mtls/policy",
         Some(json!({ "strict_mode": strict_mode })),
+        !strict_mode,
     )
     .await?;
     get_mtls_state().await

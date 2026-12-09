@@ -47,14 +47,9 @@ pub async fn embeddings(input: String) -> Result<String, String> {
 
     match http_resp {
         Ok(resp) => {
-            let response: EmbeddingRes = serde_json::from_str(&resp.body).unwrap();
-
-            println!("{:#?}", response);
-
+            let _parsed = serde_json::from_str::<EmbeddingRes>(&resp.body);
             Ok(String::new())
         }
-        Err(resp) => {
-            Ok(String::new())
-        }
+        Err(_) => Ok(String::new()),
     }
 }

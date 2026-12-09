@@ -42,6 +42,12 @@ node --check cloud/web-shell/app.js
 node --check cloud/web-shell/sw.js
 echo "==> Modular web-shell AST scope guard"
 node tests/e2e/check-web-shell-scope.mjs
+echo "==> Sync & concurrency race-condition static invariants"
+node tests/e2e/test-sync-race-invariants.mjs
+echo "==> Sync & collab chaos / boundary / 100-op fuzz unit tests"
+node tests/e2e/test-sync-chaos-races.mjs
+echo "==> Note-switch & media pipeline anti-regression invariants"
+node tests/e2e/test-note-switch-invariants.mjs
 echo "==> Desktop whiteboard diff-based history & Yjs undo/redo unit tests"
 node tests/e2e/test_whiteboard_history_desktop.mjs
 
@@ -56,7 +62,8 @@ for suite in \
   tests/e2e/test_radial_wheel.py \
   tests/e2e/test_monaco_ios_paste.py \
   tests/e2e/test_ios_keyboard_layout.py \
-  tests/e2e/test_offline_first_sync.py; do
+  tests/e2e/test_offline_first_sync.py \
+  tests/e2e/test_mobile_sync_race_e2e.py; do
   echo "==> Running $suite"
   "$PY_BIN" "$suite"
 done

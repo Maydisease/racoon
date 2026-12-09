@@ -1708,7 +1708,7 @@ export class MapWidgetComponent
 
   openAmapConsole(): void {
     void shell.open('https://console.amap.com/dev/key/app').catch(() => {
-      window.open('https://console.amap.com/dev/key/app', '_blank');
+      window.open('https://console.amap.com/dev/key/app', '_blank', 'noopener,noreferrer');
     });
   }
 

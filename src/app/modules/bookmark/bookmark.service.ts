@@ -468,7 +468,12 @@ export class BookmarkService implements OnDestroy {
 
   async openItem(item: BookmarkItem): Promise<void> {
     try {
-      await shell.open(item.url);
+      const cleanUrl = (item.url || '').trim();
+      if (!/^https?:\/\//i.test(cleanUrl)) {
+        this.showToast('仅支持打开 http/https 链接', 'error');
+        return;
+      }
+      await shell.open(cleanUrl);
       const updated = await this.api.recordVisit(item.id);
       this.items = this.items.map(i => (i.id === item.id ? updated : i));
     } catch (err) {

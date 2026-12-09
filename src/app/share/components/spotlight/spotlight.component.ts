@@ -1094,7 +1094,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
         } else {
           if (hasTauriIpc()) {
             void this.bookmarkService.openItem(bm);
-          } else {
+          } else if (/^https?:\/\//i.test((bm.url || '').trim())) {
             window.open(bm.url, '_blank', 'noopener,noreferrer');
           }
         }

@@ -67,6 +67,28 @@
   }
 }
 
+/* 未聚焦时文档底部轻提示（像素级对齐空段落位置与字号：零边距偏移、透明无底色、低对比暗字、不可复制；仅点击该 div 才起新行） */
+.rc-trailing-hint {
+  display: block;
+  width: fit-content;
+  height: 29.12px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: rgba(139, 152, 173, .36);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-size: 14.5px;
+  line-height: 29.12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color .16s ease;
+
+  &:hover {
+    color: rgba(139, 152, 173, .56);
+  }
+}
+
 /* 与阅读模式 1:1 一致的文档头 */
 .doc-header {
   margin-bottom: 30px;
@@ -286,7 +308,7 @@
 
 ::ng-deep .wysiwyg-editor-host .ProseMirror {
   outline: none;
-  min-height: 240px;
+  min-height: 0;
   color: #D7DFEC;
   font-size: 16px;
   line-height: 1.82;
@@ -304,13 +326,34 @@
   }
 
   /* 聚焦状态下的任意空行与空标题轻引导提示（仅当前光标所在块） */
-  &.ProseMirror-focused > p.is-empty::before {
-    content: attr(data-placeholder);
-    float: left;
-    color: rgba(139, 152, 173, .52);
-    font-size: 14.5px;
-    pointer-events: none;
-    height: 0;
+  &.ProseMirror-focused > p.is-empty {
+    position: relative;
+
+    &::before {
+      content: attr(data-placeholder);
+      position: absolute;
+      left: 0;
+      top: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: rgba(139, 152, 173, .52);
+      font-size: 14.5px;
+      line-height: 29.12px;
+      pointer-events: none;
+    }
+  }
+
+  /* 点击底部轻提示切换到输入时：同位置文字渐显打字机展开动效 */
+  &.is-trailing-reveal.ProseMirror-focused > p.is-empty:last-child::before {
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0) 56%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 45%, rgba(0, 0, 0, 0) 56%);
+    -webkit-mask-size: 240% 100%;
+    mask-size: 240% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    animation: rcTrailingTypewriter .46s cubic-bezier(.22, 1, .36, 1) both;
   }
 
   &.ProseMirror-focused > h1.is-empty::before,
@@ -743,6 +786,7 @@
 
   /* Racoon Encrypted Image NodeView */
   .rc-pm-img-wrap {
+    position: relative;
     display: inline-block;
     max-width: 100%;
     font-size: 0;
@@ -757,6 +801,34 @@
       background: rgba(255, 255, 255, .05);
       border: 1px dashed rgba(255, 255, 255, .12);
     }
+
+    &:hover .rc-pm-img-zoom,
+    &.ProseMirror-selectednode .rc-pm-img-zoom {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    &.ProseMirror-selectednode .rc-pm-img {
+      box-shadow: 0 0 0 2px rgba(88, 166, 255, .75);
+    }
+
+    &.is-loading .rc-pm-img-zoom,
+    &.is-error .rc-pm-img-zoom {
+      display: none;
+    }
+
+    &.is-tiny .rc-pm-img-zoom {
+      top: 4px;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+
+      svg {
+        width: 12px;
+        height: 12px;
+      }
+    }
   }
 
   .rc-pm-img {
@@ -764,7 +836,47 @@
     max-width: 100%;
     height: auto;
     border-radius: 8px;
+    cursor: pointer;
+    transition: box-shadow .14s ease;
+  }
+
+  .rc-pm-img-zoom {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 6;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(15, 18, 26, .68);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    color: #F1F5F9;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: zoom-in;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .38);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .15s ease, transform .12s ease, background-color .14s ease, border-color .14s ease;
+
+    svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+
+    &:hover {
+      background: rgba(24, 30, 44, .92);
+      border-color: rgba(255, 255, 255, .36);
+    }
+
+    &:active {
+      transform: scale(.92);
+    }
   }
 
   .rc-pm-img-fallback {
@@ -970,6 +1082,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  animation: rcEmptyPlusIn .22s cubic-bezier(.22, 1, .36, 1) both;
   cursor: pointer;
   transition: background .12s ease, color .12s ease, border-color .12s ease, transform .12s ease;
 
@@ -1924,5 +2037,44 @@
     &.rc-pm-collab-flash-fade {
       background: transparent;
     }
+  }
+}
+
+@keyframes rcTrailingTypewriter {
+  0% {
+    opacity: 0;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  18% {
+    opacity: .72;
+  }
+  100% {
+    opacity: 1;
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes rcEmptyPlusIn {
+  from {
+    opacity: 0;
+    transform: scale(.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::ng-deep .wysiwyg-editor-host .ProseMirror.is-trailing-reveal.ProseMirror-focused > p.is-empty:last-child::before,
+  .rc-empty-line-add {
+    animation: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+    clip-path: none;
   }
 }

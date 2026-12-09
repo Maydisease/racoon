@@ -97,19 +97,97 @@ fn clip_chars(s: String, max_chars: usize) -> String {
     }
 }
 
-fn build_http_client(url_str: &str, timeout_secs: u64) -> Result<reqwest::Client, String> {
-    let is_local = url_str.starts_with("http://localhost")
-        || url_str.starts_with("http://127.0.0.1")
-        || url_str.starts_with("https://localhost")
-        || url_str.starts_with("https://127.0.0.1");
-    let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(timeout_secs))
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36");
-    if is_local {
-        builder = builder.no_proxy();
+fn is_blocked_bookmark_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.octets()[0] == 0
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                || v6
+                    .to_ipv4_mapped()
+                    .map(|v4| is_blocked_bookmark_ip(std::net::IpAddr::V4(v4)))
+                    .unwrap_or(false)
+        }
     }
-    builder
+}
+
+fn validate_bookmark_fetch_url(url: &reqwest::Url) -> Result<(), String> {
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err("仅支持 http/https 链接".to_string());
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "无效网址".to_string())?
+        .trim()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "metadata.google.internal"
+    {
+        return Err("拒绝抓取本机或云元数据地址".to_string());
+    }
+    if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
+        if is_blocked_bookmark_ip(ip) {
+            return Err("拒绝抓取本机环回或链路本地地址".to_string());
+        }
+    }
+    let port = url.port_or_known_default().unwrap_or(80);
+    if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)) {
+        for sa in addrs {
+            if is_blocked_bookmark_ip(sa.ip()) {
+                return Err("目标地址解析到受限环回或元数据 IP".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn bookmark_safe_redirect_policy(max_hops: usize) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() >= max_hops {
+            return attempt.error("重定向次数过多");
+        }
+        if let Err(msg) = validate_bookmark_fetch_url(attempt.url()) {
+            return attempt.error(msg);
+        }
+        attempt.follow()
+    })
+}
+
+async fn read_body_capped(mut resp: reqwest::Response, max_bytes: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(max_bytes.min(16 * 1024));
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        let remaining = max_bytes.saturating_sub(out.len());
+        if remaining == 0 {
+            break;
+        }
+        let take = chunk.len().min(remaining);
+        out.extend_from_slice(&chunk[..take]);
+        if out.len() >= max_bytes {
+            break;
+        }
+    }
+    Some(out)
+}
+
+fn build_http_client(url_str: &str, timeout_secs: u64) -> Result<reqwest::Client, String> {
+    let parsed = reqwest::Url::parse(url_str).map_err(|_| "无效的书签链接".to_string())?;
+    validate_bookmark_fetch_url(&parsed)?;
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(timeout_secs))
+        .redirect(bookmark_safe_redirect_policy(5))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
         .build()
         .map_err(|e| format!("初始化网络客户端失败: {}", e))
 }
@@ -198,8 +276,14 @@ fn compact_favicon_bytes(mime: &'static str, bytes: &[u8]) -> Option<(&'static s
 }
 
 async fn fetch_favicon_data_url(client: &reqwest::Client, icon_url: &str) -> String {
+    let Ok(parsed) = reqwest::Url::parse(icon_url) else {
+        return String::new();
+    };
+    if validate_bookmark_fetch_url(&parsed).is_err() {
+        return String::new();
+    }
     let Ok(resp) = client
-        .get(icon_url)
+        .get(parsed)
         .timeout(Duration::from_secs(4))
         .send()
         .await
@@ -215,10 +299,10 @@ async fn fetch_favicon_data_url(client: &reqwest::Client, icon_url: &str) -> Str
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let Ok(bytes) = resp.bytes().await else {
+    // Cap raw icon download to 128 KB + 1 byte while streaming to prevent OOM
+    let Some(bytes) = read_body_capped(resp, 128 * 1024 + 1).await else {
         return String::new();
     };
-    // Cap raw icon download to 128 KB before compacting
     if bytes.is_empty() || bytes.len() > 128 * 1024 {
         return String::new();
     }
@@ -232,8 +316,10 @@ async fn fetch_favicon_data_url(client: &reqwest::Client, icon_url: &str) -> Str
 }
 
 async fn extract_icon_url_from_page(client: &reqwest::Client, page_url: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(page_url).ok()?;
+    validate_bookmark_fetch_url(&parsed).ok()?;
     let resp = client
-        .get(page_url)
+        .get(parsed)
         .timeout(Duration::from_secs(3))
         .send()
         .await
@@ -242,9 +328,8 @@ async fn extract_icon_url_from_page(client: &reqwest::Client, page_url: &str) ->
         return None;
     }
     let base_parsed = resp.url().clone();
-    let bytes = resp.bytes().await.ok()?;
-    let cap = bytes.len().min(64 * 1024);
-    let html = String::from_utf8_lossy(&bytes[..cap]);
+    let bytes = read_body_capped(resp, 64 * 1024).await?;
+    let html = String::from_utf8_lossy(&bytes);
     let href = extract_first_match(
         &html,
         &[
@@ -323,9 +408,8 @@ async fn fetch_url_meta_inner(raw_url: &str) -> Result<BookmarkFetchedMeta, Stri
     let mut icon_candidates: Vec<String> = Vec::new();
 
     if resp.status().is_success() {
-        let bytes = resp.bytes().await.unwrap_or_default();
-        let cap = bytes.len().min(256 * 1024);
-        let html = String::from_utf8_lossy(&bytes[..cap]);
+        let bytes = read_body_capped(resp, 256 * 1024).await.unwrap_or_default();
+        let html = String::from_utf8_lossy(&bytes);
 
         title = extract_first_match(
             &html,
@@ -707,7 +791,7 @@ pub async fn bookmark_start_favicon_queue(
 
     let public_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(4))
-        .redirect(reqwest::redirect::Policy::limited(4))
+        .redirect(bookmark_safe_redirect_policy(4))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
         .build()
         .map_err(|e| {
@@ -718,7 +802,7 @@ pub async fn bookmark_start_favicon_queue(
     let direct_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
         .no_proxy()
-        .redirect(reqwest::redirect::Policy::limited(3))
+        .redirect(bookmark_safe_redirect_policy(3))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
         .build()
         .map_err(|e| {

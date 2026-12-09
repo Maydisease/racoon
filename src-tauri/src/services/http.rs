@@ -130,8 +130,6 @@ pub async fn client(conf: HttpConf) -> Result<HttpRes, Box<dyn std::error::Error
 
     request_builder = request_builder.headers(headers.clone());
 
-    utils::http::curl_echo(&conf, &headers);
-
     let response = request_builder.send().await?;
 
     let cookies = response.headers().get_all(SET_COOKIE);
@@ -143,8 +141,6 @@ pub async fn client(conf: HttpConf) -> Result<HttpRes, Box<dyn std::error::Error
     }
 
     let body = response.text().await?;
-
-    println!("body:: {}", body);
 
     Ok(HttpRes {
         body,

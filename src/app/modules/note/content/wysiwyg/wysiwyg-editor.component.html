@@ -91,6 +91,14 @@
     <!-- TipTap / ProseMirror 挂载容器 -->
     <div #editorHostRef class="wysiwyg-editor-host"></div>
 
+    <!-- 未聚焦时的底部轻提示（透明无底色、不可选中复制；点击即在末尾起新行，未输入则自动撤销） -->
+    <div
+      class="rc-trailing-hint"
+      *ngIf="showTrailingHint"
+      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+      (click)="onTrailingHintClick($event)"
+    >点击此处继续输入…</div>
+
     <!-- 按节点真实字号精确匹配高度的自定义光标（解决 WKWebView 原生光标被 line-height: 1.82 拉成 29px 的问题） -->
     <div
       class="rc-pm-caret"
@@ -523,3 +531,11 @@
   (confirm)="confirmDeleteBlock()"
   (cancel)="closeBlockDeleteConfirm()"
 ></glass-confirm-popover>
+
+<!-- 公共全屏高清图片灯箱（支持右上角放大镜或双击图片唤起） -->
+<app-image-lightbox
+  #imageLightboxRef
+  [leftOffsetProvider]="getLightboxLeftOffset"
+  singleImageHint="当前笔记仅 1 张图片"
+  (openChange)="onLightboxOpenChange($event)"
+></app-image-lightbox>

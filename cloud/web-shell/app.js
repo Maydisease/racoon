@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.39.0',
+    serverVersion: '2.40.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -111,6 +111,28 @@
   function bytesToHex(bytes) { return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''); }
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function escJsAttr(s) {
+    return String(s ?? '')
+      .replace(/\\/g, '\\x5c')
+      .replace(/'/g, '\\x27')
+      .replace(/"/g, '\\x22')
+      .replace(/</g, '\\x3c')
+      .replace(/>/g, '\\x3e')
+      .replace(/&/g, '\\x26')
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+  function sanitizeHttpUrl(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    try {
+      const u = new URL(s);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    } catch {}
+    return '';
   }
   function fmtDate(ts) {
     if (!ts) return '';
@@ -235,11 +257,21 @@
     return new Uint8Array(bits);
   }
 
+  const MIN_PBKDF2_ITERS = 600000;
+  const MAX_PBKDF2_ITERS = 5000000;
+
   async function deriveFromPassphrase(passphrase, saltBytes, iterations) {
+    if (!saltBytes || saltBytes.length < 16 || saltBytes.length > 64) {
+      throw new Error('云端密钥槽盐值长度异常，已拒绝派生');
+    }
+    const iters = Number(iterations);
+    if (!Number.isInteger(iters) || iters < MIN_PBKDF2_ITERS || iters > MAX_PBKDF2_ITERS) {
+      throw new Error(`云端 KDF 迭代参数异常（${iterations}），疑似被降级或篡改`);
+    }
     const pwKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveBits']);
     const pwSecret = new Uint8Array(
       await crypto.subtle.deriveBits(
-        { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: iterations || 600000 }, pwKey, 256
+        { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: iters }, pwKey, 256
       )
     );
     const kekBytes = await hkdf32(pwSecret, saltBytes, 'racoon-kek-v1');
@@ -360,12 +392,12 @@
       if (brand.startsWith('heic') || brand.startsWith('heix') || brand.startsWith('mif1')) return 'image/heic';
     }
     const head = dec.decode(bytes.subarray(0, Math.min(256, bytes.length))).trimStart();
-    if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml';
+    if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'application/octet-stream';
     const ext = String(altName || '').toLowerCase();
     if (ext.endsWith('.jpg') || ext.endsWith('.jpeg')) return 'image/jpeg';
     if (ext.endsWith('.webp')) return 'image/webp';
     if (ext.endsWith('.gif')) return 'image/gif';
-    if (ext.endsWith('.svg')) return 'image/svg+xml';
+    if (ext.endsWith('.svg')) return 'application/octet-stream';
     return 'image/png';
   }
 
@@ -394,7 +426,7 @@
       if (!buf) {
         const resp = await fetch(`/api/assets/${encodeURIComponent(h)}`, {
           headers: { Authorization: `Bearer ${state.authProof}` },
-          cache: bypassCache ? 'reload' : 'force-cache',
+          cache: 'no-store',
         });
         if (resp.status === 404) throw new Error('图片尚未同步到云端 R2');
         if (resp.status === 429) throw new Error('已触发额度止损，暂停加载图片');
@@ -590,7 +622,7 @@
     strip.innerHTML = `
       <div class="nius-thumbs">
         ${tasks.map((t) => `
-          <div class="nius-card${t.status === 'error' ? ' is-error' : ''}" data-upload-card="${escHtml(t.sha256)}" title="${escHtml(t.name)}" onclick="${t.status === 'error' ? `retryNoteImageUpload('${escHtml(t.sha256)}')` : `openImgLightbox(this.querySelector('img'))`}">
+          <div class="nius-card${t.status === 'error' ? ' is-error' : ''}" data-upload-card="${escHtml(t.sha256)}" title="${escHtml(t.name)}" onclick="${t.status === 'error' ? `retryNoteImageUpload('${escJsAttr(t.sha256)}')` : `openImgLightbox(this.querySelector('img'))`}">
             <img src="${escHtml(t.blobUrl)}" alt="${escHtml(t.name)}" />
             ${buildImgUploadRingHtml(t, true)}
           </div>
@@ -1290,8 +1322,8 @@
   function flushOfflineOutbox(silent = false) {
     return offlineSyncCtrl ? offlineSyncCtrl.flushOfflineOutbox(silent) : Promise.resolve(0);
   }
-  function pushMutation(entityType, entityId, obj, deleted = false) {
-    return offlineSyncCtrl ? offlineSyncCtrl.pushMutation(entityType, entityId, obj, deleted) : Promise.resolve();
+  function pushMutation(entityType, entityId, obj, deleted = false, editMeta = null) {
+    return offlineSyncCtrl ? offlineSyncCtrl.pushMutation(entityType, entityId, obj, deleted, editMeta) : Promise.resolve();
   }
   window.retryOfflineOutboxNow = async function retryOfflineOutboxNow() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1655,7 +1687,8 @@
     let touchedNotes = false, touchedWb = false, touchedBm = false, touchedVault = false, count = 0;
     for (const item of decrypted) {
       const rec = item.rec;
-      state.cursorMap.set(`${rec.entity_type}:${rec.entity_id}`, rec.rev);
+      const entityKey = `${rec.entity_type}:${rec.entity_id}`;
+      let deferCursorAdvance = false;
       if (rec.deleted) {
         if (rec.entity_type === 'note') { state.notes.delete(rec.entity_id); state.trashedNotes.delete(rec.entity_id); touchedNotes = true; }
         else if (rec.entity_type === 'note_tags') { state.noteTags.delete(rec.entity_id); touchedNotes = true; }
@@ -1675,7 +1708,19 @@
             state.trashedNotes.set(rec.entity_id, obj);
           } else {
             state.trashedNotes.delete(rec.entity_id);
-            state.notes.set(rec.entity_id, obj);
+            const isEditingActiveNote =
+              rec.entity_id === state.activeNoteHash &&
+              (webAutoSaveDirty || noteSaveInFlightHash === rec.entity_id || webCollab.localDirty);
+            if (isEditingActiveNote) {
+              const mySession = offlineSyncCtrl?.getWriterSessionId?.() || '';
+              const isOwnEcho = Boolean(mySession) && obj.__writer_session === mySession;
+              // Never clobber an actively-edited local draft with an older pull record!
+              // If the pulled record came from ANOTHER device, also hold cursorMap back so the next
+              // serialized saveActiveNote triggers a lossless Yjs CRDT merge instead of force-overwriting.
+              if (!isOwnEcho) deferCursorAdvance = true;
+            } else {
+              state.notes.set(rec.entity_id, obj);
+            }
           }
           touchedNotes = true;
         } else if (rec.entity_type === 'note_tags') {
@@ -1715,6 +1760,10 @@
           touchedVault = true;
         }
         count++;
+      }
+      if (!deferCursorAdvance) {
+        const prevRev = Number(state.cursorMap.get(entityKey) ?? -1);
+        if (rec.rev >= prevRev) state.cursorMap.set(entityKey, rec.rev);
       }
     }
     if (touchedNotes) dirtyTabs.add('notes');
@@ -2027,8 +2076,12 @@
     $('unlockBtn').disabled = true;
     $('unlockBtnTxt').textContent = '验证中…';
     try {
+      const kdfAlg = String(state.keyslot.kdf || 'pbkdf2-sha256');
+      if (kdfAlg !== 'pbkdf2-sha256') {
+        throw new Error(`不支持的云端 KDF 算法（${kdfAlg}）`);
+      }
       const salt = b64ToBytes(state.keyslot.salt_b64);
-      const iters = state.keyslot.kdf_params?.iterations || 600000;
+      const iters = state.keyslot.kdf_params?.iterations ?? MIN_PBKDF2_ITERS;
       const { kek, authProof } = await deriveFromPassphrase(pass, salt, iters);
 
       // v2.5.0+: wrapped_dek_b64 is ONLY returned after server-side rate-limited auth_proof check!
@@ -2331,6 +2384,10 @@
       const wrapped = new Uint8Array(12 + ct.length);
       wrapped.set(iv, 0); wrapped.set(ct, 12);
 
+      const authDataBuf = cred.response.getAuthenticatorData?.();
+      if (!authDataBuf || !cred.response.clientDataJSON) {
+        throw new Error('当前浏览器不支持导出 WebAuthn 认证数据（请升级至 Safari 18+ 或 Chrome 132+）');
+      }
       await apiFetch('/api/passkey/register/verify', {
         method: 'POST',
         body: JSON.stringify({
@@ -2340,6 +2397,8 @@
           prf_salt_b64: opts.prf_salt_b64,
           wrapped_secret_b64: bytesToB64(wrapped),
           challenge_b64u: opts.challenge_b64u,
+          client_data_b64: bytesToB64(new Uint8Array(cred.response.clientDataJSON)),
+          authenticator_data_b64: bytesToB64(new Uint8Array(authDataBuf)),
         }),
       });
       addLocalPasskeyId(cred.id);
@@ -2361,7 +2420,7 @@
       openActionSheet(
         `撤销「${label}」？`,
         '撤销后该设备将无法通过 Face ID 直接解锁，需重新输入主密码',
-        [{ label: '撤销通行密钥', danger: true, onclick: `confirmRevokePasskey('${escHtml(credId)}')` }]
+        [{ label: '撤销通行密钥', danger: true, onclick: `confirmRevokePasskey('${escJsAttr(credId)}')` }]
       );
       return;
     }
@@ -2372,7 +2431,7 @@
       </div>
       <div class="modal-foot">
         <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn danger" onclick="confirmRevokePasskey('${escHtml(credId)}')">确认撤销</button>
+        <button class="r-btn danger" onclick="confirmRevokePasskey('${escJsAttr(credId)}')">确认撤销</button>
       </div>
     `);
   };
@@ -2865,6 +2924,22 @@
     if (window.RacoonWb?.resetOnLock) window.RacoonWb.resetOnLock();
     state.bmSpaces.clear(); state.bmCategories.clear(); state.bmItems.clear();
     state.vaultItems.clear(); state.trashedVaultItems.clear(); state.revealedVaultIds.clear(); totpCache.clear();
+    if (typeof pagedList === 'object' && pagedList) { pagedList.notes = []; pagedList.vault = []; }
+    if (typeof pagedRendered === 'object' && pagedRendered) { pagedRendered.notes = 0; pagedRendered.vault = 0; }
+    if (typeof spotlightState === 'object' && spotlightState) { spotlightState.items = []; spotlightState.query = ''; }
+    if (Array.isArray(codeBlockStore)) codeBlockStore.length = 0;
+    if (typeof closeModal === 'function') closeModal(true);
+    if ($('modalBox')) $('modalBox').innerHTML = '';
+    if ($('notePreviewBox')) $('notePreviewBox').innerHTML = '';
+    if ($('noteTitleInp')) $('noteTitleInp').value = '';
+    if ($('imgLightboxEl')) $('imgLightboxEl').removeAttribute('src');
+    if (typeof webMonaco === 'object' && webMonaco) {
+      webMonaco.currentContent = '';
+      try { webMonaco.editor?.setValue?.(''); } catch {}
+    }
+    if (typeof webWysiwyg === 'object' && webWysiwyg) {
+      try { webWysiwyg.ctrl?.setMarkdown?.(''); } catch {}
+    }
     clearAllNoteImgUploads();
     revokeAllAssetUrls();
     vaultRevealTimers.forEach((t) => clearTimeout(t)); vaultRevealTimers.clear();
@@ -3334,7 +3409,7 @@
         if (state.bmSpaceFilter !== 'all') actions.push({ label: '显示全部空间', onclick: `closeModal();setBmSpace('all')` });
         spaces.slice(0, 4).forEach((s) => {
           if (state.bmSpaceFilter !== s.id) {
-            actions.push({ label: `仅看空间：${s.name}`, onclick: `closeModal();setBmSpace('${escHtml(s.id)}')` });
+            actions.push({ label: `仅看空间：${s.name}`, onclick: `closeModal();setBmSpace('${escJsAttr(s.id)}')` });
           }
         });
       }
@@ -4305,7 +4380,7 @@
         <button type="button" class="r-btn sm" style="padding:2px 7px;" onclick="toggleNoteToc(false)">×</button>
       </div>
       ${items.length
-        ? items.map((it) => `<button type="button" class="ntoc-item lv${it.level}" onclick="scrollToNoteHeading('${it.id}')">${escHtml(it.text)}</button>`).join('')
+        ? items.map((it) => `<button type="button" class="ntoc-item lv${it.level}" onclick="scrollToNoteHeading('${escJsAttr(it.id)}')">${escHtml(it.text)}</button>`).join('')
         : `<div style="padding:12px 8px;color:#8FA3BE;font-size:12px;">当前笔记暂无标题层级</div>`}`;
   }
 
@@ -4438,6 +4513,7 @@
 
   function setActiveNoteDraftContent(val) {
     webMonaco.currentContent = val;
+    if (!webCollab.applyingRemote) activeNoteEditGen += 1;
     if (state.activeNoteHash) {
       const curNote = state.notes.get(state.activeNoteHash);
       if (curNote) {
@@ -4561,7 +4637,7 @@
       if (!window.RacoonWysiwyg) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/wysiwyg-md.bundle.js?v=2.39.0';
+          s.src = '/wysiwyg-md.bundle.js?v=2.40.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('加载所见即所得编辑器失败'));
           document.head.appendChild(s);
@@ -4788,7 +4864,7 @@
       if (!window.monaco) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/monaco-md.bundle.js?v=2.39.0';
+          s.src = '/monaco-md.bundle.js?v=2.40.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('加载 Monaco 编辑器失败'));
           document.head.appendChild(s);
@@ -5056,7 +5132,7 @@
       ? `<img src="${escHtml(n.thumb_url)}" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-img');this.remove();" />`
       : `<div class="ng-mini-t">${escHtml(title)}</div><div class="ng-mini-b">${escHtml(rawBody || '空白备忘录')}</div>`;
     return `
-      <button type="button" class="ng-card" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escHtml(n.hash)}')">
+      <button type="button" class="ng-card" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escJsAttr(n.hash)}')">
         <div class="ng-thumb ${hasImg ? 'has-img' : ''}">
           ${n.unread === 1 ? `<span class="ng-unread-dot"></span>` : ''}
           ${thumbInner}
@@ -5389,9 +5465,9 @@
         </div>
         <div class="modal-foot wsm-pwa-foot">
           <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-          <button type="button" class="r-btn danger" onclick="resolveNoteConflict('${escHtml(copyNote.hash)}', 'keep_orig', '${escHtml(st.origHash || '')}')">删除副本（保留原件）</button>
-          <button type="button" class="r-btn" onclick="resolveNoteConflict('${escHtml(copyNote.hash)}', 'promote_copy', '${escHtml(st.origHash || '')}')" title="保留两份：转为独立笔记《${escHtml(promotedTitle)}》">保留两份（转正）</button>
-          ${origNote ? `<button type="button" class="r-btn primary" onclick="resolveNoteConflict('${escHtml(copyNote.hash)}', 'apply_merge', '${escHtml(origNote.hash)}')">应用合并结果并删除副本</button>` : ''}
+          <button type="button" class="r-btn danger" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'keep_orig', '${escJsAttr(st.origHash || '')}')">删除副本（保留原件）</button>
+          <button type="button" class="r-btn" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'promote_copy', '${escJsAttr(st.origHash || '')}')" title="保留两份：转为独立笔记《${escHtml(promotedTitle)}》">保留两份（转正）</button>
+          ${origNote ? `<button type="button" class="r-btn primary" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'apply_merge', '${escJsAttr(origNote.hash)}')">应用合并结果并删除副本</button>` : ''}
         </div>
       </div>
     `;
@@ -5590,7 +5666,7 @@
       : '';
     const isCf = isConflictNoteTitle(n.title);
     return `
-      <div class="note-card ${n.hash === state.activeNoteHash ? 'active' : ''}" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escHtml(n.hash)}')">
+      <div class="note-card ${n.hash === state.activeNoteHash ? 'active' : ''}" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escJsAttr(n.hash)}')">
         <div class="note-card-t ${n.unread === 1 ? 'unread' : ''}">${escHtml(n.title || '无标题笔记')}</div>
         <div class="note-card-desc-row">
           ${thumb}
@@ -5598,7 +5674,7 @@
         </div>
         <div class="note-card-m">
           <span class="mono">${fmtDate(n.update_date)}</span>
-          ${isCf ? `<button type="button" class="diff-chip-btn" onclick="event.stopPropagation();openNoteConflictDiffModal('${escHtml(n.hash)}')">对比差异</button>` : ''}
+          ${isCf ? `<button type="button" class="diff-chip-btn" onclick="event.stopPropagation();openNoteConflictDiffModal('${escJsAttr(n.hash)}')">对比差异</button>` : ''}
           ${n.__overflowPending ? `<span class="r2-chip">R2 按需解密</span>` : ''}
         </div>
       </div>`;
@@ -5722,7 +5798,7 @@
     const pills = [
       `<button type="button" class="nf-pill${state.noteFilter === 'all' ? ' active' : ''}" onclick="setNoteFilter('all')">全部 (${state.notes.size})</button>`,
       ...allTags.slice(0, 12).map(([t, c]) =>
-        `<button type="button" class="nf-pill${state.noteFilter === `tag:${t}` ? ' active' : ''}" onclick="setNoteFilter('tag:${escHtml(t)}')">#${escHtml(t)} (${c})</button>`
+        `<button type="button" class="nf-pill${state.noteFilter === `tag:${t}` ? ' active' : ''}" onclick="setNoteFilter('tag:${escJsAttr(t)}')">#${escHtml(t)} (${c})</button>`
       ),
       `<button type="button" class="nf-pill trash${state.noteFilter === 'trash' ? ' active' : ''}" onclick="setNoteFilter('trash')">回收站 (${trashCnt})</button>`,
     ];
@@ -5736,7 +5812,7 @@
     if (!hash || !state.notes.has(hash)) { strip.innerHTML = ''; return; }
     const tags = state.noteTags.get(hash) || [];
     strip.innerHTML = tags.map((t) =>
-      `<span class="nt-chip">#${escHtml(t)}<button type="button" title="移除标签" onclick="removeNoteTag('${escHtml(hash)}','${escHtml(t)}')">&times;</button></span>`
+      `<span class="nt-chip">#${escHtml(t)}<button type="button" title="移除标签" onclick="removeNoteTag('${escJsAttr(hash)}','${escJsAttr(t)}')">&times;</button></span>`
     ).join('') + `<button type="button" class="nt-add-btn" onclick="promptAddNoteTag()">+ 标签</button>`;
   }
 
@@ -5851,8 +5927,8 @@
             <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 100) || '空白内容')}</div>
             <div class="note-card-m"><span class="mono">${fmtDate(n.update_date)}</span></div>
             <div class="trash-row-acts">
-              <button type="button" class="r-btn primary sm" onclick="restoreTrashedNote('${escHtml(n.hash)}')">一键还原</button>
-              <button type="button" class="r-btn danger sm" onclick="purgeTrashedNote('${escHtml(n.hash)}')">彻底粉碎</button>
+              <button type="button" class="r-btn primary sm" onclick="restoreTrashedNote('${escJsAttr(n.hash)}')">一键还原</button>
+              <button type="button" class="r-btn danger sm" onclick="purgeTrashedNote('${escJsAttr(n.hash)}')">彻底粉碎</button>
             </div>
           </div>`).join('');
       return;
@@ -5986,7 +6062,10 @@
         }
       } else if (ev.op === 'upsert' || ev.op === 'restore') {
         if (existing) {
-          if (evTs > localUpd) {
+          const isEditingThisNote =
+            state.activeNoteHash === hash &&
+            (webAutoSaveDirty || noteSaveInFlightHash === hash || webCollab.localDirty);
+          if (evTs > localUpd && !isEditingThisNote) {
             const nextTitle = (ev.title || '').trim() || existing.title || '无标题笔记';
             const nextDesc = typeof ev.desc === 'string' && ev.desc.length > 0 ? ev.desc : existing.desc;
             const nextContent = typeof ev.content === 'string' && (!existing.content || ev.op === 'restore')
@@ -6693,6 +6772,17 @@
     if (ti) {
       ti.addEventListener('input', () => {
         if (webCollab.applyingRemote) return;
+        activeNoteEditGen += 1;
+        if (state.activeNoteHash) {
+          const curNote = state.notes.get(state.activeNoteHash);
+          if (curNote) {
+            if (curNote.__syncedTitle === undefined) {
+              curNote.__syncedContent = curNote.content || '';
+              curNote.__syncedTitle = curNote.title || '无标题笔记';
+            }
+            curNote.title = ti.value.trim() || '无标题笔记';
+          }
+        }
         scheduleWebAutoSave();
         if (!webCollab.ready || !webCollab.yTitle) return;
         webCollab.localDirty = true;
@@ -6771,6 +6861,7 @@
     const hash = note.hash;
     const initTitle = note.title || '';
     const initContent = note.content || '';
+    const collabStartGen = activeNoteEditGen;
     const isPwa = Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone);
 
     const session = window.RacoonCollab.createSession({
@@ -6781,17 +6872,21 @@
       deviceKind: isPwa ? 'pwa' : 'web',
       onSeedEmpty: (seedDoc) => {
         const curN = state.notes.get(hash);
+        const liveContent = state.activeNoteHash === hash ? getActiveNoteContent() : (curN?.content ?? initContent);
+        const liveTitle = state.activeNoteHash === hash && $('noteTitleInp')
+          ? ($('noteTitleInp').value.trim() || curN?.title || initTitle)
+          : (curN?.title ?? initTitle);
         const persistedYjs = String(curN?.yjs_state_b64 || '').trim();
         if (persistedYjs && window.Y && window.RacoonCollab) {
           try {
             window.Y.applyUpdate(seedDoc, window.RacoonCollab.b64ToU8(persistedYjs), 'seed-persisted');
-            window.RacoonCollab.applyStringDiffToYText(seedDoc.getText('title'), initTitle || '', 'seed-sync');
-            window.RacoonCollab.applyStringDiffToYText(seedDoc.getText('content'), initContent || '', 'seed-sync');
+            window.RacoonCollab.applyStringDiffToYText(seedDoc.getText('title'), liveTitle || '', 'seed-sync');
+            window.RacoonCollab.applyStringDiffToYText(seedDoc.getText('content'), liveContent || '', 'seed-sync');
             return;
           } catch {}
         }
-        if (initTitle) seedDoc.getText('title').insert(0, initTitle);
-        if (initContent) seedDoc.getText('content').insert(0, initContent);
+        if (liveTitle) seedDoc.getText('title').insert(0, liveTitle);
+        if (liveContent) seedDoc.getText('content').insert(0, liveContent);
       },
       onReady: (doc, hasRemoteState) => {
         if (webCollab.hash !== hash) return;
@@ -6904,7 +6999,25 @@
           }
         });
 
-        if (hasRemoteState) {
+        const userTypedDuringConnect = state.activeNoteHash === hash && activeNoteEditGen !== collabStartGen;
+        if (userTypedDuringConnect) {
+          // User already typed locally while WebSocket was handshaking (e.g. right after createNewNote on 5G).
+          // NEVER revert the editor to stale remoteContent; reconcile live local edits into Yjs instead!
+          const liveContent = getActiveNoteContent();
+          const liveTitle = $('noteTitleInp')?.value?.trim() || state.notes.get(hash)?.title || '';
+          if (webCollab.yContent.toString() !== liveContent) {
+            if (window.RacoonWysiwyg?.applyMultiHunkDiffToYText) {
+              window.RacoonWysiwyg.applyMultiHunkDiffToYText(webCollab.yContent, liveContent, 'local-web');
+            } else if (window.RacoonCollab?.applyStringDiffToYText) {
+              window.RacoonCollab.applyStringDiffToYText(webCollab.yContent, liveContent, 'local-web');
+            }
+            webCollab.localDirty = true;
+          }
+          if (liveTitle && webCollab.yTitle.toString() !== liveTitle) {
+            window.RacoonCollab?.applyStringDiffToYText?.(webCollab.yTitle, liveTitle, 'local-web-title');
+            webCollab.localDirty = true;
+          }
+        } else if (hasRemoteState) {
           const remoteContent = webCollab.yContent.toString();
           const remoteTitle = webCollab.yTitle.toString();
           if (remoteContent !== initContent) {
@@ -6930,35 +7043,14 @@
         webCollab.peers = peers;
         renderWebCollabBar();
       },
-      onPersistDebounced: async (doc) => {
+      onPersistDebounced: async () => {
+        // Unified single persistence path: delegate to saveActiveNote(true) instead of firing a parallel
+        // pushMutation with divergent Yjs/base_rev that caused self-conflicts and mid-typing rollbacks!
         if (webCollab.hash !== hash || !webCollab.localDirty) return;
-        const old = state.notes.get(hash);
-        if (!old || old.__overflowPending) return;
         webCollab.localDirty = false;
-        const title = (doc.getText('title').toString() || old.title || '无标题笔记').trim() || '无标题笔记';
-        const content = doc.getText('content').toString();
-        const yjs_state_b64 = window.RacoonCollab?.exportDocStateB64?.(doc) || old.yjs_state_b64 || '';
-        const updated = {
-          ...old,
-          title,
-          content,
-          desc: content.replace(/\s+/g, ' ').slice(0, 120),
-          update_date: Date.now(),
-          ...(yjs_state_b64 ? { yjs_state_b64 } : {}),
-        };
-        try {
-          await pushMutation('note', updated.hash, updated, false);
-          state.notes.set(updated.hash, updated);
-          publishWebNoteIndex({
-            hash: updated.hash, op: 'upsert', title, desc: updated.desc,
-            create_date: updated.create_date || updated.update_date, update_date: updated.update_date,
-            is_delete: false, ts: updated.update_date,
-          });
-          if (state.activeNoteHash === hash) {
-            $('noteMetaDate').textContent = fmtDate(updated.update_date);
-          }
-          renderNotes();
-        } catch {}
+        if (state.activeNoteHash === hash) {
+          void saveActiveNote(true);
+        }
       },
     });
 
@@ -7030,16 +7122,22 @@
       hydrateNoteImages($('notePreviewBox'));
     } else if (isWebWysiwygActive()) {
       void ensureWebWysiwyg().then((ctrl) => {
-        if (ctrl && state.activeNoteHash === hash && content.length <= WEB_WYSIWYG_MAX_CHARS) {
-          ctrl.setMarkdown(content);
-          webWysiwyg.loadedHash = hash;
+        if (ctrl && state.activeNoteHash === hash) {
+          const latestContent = state.notes.get(hash)?.content ?? content;
+          if (webWysiwyg.loadedHash !== hash && latestContent.length <= WEB_WYSIWYG_MAX_CHARS) {
+            ctrl.setMarkdown(latestContent);
+            webWysiwyg.loadedHash = hash;
+          }
           renderWebWysiwygPeers();
         }
       });
     } else {
       void ensureWebMonaco().then((ed) => {
         if (ed && state.activeNoteHash === hash) {
-          setActiveNoteContent(content, false);
+          if (webMonaco.loadedHash !== hash) {
+            const latestContent = state.notes.get(hash)?.content ?? content;
+            setActiveNoteContent(latestContent, false);
+          }
           ed.layout();
         }
       });
@@ -7068,6 +7166,9 @@
 
   let webAutoSaveTimer = null;
   let webAutoSaveDirty = false;
+  let activeNoteEditGen = 0;
+  let noteSaveInFlightHash = null;
+  let noteSavePendingAfterFlight = false;
 
   function scheduleWebAutoSave() {
     if (!state.activeNoteHash) return;
@@ -7128,7 +7229,9 @@
       hash, title: '无标题笔记', content: '', desc: '',
       thumb_url: null, thumb_hash: null, unread: 0, is_delete: false,
       create_date: now, update_date: now, last_visit_date: now,
+      __syncedContent: '', __syncedTitle: '无标题笔记',
     };
+    const { __syncedContent: _c0, __syncedTitle: _t0, ...initialPayload } = note;
     state.notes.set(hash, note);
     state.activeNoteHash = hash;
     $('notesGrid').classList.add('editing');
@@ -7144,16 +7247,23 @@
       hash, op: 'upsert', title: '无标题笔记', content: '', desc: '',
       create_date: now, update_date: now, is_delete: false, ts: now,
     });
-    void pushMutation('note', hash, note, false).catch(() => {});
+    void pushMutation('note', hash, initialPayload, false).catch(() => {});
   };
 
   window.saveActiveNote = async function saveActiveNote(silent = false) {
     if (!state.activeNoteHash) return;
     const old = state.notes.get(state.activeNoteHash);
     if (!old || old.__overflowPending) return;
+    const targetHash = old.hash;
+    // Coalesce overlapping saves for the same note into a single strict serial chain
+    if (noteSaveInFlightHash === targetHash) {
+      noteSavePendingAfterFlight = true;
+      return;
+    }
     clearTimeout(webAutoSaveTimer);
     webAutoSaveTimer = null;
     webAutoSaveDirty = false;
+    const startGen = activeNoteEditGen;
     const now = Date.now();
     const title = $('noteTitleInp').value.trim() || '无标题笔记';
     const content = getActiveNoteContent();
@@ -7163,7 +7273,7 @@
       return;
     }
     const desc = content.slice(0, 600).replace(/\s+/g, ' ').slice(0, 120);
-    const activeCollabYjs = (webCollab.hash === old.hash && webCollab.ready && webCollab.session)
+    const activeCollabYjs = (webCollab.hash === targetHash && webCollab.ready && webCollab.session)
       ? (window.RacoonCollab?.exportDocStateB64?.(webCollab.session.doc) || '')
       : '';
     const yjs_state_b64 = activeCollabYjs || (
@@ -7189,26 +7299,53 @@
       is_delete: false,
       ...(yjs_state_b64 ? { yjs_state_b64 } : {}),
     };
+    const prePushYjs = old.yjs_state_b64;
+    noteSaveInFlightHash = targetHash;
     if ($('noteSaveBtn')) $('noteSaveBtn').disabled = true;
     try {
-      await pushMutation('note', updated.hash, updated, false);
-      state.notes.set(updated.hash, updated);
+      await pushMutation('note', updated.hash, updated, false, { editGen: startGen });
+      const liveNote = state.notes.get(targetHash);
+      const userEditedDuringFlight = state.activeNoteHash === targetHash && activeNoteEditGen !== startGen;
+      if (userEditedDuringFlight && liveNote) {
+        // User continued typing while this network push was in flight:
+        // NEVER overwrite liveNote.content/title with the older pushed snapshot!
+        liveNote.__syncedContent = updated.content;
+        liveNote.__syncedTitle = updated.title;
+        liveNote.update_date = updated.update_date;
+        liveNote.thumb_hash = updated.thumb_hash;
+        if (updated.yjs_state_b64 && liveNote.yjs_state_b64 === prePushYjs) {
+          liveNote.yjs_state_b64 = updated.yjs_state_b64;
+        }
+      } else {
+        state.notes.set(updated.hash, updated);
+      }
       publishWebNoteIndex({
-        hash: updated.hash, op: 'upsert', title, desc,
-        create_date: updated.create_date || now, update_date: now, is_delete: false, ts: now,
+        hash: updated.hash, op: 'upsert', title: updated.title, desc: updated.desc,
+        create_date: updated.create_date || now, update_date: updated.update_date, is_delete: false, ts: updated.update_date,
       });
-      $('noteMetaDate').textContent = fmtDate(updated.update_date);
-      $('noteMetaLen').textContent = `${fmtCount(content.length)} 字`;
-      if (state.noteReadMode) {
-        $('notePreviewBox').innerHTML = renderMarkdown(content);
-        hydrateNoteImages($('notePreviewBox'));
+      if (state.activeNoteHash === targetHash) {
+        $('noteMetaDate').textContent = fmtDate(updated.update_date);
+        if (!userEditedDuringFlight) {
+          $('noteMetaLen').textContent = `${fmtCount(updated.content.length)} 字`;
+          if (state.noteReadMode) {
+            $('notePreviewBox').innerHTML = renderMarkdown(updated.content);
+            hydrateNoteImages($('notePreviewBox'));
+          }
+        }
       }
       renderNotes();
       if (!silent) showToast('笔记已端到端加密并同步');
     } catch (err) {
       if (!silent) showToast(err.message || '保存失败');
     } finally {
+      if (noteSaveInFlightHash === targetHash) noteSaveInFlightHash = null;
       if ($('noteSaveBtn')) $('noteSaveBtn').disabled = false;
+      if (state.activeNoteHash === targetHash && (noteSavePendingAfterFlight || activeNoteEditGen !== startGen)) {
+        noteSavePendingAfterFlight = false;
+        scheduleWebAutoSave();
+      } else {
+        noteSavePendingAfterFlight = false;
+      }
     }
   };
 
@@ -7358,7 +7495,7 @@
             <div class="ios-pk-id mono">ID ${escHtml(shortCredId(pk.cred_id))}</div>
             <div class="ios-pk-time mono">最近使用 ${fmtDate(pk.last_used_at)}</div>
           </div>
-          <button type="button" class="ios-text-danger" style="flex-shrink:0;white-space:nowrap;" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
+          <button type="button" class="ios-text-danger" style="flex-shrink:0;white-space:nowrap;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">撤销</button>
         </div>`;
       }).join('');
 
@@ -7510,7 +7647,7 @@
                 <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82;">最近使用 ${fmtDate(pk.last_used_at)} · 绑定于 ${fmtDate(pk.created_at)}</div>
               </div>
             </div>
-            <button class="r-btn sm danger" style="flex-shrink:0;" onclick="revokePasskeyById('${escHtml(pk.cred_id)}')">撤销</button>
+            <button class="r-btn sm danger" style="flex-shrink:0;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">撤销</button>
           </div>`;
         }).join('')}</div>`
       : `<div style="font-size:12.2px;color:rgba(148,163,184,.72);padding:4px 0;">${state.platformBiometricAvailable === false ? '当前设备不支持本地生物识别硬件，将使用主密码解锁。' : '尚未绑定生物识别设备。在支持 Face ID / Touch ID 的 Safari（含主屏幕 PWA）或常规 Chrome 中点击右上角按钮即可开启零知识生物识别解锁。'}</div>`;
@@ -7857,7 +7994,11 @@
       const cls = `ios-sheet-row${a.danger ? ' danger' : ''}${sepBefore ? ' is-sep-before' : ''}`;
       const ico = resolveActionSheetIcon(a);
       if (a.href) {
-        return `<a class="${cls}" href="${escHtml(a.href)}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">${ico}<span>${escHtml(a.label)}</span></a>`;
+        const safeHref = sanitizeHttpUrl(a.href);
+        if (!safeHref) {
+          return `<div class="${cls}" style="opacity:.45;pointer-events:none;">${ico}<span>${escHtml(a.label)}（无效链接协议）</span></div>`;
+        }
+        return `<a class="${cls}" href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">${ico}<span>${escHtml(a.label)}</span></a>`;
       }
       return `<button type="button" class="${cls}" onclick="${a.onclick}">${ico}<span>${escHtml(a.label)}</span></button>`;
     }).join('');
@@ -7916,7 +8057,88 @@
       $, state, idbCache, apiFetch, encryptRecord, decryptRecord,
       setCloudOnlineState, updateMobileHeader, showToast,
       publishWebSyncSignal, refreshQuota, refreshCacheStats,
-      setActiveNoteContent: (txt) => setActiveNoteContent(txt),
+      setActiveNoteContent: (txt, fromRemote = true) => setActiveNoteContent(txt, fromRemote),
+      applyMergedNoteToEditor: ({ entityId, title, content, mergedYjsB64, remoteYjsB64, localSnapContent, localSnapTitle, localSnapYjsB64, editGen }) => {
+        const curNote = state.notes.get(entityId);
+        // Case 1: User already switched away from this note — update cache silently without interrupting UI
+        if (state.activeNoteHash !== entityId) {
+          if (curNote) {
+            curNote.title = title;
+            curNote.content = content;
+            curNote.desc = String(content || '').replace(/\s+/g, ' ').slice(0, 120);
+            if (mergedYjsB64) curNote.yjs_state_b64 = mergedYjsB64;
+          }
+          return false;
+        }
+        // Case 2: Live Yjs collab session is active for this note — apply ONLY remoteYjsB64 into the live Y.Doc!
+        // This preserves every character the user typed during the RTT and updates WYSIWYG/Monaco via delta observer
+        // without resetting cursor, IME, or causing Yjs <-> editor ping-pong!
+        if (webCollab.hash === entityId && webCollab.ready && webCollab.session && remoteYjsB64 && window.Y && window.RacoonCollab?.b64ToU8) {
+          const beforeContent = webCollab.yContent ? webCollab.yContent.toString() : '';
+          const beforeTitle = webCollab.yTitle ? webCollab.yTitle.toString() : '';
+          try {
+            window.Y.applyUpdate(webCollab.session.doc, window.RacoonCollab.b64ToU8(remoteYjsB64), 'remote-merge');
+          } catch {}
+          const afterContent = webCollab.yContent ? webCollab.yContent.toString() : beforeContent;
+          const afterTitle = webCollab.yTitle ? webCollab.yTitle.toString() : beforeTitle;
+          if (curNote) {
+            curNote.yjs_state_b64 = window.RacoonCollab.exportDocStateB64(webCollab.session.doc) || mergedYjsB64 || curNote.yjs_state_b64;
+          }
+          return afterContent !== beforeContent || afterTitle !== beforeTitle;
+        }
+        // Case 3: No live collab session (offline/disconnected). Check if user typed more during the push RTT!
+        const userTypedMore = editGen != null && activeNoteEditGen !== editGen;
+        let finalTitle = title;
+        let finalContent = content;
+        let finalYjsB64 = mergedYjsB64;
+        if (userTypedMore) {
+          const liveContent = getActiveNoteContent();
+          const liveTitle = $('noteTitleInp')?.value?.trim() || '无标题笔记';
+          if (remoteYjsB64 && localSnapYjsB64 && window.RacoonCollab?.advanceOfflineNoteYjsState && window.RacoonCollab?.mergeOfflineNoteYjsStates) {
+            const liveLocalYjs = window.RacoonCollab.advanceOfflineNoteYjsState(
+              localSnapYjsB64, localSnapTitle, localSnapContent, liveTitle, liveContent
+            );
+            const reMerged = liveLocalYjs
+              ? window.RacoonCollab.mergeOfflineNoteYjsStates(liveLocalYjs, remoteYjsB64)
+              : null;
+            if (reMerged) {
+              finalTitle = (reMerged.title || liveTitle || title || '无标题笔记').trim();
+              finalContent = reMerged.content;
+              finalYjsB64 = reMerged.yjs_state_b64 || finalYjsB64;
+            } else {
+              // Fallback: never drop user's live draft
+              finalTitle = liveTitle;
+              finalContent = liveContent;
+            }
+          } else {
+            finalTitle = liveTitle;
+            finalContent = liveContent;
+          }
+        }
+        const liveContentNow = getActiveNoteContent();
+        const liveTitleNow = $('noteTitleInp')?.value?.trim() || '无标题笔记';
+        const changedLive = finalContent !== liveContentNow || finalTitle !== liveTitleNow;
+        if (curNote) {
+          curNote.title = finalTitle;
+          curNote.content = finalContent;
+          curNote.desc = String(finalContent || '').replace(/\s+/g, ' ').slice(0, 120);
+          if (finalYjsB64) curNote.yjs_state_b64 = finalYjsB64;
+        }
+        if (changedLive) {
+          if ($('noteTitleInp') && $('noteTitleInp').value !== finalTitle) {
+            webCollab.applyingRemote = true;
+            try { $('noteTitleInp').value = finalTitle; } finally { webCollab.applyingRemote = false; }
+          }
+          setActiveNoteContent(finalContent, true);
+          $('noteMetaLen').textContent = `${fmtCount(finalContent.length)} 字`;
+          if (state.noteReadMode) {
+            $('notePreviewBox').innerHTML = renderMarkdown(finalContent);
+            hydrateNoteImages($('notePreviewBox'));
+          }
+        }
+        if (userTypedMore) scheduleWebAutoSave();
+        return changedLive;
+      },
       syncFromCloud: (silent, forceFull) => window.syncFromCloud(silent, forceFull),
       reconnectCollabOnResume: () => {
         if (state.activeNoteHash && !state.noteReadMode && webCollab?.session?.reconnectIfNeeded) {
@@ -7927,13 +8149,13 @@
   }
 
   window.RacoonBookmarksFactory.createController({
-    state, $, escHtml, hostOf, avatarChar, bmToneClass, BM_TONES, isMobileView,
+    state, $, escHtml, escJsAttr, sanitizeHttpUrl, hostOf, avatarChar, bmToneClass, BM_TONES, isMobileView,
     pushMutation, updateCounts, updateMobileHeader, showToast,
     openModal, openActionSheet, closeModal, copyText, renderSyncingStageHtml,
   });
 
   const vaultCtrl = window.RacoonVaultFactory.createController({
-    state, $, escHtml, hostOf, avatarChar, vaultCardColor, isMobileView,
+    state, $, escHtml, escJsAttr, sanitizeHttpUrl, hostOf, avatarChar, vaultCardColor, isMobileView,
     pushMutation, updateCounts, updateMobileHeader, showToast,
     openModal, openActionSheet, closeModal, copyText, copySecret: window.copySecret, renderSyncingStageHtml,
     sentinelHtml, observeInfiniteScroll, pagedList, pagedRendered, visibleLimit, PAGE_SIZE,
@@ -7949,6 +8171,8 @@
     window.RacoonWb = window.RacoonWbFactory.createController({
       state,
       escHtml,
+      escJsAttr,
+      sanitizeHttpUrl,
       fmtDate,
       renderMarkdown,
       loadEncryptedAssetUrl,
