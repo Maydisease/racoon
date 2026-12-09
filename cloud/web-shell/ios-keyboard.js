@@ -65,13 +65,10 @@
       if (!kbdBar || kbdBar.dataset.bound === '1') return;
       kbdBar.dataset.bound = '1';
       let kbdBarTouch = null;
-      let lastKbdActT = 0;
+      let lastTouchHandledAt = 0;
 
       const triggerKbdBarBtn = (btn) => {
         if (!btn) return;
-        const now = performance.now();
-        if (now - lastKbdActT < 160) return;
-        lastKbdActT = now;
         const act = btn.getAttribute('data-mkb');
         if (isWysiwygEditActive()) {
           if (act === 'done') {
@@ -99,35 +96,81 @@
         }
       };
 
-      kbdBar.addEventListener('mousedown', (ev) => { ev.preventDefault(); });
+      const resolveKbdBarBtn = (ev) => {
+        const direct = ev.target?.closest?.('[data-mkb]');
+        if (direct && kbdBar.contains(direct)) return direct;
+        const pt = ev.touches?.[0] || ev.changedTouches?.[0] || ev;
+        if (typeof pt?.clientX !== 'number') return null;
+        let nearest = null;
+        let bestDist = Infinity;
+        for (const b of kbdBar.querySelectorAll('[data-mkb]')) {
+          const r = b.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          const dx = pt.clientX < r.left ? (r.left - pt.clientX) : (pt.clientX > r.right ? (pt.clientX - r.right) : 0);
+          if (dx < bestDist) {
+            bestDist = dx;
+            nearest = b;
+          }
+        }
+        return bestDist <= 14 ? nearest : null;
+      };
+
+      kbdBar.addEventListener('mousedown', (ev) => {
+        const btn = resolveKbdBarBtn(ev);
+        if (!btn || btn.getAttribute('data-mkb') !== 'image') {
+          ev.preventDefault();
+        }
+      });
       kbdBar.addEventListener('touchstart', (ev) => {
         if (ev.touches.length !== 1) return;
-        const btn = ev.target.closest('[data-mkb]');
-        if (!btn) return;
+        const btn = resolveKbdBarBtn(ev);
+        if (!btn) {
+          ev.preventDefault();
+          return;
+        }
         const t = ev.touches[0];
-        kbdBarTouch = { btn, x: t.clientX, y: t.clientY, moved: false };
-        if (!btn.closest('.mkb-scroll') && btn.getAttribute('data-mkb') !== 'image') {
+        kbdBarTouch = { btn, x: t.clientX, y: t.clientY, cancelled: false };
+        btn.classList.add('is-pressed');
+        // Unconditionally preventDefault on touchstart for ALL formatting/undo/done buttons so iOS Safari
+        // NEVER blurs the editor, NEVER loses caret/selection, and NEVER dismisses the keyboard!
+        // (Only 'image' skips preventDefault so iOS Photo Library opens from a trusted click gesture.)
+        if (btn.getAttribute('data-mkb') !== 'image') {
           ev.preventDefault();
         }
       }, { passive: false });
       kbdBar.addEventListener('touchmove', (ev) => {
         if (!kbdBarTouch || ev.touches.length !== 1) return;
         const t = ev.touches[0];
-        if (Math.hypot(t.clientX - kbdBarTouch.x, t.clientY - kbdBarTouch.y) > 8) {
-          kbdBarTouch.moved = true;
+        // Generous 24px tolerance so natural iPhone thumb roll never cancels a tap
+        if (Math.hypot(t.clientX - kbdBarTouch.x, t.clientY - kbdBarTouch.y) > 24) {
+          kbdBarTouch.cancelled = true;
+          kbdBarTouch.btn.classList.remove('is-pressed');
+        }
+      }, { passive: true });
+      kbdBar.addEventListener('touchcancel', () => {
+        if (kbdBarTouch) {
+          kbdBarTouch.btn.classList.remove('is-pressed');
+          kbdBarTouch = null;
         }
       }, { passive: true });
       kbdBar.addEventListener('touchend', (ev) => {
         const st = kbdBarTouch;
         kbdBarTouch = null;
-        if (!st || st.moved) return;
+        if (!st) return;
+        st.btn.classList.remove('is-pressed');
+        if (st.cancelled) return;
         if (st.btn.getAttribute('data-mkb') === 'image') return;
         ev.preventDefault();
+        lastTouchHandledAt = performance.now();
         triggerKbdBarBtn(st.btn);
       }, { passive: false });
       kbdBar.addEventListener('click', (ev) => {
-        const btn = ev.target.closest('[data-mkb]');
+        const btn = resolveKbdBarBtn(ev);
         if (!btn) return;
+        if (btn.getAttribute('data-mkb') !== 'image' && performance.now() - lastTouchHandledAt < 600) {
+          ev.preventDefault();
+          return;
+        }
         ev.preventDefault();
         triggerKbdBarBtn(btn);
       });
@@ -837,6 +880,7 @@
         else if (act === 'code') wrapSelection('`', '`');
         else if (act === 'task') toggleLinePrefix('- [ ] ');
         else if (act === 'bullet') toggleLinePrefix('- ');
+        else if (act === 'quote') toggleLinePrefix('> ');
         else if (act === 'indent') {
           const lineNum = sel.startLineNumber;
           editor.pushUndoStop();

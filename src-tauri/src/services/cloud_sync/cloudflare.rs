@@ -35,6 +35,7 @@ const WEB_SHELL_COLLAB_CORE: &str = include_str!("../../../../cloud/web-shell/co
 const WEB_SHELL_WHITEBOARD_JS: &str = include_str!("../../../../cloud/web-shell/whiteboard-web.js");
 const WEB_SHELL_MONACO_JS: &[u8] = include_bytes!("../../../../cloud/web-shell/monaco-md.bundle.js");
 const WEB_SHELL_MONACO_CSS: &[u8] = include_bytes!("../../../../cloud/web-shell/monaco-md.bundle.css");
+const WEB_SHELL_MD_AST_JS: &[u8] = include_bytes!("../../../../cloud/web-shell/md-ast.bundle.js");
 const WEB_SHELL_WYSIWYG_JS: &[u8] = include_bytes!("../../../../cloud/web-shell/wysiwyg-md.bundle.js");
 const WEB_SHELL_APPLE_ICON: &[u8] = include_bytes!("../../../../cloud/web-shell/apple-touch-icon.png");
 const WEB_SHELL_ICON_192: &[u8] = include_bytes!("../../../../cloud/web-shell/icon-192.png");
@@ -1025,6 +1026,7 @@ fn collect_bundled_web_assets() -> Vec<StaticAssetFile> {
         make_static_asset("/whiteboard-web.js", "application/javascript; charset=utf-8", WEB_SHELL_WHITEBOARD_JS.as_bytes().to_vec()),
         make_static_asset("/monaco-md.bundle.js", "application/javascript; charset=utf-8", WEB_SHELL_MONACO_JS.to_vec()),
         make_static_asset("/monaco-md.bundle.css", "text/css; charset=utf-8", WEB_SHELL_MONACO_CSS.to_vec()),
+        make_static_asset("/md-ast.bundle.js", "application/javascript; charset=utf-8", WEB_SHELL_MD_AST_JS.to_vec()),
         make_static_asset("/wysiwyg-md.bundle.js", "application/javascript; charset=utf-8", WEB_SHELL_WYSIWYG_JS.to_vec()),
         make_static_asset("/apple-touch-icon.png", "image/png", WEB_SHELL_APPLE_ICON.to_vec()),
         make_static_asset("/icon-192.png", "image/png", WEB_SHELL_ICON_192.to_vec()),

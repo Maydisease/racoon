@@ -2,7 +2,7 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.38.1";
+const API_VERSION = "2.39.0";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
@@ -112,7 +112,6 @@ function withWebSecurityHeaders(resp, pathname = "") {
   } else if (
     pathname === "/monaco-md.bundle.js" ||
     pathname === "/monaco-md.bundle.css" ||
-    pathname === "/wysiwyg-md.bundle.js" ||
     pathname === "/yjs.bundle.js"
   ) {
     headers.set("Cache-Control", "private, max-age=2592000");

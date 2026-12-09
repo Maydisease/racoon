@@ -6,7 +6,7 @@ import {formatRecoveryKey, MIN_MASTER_PASSWORD_LENGTH, StrengthProbe} from "../v
 import {environment} from "../../../../environments/environment";
 import {ChangeParams, Menus} from "../../../share/components/select/baseList/baseList.component";
 
-export type VaultSettingsSection = 'security' | 'browser' | 'backup';
+export type VaultSettingsSection = 'security' | 'browser';
 
 @Component({
   selector: 'vault-settings',

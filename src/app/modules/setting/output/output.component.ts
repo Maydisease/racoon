@@ -4,7 +4,6 @@ import {
   BackupApi,
   BackupConfig,
   BackupOverview,
-  BackupRestoreResponse,
   BackupSnapshotSummary,
 } from './backup.api';
 import {
@@ -14,6 +13,27 @@ import {
   CloudSyncPublicStatus,
   SyncSafetyAlert,
 } from '../cloudSync/cloud-sync.api';
+
+export interface UnifiedBackupItem {
+  key: string;
+  createdAtMs: number;
+  kind: string;
+  badgeLabel: string;
+  badgeClass: string;
+  note: string;
+  stats: {
+    note: number;
+    whiteboard: number;
+    bookmark: number;
+    vault: number;
+    assets: number | null;
+  };
+  logicalBytes: number | null;
+  localSnap: BackupSnapshotSummary | null;
+  cloudSnap: CloudR2SnapshotSummary | null;
+}
+
+const MERGE_WINDOW_MS = 3 * 60 * 1000;
 
 @Component({
   selector: 'app-output',
@@ -35,32 +55,24 @@ export class OutputComponent implements OnInit, OnDestroy {
   public bannerOk = '';
   public bannerError = '';
 
-  public exportingId = '';
-  public confirmDeleteId = '';
-  public deletingId = '';
+  public exportingKey = '';
+  public confirmDeleteKey = '';
+  public deletingKey = '';
 
-  public restoreTarget: BackupSnapshotSummary | null = null;
+  public restoreTarget: UnifiedBackupItem | null = null;
   public restoreCreateSafety = true;
-  public restoreOverrideCloud = true;
   public restoring = false;
   public restoreError = '';
-  public lastRestoreResp: BackupRestoreResponse | null = null;
+  public lastRestoreCompleted = false;
 
   public showLegacyBins = false;
   public deletingLegacyName = '';
 
   public readonly snapshotPreviewLimit = 5;
-  public showAllLocalSnapshots = false;
-  public showAllR2Snapshots = false;
+  public showAllSnapshots = false;
 
-  public r2Snapshots: CloudR2SnapshotsOverview | null = null;
-  public r2Loading = false;
-  public r2Error = '';
-  public r2Creating = false;
-  public r2ConfirmDeleteId = '';
-  public r2DeletingId = '';
-  public r2ConfirmRestoreId = '';
-  public r2RestoringId = '';
+  private r2Snapshots: CloudR2SnapshotsOverview | null = null;
+  private cachedUnified: UnifiedBackupItem[] = [];
 
   private unlistenBackup: UnlistenFn | null = null;
   private unlistenSyncStatus: UnlistenFn | null = null;
@@ -80,10 +92,10 @@ export class OutputComponent implements OnInit, OnDestroy {
           const prevReady = this.cloudR2SnapshotsReady;
           this.cloudStatus = st;
           if (this.cloudR2SnapshotsReady && !prevReady) {
-            void this.refreshR2Snapshots();
+            void this.refreshR2SnapshotsSilent();
           } else if (!this.cloudR2SnapshotsReady) {
             this.r2Snapshots = null;
-            this.r2Error = '';
+            this.rebuildUnifiedSnapshots();
           }
         });
       });
@@ -138,6 +150,19 @@ export class OutputComponent implements OnInit, OnDestroy {
     return (st.note_asset_count || 0) + (st.whiteboard_asset_count || 0);
   }
 
+  get unifiedSnapshots(): UnifiedBackupItem[] {
+    return this.cachedUnified;
+  }
+
+  get visibleSnapshots(): UnifiedBackupItem[] {
+    const all = this.cachedUnified;
+    return this.showAllSnapshots ? all : all.slice(0, this.snapshotPreviewLimit);
+  }
+
+  get hiddenSnapshotCount(): number {
+    return Math.max(0, this.cachedUnified.length - this.snapshotPreviewLimit);
+  }
+
   async refreshAll(): Promise<void> {
     this.loading = true;
     this.loadError = '';
@@ -151,11 +176,11 @@ export class OutputComponent implements OnInit, OnDestroy {
         this.cloudStatus = cs;
       }
       if (this.cloudR2SnapshotsReady) {
-        void this.refreshR2Snapshots();
+        this.r2Snapshots = await CloudSyncApi.listR2Snapshots().catch(() => this.r2Snapshots);
       } else {
         this.r2Snapshots = null;
-        this.r2Error = '';
       }
+      this.rebuildUnifiedSnapshots();
     } catch (err) {
       this.loadError = this.formatError(err);
     } finally {
@@ -166,8 +191,19 @@ export class OutputComponent implements OnInit, OnDestroy {
   async refreshOverviewSilent(): Promise<void> {
     try {
       this.overview = await BackupApi.getOverview();
+      this.rebuildUnifiedSnapshots();
     } catch {
       // ignore transient background refresh failure
+    }
+  }
+
+  private async refreshR2SnapshotsSilent(): Promise<void> {
+    if (!this.cloudR2SnapshotsReady) return;
+    try {
+      this.r2Snapshots = await CloudSyncApi.listR2Snapshots();
+      this.rebuildUnifiedSnapshots();
+    } catch {
+      // keep existing list when offline
     }
   }
 
@@ -178,9 +214,14 @@ export class OutputComponent implements OnInit, OnDestroy {
     this.bannerError = '';
     try {
       const res = await BackupApi.createNow(null);
-      if (res.created) {
-        await this.refreshOverviewSilent();
+      // Silently mirror a backup point in cloud R2 when cloud sync is active (best-effort)
+      if (this.cloudR2SnapshotsReady) {
+        await CloudSyncApi.createR2Snapshot('手动备份').catch(() => null);
       }
+      await Promise.all([
+        this.refreshOverviewSilent(),
+        this.cloudR2SnapshotsReady ? this.refreshR2SnapshotsSilent() : Promise.resolve(),
+      ]);
       this.bannerOk = res.message || (res.created ? '已完成完整备份' : '已有相同备份，无需重复备份');
     } catch (err) {
       this.bannerError = this.formatError(err);
@@ -199,6 +240,7 @@ export class OutputComponent implements OnInit, OnDestroy {
         auto_enabled: !this.autoEnabled,
       };
       this.overview = await BackupApi.saveConfig(nextCfg);
+      this.rebuildUnifiedSnapshots();
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
@@ -246,6 +288,7 @@ export class OutputComponent implements OnInit, OnDestroy {
         custom_dir: picked,
       };
       this.overview = await BackupApi.saveConfig(nextCfg);
+      this.rebuildUnifiedSnapshots();
       this.bannerOk = '备份位置已更新';
     } catch (err) {
       this.bannerError = this.formatError(err);
@@ -261,6 +304,7 @@ export class OutputComponent implements OnInit, OnDestroy {
         custom_dir: null,
       };
       this.overview = await BackupApi.saveConfig(nextCfg);
+      this.rebuildUnifiedSnapshots();
       this.bannerOk = '已恢复默认备份位置';
     } catch (err) {
       this.bannerError = this.formatError(err);
@@ -288,20 +332,21 @@ export class OutputComponent implements OnInit, OnDestroy {
     }
   }
 
-  async exportSnapshot(snap: BackupSnapshotSummary): Promise<void> {
-    if (this.exportingId) return;
+  async exportBackup(item: UnifiedBackupItem): Promise<void> {
+    const snap = item.localSnap;
+    if (!snap || this.exportingKey) return;
     this.bannerError = '';
     this.bannerOk = '';
     try {
       const dest = await BackupApi.pickExportDestination(`${snap.id}.racoonbak`);
       if (!dest) return;
-      this.exportingId = snap.id;
+      this.exportingKey = item.key;
       const rep = await BackupApi.exportBundle(snap.id, dest);
       this.bannerOk = `已导出备份包（${this.formatBytes(rep.bundle_bytes)}）`;
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
-      this.exportingId = '';
+      this.exportingKey = '';
     }
   }
 
@@ -323,10 +368,9 @@ export class OutputComponent implements OnInit, OnDestroy {
     }
   }
 
-  openRestoreModal(snap: BackupSnapshotSummary): void {
-    this.restoreTarget = snap;
+  openRestoreModal(item: UnifiedBackupItem): void {
+    this.restoreTarget = item;
     this.restoreCreateSafety = true;
-    this.restoreOverrideCloud = this.cloudConfiguredAndReady;
     this.restoreError = '';
   }
 
@@ -337,23 +381,33 @@ export class OutputComponent implements OnInit, OnDestroy {
   }
 
   async confirmRestore(): Promise<void> {
-    if (!this.restoreTarget || this.restoring) return;
+    const target = this.restoreTarget;
+    if (!target || this.restoring) return;
     this.restoring = true;
     this.restoreError = '';
     this.bannerOk = '';
     this.bannerError = '';
     try {
-      const resp = await BackupApi.restoreSnapshot(
-        this.restoreTarget.id,
-        this.restoreCreateSafety,
-        this.cloudConfiguredAndReady && this.restoreOverrideCloud,
-      );
-      this.lastRestoreResp = resp;
+      if (target.localSnap) {
+        // Restore full local backup (including attachments) and automatically sync to cloud when enabled
+        await BackupApi.restoreSnapshot(
+          target.localSnap.id,
+          this.restoreCreateSafety,
+          this.cloudConfiguredAndReady,
+        );
+      } else if (target.cloudSnap) {
+        // Restore cloud backup point and immediately pull & apply to this Mac atomically
+        await CloudSyncApi.restoreR2Snapshot(
+          target.cloudSnap.id,
+          this.restoreCreateSafety,
+        );
+      } else {
+        throw new Error('备份记录无效');
+      }
+      this.lastRestoreCompleted = true;
       this.restoreTarget = null;
       await this.refreshAll();
-      this.bannerOk = resp.cloud_override_report?.ok
-        ? '已恢复数据并覆盖云端'
-        : '数据恢复完成';
+      this.bannerOk = '数据恢复完成';
     } catch (err) {
       this.restoreError = this.formatError(err);
     } finally {
@@ -365,18 +419,28 @@ export class OutputComponent implements OnInit, OnDestroy {
     window.location.reload();
   }
 
-  async deleteSnapshot(snap: BackupSnapshotSummary): Promise<void> {
-    if (this.deletingId) return;
-    this.deletingId = snap.id;
+  async deleteBackup(item: UnifiedBackupItem): Promise<void> {
+    if (this.deletingKey) return;
+    this.deletingKey = item.key;
     this.bannerError = '';
     try {
-      await BackupApi.deleteSnapshot(snap.id);
-      this.confirmDeleteId = '';
-      await this.refreshOverviewSilent();
+      const tasks: Array<Promise<unknown>> = [];
+      if (item.localSnap) {
+        tasks.push(BackupApi.deleteSnapshot(item.localSnap.id));
+      }
+      if (item.cloudSnap) {
+        tasks.push(CloudSyncApi.deleteR2Snapshot(item.cloudSnap.id));
+      }
+      await Promise.all(tasks);
+      this.confirmDeleteKey = '';
+      await Promise.all([
+        this.refreshOverviewSilent(),
+        item.cloudSnap ? this.refreshR2SnapshotsSilent() : Promise.resolve(),
+      ]);
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
-      this.deletingId = '';
+      this.deletingKey = '';
     }
   }
 
@@ -394,119 +458,106 @@ export class OutputComponent implements OnInit, OnDestroy {
     }
   }
 
-  async refreshR2Snapshots(): Promise<void> {
-    if (!this.cloudR2SnapshotsReady || this.r2Loading) return;
-    this.r2Loading = true;
-    this.r2Error = '';
-    try {
-      this.r2Snapshots = await CloudSyncApi.listR2Snapshots();
-    } catch (err) {
-      this.r2Error = this.formatError(err);
-    } finally {
-      this.r2Loading = false;
-    }
+  private toMs(ts: number | null | undefined): number {
+    const n = Number(ts || 0);
+    if (!n) return 0;
+    return n > 1e12 ? n : n * 1000;
   }
 
-  async createR2SnapshotNow(): Promise<void> {
-    if (!this.cloudR2SnapshotsReady || this.r2Creating) return;
-    this.r2Creating = true;
-    this.bannerOk = '';
-    this.bannerError = '';
-    this.r2Error = '';
-    try {
-      const res = await CloudSyncApi.createR2Snapshot('手动云端快照');
-      if (res.created) {
-        await this.refreshR2Snapshots();
-      }
-      this.bannerOk = res.message || (res.created ? '已创建云端密文快照' : '云端已有相同快照');
-    } catch (err) {
-      this.bannerError = this.formatError(err);
-    } finally {
-      this.r2Creating = false;
-    }
-  }
-
-  async restoreR2Snapshot(snap: CloudR2SnapshotSummary): Promise<void> {
-    if (this.r2RestoringId) return;
-    this.r2RestoringId = snap.id;
-    this.r2ConfirmRestoreId = '';
-    this.bannerOk = '';
-    this.bannerError = '';
-    try {
-      const res = await CloudSyncApi.restoreR2Snapshot(snap.id, true);
-      await this.refreshR2Snapshots();
-      this.bannerOk = `${res.message}。下次同步将拉取恢复后的云端数据。`;
-    } catch (err) {
-      this.bannerError = this.formatError(err);
-    } finally {
-      this.r2RestoringId = '';
-    }
-  }
-
-  async deleteR2Snapshot(snap: CloudR2SnapshotSummary): Promise<void> {
-    if (this.r2DeletingId) return;
-    this.r2DeletingId = snap.id;
-    this.bannerError = '';
-    try {
-      await CloudSyncApi.deleteR2Snapshot(snap.id);
-      this.r2ConfirmDeleteId = '';
-      await this.refreshR2Snapshots();
-    } catch (err) {
-      this.bannerError = this.formatError(err);
-    } finally {
-      this.r2DeletingId = '';
-    }
-  }
-
-  get visibleLocalSnapshots(): BackupSnapshotSummary[] {
-    const all = this.overview?.snapshots || [];
-    return this.showAllLocalSnapshots ? all : all.slice(0, this.snapshotPreviewLimit);
-  }
-
-  get hiddenLocalSnapshotCount(): number {
-    const total = this.overview?.snapshots?.length || 0;
-    return Math.max(0, total - this.snapshotPreviewLimit);
-  }
-
-  get visibleR2Snapshots(): CloudR2SnapshotSummary[] {
-    const all = this.r2Snapshots?.snapshots || [];
-    return this.showAllR2Snapshots ? all : all.slice(0, this.snapshotPreviewLimit);
-  }
-
-  get hiddenR2SnapshotCount(): number {
-    const total = this.r2Snapshots?.snapshots?.length || 0;
-    return Math.max(0, total - this.snapshotPreviewLimit);
-  }
-
-  isR2PreUpgrade(snap: CloudR2SnapshotSummary): boolean {
+  private isR2PreUpgrade(snap: CloudR2SnapshotSummary): boolean {
     return (
       snap.kind === 'pre_upgrade' ||
       (snap.kind === 'manual' && Boolean(snap.note?.startsWith('升级前保护快照')))
     );
   }
 
-  r2KindLabel(snap: CloudR2SnapshotSummary): string {
-    if (this.isR2PreUpgrade(snap)) return '升级前';
-    return this.kindLabel(snap.kind);
-  }
-
-  r2KindBadgeClass(snap: CloudR2SnapshotSummary): string {
-    if (this.isR2PreUpgrade(snap)) return 'warn';
-    return this.kindBadgeClass(snap.kind);
-  }
-
-  displayR2SnapNote(snap: CloudR2SnapshotSummary): string {
-    const note = (snap.note || '').trim();
+  private cleanUnifiedNote(kind: string, rawNote: string | null | undefined): string {
+    const note = (rawNote || '').trim();
     if (!note) return '';
     if (
-      snap.kind === 'auto_daily' ||
+      kind === 'auto_stable' ||
+      kind === 'auto_daily' ||
+      note === '手动备份' ||
       note === '手动云端快照' ||
       note === '每日定时密文快照' ||
-      note === '每日自动密文快照'
+      note === '每日自动密文快照' ||
+      note.startsWith('恢复云端快照 ') ||
+      note.startsWith('恢复备份 ')
     ) {
       return '';
     }
+    if (note.startsWith('升级前保护快照')) {
+      return note.replace(/^升级前保护快照\s*/, '').trim();
+    }
     return note;
+  }
+
+  private rebuildUnifiedSnapshots(): void {
+    const localList = this.overview?.snapshots || [];
+    const cloudList = this.r2Snapshots?.snapshots || [];
+
+    const items: UnifiedBackupItem[] = localList.map((snap) => ({
+      key: `local:${snap.id}`,
+      createdAtMs: this.toMs(snap.created_at),
+      kind: snap.kind,
+      badgeLabel: this.kindLabel(snap.kind),
+      badgeClass: this.kindBadgeClass(snap.kind),
+      note: this.cleanUnifiedNote(snap.kind, snap.note),
+      stats: {
+        note: snap.stats.note_count,
+        whiteboard: snap.stats.whiteboard_count,
+        bookmark: snap.stats.bookmark_count,
+        vault: snap.stats.vault_item_count,
+        assets: (snap.stats.note_asset_count || 0) + (snap.stats.whiteboard_asset_count || 0),
+      },
+      logicalBytes: snap.logical_bytes,
+      localSnap: snap,
+      cloudSnap: null,
+    }));
+
+    // Merge cloud backup points into the same unified timeline, deduplicating paired points within 3 minutes
+    for (const csnap of cloudList) {
+      const cMs = this.toMs(csnap.created_at);
+      const effectiveKind = this.isR2PreUpgrade(csnap) ? 'pre_upgrade' : csnap.kind;
+      let bestMatch: UnifiedBackupItem | null = null;
+      let bestDelta = Infinity;
+      for (const item of items) {
+        if (item.cloudSnap) continue;
+        const delta = Math.abs(item.createdAtMs - cMs);
+        if (delta <= MERGE_WINDOW_MS && delta < bestDelta) {
+          bestDelta = delta;
+          bestMatch = item;
+        }
+      }
+      if (bestMatch) {
+        bestMatch.cloudSnap = csnap;
+        if (!bestMatch.note) {
+          bestMatch.note = this.cleanUnifiedNote(effectiveKind, csnap.note);
+        }
+      } else {
+        items.push({
+          key: `cloud:${csnap.id}`,
+          createdAtMs: cMs,
+          kind: effectiveKind,
+          badgeLabel: this.kindLabel(effectiveKind),
+          badgeClass: this.kindBadgeClass(effectiveKind),
+          note: this.cleanUnifiedNote(effectiveKind, csnap.note),
+          stats: {
+            note: csnap.counts.note,
+            whiteboard: csnap.counts.whiteboard,
+            bookmark: csnap.counts.bookmark,
+            vault: csnap.counts.vault,
+            assets: null,
+          },
+          logicalBytes: null,
+          localSnap: null,
+          cloudSnap: csnap,
+        });
+      }
+    }
+
+    items.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    this.cachedUnified = items;
   }
 
   kindLabel(kind: string): string {
@@ -525,7 +576,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       case 'imported':
         return '导入';
       default:
-        return '快照';
+        return '备份';
     }
   }
 
@@ -545,14 +596,6 @@ export class OutputComponent implements OnInit, OnDestroy {
       default:
         return 'neutral';
     }
-  }
-
-  displaySnapNote(snap: BackupSnapshotSummary): string {
-    if (!snap.note) return '';
-    if (snap.kind === 'auto_stable' || snap.kind === 'auto_daily') {
-      return '';
-    }
-    return snap.note;
   }
 
   formatBytes(bytes: number | null | undefined): string {

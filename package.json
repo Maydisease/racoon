@@ -1,6 +1,6 @@
 {
   "name": "chrome-for-racoon",
-  "version": "2.38.1",
+  "version": "2.39.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

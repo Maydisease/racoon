@@ -318,28 +318,6 @@
             </div>
           </div>
         </div>
-      }
-
-      @if (section === 'backup') {
-        <div class="section">
-          <div class="section-title">密码库加密备份</div>
-          <div class="card padded">
-            <div class="desc">每天首次解锁时自动备份一次，保留最近 10 份。备份文件同样是加密的，需要主密码才能打开。</div>
-            <div class="actions">
-              <button class="btn" [disabled]="backupBusy" (click)="backupNow()">
-                <vault-icon name="refresh" [size]="13"/>
-                {{ backupBusy ? '正在备份…' : '立即备份' }}
-              </button>
-              <button class="btn" (click)="openBackupDir()">
-                <vault-icon name="folder" [size]="13"/>
-                打开备份文件夹
-              </button>
-            </div>
-            @if (lastBackup) {
-              <div class="path">{{ lastBackup }}</div>
-            }
-          </div>
-        </div>
 
         @if (devTools) {
           <div class="section">

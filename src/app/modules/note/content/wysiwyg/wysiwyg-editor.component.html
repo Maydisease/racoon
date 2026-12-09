@@ -102,6 +102,20 @@
       aria-hidden="true"
     ></div>
 
+    <!-- 远程协作者激活块边框（按协作者专属配色高亮其光标所在块，不遮挡本地悬浮控制） -->
+    <div
+      class="rc-blk-peer-outline"
+      *ngFor="let peer of peerBlockOutlines; trackBy: trackPeerOutline"
+      [class.is-flush]="peer.flush"
+      [class.is-typing]="peer.typing"
+      [style.--rc-peer-color]="peer.color"
+      [style.transform]="'translate3d(' + peer.left + 'px, ' + peer.top + 'px, 0)'"
+      [style.width.px]="peer.width"
+      [style.height.px]="peer.height"
+      [style.border-radius]="peer.flush ? peer.radius : null"
+      aria-hidden="true"
+    ></div>
+
     <!-- Notion 风格零占位彩色悬浮结构框：普通文本块用托底抬高框+角标；表格/代码/图片/引用等自带外框的组件严丝合缝贴合原生圆角边框 -->
     <div
       class="rc-blk-outline"

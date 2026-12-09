@@ -24,6 +24,7 @@ import { GlassPopoverAnchorRect } from '../../../../share/components/glassConfir
 import {
   applyRemoteMarkdownPatch,
   buildMdPmOffsetMap,
+  clampCollabCaretTags,
   createRacoonTipTapExtensions,
   extractTocFromPmJson,
   markdownToPmJson,
@@ -63,6 +64,7 @@ import {
   insertBlockAfter,
   isBlockNodeEmpty,
   moveBlockAtomically,
+  resolveBlockInfoAtPos,
   moveBlockByStep,
   resolveBlockWrapperDom,
   resolveHoveredBlock,
@@ -339,6 +341,17 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private collabFlashSeq = 0;
   private latestCollabPeers: WysiwygPeerCursor[] = [];
   private latestCollabMarkdown = '';
+  public peerBlockOutlines: Array<{
+    peerId: string;
+    color: string;
+    typing: boolean;
+    flush: boolean;
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    radius: string;
+  }> = [];
   private observedHoverDom: HTMLElement | null = null;
   private cleanupActiveDrag: (() => void) | null = null;
   private cleanupDropFlip: (() => void) | null = null;
@@ -599,31 +612,63 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.pendingRemoteMarkdown = nextMarkdown;
       return;
     }
-    if (nextMarkdown === this.lastEmittedMarkdown || nextMarkdown === this.loadedMarkdown) {
+    if (nextMarkdown === this.loadedMarkdown || (!this.dirty && nextMarkdown === this.lastEmittedMarkdown)) {
       return;
+    }
+
+    let targetMd = nextMarkdown;
+    let needsPushMerged = false;
+    if (this.dirty) {
+      clearTimeout(this.emitTimer);
+      this.emitTimer = null;
+      const localMd = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
+      targetMd = threeWayMergeMarkdown(this.loadedMarkdown, localMd, nextMarkdown);
+      needsPushMerged = targetMd !== nextMarkdown;
     }
 
     this.hydrating = true;
     try {
-      const result = applyRemoteMarkdownPatch(this.editor.view, nextMarkdown);
-      this.loadedMarkdown = nextMarkdown;
-      this.lastEmittedMarkdown = nextMarkdown;
+      const result = applyRemoteMarkdownPatch(this.editor.view, targetMd);
+      this.loadedMarkdown = targetMd;
+      this.lastEmittedMarkdown = targetMd;
+      this.dirty = false;
       this.cachedOffsetMap = null;
-      this.latestCollabMarkdown = nextMarkdown;
+      this.latestCollabMarkdown = targetMd;
 
       if (result.applied && result.insertedRanges.length > 0) {
         this.flashCollabRemoteInserts(result.insertedRanges);
       }
       if (this.latestCollabPeers.length > 0) {
-        this.dispatchCollabPeersToPm(this.latestCollabPeers, nextMarkdown);
+        this.dispatchCollabPeersToPm(this.latestCollabPeers, targetMd);
       }
       if (!this.sectionMode) {
-        this.readStats = computeReadStats(nextMarkdown);
+        this.readStats = computeReadStats(targetMd);
         this.scheduleTocEmit();
       }
       this.scheduleCustomCaretUpdate(false);
       this.scheduleOverlayGeometrySync();
       this.cdr.markForCheck();
+
+      if (needsPushMerged) {
+        const mergedSnapshot = targetMd;
+        queueMicrotask(() => {
+          if (!this.editor || this.isComposing) return;
+          const latestMd = this.dirty
+            ? pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode)
+            : mergedSnapshot;
+          this.loadedMarkdown = latestMd;
+          this.lastEmittedMarkdown = latestMd;
+          this.latestCollabMarkdown = latestMd;
+          this.dirty = false;
+          this.zone.run(() => {
+            if (!this.sectionMode) {
+              this.readStats = computeReadStats(latestMd);
+            }
+            this.markdownChange.emit(latestMd);
+            this.cdr.markForCheck();
+          });
+        });
+      }
     } finally {
       this.hydrating = false;
     }
@@ -663,6 +708,106 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       });
       ed.view.dispatch(tr);
     } catch {}
+    this.scheduleOverlayGeometrySync();
+  }
+
+  public trackPeerOutline(_index: number, item: { peerId: string }): string {
+    return item.peerId;
+  }
+
+  private syncPeerBlockOutlines(pageEl: HTMLElement): boolean {
+    const ed = this.editor;
+    if (!ed || this.latestCollabPeers.length === 0) {
+      if (this.peerBlockOutlines.length > 0) {
+        this.peerBlockOutlines = [];
+        return true;
+      }
+      return false;
+    }
+
+    const pageRect = pageEl.getBoundingClientRect();
+    const md = this.latestCollabMarkdown || this.loadedMarkdown || '';
+    const map = this.getOrBuildOffsetMap(md);
+    const next: typeof this.peerBlockOutlines = [];
+
+    for (const peer of this.latestCollabPeers) {
+      const pmPos = mdOffsetToPmPos(ed.state.doc, map, peer.headOffset);
+      const info = resolveBlockInfoAtPos(ed.view, pmPos);
+      if (!info || !info.dom.isConnected) continue;
+
+      const vis = getBlockVisualRect(info);
+      if (vis.right <= vis.left || vis.bottom <= vis.top) continue;
+
+      let padLeft = 0;
+      let padRight = 0;
+      let padTop = 0;
+      let padBottom = 0;
+      if (!info.flushFrame) {
+        padLeft = 14;
+        if (info.nodeType === 'listItem') {
+          padLeft = info.parentType === 'orderedList' ? 36 : 30;
+        } else if (info.nodeType === 'taskItem') {
+          padLeft = 12;
+        }
+        padRight = 14;
+        padTop = info.nodeType === 'horizontalRule' ? 10 : 6;
+        padBottom = info.nodeType === 'horizontalRule' ? 10 : 6;
+      }
+
+      const top = Math.round(vis.top - pageRect.top - padTop);
+      const left = Math.round(vis.left - pageRect.left - padLeft);
+      const right = Math.round(vis.right - pageRect.left + padRight);
+      const bottom = Math.round(vis.bottom - pageRect.top + padBottom);
+      const width = Math.max(8, right - left);
+      const height = Math.max(8, bottom - top);
+
+      let radius = info.frameRadius || '8px';
+      if (info.flushFrame) {
+        const cr = getComputedStyle(info.dom).borderRadius;
+        if (cr && cr !== '0px') radius = cr;
+      }
+
+      next.push({
+        peerId: peer.peerId,
+        color: peer.color || '#34D399',
+        typing: peer.status === 'typing',
+        flush: info.flushFrame,
+        top,
+        left,
+        width,
+        height,
+        radius,
+      });
+    }
+
+    clampCollabCaretTags(ed.view.dom, this.getEffectiveScrollerEl());
+
+    const prev = this.peerBlockOutlines;
+    let changed = prev.length !== next.length;
+    if (!changed) {
+      for (let i = 0; i < next.length; i++) {
+        const a = prev[i];
+        const b = next[i];
+        if (
+          a.peerId !== b.peerId ||
+          a.color !== b.color ||
+          a.typing !== b.typing ||
+          a.flush !== b.flush ||
+          a.top !== b.top ||
+          a.left !== b.left ||
+          a.width !== b.width ||
+          a.height !== b.height ||
+          a.radius !== b.radius
+        ) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      this.peerBlockOutlines = next;
+    }
+    return changed;
   }
 
   private flashCollabRemoteInserts(ranges: Array<{ from: number; to: number }>): void {
@@ -1271,6 +1416,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     this.pendingRemoteMarkdown = null;
     this.cachedOffsetMap = null;
     this.latestCollabPeers = [];
+    this.peerBlockOutlines = [];
     this.clearCollabFlashTimers();
     if (this.editor) {
       try {
@@ -1366,6 +1512,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       const md = pmJsonToMarkdown(this.editor.getJSON() as PmJsonNode);
       this.lastEmittedMarkdown = md;
       this.loadedMarkdown = md;
+      this.dirty = false;
       this.zone.run(() => {
         if (!this.sectionMode) {
           this.readStats = computeReadStats(md);
@@ -1373,7 +1520,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         this.markdownChange.emit(md);
         this.cdr.markForCheck();
       });
-    }, this.sectionMode ? 240 : 180);
+    }, this.sectionMode ? 240 : 120);
   }
 
   private scheduleTocEmit(): void {
@@ -3213,6 +3360,11 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     // 3. 同步空行 "+" 入口与自定义光标
     if (this.emptyLinePlusVisible) {
       this.updateFocusedEmptyLinePlus();
+    }
+
+    // 4. 同步远程协作者激活块边框与防截断光标姓名牌
+    if (this.syncPeerBlockOutlines(pageEl)) {
+      dirty = true;
     }
 
     if (dirty) {

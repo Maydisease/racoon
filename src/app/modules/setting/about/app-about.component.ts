@@ -1,4 +1,4 @@
-import {Component, EventEmitter, OnInit, Output} from '@angular/core';
+import {Component, OnInit} from '@angular/core';
 import {AppUpdaterService} from '../updater/app-updater.service';
 import {APP_VERSION} from '../../../share/app-version';
 
@@ -73,7 +73,7 @@ import {APP_VERSION} from '../../../share/app-version';
           </button>
         </div>
 
-        @if (updater.checkResult && !updater.checkResult.has_update && !updater.error) {
+        @if (!updater.checking && updater.checkResult && !updater.checkResult.has_update && !updater.error) {
           <div class="ab-status-note ok">
             <span class="ab-dot"></span>
             <span>{{ updater.checkResult.status_hint || '当前已是最新版本' }}</span>
@@ -95,14 +95,66 @@ import {APP_VERSION} from '../../../share/app-version';
             </div>
           </div>
         }
+        @if (updater.checkResult?.has_update && updater.checkResult?.notes) {
+          <div class="ab-release-notes">
+            <div class="ab-rn-head">v{{ updater.checkResult?.latest_version }} 更新内容</div>
+            <pre class="ab-rn-body">{{ updater.checkResult?.notes }}</pre>
+          </div>
+        }
       </header>
 
       <!-- 无外边框规格信息表：版本与发布 -->
       <section class="ab-section">
         <div class="ab-sec-head">
           <span class="ab-sec-title">版本与发布</span>
-          <button type="button" class="ab-sec-link" (click)="goToUpdate.emit()">更新设置 →</button>
+          <button
+            type="button"
+            class="ab-sec-link"
+            [attr.aria-expanded]="updatePrefsOpen"
+            (click)="updatePrefsOpen = !updatePrefsOpen"
+          >
+            {{ updatePrefsOpen ? '收起更新选项' : '更新选项 ▾' }}
+          </button>
         </div>
+
+        @if (updatePrefsOpen) {
+          <div class="ab-prefs-drawer">
+            <div class="ab-pref-row">
+              <div class="ab-pref-text">
+                <div class="ab-pref-name">启动时自动检查更新</div>
+                <div class="ab-pref-desc">后台静默检查新版本，仅显示角标提醒。</div>
+              </div>
+              <label class="ab-switch">
+                <input type="checkbox" [checked]="autoCheck" (change)="onToggleAutoCheck($event)" />
+                <span class="ab-slider"></span>
+              </label>
+            </div>
+
+            <div class="ab-pref-row col">
+              <div class="ab-pref-text">
+                <div class="ab-pref-name">GitHub 下载镜像（可选）</div>
+                <div class="ab-pref-desc">直连较慢时可填加速前缀，失败自动回退直连。</div>
+              </div>
+              <div class="ab-mirror-row">
+                <input
+                  type="text"
+                  class="ab-mirror-inp"
+                  [(ngModel)]="mirrorPrefix"
+                  placeholder="留空则直连 GitHub"
+                  (keydown.enter)="saveMirror()"
+                />
+                <button type="button" class="ab-btn sm" [disabled]="updater.savingConfig" (click)="saveMirror()">
+                  {{ mirrorSavedHint ? '已保存' : '保存' }}
+                </button>
+              </div>
+              <div class="ab-mirror-chips">
+                <button type="button" class="ab-chip" [class.active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">直连</button>
+                <button type="button" class="ab-chip" [class.active]="mirrorPrefix.trim() === 'https://ghfast.top/'" (click)="applyMirrorPreset('https://ghfast.top/')">ghfast.top</button>
+                <button type="button" class="ab-chip" [class.active]="mirrorPrefix.trim() === 'https://gh-proxy.com/'" (click)="applyMirrorPreset('https://gh-proxy.com/')">gh-proxy.com</button>
+              </div>
+            </div>
+          </div>
+        }
         <table class="ab-table" aria-label="版本与发布信息">
           <tbody>
             <tr>
@@ -636,13 +688,162 @@ import {APP_VERSION} from '../../../share/app-version';
     .ab-foot-sep {
       opacity: .45;
     }
+
+    /* ==================== 可选更新日志 & 折叠更新选项 ==================== */
+    .ab-release-notes {
+      width: 100%;
+      max-width: 520px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .028);
+      border: 1px solid rgba(255, 255, 255, .07);
+      text-align: left;
+    }
+    .ab-rn-head {
+      font-size: 12px;
+      font-weight: 600;
+      color: #CBD5E1;
+      margin-bottom: 6px;
+    }
+    .ab-rn-body {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #94A3B8;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .ab-prefs-drawer {
+      margin-bottom: 14px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .024);
+      border: 1px solid rgba(255, 255, 255, .07);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ab-pref-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .ab-pref-row.col {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, .06);
+    }
+    .ab-pref-name {
+      font-size: 12.8px;
+      font-weight: 500;
+      color: #E2E8F0;
+    }
+    .ab-pref-desc {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: rgba(148, 163, 184, .75);
+    }
+    .ab-switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .ab-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .ab-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, .28);
+      transition: background .18s ease;
+    }
+    .ab-slider::before {
+      content: '';
+      position: absolute;
+      left: 2px;
+      top: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #F8FAFC;
+      transition: transform .18s ease;
+    }
+    .ab-switch input:checked + .ab-slider {
+      background: #2563EB;
+    }
+    .ab-switch input:checked + .ab-slider::before {
+      transform: translateX(16px);
+    }
+    .ab-mirror-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ab-mirror-inp {
+      flex: 1;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, .09);
+      background: rgba(0, 0, 0, .24);
+      color: #E2E8F0;
+      font-size: 12px;
+      outline: none;
+    }
+    .ab-mirror-inp:focus {
+      border-color: rgba(59, 130, 246, .5);
+    }
+    .ab-btn.sm {
+      height: 30px;
+      padding: 0 12px;
+      font-size: 12px;
+    }
+    .ab-mirror-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ab-chip {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, .08);
+      background: rgba(255, 255, 255, .03);
+      color: #94A3B8;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .ab-chip.active,
+    .ab-chip:hover {
+      border-color: rgba(59, 130, 246, .45);
+      background: rgba(59, 130, 246, .14);
+      color: #DBEAFE;
+    }
   `],
 })
 export class AppAboutSettingComponent implements OnInit {
-  @Output() goToUpdate = new EventEmitter<void>();
-
   public copiedKey: '' | 'ver' | 'diag' | 'dir' = '';
+  public updatePrefsOpen = false;
+  public autoCheck = true;
+  public mirrorPrefix = '';
+  public mirrorSavedHint = false;
   private copyTimer: any = null;
+  private savedTimer: any = null;
 
   constructor(public updater: AppUpdaterService) {}
 
@@ -675,9 +876,14 @@ export class AppAboutSettingComponent implements OnInit {
     return `${raw.slice(0, 18)}…${raw.slice(-30)}`;
   }
 
-  ngOnInit(): void {
-    if (!this.updater.config) {
-      void this.updater.loadConfig();
+  async ngOnInit(): Promise<void> {
+    const cfg = this.updater.config || (await this.updater.loadConfig());
+    if (cfg) {
+      this.autoCheck = cfg.auto_check;
+      this.mirrorPrefix = cfg.mirror_prefix || '';
+    }
+    if (!this.updater.installing) {
+      void this.updater.checkForUpdates(false);
     }
   }
 
@@ -685,8 +891,32 @@ export class AppAboutSettingComponent implements OnInit {
     if (this.updater.checkResult?.can_self_install) {
       void this.updater.installUpdate();
     } else {
-      this.goToUpdate.emit();
+      const url =
+        this.updater.checkResult?.dmg_url ||
+        this.updater.checkResult?.release_url ||
+        this.updater.config?.releases_page_url ||
+        'https://github.com/Maydisease/racoon-releases/releases';
+      void this.updater.openExternalUrl(url);
     }
+  }
+
+  async onToggleAutoCheck(ev: Event): Promise<void> {
+    this.autoCheck = !!(ev.target as HTMLInputElement).checked;
+    await this.updater.saveConfig(this.autoCheck, this.mirrorPrefix);
+  }
+
+  async applyMirrorPreset(prefix: string): Promise<void> {
+    this.mirrorPrefix = prefix;
+    await this.saveMirror();
+  }
+
+  async saveMirror(): Promise<void> {
+    await this.updater.saveConfig(this.autoCheck, this.mirrorPrefix);
+    this.mirrorSavedHint = true;
+    clearTimeout(this.savedTimer);
+    this.savedTimer = setTimeout(() => {
+      this.mirrorSavedHint = false;
+    }, 1800);
   }
 
   copyDiagnostics(): void {

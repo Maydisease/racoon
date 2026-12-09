@@ -531,10 +531,19 @@ export interface RemotePatchResult {
   insertedRanges: Array<{ from: number; to: number }>;
 }
 
+function samePmBlock(a: PmNode, b: PmNode): boolean {
+  return a.type === b.type && a.nodeSize === b.nodeSize && a.eq(b);
+}
+
 /**
- * Incrementally patches a live ProseMirror EditorView to match `nextMarkdown` using minimal
- * diff replacement with `addToHistory: false`, preserving local undo history (`⌘Z`) and
- * automatically mapping local selection/caret via ProseMirror `tr.mapping`.
+ * Incrementally patches a live ProseMirror EditorView to match `nextMarkdown` using
+ * top-level block LCS multi-hunk diffing with intra-block character-level refinement
+ * and `addToHistory: false`.
+ *
+ * Unchanged intermediate blocks (e.g. images, code blocks, tables, or the paragraph the
+ * local user is currently typing in) are NEVER touched or recreated when disjoint blocks
+ * change concurrently, preserving local undo history (`⌘Z`), image DOM stability, and
+ * ProseMirror `tr.mapping` caret tracking.
  */
 export function applyRemoteMarkdownPatch(
   view: EditorView,
@@ -548,16 +557,203 @@ export function applyRemoteMarkdownPatch(
     return { applied: false, insertedRanges: [] };
   }
 
+  // 1. Top-level block multi-hunk LCS diff
+  const oldBlocks: PmNode[] = [];
+  const oldStarts: number[] = [];
+  let posA = 0;
+  for (let i = 0; i < state.doc.childCount; i++) {
+    const ch = state.doc.child(i);
+    oldBlocks.push(ch);
+    oldStarts.push(posA);
+    posA += ch.nodeSize;
+  }
+  oldStarts.push(posA);
+
+  const newBlocks: PmNode[] = [];
+  const newStarts: number[] = [];
+  let posB = 0;
+  for (let i = 0; i < nextDoc.childCount; i++) {
+    const ch = nextDoc.child(i);
+    newBlocks.push(ch);
+    newStarts.push(posB);
+    posB += ch.nodeSize;
+  }
+  newStarts.push(posB);
+
+  let pre = 0;
+  const minBlocks = Math.min(oldBlocks.length, newBlocks.length);
+  while (pre < minBlocks && samePmBlock(oldBlocks[pre], newBlocks[pre])) {
+    pre++;
+  }
+  let oldEndIdx = oldBlocks.length;
+  let newEndIdx = newBlocks.length;
+  while (
+    oldEndIdx > pre &&
+    newEndIdx > pre &&
+    samePmBlock(oldBlocks[oldEndIdx - 1], newBlocks[newEndIdx - 1])
+  ) {
+    oldEndIdx--;
+    newEndIdx--;
+  }
+
+  interface BlockHunk {
+    oStart: number;
+    oEnd: number;
+    nStart: number;
+    nEnd: number;
+  }
+
+  const hunks: BlockHunk[] = [];
+  const midOldLen = oldEndIdx - pre;
+  const midNewLen = newEndIdx - pre;
+
+  if (midOldLen === 0 && midNewLen === 0) {
+    return { applied: false, insertedRanges: [] };
+  }
+
+  if (midOldLen <= 1 || midNewLen <= 1 || midOldLen * midNewLen > 160_000) {
+    hunks.push({ oStart: pre, oEnd: oldEndIdx, nStart: pre, nEnd: newEndIdx });
+  } else {
+    const stride = midNewLen + 1;
+    const dp = new Int32Array((midOldLen + 1) * stride);
+    for (let i = midOldLen - 1; i >= 0; i--) {
+      const rowOff = i * stride;
+      const nextRowOff = (i + 1) * stride;
+      const ob = oldBlocks[pre + i];
+      for (let j = midNewLen - 1; j >= 0; j--) {
+        if (samePmBlock(ob, newBlocks[pre + j])) {
+          dp[rowOff + j] = dp[nextRowOff + j + 1] + 1;
+        } else {
+          const down = dp[nextRowOff + j];
+          const right = dp[rowOff + j + 1];
+          dp[rowOff + j] = down >= right ? down : right;
+        }
+      }
+    }
+
+    const anchors: Array<[number, number]> = [];
+    let i = 0;
+    let j = 0;
+    while (i < midOldLen && j < midNewLen) {
+      if (samePmBlock(oldBlocks[pre + i], newBlocks[pre + j])) {
+        anchors.push([i, j]);
+        i++;
+        j++;
+      } else if (dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+    anchors.push([midOldLen, midNewLen]);
+
+    let curOld = 0;
+    let curNew = 0;
+    for (const [aOld, aNew] of anchors) {
+      if (aOld > curOld || aNew > curNew) {
+        hunks.push({
+          oStart: pre + curOld,
+          oEnd: pre + aOld,
+          nStart: pre + curNew,
+          nEnd: pre + aNew,
+        });
+      }
+      curOld = aOld + 1;
+      curNew = aNew + 1;
+    }
+  }
+
+  // Apply disjoint hunks right-to-left inside one ProseMirror transaction
+  let patched = false;
+  const multiInserted: Array<{ from: number; to: number }> = [];
+  if (hunks.length > 0) {
+    try {
+      const tr = state.tr;
+      tr.setMeta('addToHistory', false);
+      tr.setMeta(WYSIWYG_REMOTE_PATCH_META, true);
+
+      for (let h = hunks.length - 1; h >= 0; h--) {
+        const { oStart, oEnd, nStart, nEnd } = hunks[h];
+        const isOneToOne = oEnd - oStart === 1 && nEnd - nStart === 1;
+        const oldBlk = isOneToOne ? oldBlocks[oStart] : null;
+        const newBlk = isOneToOne ? newBlocks[nStart] : null;
+
+        if (
+          oldBlk &&
+          newBlk &&
+          !oldBlk.isAtom &&
+          !oldBlk.isLeaf &&
+          oldBlk.sameMarkup(newBlk)
+        ) {
+          const dStartRaw = oldBlk.content.findDiffStart(newBlk.content);
+          if (dStartRaw !== null) {
+            const dEnd = oldBlk.content.findDiffEnd(newBlk.content);
+            const dStart = dStartRaw;
+            let dOldEnd = dEnd ? dEnd.a : oldBlk.content.size;
+            let dNewEnd = dEnd ? dEnd.b : newBlk.content.size;
+            const minE = Math.min(dOldEnd, dNewEnd);
+            if (dStart > minE) {
+              const ov = dStart - minE;
+              dOldEnd += ov;
+              dNewEnd += ov;
+            }
+            const oldFrom = oldStarts[oStart] + 1 + dStart;
+            const oldTo = oldStarts[oStart] + 1 + dOldEnd;
+            const newFrom = newStarts[nStart] + 1 + dStart;
+            const newTo = newStarts[nStart] + 1 + dNewEnd;
+            tr.replace(oldFrom, oldTo, nextDoc.slice(newFrom, newTo));
+            if (newTo > newFrom) {
+              multiInserted.push({ from: newFrom, to: newTo });
+            }
+          }
+        } else {
+          const oldFrom = oldStarts[oStart];
+          const oldTo = oldStarts[oEnd];
+          const newFrom = newStarts[nStart];
+          const newTo = newStarts[nEnd];
+          const repNodes = newBlocks.slice(nStart, nEnd);
+          if (repNodes.length > 0) {
+            tr.replaceWith(oldFrom, oldTo, repNodes);
+          } else {
+            tr.delete(oldFrom, oldTo);
+          }
+          if (newTo > newFrom) {
+            multiInserted.push({ from: newFrom, to: newTo });
+          }
+        }
+      }
+
+      if (tr.doc.eq(nextDoc)) {
+        view.dispatch(tr);
+        patched = true;
+      }
+    } catch {
+      patched = false;
+    }
+  }
+
+  if (patched) {
+    const docSize = view.state.doc.content.size;
+    const ranges = multiInserted
+      .reverse()
+      .map((r) => ({
+        from: Math.max(0, Math.min(docSize, r.from)),
+        to: Math.max(0, Math.min(docSize, r.to)),
+      }))
+      .filter((r) => r.to > r.from);
+    return { applied: true, insertedRanges: ranges };
+  }
+
+  // 2. Fallback: single-span diff or full content replace (keeps history intact)
   const diffStartRaw = state.doc.content.findDiffStart(nextDoc.content);
   if (diffStartRaw === null) {
     return { applied: false, insertedRanges: [] };
   }
   const diffEnd = state.doc.content.findDiffEnd(nextDoc.content);
-  let start = diffStartRaw;
+  const start = diffStartRaw;
   let oldEnd = diffEnd ? diffEnd.a : state.doc.content.size;
   let newEnd = diffEnd ? diffEnd.b : nextDoc.content.size;
 
-  // Guard overlapping prefix/suffix when inserting/deleting repeated characters
   const minEnd = Math.min(oldEnd, newEnd);
   if (start > minEnd) {
     const overlap = start - minEnd;
@@ -565,7 +761,6 @@ export function applyRemoteMarkdownPatch(
     newEnd += overlap;
   }
 
-  let patched = false;
   let insertedFrom = start;
   let insertedTo = newEnd;
 
@@ -583,7 +778,6 @@ export function applyRemoteMarkdownPatch(
   }
 
   if (!patched) {
-    // Structural fallback (e.g. table/list depth transition) still keeps history intact
     const tr = state.tr.replaceWith(0, state.doc.content.size, nextDoc.content);
     tr.setMeta('addToHistory', false);
     tr.setMeta(WYSIWYG_REMOTE_PATCH_META, true);
@@ -630,30 +824,14 @@ function buildCollabDecorations(
     });
   }
 
-  // 2. Remote peer cursors, selections, subtle block presence bar & floating name pills
+  // 2. Remote peer cursors, selections & floating name pills
+  // (Active peer block frames are rendered in the dedicated GPU overlay layer using block-inspector geometry)
   if (peers.length > 0 && docSize > 0) {
     const map = buildMdPmOffsetMap(doc, markdown);
     for (const peer of peers) {
       const color = peer.color || '#34D399';
       const headPos = mdOffsetToPmPos(doc, map, peer.headOffset);
       const anchorPos = mdOffsetToPmPos(doc, map, peer.anchorOffset);
-
-      // Subtle active top-level block indicator
-      try {
-        const $h = doc.resolve(headPos);
-        if ($h.depth >= 1) {
-          const blkFrom = $h.before(1);
-          const blkTo = $h.after(1);
-          if (blkTo > blkFrom) {
-            decs.push(
-              Decoration.node(blkFrom, blkTo, {
-                class: 'rc-pm-collab-block',
-                style: `--rc-peer-color: ${color};`,
-              }),
-            );
-          }
-        }
-      } catch {}
 
       // Remote selection tint
       if (anchorPos !== headPos) {
@@ -703,6 +881,53 @@ function buildCollabDecorations(
   }
 
   return decs.length > 0 ? DecorationSet.create(doc, decs) : DecorationSet.empty;
+}
+
+export function clampCollabCaretTags(
+  pmDom: HTMLElement,
+  boundaryEl?: HTMLElement | null,
+): void {
+  const tags = pmDom.querySelectorAll<HTMLElement>('.rc-pm-collab-tag');
+  if (tags.length === 0) return;
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const bRect = boundaryEl ? boundaryEl.getBoundingClientRect() : null;
+  const bClientRight = boundaryEl && bRect ? bRect.left + (boundaryEl.clientWidth || bRect.width) : vw;
+  const safeLeft = Math.max(8, Math.round((bRect ? bRect.left : 0) + 8));
+  const safeRight = Math.min(vw - 8, Math.round(bClientRight - 8));
+  const safeTop = Math.max(6, Math.round((bRect ? bRect.top : 0) + 6));
+
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    tag.classList.remove('is-below', 'is-align-right');
+    tag.style.transform = '';
+    const tr = tag.getBoundingClientRect();
+    if (tr.width <= 0 || tr.height <= 0) continue;
+
+    // 1. Vertical guard: flip below caret if clipped at top edge
+    if (tr.top < safeTop) {
+      tag.classList.add('is-below');
+    }
+
+    // 2. Horizontal guard: prefer right-anchored flip near right edge, then exact pixel clamp
+    let curRect = tr;
+    if (curRect.right > safeRight) {
+      tag.classList.add('is-align-right');
+      curRect = tag.getBoundingClientRect();
+    }
+    let dx = 0;
+    if (curRect.right > safeRight) {
+      dx = Math.round(safeRight - curRect.right);
+    } else if (curRect.left < safeLeft) {
+      dx = Math.round(safeLeft - curRect.left);
+    }
+    if (dx !== 0) {
+      if (curRect.left + dx < safeLeft) {
+        dx = Math.round(safeLeft - curRect.left);
+      }
+      tag.style.transform = `translate3d(${dx}px, 0, 0)`;
+    }
+  }
 }
 
 export const RacoonCollabExtension = Extension.create({

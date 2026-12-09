@@ -18,13 +18,15 @@ export interface RacoonImageAssetInfo {
   failed?: boolean;
 }
 
-export type RacoonImageResolver = (src: string) => Promise<RacoonImageAssetInfo | null>;
+export type RacoonImageResolver = (src: string, attempt?: number) => Promise<RacoonImageAssetInfo | null>;
 export type RacoonImageSyncResolver = (src: string) => RacoonImageAssetInfo | null;
 
 export interface RacoonImageHandlers {
   resolveImageSync?: RacoonImageSyncResolver;
   resolveImage?: RacoonImageResolver;
   onImageClick?: (src: string, alt: string, imgEl: HTMLImageElement) => void;
+  zoomTrigger?: 'image' | 'button';
+  onImageSelect?: (pos: number, imgEl: HTMLImageElement, wrapEl: HTMLElement) => void;
 }
 
 export interface WysiwygSearchRange {

@@ -289,10 +289,46 @@ pub async fn cloud_sync_create_r2_snapshot(
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn cloud_sync_restore_r2_snapshot(
+    app: AppHandle,
+    vault_state: State<'_, VaultState>,
     snapshot_id: String,
     create_safety_snapshot: Option<bool>,
 ) -> Result<engine::CloudR2SnapshotRestoreResult, String> {
-    engine::restore_cloud_r2_snapshot(&snapshot_id, create_safety_snapshot.unwrap_or(true)).await
+    let want_safety = create_safety_snapshot.unwrap_or(true);
+    if want_safety {
+        let note = format!("恢复备份 {} 前自动保护", snapshot_id);
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::services::backup::create_snapshot("pre_restore", &note)
+        })
+        .await;
+    }
+
+    let mut res = engine::restore_cloud_r2_snapshot(&snapshot_id, want_safety).await?;
+
+    let sync_rep = scheduler::run_sync_with_options(
+        &app,
+        &vault_state,
+        true,
+        engine::SyncOptions {
+            bypass_safety_guard: true,
+            force_push_local_authority: false,
+        },
+    )
+    .await;
+
+    match sync_rep {
+        Ok(rep) if rep.ok => {
+            res.message = "数据恢复完成".to_string();
+        }
+        Ok(rep) => {
+            return Err(format!("恢复后同步本地数据未完成: {}", rep.message));
+        }
+        Err(err) => {
+            return Err(format!("恢复后同步本地数据失败: {err}"));
+        }
+    }
+
+    Ok(res)
 }
 
 #[tauri::command(rename_all = "snake_case")]

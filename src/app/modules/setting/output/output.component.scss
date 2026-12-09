@@ -472,11 +472,23 @@
 
 /* ==================== 卡片 3：备份历史 ==================== */
 
+.list-head-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.list-sub {
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(148, 163, 184, .82);
 }
 
 .list-meta {

@@ -252,6 +252,46 @@ function buildBlockInfo(
   };
 }
 
+/**
+ * Resolves the inspectable block (`HoveredBlockInfo`) containing a given ProseMirror
+ * document position (shared by local selection/image inspection and remote collab peer
+ * active-block frames).
+ */
+export function resolveBlockInfoAtPos(
+  view: EditorView,
+  targetPos: number,
+): HoveredBlockInfo | null {
+  const { doc } = view.state;
+  const docSize = doc.content.size;
+  if (docSize <= 0) return null;
+  const safePos = Math.max(0, Math.min(docSize, Math.round(targetPos)));
+  let $pos;
+  try {
+    $pos = doc.resolve(safePos);
+  } catch {
+    return null;
+  }
+
+  for (let d = $pos.depth; d >= 1; d--) {
+    const n = $pos.node(d);
+    if (n.type.name === 'listItem' || n.type.name === 'taskItem') {
+      const pos = $pos.before(d);
+      const parentPos = d > 1 ? $pos.before(d - 1) : 0;
+      const parentType = $pos.node(d - 1).type.name;
+      return buildBlockInfo(view, pos, d, n, parentPos, parentType);
+    }
+  }
+
+  if ($pos.depth >= 1) {
+    const n = $pos.node(1);
+    const t = n.type.name;
+    if (t !== 'bulletList' && t !== 'orderedList' && t !== 'taskList') {
+      return buildBlockInfo(view, $pos.before(1), 1, n, 0, 'doc');
+    }
+  }
+  return null;
+}
+
 export interface BlockVisualRect {
   top: number;
   left: number;

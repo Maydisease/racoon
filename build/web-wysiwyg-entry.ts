@@ -1,8 +1,11 @@
-import { Editor } from '@tiptap/core';
+import { Editor, Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   applyMultiHunkDiffToYText,
   applyRemoteMarkdownPatch,
   buildMdPmOffsetMap,
+  clampCollabCaretTags,
   createRacoonTipTapExtensions,
   lineColToMdOffset,
   markdownToPmJson,
@@ -28,6 +31,7 @@ import {
   insertBlockAfter,
   isBlockNodeEmpty,
   moveBlockByStep,
+  resolveBlockInfoAtPos,
   resolveBlockWrapperDom,
   resolveHoveredBlock,
   turnBlockInto,
@@ -51,11 +55,14 @@ export interface WebWysiwygFormatState {
 export interface WebWysiwygOptions {
   markdown?: string;
   placeholder?: string;
-  resolveImageUrl?: (src: string) => Promise<string | null>;
+  resolveImageUrlSync?: (src: string) => string | null;
+  resolveImageUrl?: (src: string, attempt?: number) => Promise<string | null>;
   onImageClick?: (info: { src: string; alt: string; url: string }) => void;
   onRequestImageUpload?: () => void;
   onChange?: (markdown: string) => void;
+  shouldEmitCursor?: () => boolean;
   onCursorChange?: (info: { headOffset: number; anchorOffset: number; status: 'typing' | 'viewing' }) => void;
+  onCaretMove?: () => void;
   onFormatStateChange?: (state: WebWysiwygFormatState) => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -96,17 +103,19 @@ const LIST_WRAPPER_TYPES = new Set(['bulletList', 'orderedList', 'taskList']);
 const LIST_ITEM_TYPES = new Set(['listItem', 'taskItem']);
 const TURNABLE_TYPES = new Set(['paragraph', 'heading', 'blockquote', 'codeBlock', 'listItem', 'taskItem']);
 
-function isTouchDevice(): boolean {
+function isMobileLayout(): boolean {
   if (typeof window === 'undefined') return false;
-  return (
-    window.innerWidth <= 780 &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-  );
+  return window.innerWidth <= 780;
 }
 
-function resolveBlockFromSelection(editor: Editor): HoveredBlockInfo | null {
+function resolveBlockAtPos(editor: Editor, targetPos?: number): HoveredBlockInfo | null {
   const { view } = editor;
-  const { $from } = view.state.selection;
+  const docSize = view.state.doc.content.size;
+  const safePos =
+    typeof targetPos === 'number' && Number.isFinite(targetPos)
+      ? Math.max(0, Math.min(docSize, targetPos))
+      : view.state.selection.from;
+  const $from = view.state.doc.resolve(safePos);
   let pos = -1;
   let depth = 0;
   let node = null as any;
@@ -212,6 +221,14 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   editorMountEl.className = 'rc-ww-editor-mount';
   stageEl.appendChild(editorMountEl);
 
+  // Remote collaborator active-block frames (rendered behind local outline so both coexist cleanly)
+  const peerLayerEl = document.createElement('div');
+  peerLayerEl.className = 'rc-ww-peer-layer';
+  peerLayerEl.setAttribute('aria-hidden', 'true');
+  stageEl.appendChild(peerLayerEl);
+  const peerOutlineEls = new Map<string, HTMLElement>();
+  let peerSyncRafId = 0;
+
   // Block outline + desktop left gutter + mobile floating pill
   const outlineEl = document.createElement('div');
   outlineEl.className = 'rc-ww-outline hidden';
@@ -285,6 +302,33 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
 
   // ==================== Interactive Inspector & Slash State ====================
   let activeBlock: HoveredBlockInfo | null = null;
+  let lastSqCornerKey = '';
+  const sqCornerPluginKey = new PluginKey<DecorationSet>('rcSqCorner');
+  const mbBadgeEl = mobileBarEl.querySelector('.rc-ww-mb-badge') as HTMLElement | null;
+  const badgeWidthCache = new Map<string, number>();
+  const flushRadiusCache = new Map<string, string>();
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  let outlineAnim: Animation | null = null;
+  let barAnim: Animation | null = null;
+  let lastLayoutSig = '';
+  let lastOutlineW = '';
+  let lastOutlineH = '';
+  let lastOutlineRad = '';
+  let lastOutlineTone = '';
+  let lastMobileBadgeText = '';
+  let lastMobileTone = '';
+  let prevOverlayState = {
+    visible: false,
+    blockKey: '',
+    x: 0,
+    y: 0,
+    barX: 0,
+    barY: 0,
+  };
+  const resolveBlockFromSelection = (ed: Editor) => resolveBlockAtPos(ed);
+  let imageSelectionPinned = false;
+  let lastFormatState: WebWysiwygFormatState | null = null;
   let isGutterHovered = false;
   let hoverRafId = 0;
   let overlaySyncRafId = 0;
@@ -309,23 +353,45 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     flashTimers.clear();
   };
 
-  const getFormatState = (): WebWysiwygFormatState => ({
-    bold: editor.isActive('bold'),
-    italic: editor.isActive('italic'),
-    strike: editor.isActive('strike'),
-    code: editor.isActive('code'),
-    headingLevel: [1, 2, 3, 4, 5, 6].find((lv) => editor.isActive('heading', { level: lv })) || 0,
-    bulletList: editor.isActive('bulletList'),
-    orderedList: editor.isActive('orderedList'),
-    taskList: editor.isActive('taskList'),
-    blockquote: editor.isActive('blockquote'),
-    codeBlock: editor.isActive('codeBlock'),
-    inTable: editor.isActive('table'),
-  });
+  const getFormatState = (): WebWysiwygFormatState => {
+    const $from = editor.state.selection.$from;
+    const headingLevel = $from.parent.type.name === 'heading' ? (Number($from.parent.attrs?.['level']) || 1) : 0;
+    return {
+      bold: editor.isActive('bold'),
+      italic: editor.isActive('italic'),
+      strike: editor.isActive('strike'),
+      code: editor.isActive('code'),
+      headingLevel,
+      bulletList: editor.isActive('bulletList'),
+      orderedList: editor.isActive('orderedList'),
+      taskList: editor.isActive('taskList'),
+      blockquote: editor.isActive('blockquote'),
+      codeBlock: editor.isActive('codeBlock'),
+      inTable: editor.isActive('table'),
+    };
+  };
 
   const emitFormatState = () => {
     try {
-      opts.onFormatStateChange?.(getFormatState());
+      const next = getFormatState();
+      if (
+        lastFormatState &&
+        lastFormatState.bold === next.bold &&
+        lastFormatState.italic === next.italic &&
+        lastFormatState.strike === next.strike &&
+        lastFormatState.code === next.code &&
+        lastFormatState.headingLevel === next.headingLevel &&
+        lastFormatState.bulletList === next.bulletList &&
+        lastFormatState.orderedList === next.orderedList &&
+        lastFormatState.taskList === next.taskList &&
+        lastFormatState.blockquote === next.blockquote &&
+        lastFormatState.codeBlock === next.codeBlock &&
+        lastFormatState.inTable === next.inTable
+      ) {
+        return;
+      }
+      lastFormatState = next;
+      opts.onFormatStateChange?.(next);
     } catch {}
   };
 
@@ -356,21 +422,32 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       latestCollabMarkdown = md;
       dirty = false;
       opts.onChange?.(md);
-    }, 160);
+    }, 120);
   };
 
   const scheduleCursorEmit = (status: 'typing' | 'viewing') => {
     if (hydrating || editor.isDestroyed) return;
+    if (opts.shouldEmitCursor && !opts.shouldEmitCursor()) return;
     if (cursorTimer) clearTimeout(cursorTimer);
     cursorTimer = setTimeout(() => {
       cursorTimer = null;
       if (hydrating || isComposing || editor.isDestroyed) return;
+      if (opts.shouldEmitCursor && !opts.shouldEmitCursor()) return;
       const sel = editor.state.selection;
       const map = getOrBuildMap();
       const headOffset = pmPosToMdOffset(map, sel.head);
       const anchorOffset = pmPosToMdOffset(map, sel.anchor);
       opts.onCursorChange?.({ headOffset, anchorOffset, status });
     }, status === 'typing' ? 40 : 75);
+  };
+
+  const schedulePeerOverlaySync = () => {
+    if (peerSyncRafId || editor.isDestroyed) return;
+    peerSyncRafId = requestAnimationFrame(() => {
+      peerSyncRafId = 0;
+      if (editor.isDestroyed) return;
+      renderPeerBlockOverlays();
+    });
   };
 
   const dispatchPeers = (peers: WysiwygPeerCursor[], md: string) => {
@@ -383,6 +460,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         }),
       );
     } catch {}
+    schedulePeerOverlaySync();
   };
 
   const flashInserts = (ranges: Array<{ from: number; to: number }>) => {
@@ -472,7 +550,12 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   ];
 
   // ==================== Floating Glass Popover Positioning Helper ====================
-  const clampPopoverPos = (anchorX: number, anchorY: number, menuW: number, menuH: number) => {
+  const toElement = (t: EventTarget | null): HTMLElement | null => {
+    if (t instanceof HTMLElement) return t;
+    if (t instanceof Node && t.parentElement) return t.parentElement;
+    return null;
+  };
+  const clampPopoverPos = (anchorX: number, anchorY: number, menuW: number, menuH: number, anchorTop?: number) => {
     const vv = window.visualViewport;
     const vw = vv ? vv.width : window.innerWidth;
     const vh = vv ? vv.height : window.innerHeight;
@@ -483,7 +566,8 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     let left = Math.max(vLeft + pad, Math.min(vLeft + vw - menuW - pad, Math.round(anchorX)));
     let top = Math.round(anchorY + 6);
     if (top > maxY) {
-      top = Math.max(vTop + pad, Math.round(anchorY - menuH - 10));
+      const flipRef = typeof anchorTop === 'number' ? anchorTop : anchorY;
+      top = Math.max(vTop + pad, Math.round(flipRef - menuH - 8));
     }
     return { left, top };
   };
@@ -628,7 +712,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     const cr = confirmEl.getBoundingClientRect();
     const cw = Math.ceil(cr.width) || 220;
     const ch = Math.ceil(cr.height) || 96;
-    const pos = clampPopoverPos(anchorRect.left, anchorRect.bottom, cw, ch);
+    const pos = clampPopoverPos(anchorRect.left, anchorRect.bottom, cw, ch, anchorRect.top);
     confirmEl.style.left = `${pos.left}px`;
     confirmEl.style.top = `${pos.top}px`;
   };
@@ -678,14 +762,56 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     blockMenuEl.classList.remove('hidden');
     const br = triggerBtn.getBoundingClientRect();
     const mr = blockMenuEl.getBoundingClientRect();
-    const pos = clampPopoverPos(br.left, br.bottom, Math.ceil(mr.width) || 184, Math.ceil(mr.height) || 260);
+    const pos = clampPopoverPos(br.left, br.bottom, Math.ceil(mr.width) || 184, Math.ceil(mr.height) || 260, br.top);
     blockMenuEl.style.left = `${pos.left}px`;
     blockMenuEl.style.top = `${pos.top}px`;
   };
 
   // ==================== Block Outline + Gutter / Mobile Pill Sync ====================
+  const syncSquaredCornerDeco = (spec: { pos: number; size: number; cls: string } | null) => {
+    const nextKey = spec ? `${spec.pos}:${spec.size}:${spec.cls}` : '';
+    if (nextKey === lastSqCornerKey) return;
+    lastSqCornerKey = nextKey;
+    if (!editor || editor.isDestroyed) return;
+    try {
+      const tr = editor.state.tr.setMeta(sqCornerPluginKey, spec).setMeta('addToHistory', false);
+      editor.view.dispatch(tr);
+    } catch {
+      // ignore if view is mid-teardown
+    }
+  };
+  const squareFlushRadius = (radiusStr: string, corners: Array<'tl' | 'tr' | 'br' | 'bl'>): string => {
+    const parts = (radiusStr || '0').trim().split(/\s+/);
+    let tl = parts[0] || '0';
+    let tr = parts[1] ?? tl;
+    let br = parts[2] ?? tl;
+    let bl = parts[3] ?? tr;
+    for (const c of corners) {
+      if (c === 'tl') tl = '0';
+      else if (c === 'tr') tr = '0';
+      else if (c === 'br') br = '0';
+      else if (c === 'bl') bl = '0';
+    }
+    return `${tl} ${tr} ${br} ${bl}`;
+  };
+  const cancelOverlayAnims = () => {
+    if (outlineAnim) {
+      try { outlineAnim.cancel(); } catch {}
+      outlineAnim = null;
+    }
+    if (barAnim) {
+      try { barAnim.cancel(); } catch {}
+      barAnim = null;
+    }
+  };
   const clearActiveBlock = () => {
     activeBlock = null;
+    imageSelectionPinned = false;
+    lastLayoutSig = '';
+    prevOverlayState.visible = false;
+    prevOverlayState.blockKey = '';
+    cancelOverlayAnims();
+    syncSquaredCornerDeco(null);
     outlineEl.classList.add('hidden');
     gutterEl.classList.add('hidden');
     mobileBarEl.classList.add('hidden');
@@ -693,9 +819,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
 
   const renderActiveBlockOverlay = () => {
     if (!activeBlock || editor.isDestroyed) {
-      outlineEl.classList.add('hidden');
-      gutterEl.classList.add('hidden');
-      mobileBarEl.classList.add('hidden');
+      clearActiveBlock();
       return;
     }
 
@@ -710,69 +834,371 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       activeBlock = { ...activeBlock, dom: liveDom };
     }
 
+    // ==================== PHASE 1: PURE DOM READS (ZERO WRITES -> ZERO LAYOUT THRASHING) ====================
     const stageRect = stageEl.getBoundingClientRect();
-    const vis = getBlockVisualRect(activeBlock);
+    const hostRect = hostEl.getBoundingClientRect();
+    const hostVisibleRight = hostRect.left + (hostEl.clientWidth || hostRect.width);
+    const minLeftInStage = hostRect.left - stageRect.left + 2;
+    const maxRightInStage = hostVisibleRight - stageRect.left - 2;
+    // Exact top clip boundary of hostEl's scroll content box in stage coordinates (never clips top 2px border!)
+    const minTopInStage = (hostRect.top - stageRect.top) - hostEl.scrollTop + 2;
+
+    // For tables, hug the visible .tableWrapper border box (never the overflowing inner <table> or 1px inset)
+    const flushTargetDom = activeBlock.nodeType === 'table'
+      ? ((activeBlock.dom.closest('.tableWrapper') as HTMLElement | null) || activeBlock.dom)
+      : activeBlock.dom;
+    let vis = activeBlock.nodeType === 'table' && flushTargetDom.classList.contains('tableWrapper')
+      ? (() => {
+          const wr = flushTargetDom.getBoundingClientRect();
+          return { top: wr.top, left: wr.left, right: wr.right, bottom: wr.bottom };
+        })()
+      : getBlockVisualRect(activeBlock);
     if (vis.right <= vis.left || vis.bottom <= vis.top) {
       clearActiveBlock();
       return;
     }
 
-    const touchMode = isTouchDevice();
+    const mobileMode = isMobileLayout();
+    const isFlush = activeBlock.flushFrame;
+    const isQuoteFlush = isFlush && activeBlock.nodeType === 'blockquote';
     let padLeft = 0;
     let padRight = 0;
     let padTop = 0;
     let padBottom = 0;
-    if (!activeBlock.flushFrame) {
-      padLeft = touchMode ? 8 : 12;
+    if (!isFlush) {
+      padLeft = mobileMode ? 10 : 14;
       if (activeBlock.nodeType === 'listItem') {
-        padLeft = activeBlock.parentType === 'orderedList' ? 28 : 24;
+        padLeft = mobileMode
+          ? (activeBlock.parentType === 'orderedList' ? 44 : 24)
+          : (activeBlock.parentType === 'orderedList' ? 44 : 30);
       } else if (activeBlock.nodeType === 'taskItem') {
-        padLeft = 8;
+        padLeft = mobileMode ? 10 : 12;
       }
-      padRight = touchMode ? 8 : 12;
-      padTop = activeBlock.nodeType === 'horizontalRule' ? 10 : 5;
-      padBottom = activeBlock.nodeType === 'horizontalRule' ? 10 : 5;
+      padRight = mobileMode ? 10 : 14;
+      padTop = activeBlock.nodeType === 'horizontalRule' ? 10 : 6;
+      padBottom = activeBlock.nodeType === 'horizontalRule' ? 10 : 6;
     }
 
-    const top = Math.round(vis.top - stageRect.top - padTop);
-    const left = Math.round(vis.left - stageRect.left - padLeft);
-    const width = Math.max(12, Math.round(vis.right - vis.left + padLeft + padRight));
-    const height = Math.max(12, Math.round(vis.bottom - vis.top + padTop + padBottom));
+    // Cache flush base border-radius per nodeType before any DOM write so we never force style recalc repeatedly
+    let baseRadius = activeBlock.frameRadius;
+    if (isFlush) {
+      const radKey = `${activeBlock.nodeType}:${activeBlock.badge}`;
+      const cachedRad = flushRadiusCache.get(radKey);
+      if (cachedRad) {
+        baseRadius = cachedRad;
+      } else if (flushTargetDom) {
+        const cr = getComputedStyle(flushTargetDom).borderRadius;
+        if (cr && cr !== '0px') {
+          baseRadius = cr;
+          flushRadiusCache.set(radKey, cr);
+        }
+      }
+    }
 
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const rawTop = isFlush ? (vis.top - stageRect.top) : Math.round(vis.top - stageRect.top - padTop);
+    const rawBottom = isFlush ? (vis.bottom - stageRect.top) : Math.round(vis.bottom - stageRect.top + padBottom);
+    const top = r2(Math.max(minTopInStage, rawTop));
+    const rawLeft = isFlush
+      ? (vis.left - stageRect.left - (isQuoteFlush ? 0.5 : 0))
+      : Math.round(vis.left - stageRect.left - padLeft);
+    const rawRight = isFlush
+      ? (vis.right - stageRect.left)
+      : Math.round(vis.right - stageRect.left + padRight);
+    const left = r2(Math.max(minLeftInStage, rawLeft));
+    const right = r2(Math.min(maxRightInStage, rawRight));
+    const width = r2(Math.max(12, right - left));
+    const height = r2(Math.max(12, rawBottom - top));
+
+    const barH = 22;
+    const attachBottom = mobileMode && (top - minTopInStage) < barH;
+    const desktopBadgeBottom = !mobileMode && !isFlush && (top - minTopInStage) < 19;
+
+    // Resolve mobileBar width from O(1) cache (only measures once per unique badge label -> zero forced reflow!)
+    let barW = 104;
+    if (mobileMode) {
+      const cachedW = badgeWidthCache.get(activeBlock.badge);
+      if (cachedW) {
+        barW = cachedW;
+      } else {
+        if (mbBadgeEl && lastMobileBadgeText !== activeBlock.badge) {
+          mbBadgeEl.textContent = activeBlock.badge;
+          lastMobileBadgeText = activeBlock.badge;
+        }
+        mobileBarEl.classList.remove('hidden');
+        const measured = r2(mobileBarEl.getBoundingClientRect().width);
+        if (measured > 40) {
+          barW = measured;
+          badgeWidthCache.set(activeBlock.badge, measured);
+        }
+      }
+    }
+    const barLeftAnchored = mobileMode && width < barW;
+    const desiredBarLeft = barLeftAnchored ? left : (left + width - barW);
+    const maxBarLeft = Math.max(minLeftInStage, maxRightInStage - barW);
+    const barX = Math.round(Math.min(maxBarLeft, Math.max(minLeftInStage, desiredBarLeft)));
+    const barY = Math.round(attachBottom ? (top + height) : (top - barH));
+    const handleX = Math.max(Math.round(minLeftInStage), Math.round(left - 44));
+    const handleY = Math.max(Math.round(minTopInStage), Math.round(vis.top - stageRect.top + (isFlush ? 6 : 2)));
+
+    const blockKey = `${activeBlock.pos}:${activeBlock.nodeType}:${activeBlock.badge}`;
+    const layoutSig = `${blockKey}|${left}|${top}|${width}|${height}|${barX}|${barY}|${attachBottom ? 1 : 0}|${isFlush ? 1 : 0}|${mobileMode ? 1 : 0}`;
+    if (layoutSig === lastLayoutSig) return;
+
+    // Compute final corner radius & Decoration spec
+    let nextOutlineRad = '0';
+    let nextSqSpec: { pos: number; size: number; cls: string } | null = null;
+    if (isFlush) {
+      if (mobileMode) {
+        const corners: Array<'tl' | 'tr' | 'br' | 'bl'> = barLeftAnchored
+          ? (attachBottom ? ['bl', 'br'] : ['tl', 'tr'])
+          : [attachBottom ? 'br' : 'tr'];
+        nextOutlineRad = squareFlushRadius(baseRadius, corners);
+        nextSqSpec = { pos: activeBlock.pos, size: activeBlock.node.nodeSize, cls: corners.map((c) => `rc-ww-sq-${c}`).join(' ') };
+      } else {
+        nextOutlineRad = baseRadius;
+      }
+    }
+
+    // ==================== PHASE 2: PURE GPU-COMPOSITED WRITES (ZERO INTERLEAVED READS) ====================
+    const wasVisible = prevOverlayState.visible;
+    const blockChanged = !wasVisible || prevOverlayState.blockKey !== blockKey;
+    const prevX = prevOverlayState.x;
+    const prevY = prevOverlayState.y;
+
+    lastLayoutSig = layoutSig;
+    prevOverlayState = { visible: true, blockKey, x: left, y: top, barX, barY };
+
+    cancelOverlayAnims();
+
+    const wPx = `${width}px`;
+    const hPx = `${height}px`;
     outlineEl.classList.remove('hidden');
-    outlineEl.classList.toggle('is-flush', activeBlock.flushFrame);
-    outlineEl.setAttribute('data-tone', activeBlock.tone);
-    outlineEl.style.top = `${top}px`;
-    outlineEl.style.left = `${left}px`;
-    outlineEl.style.width = `${width}px`;
-    outlineEl.style.height = `${height}px`;
-    outlineEl.style.borderRadius = activeBlock.flushFrame ? activeBlock.frameRadius : '6px';
+    outlineEl.classList.toggle('is-flush', isFlush);
+    if (lastOutlineTone !== activeBlock.tone) {
+      outlineEl.setAttribute('data-tone', activeBlock.tone);
+      lastOutlineTone = activeBlock.tone;
+    }
+    outlineEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+    if (lastOutlineW !== wPx) {
+      outlineEl.style.width = wPx;
+      lastOutlineW = wPx;
+    }
+    if (lastOutlineH !== hPx) {
+      outlineEl.style.height = hPx;
+      lastOutlineH = hPx;
+    }
+    if (lastOutlineRad !== nextOutlineRad) {
+      outlineEl.style.borderRadius = nextOutlineRad;
+      lastOutlineRad = nextOutlineRad;
+    }
 
-    if (!touchMode && !activeBlock.flushFrame) {
+    if (!mobileMode && !isFlush) {
       badgeEl.textContent = activeBlock.badge;
+      badgeEl.setAttribute('data-tone', activeBlock.tone);
+      badgeEl.classList.toggle('is-bottom', desktopBadgeBottom);
       badgeEl.classList.remove('hidden');
     } else {
       badgeEl.classList.add('hidden');
     }
 
-    if (touchMode) {
+    if (mobileMode) {
       gutterEl.classList.add('hidden');
-      const mbBadge = mobileBarEl.querySelector('.rc-ww-mb-badge');
-      if (mbBadge) mbBadge.textContent = activeBlock.badge;
-      mobileBarEl.setAttribute('data-tone', activeBlock.tone);
+      if (mbBadgeEl && lastMobileBadgeText !== activeBlock.badge) {
+        mbBadgeEl.textContent = activeBlock.badge;
+        lastMobileBadgeText = activeBlock.badge;
+      }
+      if (lastMobileTone !== activeBlock.tone) {
+        mobileBarEl.setAttribute('data-tone', activeBlock.tone);
+        lastMobileTone = activeBlock.tone;
+      }
       mobileBarEl.classList.remove('hidden');
-      const barTop = Math.max(0, top - 28);
-      const barRight = Math.max(0, Math.round(stageRect.width - (left + width)));
-      mobileBarEl.style.top = `${barTop}px`;
-      mobileBarEl.style.right = `${barRight}px`;
+      mobileBarEl.classList.toggle('is-bottom', attachBottom);
+      mobileBarEl.style.transform = `translate3d(${barX}px, ${barY}px, 0)`;
     } else {
       mobileBarEl.classList.add('hidden');
+      gutterEl.setAttribute('data-tone', activeBlock.tone);
       gutterEl.classList.remove('hidden');
-      const handleLeft = Math.max(0, left - 44);
-      const handleTop = Math.max(0, Math.round(vis.top - stageRect.top + (activeBlock.flushFrame ? 6 : 2)));
-      gutterEl.style.left = `${handleLeft}px`;
-      gutterEl.style.top = `${handleTop}px`;
+      gutterEl.style.transform = `translate3d(${handleX}px, ${handleY}px, 0)`;
     }
+
+    // Lockstep GPU-composited WAAPI glide (transform + opacity ONLY -> locked 60/120fps, 0.0px tab seam drift!)
+    if (blockChanged && !prefersReducedMotion() && typeof outlineEl.animate === 'function') {
+      let dx = 0;
+      let dy = 4;
+      let startOpacity = 0;
+      let duration = 115;
+      if (wasVisible) {
+        dy = Math.max(-22, Math.min(22, Math.round(prevY - top)));
+        dx = Math.max(-14, Math.min(14, Math.round(prevX - left)));
+        if (Math.abs(dy) < 1 && Math.abs(dx) < 1) dy = 3;
+        startOpacity = 0.78;
+        duration = 125;
+      }
+      const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+      outlineAnim = outlineEl.animate(
+        [
+          { transform: `translate3d(${left + dx}px, ${top + dy}px, 0)`, opacity: startOpacity },
+          { transform: `translate3d(${left}px, ${top}px, 0)`, opacity: 1 },
+        ],
+        { duration, easing },
+      );
+      if (mobileMode) {
+        barAnim = mobileBarEl.animate(
+          [
+            { transform: `translate3d(${barX + dx}px, ${barY + dy}px, 0)`, opacity: startOpacity },
+            { transform: `translate3d(${barX}px, ${barY}px, 0)`, opacity: 1 },
+          ],
+          { duration, easing },
+        );
+      }
+    }
+
+    syncSquaredCornerDeco(nextSqSpec);
+  };
+
+  const renderPeerBlockOverlays = () => {
+    if (editor.isDestroyed) return;
+    if (latestPeers.length === 0) {
+      if (peerOutlineEls.size > 0) {
+        peerOutlineEls.forEach((el) => el.remove());
+        peerOutlineEls.clear();
+      }
+      return;
+    }
+
+    // Phase 1: Pure DOM reads
+    const stageRect = stageEl.getBoundingClientRect();
+    const hostRect = hostEl.getBoundingClientRect();
+    const hostVisibleRight = hostRect.left + (hostEl.clientWidth || hostRect.width);
+    const minLeftInStage = hostRect.left - stageRect.left + 2;
+    const maxRightInStage = hostVisibleRight - stageRect.left - 2;
+    const minTopInStage = (hostRect.top - stageRect.top) - hostEl.scrollTop + 2;
+    const mobileMode = isMobileLayout();
+    const md = latestCollabMarkdown || loadedMarkdown || '';
+    const map = getOrBuildMap(md);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+
+    interface PeerFrameSpec {
+      peerId: string;
+      color: string;
+      typing: boolean;
+      isFlush: boolean;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      radius: string;
+    }
+
+    const specs: PeerFrameSpec[] = [];
+    for (const peer of latestPeers) {
+      const pmPos = mdOffsetToPmPos(editor.state.doc, map, peer.headOffset);
+      const blk = resolveBlockInfoAtPos(editor.view, pmPos);
+      if (!blk || !blk.dom.isConnected) continue;
+
+      const flushTargetDom = blk.nodeType === 'table'
+        ? ((blk.dom.closest('.tableWrapper') as HTMLElement | null) || blk.dom)
+        : blk.dom;
+      const vis = blk.nodeType === 'table' && flushTargetDom.classList.contains('tableWrapper')
+        ? (() => {
+            const wr = flushTargetDom.getBoundingClientRect();
+            return { top: wr.top, left: wr.left, right: wr.right, bottom: wr.bottom };
+          })()
+        : getBlockVisualRect(blk);
+      if (vis.right <= vis.left || vis.bottom <= vis.top) continue;
+
+      const isFlush = blk.flushFrame;
+      const isQuoteFlush = isFlush && blk.nodeType === 'blockquote';
+      let padLeft = 0;
+      let padRight = 0;
+      let padTop = 0;
+      let padBottom = 0;
+      if (!isFlush) {
+        padLeft = mobileMode ? 10 : 14;
+        if (blk.nodeType === 'listItem') {
+          padLeft = mobileMode
+            ? (blk.parentType === 'orderedList' ? 44 : 24)
+            : (blk.parentType === 'orderedList' ? 44 : 30);
+        } else if (blk.nodeType === 'taskItem') {
+          padLeft = mobileMode ? 10 : 12;
+        }
+        padRight = mobileMode ? 10 : 14;
+        padTop = blk.nodeType === 'horizontalRule' ? 10 : 6;
+        padBottom = blk.nodeType === 'horizontalRule' ? 10 : 6;
+      }
+
+      let radius = '6px';
+      if (isFlush) {
+        const radKey = `${blk.nodeType}:${blk.badge}:${mobileMode ? 'm' : 'd'}`;
+        const cachedRad = flushRadiusCache.get(radKey);
+        if (cachedRad) {
+          radius = cachedRad;
+        } else {
+          const cr = getComputedStyle(flushTargetDom).borderRadius;
+          if (cr && cr !== '0px') {
+            radius = cr;
+            flushRadiusCache.set(radKey, cr);
+          } else {
+            radius = blk.frameRadius || '8px';
+          }
+        }
+      }
+
+      const rawTop = isFlush ? (vis.top - stageRect.top) : Math.round(vis.top - stageRect.top - padTop);
+      const rawBottom = isFlush ? (vis.bottom - stageRect.top) : Math.round(vis.bottom - stageRect.top + padBottom);
+      const top = r2(Math.max(minTopInStage, rawTop));
+      const rawLeft = isFlush
+        ? (vis.left - stageRect.left - (isQuoteFlush ? 0.5 : 0))
+        : Math.round(vis.left - stageRect.left - padLeft);
+      const rawRight = isFlush
+        ? (vis.right - stageRect.left)
+        : Math.round(vis.right - stageRect.left + padRight);
+      const left = r2(Math.max(minLeftInStage, rawLeft));
+      const right = r2(Math.min(maxRightInStage, rawRight));
+      const width = r2(Math.max(12, right - left));
+      const height = r2(Math.max(12, rawBottom - top));
+
+      specs.push({
+        peerId: peer.peerId,
+        color: peer.color || '#34D399',
+        typing: peer.status === 'typing',
+        isFlush,
+        left,
+        top,
+        width,
+        height,
+        radius,
+      });
+    }
+
+    // Phase 2: Pure GPU-composited DOM writes + viewport clamp for peer caret tags
+    const seen = new Set<string>();
+    for (const sp of specs) {
+      seen.add(sp.peerId);
+      let el = peerOutlineEls.get(sp.peerId);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'rc-ww-peer-outline';
+        peerLayerEl.appendChild(el);
+        peerOutlineEls.set(sp.peerId, el);
+      }
+      el.style.setProperty('--rc-peer-color', sp.color);
+      el.classList.toggle('is-flush', sp.isFlush);
+      el.classList.toggle('is-typing', sp.typing);
+      el.style.transform = `translate3d(${sp.left}px, ${sp.top}px, 0)`;
+      el.style.width = `${sp.width}px`;
+      el.style.height = `${sp.height}px`;
+      el.style.borderRadius = sp.radius;
+    }
+    peerOutlineEls.forEach((el, id) => {
+      if (!seen.has(id)) {
+        el.remove();
+        peerOutlineEls.delete(id);
+      }
+    });
+
+    clampCollabCaretTags(editor.view.dom, hostEl);
   };
 
   const scheduleOverlaySync = () => {
@@ -780,10 +1206,13 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     overlaySyncRafId = requestAnimationFrame(() => {
       overlaySyncRafId = 0;
       if (editor.isDestroyed) return;
-      if (isTouchDevice() && editor.isFocused) {
+      if (isMobileLayout() && editor.isFocused) {
         activeBlock = resolveBlockFromSelection(editor);
       }
       renderActiveBlockOverlay();
+      if (latestPeers.length > 0) {
+        renderPeerBlockOverlays();
+      }
     });
   };
 
@@ -796,7 +1225,7 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     el.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      const target = ev.target as HTMLElement | null;
+      const target = toElement(ev.target);
       if (target) onTap(target, ev);
     });
   };
@@ -874,20 +1303,68 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   gutterEl.addEventListener('mouseleave', () => { isGutterHovered = false; });
 
   // ==================== TipTap Editor Initialization ====================
-  const extensions = createRacoonTipTapExtensions({
-    placeholder: opts.placeholder || '开始输入内容，或输入 / 唤起块菜单…',
-    imageHandlers: {
-      resolveUrl: async (src: string) => {
-        if (opts.resolveImageUrl) {
-          return await opts.resolveImageUrl(src);
-        }
-        return src;
-      },
-      onImageClick: (info) => {
-        opts.onImageClick?.(info);
-      },
+  const sqCornerExtension = Extension.create({
+    name: 'rcSqCorner',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin<DecorationSet>({
+          key: sqCornerPluginKey,
+          state: {
+            init: () => DecorationSet.empty,
+            apply(tr, prev) {
+              const meta = tr.getMeta(sqCornerPluginKey) as { pos: number; size: number; cls: string } | null | undefined;
+              if (meta !== undefined) {
+                if (!meta) return DecorationSet.empty;
+                const docSize = tr.doc.content.size;
+                if (meta.pos < 0 || meta.pos + meta.size > docSize) return DecorationSet.empty;
+                return DecorationSet.create(tr.doc, [
+                  Decoration.node(meta.pos, meta.pos + meta.size, { class: meta.cls }),
+                ]);
+              }
+              return tr.docChanged ? prev.map(tr.mapping, tr.doc) : prev;
+            },
+          },
+          props: {
+            decorations(state) {
+              return sqCornerPluginKey.getState(state) || DecorationSet.empty;
+            },
+          },
+        }),
+      ];
     },
   });
+  const extensions = [
+    ...createRacoonTipTapExtensions({
+      placeholder: opts.placeholder || '开始输入内容，或输入 / 唤起块菜单…',
+      imageHandlers: {
+        resolveImageSync: (src: string) => {
+          const url = opts.resolveImageUrlSync?.(src);
+          return url ? { url } : null;
+        },
+        resolveImage: async (src: string, attempt?: number) => {
+          if (!opts.resolveImageUrl) return { url: '', failed: true };
+          const url = await opts.resolveImageUrl(src, attempt);
+          return url ? { url } : { url: '', failed: true };
+        },
+        onImageClick: (src: string, alt: string, imgEl: HTMLImageElement) => {
+          opts.onImageClick?.({ src, alt, url: imgEl?.src || src });
+        },
+        zoomTrigger: 'button',
+        onImageSelect: (pos: number) => {
+          if (editor.isDestroyed || pos < 0) return;
+          const resolved = resolveBlockAtPos(editor, pos);
+          if (!resolved) return;
+          imageSelectionPinned = true;
+          if (isMobileLayout() && editor.isFocused) {
+            editor.commands.blur();
+          }
+          activeBlock = resolved;
+          renderActiveBlockOverlay();
+        },
+      },
+    }),
+    sqCornerExtension,
+  ];
 
   const editor = new Editor({
     element: editorMountEl,
@@ -957,17 +1434,17 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       },
     },
     onFocus: () => {
+      imageSelectionPinned = false;
       emitFormatState();
-      if (isTouchDevice()) {
-        activeBlock = resolveBlockFromSelection(editor);
-        renderActiveBlockOverlay();
+      if (isMobileLayout()) {
+        scheduleOverlaySync();
       }
       opts.onFocus?.();
     },
     onBlur: () => {
       scheduleCursorEmit('viewing');
       setTimeout(() => {
-        if (!slashOpen && !blockMenuOpen && !confirmOpen && isTouchDevice() && !editor.isFocused) {
+        if (!slashOpen && !blockMenuOpen && !confirmOpen && !imageSelectionPinned && isMobileLayout() && !editor.isFocused) {
           clearActiveBlock();
         }
       }, 120);
@@ -986,15 +1463,12 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
       }
     },
     onSelectionUpdate: () => {
+      if (editor.isFocused) imageSelectionPinned = false;
       emitFormatState();
       updateSlashMenuFromSelection();
-      if (isTouchDevice() && editor.isFocused) {
-        activeBlock = resolveBlockFromSelection(editor);
-        renderActiveBlockOverlay();
-      } else {
-        scheduleOverlaySync();
-      }
+      scheduleOverlaySync();
       if (!hydrating && editor.isFocused) {
+        opts.onCaretMove?.();
         scheduleCursorEmit('viewing');
       }
     },
@@ -1033,15 +1507,19 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     if (t && t.tagName === 'IMG') scheduleOverlaySync();
   };
 
-  // Desktop hover block detection (strict visual bounds via shared block-inspector.util.ts)
+  // Desktop hover block detection + non-touch mobile hover preview (strict visual bounds via shared block-inspector.util.ts)
+  const isPureTouchViewport = () =>
+    isMobileLayout() && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   const onStageMouseMove = (ev: MouseEvent) => {
-    if (isTouchDevice() || blockMenuOpen || confirmOpen || isGutterHovered) return;
+    if (isPureTouchViewport() || blockMenuOpen || confirmOpen || isGutterHovered) return;
+    if (isMobileLayout() && editor.isFocused) return;
     lastPointerX = ev.clientX;
     lastPointerY = ev.clientY;
     if (hoverRafId) return;
     hoverRafId = requestAnimationFrame(() => {
       hoverRafId = 0;
-      if (editor.isDestroyed || isTouchDevice() || isGutterHovered || blockMenuOpen || confirmOpen) return;
+      if (editor.isDestroyed || isPureTouchViewport() || isGutterHovered || blockMenuOpen || confirmOpen) return;
+      if (isMobileLayout() && editor.isFocused) return;
       const hit = resolveHoveredBlock(editor.view, lastPointerX, lastPointerY);
       if (hit) {
         activeBlock = hit;
@@ -1052,17 +1530,20 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     });
   };
   const onStageMouseLeave = () => {
-    if (isTouchDevice() || isGutterHovered || blockMenuOpen || confirmOpen) return;
+    if (isPureTouchViewport() || isGutterHovered || blockMenuOpen || confirmOpen) return;
+    if (isMobileLayout() && editor.isFocused) return;
     clearActiveBlock();
   };
   const onHostScroll = () => {
+    // outlineEl / peerLayerEl / mobileBarEl / gutterEl live inside stageEl and scroll natively on GPU at 120fps —
+    // zero JS overlay work needed during solo scroll! Only dismiss floating popovers and keep peer tags unclamped on top edge.
     if (slashOpen) closeSlashMenu();
     if (blockMenuOpen) closeBlockMenu();
     if (confirmOpen) closeConfirm();
-    scheduleOverlaySync();
+    if (latestPeers.length > 0) schedulePeerOverlaySync();
   };
   const onWinMouseDownOutside = (ev: MouseEvent) => {
-    const t = ev.target as HTMLElement | null;
+    const t = toElement(ev.target);
     if (slashOpen && !t?.closest('.rc-ww-slash-menu, .rc-ww-gutter, .rc-ww-mobile-bar')) {
       closeSlashMenu();
     }
@@ -1071,6 +1552,12 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     }
     if (confirmOpen && !t?.closest('.rc-ww-confirm')) {
       closeConfirm();
+    }
+    if (
+      imageSelectionPinned &&
+      !t?.closest('.rc-pm-img-wrap, .rc-ww-mobile-bar, .rc-ww-glass-menu, .rc-ww-confirm, .rc-ww-gutter')
+    ) {
+      clearActiveBlock();
     }
   };
 
@@ -1083,8 +1570,17 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
   window.addEventListener('mousedown', onWinMouseDownOutside, true);
 
   let resizeObs: ResizeObserver | null = null;
+  let lastStageW = 0;
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObs = new ResizeObserver(() => scheduleOverlaySync());
+    resizeObs = new ResizeObserver((entries) => {
+      const nextW = entries[0]?.contentRect?.width ?? 0;
+      if (nextW && Math.abs(nextW - lastStageW) > 1) {
+        lastStageW = nextW;
+        badgeWidthCache.clear();
+        flushRadiusCache.clear();
+      }
+      if (activeBlock || latestPeers.length > 0) scheduleOverlaySync();
+    });
     resizeObs.observe(stageEl);
   }
 
@@ -1112,6 +1608,8 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         editor.view.dispatch(editor.view.state.tr.setMeta(WYSIWYG_COLLAB_KEY, { clearAll: true }));
         if (latestPeers.length > 0) {
           dispatchPeers(latestPeers, normalized);
+        } else {
+          renderPeerBlockOverlays();
         }
         emitFormatState();
       } finally {
@@ -1126,24 +1624,50 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
         pendingRemoteMarkdown = normalized;
         return false;
       }
-      if (normalized === lastEmittedMarkdown || normalized === loadedMarkdown) {
+      if (normalized === loadedMarkdown || (!dirty && normalized === lastEmittedMarkdown)) {
         return false;
       }
+
+      let targetMd = normalized;
+      let needsPushMerged = false;
+      if (dirty) {
+        if (emitTimer) {
+          clearTimeout(emitTimer);
+          emitTimer = null;
+        }
+        const localMd = pmJsonToMarkdown(editor.getJSON() as PmJsonNode);
+        targetMd = threeWayMergeMarkdown(loadedMarkdown, localMd, normalized);
+        needsPushMerged = targetMd !== normalized;
+      }
+
       hydrating = true;
       try {
-        const res = applyRemoteMarkdownPatch(editor.view, normalized);
-        loadedMarkdown = normalized;
-        lastEmittedMarkdown = normalized;
-        latestCollabMarkdown = normalized;
+        const res = applyRemoteMarkdownPatch(editor.view, targetMd);
+        loadedMarkdown = targetMd;
+        lastEmittedMarkdown = targetMd;
+        latestCollabMarkdown = targetMd;
+        dirty = false;
         cachedMap = null;
         if (res.applied && res.insertedRanges.length > 0) {
           flashInserts(res.insertedRanges);
         }
         if (latestPeers.length > 0) {
-          dispatchPeers(latestPeers, normalized);
+          dispatchPeers(latestPeers, targetMd);
         }
         emitFormatState();
         scheduleOverlaySync();
+        if (needsPushMerged) {
+          const mergedSnapshot = targetMd;
+          queueMicrotask(() => {
+            if (editor.isDestroyed || isComposing) return;
+            const latestMd = dirty ? pmJsonToMarkdown(editor.getJSON() as PmJsonNode) : mergedSnapshot;
+            loadedMarkdown = latestMd;
+            lastEmittedMarkdown = latestMd;
+            latestCollabMarkdown = latestMd;
+            dirty = false;
+            opts.onChange?.(latestMd);
+          });
+        }
         return res.applied;
       } finally {
         hydrating = false;
@@ -1256,55 +1780,83 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
 
     execFormat(cmd: string, arg?: unknown): boolean {
       if (editor.isDestroyed) return false;
-      const chain = editor.chain().focus();
+      const chain = editor.isFocused ? editor.chain() : editor.chain().focus();
+      let ok = false;
       switch (cmd) {
         case 'undo':
-          return chain.undo().run();
+          ok = chain.undo().run();
+          break;
         case 'redo':
-          return chain.redo().run();
+          ok = chain.redo().run();
+          break;
         case 'bold':
-          return chain.toggleBold().run();
+          ok = chain.toggleBold().run();
+          break;
         case 'italic':
-          return chain.toggleItalic().run();
+          ok = chain.toggleItalic().run();
+          break;
         case 'strike':
-          return chain.toggleStrike().run();
+          ok = chain.toggleStrike().run();
+          break;
         case 'code':
-          return chain.toggleCode().run();
+          // Smart code button: toggle inline code when text is selected or inside inline code;
+          // otherwise toggle a fenced code block so tapping on an empty line has immediate visible feedback!
+          if (!editor.state.selection.empty || editor.isActive('code')) {
+            ok = chain.toggleCode().run();
+          } else {
+            ok = chain.toggleCodeBlock().run();
+          }
+          break;
         case 'heading': {
           const cur = [1, 2, 3].find((lv) => editor.isActive('heading', { level: lv })) || 0;
           if (typeof arg === 'number' && arg >= 1 && arg <= 6) {
-            return chain.toggleHeading({ level: arg as 1 | 2 | 3 | 4 | 5 | 6 }).run();
+            ok = chain.toggleHeading({ level: arg as 1 | 2 | 3 | 4 | 5 | 6 }).run();
+          } else if (cur === 0) {
+            ok = chain.toggleHeading({ level: 1 }).run();
+          } else if (cur === 1) {
+            ok = chain.toggleHeading({ level: 2 }).run();
+          } else if (cur === 2) {
+            ok = chain.toggleHeading({ level: 3 }).run();
+          } else {
+            ok = chain.setParagraph().run();
           }
-          if (cur === 0) return chain.toggleHeading({ level: 1 }).run();
-          if (cur === 1) return chain.toggleHeading({ level: 2 }).run();
-          if (cur === 2) return chain.toggleHeading({ level: 3 }).run();
-          return chain.setParagraph().run();
+          break;
         }
         case 'bullet':
-          return chain.toggleBulletList().run();
+          ok = chain.toggleBulletList().run();
+          break;
         case 'ordered':
-          return chain.toggleOrderedList().run();
+          ok = chain.toggleOrderedList().run();
+          break;
         case 'task':
-          return chain.toggleTaskList().run();
+          ok = chain.toggleTaskList().run();
+          break;
         case 'quote':
-          return chain.toggleBlockquote().run();
+          ok = chain.toggleBlockquote().run();
+          break;
         case 'codeBlock':
-          return chain.toggleCodeBlock().run();
+          ok = chain.toggleCodeBlock().run();
+          break;
         case 'table':
-          return chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+          ok = chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+          break;
         case 'hr':
-          return chain.setHorizontalRule().run();
+          ok = chain.setHorizontalRule().run();
+          break;
         case 'indent':
           if (editor.isActive('listItem')) {
-            return chain.sinkListItem('listItem').run() || chain.insertContent('  ').run();
+            ok = chain.sinkListItem('listItem').run() || chain.insertContent('  ').run();
+          } else if (editor.isActive('taskItem')) {
+            ok = chain.sinkListItem('taskItem').run() || chain.insertContent('  ').run();
+          } else {
+            ok = chain.insertContent('  ').run();
           }
-          if (editor.isActive('taskItem')) {
-            return chain.sinkListItem('taskItem').run() || chain.insertContent('  ').run();
-          }
-          return chain.insertContent('  ').run();
+          break;
         default:
           return false;
       }
+      emitFormatState();
+      return ok;
     },
 
     getFormatState,
@@ -1314,10 +1866,12 @@ function createWebWysiwygController(hostEl: HTMLElement, opts: WebWysiwygOptions
     },
 
     destroy() {
+      cancelOverlayAnims();
       if (emitTimer) clearTimeout(emitTimer);
       if (cursorTimer) clearTimeout(cursorTimer);
       if (hoverRafId) cancelAnimationFrame(hoverRafId);
       if (overlaySyncRafId) cancelAnimationFrame(overlaySyncRafId);
+      if (peerSyncRafId) cancelAnimationFrame(peerSyncRafId);
       clearFlashTimers();
       resizeObs?.disconnect();
       pmDom.removeEventListener('compositionstart', onCompStart);

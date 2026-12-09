@@ -18,7 +18,6 @@ export type SettingItemKey =
   | 'llm'
   | 'cloud_sync'
   | 'backup'
-  | 'app_update'
   | 'note_editor'
   | 'md_reader'
   | 'note_audit'
@@ -27,7 +26,6 @@ export type SettingItemKey =
   | 'voice'
   | 'amap'
   | 'vault_browser'
-  | 'vault_backup'
   | 'about_app';
 
 export interface SettingSubItem {
@@ -62,7 +60,6 @@ export class SettingComponent implements OnInit, OnDestroy {
         {key: 'llm', label: 'AI 大模型', desc: '全局对话模型与向量接口', icon: 'llm'},
         {key: 'cloud_sync', label: '云同步与 Web 版', desc: 'Cloudflare 一键部署与跨端加密同步', icon: 'cloud_sync'},
         {key: 'backup', label: '数据备份', desc: '完整备份与本地恢复', icon: 'backup'},
-        {key: 'app_update', label: '软件更新', desc: '检查新版本、签名校验与一键升级', icon: 'app_update'},
       ],
     },
     {
@@ -89,10 +86,9 @@ export class SettingComponent implements OnInit, OnDestroy {
     {
       key: 'vault',
       label: '密码库',
-      summary: 'Chrome 浏览器自动填充、原生玻璃动效与密码库加密备份',
+      summary: 'Chrome 浏览器自动填充与原生玻璃动效',
       items: [
         {key: 'vault_browser', label: '浏览器填充', desc: 'Chrome 扩展、指纹确认与毛玻璃动效', icon: 'vault_browser'},
-        {key: 'vault_backup', label: '加密备份', desc: '密码库每日自动加密备份与目录', icon: 'vault_backup'},
       ],
     },
     {
@@ -178,9 +174,9 @@ export class SettingComponent implements OnInit, OnDestroy {
       this.activatedRoute.queryParams.subscribe((params) => {
         const tab = params['tab'] as string | undefined;
         if (tab) {
-          if (tab === 'vault') {
+          if (tab === 'vault' || tab === 'vault_backup') {
             this.selectModule('vault');
-          } else if (tab === 'about') {
+          } else if (tab === 'about' || tab === 'app_update') {
             this.selectModule('about');
           } else if (tab === 'vault_security') {
             this.navigateToItem('security');

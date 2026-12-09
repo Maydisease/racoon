@@ -143,7 +143,7 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
     },
 
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, getPos }) => {
         const wrap = document.createElement('span');
         wrap.className = 'rc-pm-img-wrap is-loading';
         wrap.contentEditable = 'false';
@@ -161,14 +161,61 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
         wrap.appendChild(img);
         wrap.appendChild(fallback);
 
+        const useZoomBtn = handlers.zoomTrigger === 'button';
+        let zoomBtn: HTMLButtonElement | null = null;
+        if (useZoomBtn) {
+          zoomBtn = document.createElement('button');
+          zoomBtn.type = 'button';
+          zoomBtn.className = 'rc-pm-img-zoom';
+          zoomBtn.title = '查看大图';
+          zoomBtn.setAttribute('aria-label', '查看大图');
+          zoomBtn.innerHTML =
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>';
+          zoomBtn.addEventListener('mousedown', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+          });
+          zoomBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            handlers.onImageClick?.(currentSrc, img.alt || '', img);
+          });
+          wrap.appendChild(zoomBtn);
+        }
+
         let disposed = false;
         let currentSrc = '';
+        let currentAlt = '';
+        let currentTitle: string | null = null;
+        let retryTimer: ReturnType<typeof setTimeout> | null = null;
+        let retryAttempt = 0;
+        const RETRY_DELAYS_MS = [1200, 2500, 5000, 9000];
 
-        const showError = () => {
+        const clearRetry = () => {
+          if (retryTimer !== null) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+          }
+        };
+
+        const updateTinyClass = () => {
+          if (!useZoomBtn) return;
+          const r = img.getBoundingClientRect();
+          const tiny = (r.width > 0 && r.width < 84) || (r.height > 0 && r.height < 64);
+          wrap.classList.toggle('is-tiny', tiny);
+        };
+        img.addEventListener('load', () => {
+          clearRetry();
+          retryAttempt = 0;
+          updateTinyClass();
+        });
+
+        const showError = (canRetryManually = false) => {
           wrap.classList.remove('is-loading');
           wrap.classList.add('is-error');
           img.style.display = 'none';
           fallback.style.display = 'inline-flex';
+          fallback.style.cursor = canRetryManually ? 'pointer' : '';
         };
 
         const applyResolvedAsset = (asset: { url: string; width?: number; failed?: boolean } | null) => {
@@ -182,19 +229,79 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
             }
             img.style.display = '';
             fallback.style.display = 'none';
+            fallback.style.cursor = '';
             wrap.classList.remove('is-error');
-          } else {
-            showError();
+            return true;
           }
+          showError(true);
+          return false;
+        };
+
+        const isDirectStaticUrl = (src: string): boolean => {
+          const hasTauriProtocol =
+            typeof window !== 'undefined' && ('__TAURI__' in window || '__TAURI_IPC__' in window);
+          return hasTauriProtocol
+            ? /^(https?:\/\/|data:|blob:|asset:\/\/|tauri:\/\/|racoon-asset:\/\/)/i.test(src)
+            : /^(https?:\/\/|data:|blob:)/i.test(src);
+        };
+
+        const scheduleRetryIfEligible = (src: string, tauriRetryBaseUrl?: string) => {
+          if (disposed || currentSrc !== src) return;
+          if (retryAttempt >= RETRY_DELAYS_MS.length) {
+            fallback.textContent = currentAlt
+              ? `图片: ${currentAlt}（点击重试）`
+              : `图片 (${src.slice(0, 12)}…) · 点击重试`;
+            showError(true);
+            return;
+          }
+          const delay = RETRY_DELAYS_MS[retryAttempt];
+          fallback.textContent = currentAlt
+            ? `图片同步中: ${currentAlt}`
+            : `图片同步中 (${src.slice(0, 10)}…)`;
+          showError(true);
+          clearRetry();
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (disposed || currentSrc !== src) return;
+            retryAttempt += 1;
+            if (tauriRetryBaseUrl) {
+              applyResolvedAsset({ url: `${tauriRetryBaseUrl}?r=${retryAttempt}` });
+            } else {
+              runResolve(src, currentAlt, currentTitle, retryAttempt);
+            }
+          }, delay);
         };
 
         img.addEventListener('error', () => {
           if (disposed || !currentSrc) return;
-          showError();
+          const activeUrl = img.src || currentSrc;
+          if (/^racoon-asset:\/\//i.test(activeUrl)) {
+            const baseUrl = activeUrl.split(/[?#]/)[0];
+            scheduleRetryIfEligible(currentSrc, baseUrl);
+            return;
+          }
+          showError(true);
         });
 
-        const loadSrc = (src: string, alt: string, title: string | null) => {
+        fallback.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (disposed || !currentSrc) return;
+          clearRetry();
+          retryAttempt = 0;
+          const syncAsset = handlers.resolveImageSync?.(currentSrc) ?? null;
+          if (syncAsset?.url && /^racoon-asset:\/\//i.test(syncAsset.url)) {
+            const baseUrl = syncAsset.url.split(/[?#]/)[0];
+            applyResolvedAsset({ url: `${baseUrl}?r=${Date.now()}` });
+            return;
+          }
+          runResolve(currentSrc, currentAlt, currentTitle, 1);
+        });
+
+        const runResolve = (src: string, alt: string, title: string | null, attempt: number) => {
           currentSrc = src;
+          currentAlt = alt;
+          currentTitle = title;
           img.alt = alt;
           if (title) img.title = title;
           else img.removeAttribute('title');
@@ -202,52 +309,71 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           fallback.textContent = alt ? `图片: ${alt}` : `图片 (${src.slice(0, 12)}…)`;
 
           if (!src) {
-            showError();
+            showError(false);
             return;
           }
 
-          const isDirectUrl = /^(https?:\/\/|data:|blob:|asset:\/\/|tauri:\/\/|racoon-asset:\/\/)/i.test(src);
-          if (isDirectUrl) {
-            applyResolvedAsset({ url: src });
+          if (isDirectStaticUrl(src)) {
+            const url = attempt > 0 && /^racoon-asset:\/\//i.test(src)
+              ? `${src.split(/[?#]/)[0]}?r=${attempt}`
+              : src;
+            applyResolvedAsset({ url });
             return;
           }
 
-          // Zero-copy synchronous fast path (racoon-asset:// or warm LRU cache)
-          const syncAsset = handlers.resolveImageSync?.(src) ?? null;
-          if (syncAsset && syncAsset.url && !syncAsset.failed) {
-            applyResolvedAsset(syncAsset);
-            return;
+          // Zero-copy synchronous fast path (racoon-asset:// or warm LRU cache) on initial pass
+          if (attempt === 0) {
+            const syncAsset = handlers.resolveImageSync?.(src) ?? null;
+            if (syncAsset && syncAsset.url && !syncAsset.failed) {
+              applyResolvedAsset(syncAsset);
+              return;
+            }
           }
 
           if (!handlers.resolveImage) {
-            showError();
+            showError(false);
             return;
           }
 
-          wrap.classList.add('is-loading');
-          wrap.classList.remove('is-error');
-          handlers.resolveImage(src).then((asset) => {
+          if (attempt === 0) {
+            wrap.classList.add('is-loading');
+            wrap.classList.remove('is-error');
+          }
+          handlers.resolveImage(src, attempt).then((asset) => {
             if (disposed || currentSrc !== src) return;
             if (!asset) {
               // Aborted mid-switch: silently stop without flashing error state
               wrap.classList.remove('is-loading');
               return;
             }
-            applyResolvedAsset(asset);
+            if (asset.url && !asset.failed) {
+              clearRetry();
+              retryAttempt = 0;
+              applyResolvedAsset(asset);
+            } else {
+              scheduleRetryIfEligible(src);
+            }
           }).catch(() => {
             if (disposed || currentSrc !== src) return;
-            showError();
+            scheduleRetryIfEligible(src);
           });
+        };
+
+        const loadSrc = (src: string, alt: string, title: string | null) => {
+          clearRetry();
+          retryAttempt = 0;
+          runResolve(src, alt, title, 0);
         };
 
         img.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          handlers.onImageClick?.(
-            String(node.attrs['src'] || ''),
-            String(node.attrs['alt'] || ''),
-            img,
-          );
+          if (useZoomBtn) {
+            const pos = typeof getPos === 'function' ? Number(getPos()) : -1;
+            handlers.onImageSelect?.(Number.isFinite(pos) ? pos : -1, img, wrap);
+            return;
+          }
+          handlers.onImageClick?.(currentSrc, img.alt || '', img);
         });
 
         loadSrc(
@@ -270,6 +396,7 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           },
           destroy() {
             disposed = true;
+            clearRetry();
             currentSrc = '';
             // Release any active WKWebView decode/network task immediately on note switch
             img.removeAttribute('src');
@@ -739,7 +866,7 @@ export function createRacoonTipTapExtensions(opts: CreateRacoonExtensionsOptions
     }),
     RacoonListSpreadExtension,
     RacoonCodeBlock,
-    Table.configure({ resizable: false }),
+    Table.configure({ resizable: false, renderWrapper: true }),
     TableRow,
     RacoonTableHeader,
     RacoonTableCell,

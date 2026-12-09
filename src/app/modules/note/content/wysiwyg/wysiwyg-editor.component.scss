@@ -713,6 +713,10 @@
     line-height: 1.64;
     tab-size: 2;
     color: #DBE3EF;
+    white-space: pre !important;
+    word-wrap: normal !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
 
     &::-webkit-scrollbar {
       height: 7px;
@@ -1121,13 +1125,10 @@
   /* 聚拢克制的轻盈分层投影（0px 实际位移），清晰托起悬停块且不发散脏边 */
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .05),
-    0 2px 6px rgba(0, 0, 0, .24),
-    0 6px 14px -4px rgba(0, 0, 0, .30);
-  transition:
-    border-color .14s ease,
-    background-color .14s ease,
-    box-shadow .14s ease,
-    opacity .12s ease;
+    0 4px 12px -2px rgba(0, 0, 0, .30);
+  will-change: transform, opacity;
+  contain: layout style;
+  transition: opacity .12s ease;
 
   &.is-accent {
     border-color: var(--blk-solid-hover);
@@ -1809,16 +1810,43 @@
   }
 }
 
-/* ==================== 实时协同：远端光标、选区着色、姓名牌与 2.5s 荧光笔渐隐 ==================== */
-::ng-deep .wysiwyg-editor-host .ProseMirror {
-  .rc-pm-collab-block {
-    box-shadow: -3px 0 0 0 var(--rc-peer-color, #34D399);
-    background-image: linear-gradient(90deg, rgba(52, 211, 153, .05), transparent 65%);
-    border-radius: 2px;
+/* ==================== 实时协同：远端激活块彩色边框、远端光标、选区着色、防截断姓名牌与 2.5s 荧光笔渐隐 ==================== */
+.rc-blk-peer-outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 1;
+  border-radius: 6px;
+  border: 1.5px solid var(--rc-peer-color, #34D399);
+  border-color: color-mix(in srgb, var(--rc-peer-color, #34D399) 78%, transparent);
+  background: rgba(52, 211, 153, .055);
+  background: color-mix(in srgb, var(--rc-peer-color, #34D399) 5.5%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rc-peer-color, #34D399) 14%, transparent);
+  will-change: transform;
+  contain: layout style;
+  transition:
+    transform .13s cubic-bezier(0.22, 1, 0.36, 1),
+    width .13s cubic-bezier(0.22, 1, 0.36, 1),
+    height .13s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &.is-typing {
+    border-color: color-mix(in srgb, var(--rc-peer-color, #34D399) 96%, transparent);
+    background: color-mix(in srgb, var(--rc-peer-color, #34D399) 7.5%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc-peer-color, #34D399) 16%, transparent);
   }
 
+  &.is-flush {
+    z-index: 3;
+    background: transparent;
+  }
+}
+
+::ng-deep .wysiwyg-editor-host .ProseMirror {
   .rc-pm-collab-sel {
     background: rgba(52, 211, 153, .20);
+    background: color-mix(in srgb, var(--rc-peer-color, #34D399) 24%, transparent);
     border-radius: 2px;
   }
 
@@ -1844,6 +1872,8 @@
     align-items: center;
     gap: 4px;
     padding: 1px 6px;
+    max-width: 220px;
+    overflow: hidden;
     border-radius: 4px 4px 4px 1px;
     background: var(--rc-peer-color, #34D399);
     color: #0B1217;
@@ -1856,7 +1886,30 @@
     pointer-events: none;
     z-index: 14;
 
+    &.is-align-right {
+      left: auto;
+      right: -2px;
+      border-radius: 4px 4px 1px 4px;
+    }
+
+    &.is-below {
+      bottom: auto;
+      top: calc(100% + 3px);
+      border-radius: 1px 4px 4px 4px;
+
+      &.is-align-right {
+        border-radius: 4px 1px 4px 4px;
+      }
+    }
+
+    .rc-pct-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
     .rc-pct-state {
+      flex-shrink: 0;
       opacity: .78;
       font-weight: 500;
       font-size: 9.5px;

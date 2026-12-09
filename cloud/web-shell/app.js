@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.38.1',
+    serverVersion: '2.39.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -380,7 +380,7 @@
     assetInflight.clear();
   }
 
-  async function loadEncryptedAssetUrl(hash, altName = '') {
+  async function loadEncryptedAssetUrl(hash, altName = '', bypassCache = false) {
     const h = String(hash || '').trim().toLowerCase();
     if (!h) throw new Error('无效图片哈希');
     if (assetUrlCache.has(h)) return assetUrlCache.get(h);
@@ -394,7 +394,7 @@
       if (!buf) {
         const resp = await fetch(`/api/assets/${encodeURIComponent(h)}`, {
           headers: { Authorization: `Bearer ${state.authProof}` },
-          cache: 'force-cache',
+          cache: bypassCache ? 'reload' : 'force-cache',
         });
         if (resp.status === 404) throw new Error('图片尚未同步到云端 R2');
         if (resp.status === 429) throw new Error('已触发额度止损，暂停加载图片');
@@ -4234,7 +4234,17 @@
   window.copyCodeBlock = function copyCodeBlock(idx, btn) {
     const raw = codeBlockStore[idx] || '';
     void copyText(raw, '代码已复制');
-    if (btn) { btn.textContent = '已复制 ✓'; setTimeout(() => { btn.textContent = '复制'; }, 1600); }
+    if (btn) {
+      const lbl = btn.querySelector('span');
+      if (lbl) {
+        lbl.textContent = 'Copied';
+        btn.classList.add('is-copied');
+        setTimeout(() => { lbl.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1600);
+      } else {
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => { btn.textContent = '复制'; }, 1600);
+      }
+    }
   };
 
   function renderMarkdown(md) {
@@ -4248,110 +4258,27 @@
       : raw;
     if (!src.trim()) return `<div style="color:#6F7C91;padding:12px 0;">空白笔记，点击右上角「编辑」开始书写…</div>`;
 
-    // Extract fenced code blocks first so inner markdown isn't mangled
-    const placeholders = [];
-    const stripped = src.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
-      const idx = codeBlockStore.length;
-      const clean = code.replace(/\n$/, '');
-      codeBlockStore.push(clean);
-      const langLabel = (lang || 'TEXT').toUpperCase();
-      const html = `
-        <div class="r-code-card">
-          <div class="r-code-head">
-            <span class="r-code-hl"><span class="r-code-dot"></span><span class="r-code-lang">${escHtml(langLabel)}</span></span>
-            <button class="r-code-copy" onclick="copyCodeBlock(${idx}, this)">复制</button>
-          </div>
-          <pre><code>${escHtml(clean)}</code></pre>
-        </div>`;
-      placeholders.push(html);
-      return `@@CODEBLOCK_${placeholders.length - 1}@@`;
-    });
-
-    // Parse GFM tables into placeholders before line-break conversion
-    const strippedTables = stripped.replace(/(^\|.+\|\r?\n\|[\s:|-]+\|\r?\n(?:\|.+\|\r?\n?)*)/gm, (tbl) => {
-      const rows = tbl.trim().split(/\r?\n/).filter((r) => r.trim().startsWith('|'));
-      if (rows.length < 2) return tbl;
-      const parseCells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => escHtml(c.trim()));
-      const head = parseCells(rows[0]);
-      const body = rows.slice(2).map(parseCells);
-      const html = `<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-      placeholders.push(html);
-      return `@@CODEBLOCK_${placeholders.length - 1}@@`;
-    });
-
-    // Parse Markdown images (![alt](hash-or-url)) & raw HTML <img> tags into lazy placeholders
-    const imgIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19"/></svg>`;
-    const makeImagePlaceholder = (altRaw, srcRaw) => {
-      const alt = String(altRaw || '').trim();
-      let cleanSrc = String(srcRaw || '').trim().replace(/^<|>$/g, '');
-      // Strip optional Markdown title: (url "title") or (url 'title')
-      const spIdx = cleanSrc.search(/\s+["']/);
-      if (spIdx > 0) cleanSrc = cleanSrc.slice(0, spIdx).trim();
-      if (!cleanSrc) return '';
-
-      if (/^data:image\//i.test(cleanSrc)) {
-        const html = `<div class="md-img-wrap loaded"><img class="md-img-el" src="${escHtml(cleanSrc)}" alt="${escHtml(alt)}" onclick="openImgLightbox(this)" /></div>`;
-        placeholders.push(html);
-        return `@@CODEBLOCK_${placeholders.length - 1}@@`;
-      }
-      if (/^https?:\/\//i.test(cleanSrc)) {
-        const html = `<div class="md-img-wrap" data-ext-src="${escHtml(cleanSrc)}" data-img-state="idle"><img class="md-img-el" alt="${escHtml(alt)}" onclick="openImgLightbox(this)" /><div class="md-img-ph" onclick="retryNoteImage(this)">${imgIco}<span>${escHtml(alt || '滚动到此处加载图片')}</span></div></div>`;
-        placeholders.push(html);
-        return `@@CODEBLOCK_${placeholders.length - 1}@@`;
-      }
-      const maybeHash = cleanSrc.replace(/^\/+/, '').split(/[?#]/)[0].trim().toLowerCase();
-      if (/^[a-f0-9]{16,128}$/.test(maybeHash)) {
-        const html = `<div class="md-img-wrap" data-asset-hash="${escHtml(maybeHash)}" data-img-state="idle"><img class="md-img-el" alt="${escHtml(alt)}" onclick="openImgLightbox(this)" /><div class="md-img-ph" onclick="retryNoteImage(this)">${imgIco}<span>${escHtml(alt || '加密图片 · 按需加载')}</span></div></div>`;
-        placeholders.push(html);
-        return `@@CODEBLOCK_${placeholders.length - 1}@@`;
-      }
-      return `![${alt}](${cleanSrc})`;
-    };
-
-    const strippedImages = strippedTables
-      .replace(/!\[([^\]]*)\]\(([^)\n]+)\)/g, (_, alt, src) => makeImagePlaceholder(alt, src))
-      .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (full, src) => {
-        const altM = full.match(/\balt=["']([^"']*)["']/i);
-        return makeImagePlaceholder(altM ? altM[1] : '', src);
-      });
-
-    let h = escHtml(strippedImages);
-    h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    let tocIdx = 0;
-    h = h.replace(/^(#{1,4}) (.+)$/gm, (_, hashes, txt) => {
-      const lv = hashes.length;
-      const id = `toc-${tocIdx++}`;
-      return `<h${lv} data-toc-id="${id}">${txt}</h${lv}>`;
-    });
-    h = h.replace(/^---$/gm, '<hr/>');
-    h = h.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
-    let taskIdx = 0;
-    h = h.replace(/^(\s*)[-*] \[([ xX])\] (.+)$/gm, (_, _sp, mark, txt) => {
-      const done = mark.toLowerCase() === 'x';
-      const idx = taskIdx++;
-      return `<label class="md-task-row${done ? ' done' : ''}"><input type="checkbox" class="md-task-cb" data-task-idx="${idx}"${done ? ' checked' : ''} onchange="toggleNoteTaskCheckbox(${idx}, this.checked)" /><span>${txt}</span></label>`;
-    });
-    h = h.replace(/^[-*] (.+)$/gm, '<ul><li>$1</li></ul>');
-    h = h.replace(/<\/ul>\n<ul>/g, '');
-    h = h.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-    h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    h = h.replace(/\n\n+/g, '</p><p>');
-    h = h.replace(/\n/g, '<br/>');
-    h = `<p>${h}</p>`;
-    h = h.replace(/<p>(<(?:h[1-4]|blockquote|ul|hr|div|label)[\s\S]*?)<\/p>/g, '$1');
-    h = h.replace(/@@CODEBLOCK_(\d+)@@/g, (_, i) => placeholders[Number(i)] || '');
-    return h;
+    // Single source of truth: reuse the exact CommonMark/GFM remark AST + lowlight highlighter as WYSIWYG
+    if (window.RacoonMdAst && typeof window.RacoonMdAst.renderMarkdownHtml === 'function') {
+      const rendered = window.RacoonMdAst.renderMarkdownHtml(src);
+      codeBlockStore = rendered.codeBlocks || [];
+      return rendered.html || '';
+    }
+    return `<p>${escHtml(src).replace(/\n/g, '<br/>')}</p>`;
   }
 
   function extractNoteToc(md) {
     const raw = String(md || '');
-    // Match renderMarkdown's 120KB preview cap so 20MB notes never regex-scan full body on mobile main thread
-    const src = (raw.length > 120000 ? raw.slice(0, 120000) : raw).replace(/```[\s\S]*?```/g, '');
+    // Match renderMarkdown's 120KB preview cap so 20MB notes never AST-scan full body on mobile main thread
+    const src = raw.length > 120000 ? raw.slice(0, 120000) : raw;
+    if (window.RacoonMdAst && typeof window.RacoonMdAst.extractToc === 'function') {
+      return window.RacoonMdAst.extractToc(src);
+    }
     const items = [];
     let idx = 0;
-    const re = /^(#{1,4}) (.+)$/gm;
+    const re = /^(#{1,6}) (.+)$/gm;
     let m;
-    while ((m = re.exec(src))) {
+    while ((m = re.exec(src.replace(/```[\s\S]*?```/g, '')))) {
       items.push({ id: `toc-${idx++}`, level: m[1].length, text: m[2].replace(/[*_`~]/g, '').trim() });
       if (items.length >= 200) break;
     }
@@ -4412,9 +4339,9 @@
     let seen = 0;
     let changed = false;
     for (let i = 0; i < lines.length; i++) {
-      if (/^```/.test(lines[i].trim())) { inFence = !inFence; continue; }
+      if (/^(?:```|~~~)/.test(lines[i].trim())) { inFence = !inFence; continue; }
       if (inFence) continue;
-      const m = lines[i].match(/^(\s*[-*] \[)([ xX])(\] .*)$/);
+      const m = lines[i].match(/^((?:\s*>\s*)*\s*[-*+] \[)([ xX])(\](?:\s.*)?)$/);
       if (m) {
         if (seen === taskIndex) {
           lines[i] = `${m[1]}${checked ? 'x' : ' '}${m[3]}`;
@@ -4465,6 +4392,7 @@
     editor: null,
     api: null,
     currentContent: '',
+    loadedHash: null,
     peerDecorations: null,
     peerWidgets: new Map(),
     activeFlashes: new Set(),
@@ -4474,6 +4402,7 @@
   const webWysiwyg = {
     loadingPromise: null,
     ctrl: null,
+    loadedHash: null,
     externalCursor: null,
   };
 
@@ -4488,17 +4417,23 @@
   function syncKbdBarFormatState(fmt) {
     const bar = $('monacoKbdBar');
     if (!bar) return;
+    const hLevel = Number(fmt?.headingLevel || 0);
     const map = {
       bold: Boolean(fmt?.bold),
-      heading: Number(fmt?.headingLevel || 0) > 0,
+      heading: hLevel > 0,
       task: Boolean(fmt?.taskList),
       bullet: Boolean(fmt?.bulletList),
+      quote: Boolean(fmt?.blockquote),
       code: Boolean(fmt?.code || fmt?.codeBlock),
     };
     Object.keys(map).forEach((k) => {
       const btn = bar.querySelector(`[data-mkb="${k}"]`);
       if (btn) btn.classList.toggle('is-active', map[k]);
     });
+    const hBtn = bar.querySelector('[data-mkb="heading"]');
+    if (hBtn) {
+      hBtn.textContent = hLevel > 0 ? `H${hLevel}` : 'H';
+    }
   }
 
   function setActiveNoteDraftContent(val) {
@@ -4542,6 +4477,7 @@
   }
 
   function handleWebWysiwygLocalChange(nextMd) {
+    if (!state.activeNoteHash || webWysiwyg.loadedHash !== state.activeNoteHash) return;
     const val = String(nextMd ?? '');
     setActiveNoteDraftContent(val);
     $('noteMetaLen').textContent = `${fmtCount(val.length)} 字`;
@@ -4586,6 +4522,27 @@
     );
   }
 
+  function buildEditorLoadingTipHtml(label, kind) {
+    const gradId = `rcEdSpinGrad_${kind || 'ed'}`;
+    return (
+      '<div class="rc-ed-load-inner" role="status" aria-live="polite">' +
+        '<svg class="rc-ed-load-svg" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">' +
+          '<defs>' +
+            `<linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">` +
+              '<stop offset="0%" stop-color="#93C5FD" stop-opacity="1"/>' +
+              '<stop offset="55%" stop-color="#A78BFA" stop-opacity="0.92"/>' +
+              '<stop offset="100%" stop-color="#A78BFA" stop-opacity="0"/>' +
+            '</linearGradient>' +
+          '</defs>' +
+          '<circle class="rc-ed-load-track" cx="18" cy="18" r="14" fill="none" stroke-width="2"/>' +
+          `<circle class="rc-ed-load-arc" cx="18" cy="18" r="14" fill="none" stroke="url(#${gradId})" stroke-width="2.25" stroke-linecap="round" stroke-dasharray="56 32"/>` +
+          '<circle class="rc-ed-load-core" cx="18" cy="18" r="2.5"/>' +
+        '</svg>' +
+        `<span class="rc-ed-load-text">${escHtml(label)}</span>` +
+      '</div>'
+    );
+  }
+
   async function ensureWebWysiwyg() {
     if (webWysiwyg.ctrl) return webWysiwyg.ctrl;
     if (webWysiwyg.loadingPromise) return webWysiwyg.loadingPromise;
@@ -4596,15 +4553,15 @@
       let tip = host.querySelector('.monaco-loading-tip');
       if (!tip) {
         tip = document.createElement('div');
-        tip.className = 'monaco-loading-tip';
-        tip.textContent = '正在加载所见即所得编辑器…';
+        tip.className = 'monaco-loading-tip is-wysiwyg';
+        tip.innerHTML = buildEditorLoadingTipHtml('正在加载所见即所得编辑器…', 'wysiwyg');
         host.appendChild(tip);
       }
 
       if (!window.RacoonWysiwyg) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/wysiwyg-md.bundle.js';
+          s.src = '/wysiwyg-md.bundle.js?v=2.39.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('加载所见即所得编辑器失败'));
           document.head.appendChild(s);
@@ -4612,16 +4569,39 @@
       }
 
       if (tip) tip.remove();
+      const initHash = state.activeNoteHash;
+      const initContent = (initHash && state.notes.get(initHash)?.content) ?? webMonaco.currentContent ?? '';
+      const initSafeMd = initContent.length <= WEB_WYSIWYG_MAX_CHARS ? initContent : '';
       const ctrl = window.RacoonWysiwyg.create(host, {
-        markdown: (webMonaco.currentContent && webMonaco.currentContent.length <= WEB_WYSIWYG_MAX_CHARS) ? webMonaco.currentContent : '',
+        markdown: initSafeMd,
         placeholder: '开始输入内容…',
-        resolveImageUrl: async (src) => {
+        resolveImageUrlSync: (src) => {
           const raw = String(src || '').trim();
           if (!raw) return null;
           if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
-          const cleanHash = raw.replace(/^\/?note\//i, '');
+          const cleanHash = raw
+            .replace(/^racoon-asset:\/\/localhost\/note(?:-thumb)?\//i, '')
+            .replace(/^\/?note\//i, '')
+            .replace(/^\/+/, '')
+            .split(/[?#]/)[0]
+            .trim()
+            .toLowerCase();
+          return (cleanHash && assetUrlCache.has(cleanHash)) ? assetUrlCache.get(cleanHash) : null;
+        },
+        resolveImageUrl: async (src, attempt = 0) => {
+          const raw = String(src || '').trim();
+          if (!raw) return null;
+          if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+          const cleanHash = raw
+            .replace(/^racoon-asset:\/\/localhost\/note(?:-thumb)?\//i, '')
+            .replace(/^\/?note\//i, '')
+            .replace(/^\/+/, '')
+            .split(/[?#]/)[0]
+            .trim()
+            .toLowerCase();
+          if (!cleanHash) return null;
           try {
-            return await loadEncryptedAssetUrl(cleanHash, '');
+            return await loadEncryptedAssetUrl(cleanHash, '', Number(attempt) > 0);
           } catch {
             return null;
           }
@@ -4644,11 +4624,14 @@
         onChange: (nextMd) => {
           handleWebWysiwygLocalChange(nextMd);
         },
+        shouldEmitCursor: () => !webCollab.applyingRemote && webCollab.ready && isWebWysiwygActive(),
         onCursorChange: ({ headOffset, anchorOffset, status }) => {
           webWysiwyg.externalCursor = { headOffset, anchorOffset };
           if (!webCollab.applyingRemote && webCollab.ready && isWebWysiwygActive()) {
             broadcastWebCursor(status || 'viewing');
           }
+        },
+        onCaretMove: () => {
           if (isTouchMobileViewport() && document.documentElement.classList.contains('is-kbd-open')) {
             requestAnimationFrame(() => ctrl.revealCaretInViewport($('noteWysiwygHost'), 56));
           }
@@ -4675,6 +4658,7 @@
       });
 
       webWysiwyg.ctrl = ctrl;
+      webWysiwyg.loadedHash = (initHash && initContent.length <= WEB_WYSIWYG_MAX_CHARS) ? initHash : null;
       if (iosKeyboardCtrl?.bindSharedKbdBar) iosKeyboardCtrl.bindSharedKbdBar();
       renderWebWysiwygPeers();
       return ctrl;
@@ -4690,10 +4674,10 @@
   }
 
   function getActiveNoteContent() {
-    if (isWebWysiwygActive() && webWysiwyg.ctrl) {
+    if (isWebWysiwygActive() && webWysiwyg.ctrl && webWysiwyg.loadedHash === state.activeNoteHash) {
       return webWysiwyg.ctrl.getMarkdown();
     }
-    if (!state.noteReadMode && !isWebWysiwygActive() && webMonaco.editor) {
+    if (!state.noteReadMode && !isWebWysiwygActive() && webMonaco.editor && webMonaco.loadedHash === state.activeNoteHash) {
       const m = webMonaco.editor.getModel();
       if (m) return m.getValue();
     }
@@ -4710,10 +4694,17 @@
     // Never feed huge (>150KB) notes into ProseMirror/TipTap AST (prevents iOS Safari OOM freeze)
     if (webWysiwyg.ctrl) {
       if (val.length <= WEB_WYSIWYG_MAX_CHARS && isWebWysiwygActive()) {
-        if (fromRemote) webWysiwyg.ctrl.applyRemoteMarkdown(val);
-        else webWysiwyg.ctrl.setMarkdown(val);
-      } else if (val.length > WEB_WYSIWYG_MAX_CHARS) {
-        webWysiwyg.ctrl.setMarkdown('');
+        if (fromRemote && webWysiwyg.loadedHash === state.activeNoteHash) {
+          webWysiwyg.ctrl.applyRemoteMarkdown(val);
+        } else {
+          webWysiwyg.ctrl.setMarkdown(val);
+          webWysiwyg.loadedHash = state.activeNoteHash || null;
+        }
+      } else {
+        webWysiwyg.loadedHash = null;
+        if (val.length > WEB_WYSIWYG_MAX_CHARS) {
+          webWysiwyg.ctrl.setMarkdown('');
+        }
       }
     }
     const ed = webMonaco.editor;
@@ -4722,13 +4713,17 @@
       const monacoVisible = !state.noteReadMode && !isWebWysiwygActive();
       if (!monacoVisible && val.length > WEB_WYSIWYG_MAX_CHARS) {
         // Release stale large buffer from hidden Monaco instead of tokenizing 20MB in background
+        webMonaco.loadedHash = null;
         if (model.getValueLength() > 0) {
           webCollab.applyingRemote = true;
           try { ed.setValue(''); } finally { webCollab.applyingRemote = false; }
         }
         return;
       }
-      if (model.getValue() === val) return;
+      if (model.getValue() === val) {
+        webMonaco.loadedHash = state.activeNoteHash || null;
+        return;
+      }
       webCollab.applyingRemote = true;
       try {
         if (val.length > WEB_COLLAB_MAX_CHARS) {
@@ -4736,11 +4731,12 @@
         } else {
           ed.updateOptions({ wordWrap: 'on' });
         }
-        if (fromRemote) {
+        if (fromRemote && webMonaco.loadedHash === state.activeNoteHash) {
           model.applyEdits([{ range: model.getFullModelRange(), text: val, forceMoveMarkers: false }]);
         } else {
           ed.setValue(val);
         }
+        webMonaco.loadedHash = state.activeNoteHash || null;
       } finally {
         webCollab.applyingRemote = false;
       }
@@ -4767,8 +4763,8 @@
       let tip = host.querySelector('.monaco-loading-tip');
       if (!tip) {
         tip = document.createElement('div');
-        tip.className = 'monaco-loading-tip';
-        tip.textContent = '正在加载 Monaco 编辑器…';
+        tip.className = 'monaco-loading-tip is-monaco';
+        tip.innerHTML = buildEditorLoadingTipHtml('正在加载 Monaco 编辑器…', 'monaco');
         host.appendChild(tip);
       }
 
@@ -4792,7 +4788,7 @@
       if (!window.monaco) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/monaco-md.bundle.js';
+          s.src = '/monaco-md.bundle.js?v=2.39.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('加载 Monaco 编辑器失败'));
           document.head.appendChild(s);
@@ -4849,6 +4845,7 @@
       });
 
       webMonaco.editor = editor;
+      webMonaco.loadedHash = state.activeNoteHash || null;
       webMonaco.peerDecorations = editor.createDecorationsCollection([]);
 
       // Breakthrough: Native iOS Paste/Copy/Cut Portal inside Monaco Editor on touch mobile!
@@ -4936,13 +4933,18 @@
       targetMode = 'read';
     }
 
-    // Flush any pending debounced WYSIWYG edit before switching mode
-    if (webWysiwyg.ctrl && targetMode !== 'wysiwyg') {
+    // Flush any pending debounced WYSIWYG edit before switching mode (ONLY if WYSIWYG actually owns the active note!)
+    if (webWysiwyg.ctrl && webWysiwyg.loadedHash === state.activeNoteHash && targetMode !== 'wysiwyg') {
       const flushed = webWysiwyg.ctrl.flush();
       if (typeof flushed === 'string') {
         handleWebWysiwygLocalChange(flushed);
       }
     }
+
+    // Snapshot authoritative content & note hash BEFORE flipping mode flags so switching
+    // Preview -> WYSIWYG/Monaco NEVER reads a stale hidden editor from a previously opened note!
+    const targetHash = state.activeNoteHash;
+    const desired = getActiveNoteContent();
 
     const isRead = targetMode === 'read';
     const isWysiwyg = targetMode === 'wysiwyg';
@@ -4979,7 +4981,7 @@
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
-      const activeMd = getActiveNoteContent();
+      const activeMd = (targetHash && state.notes.get(targetHash)?.content) ?? desired;
       $('notePreviewBox').innerHTML = renderMarkdown(activeMd);
       refreshNoteTocUi(activeMd);
       hydrateNoteImages($('notePreviewBox'));
@@ -4989,10 +4991,13 @@
       if (document.activeElement === webMonaco.iosBridge) {
         try { webMonaco.iosBridge.blur(); } catch {}
       }
-      const desired = getActiveNoteContent();
       void ensureWebWysiwyg().then((ctrl) => {
-        if (!ctrl || !isWebWysiwygActive()) return;
-        if (ctrl.getMarkdown() !== desired) ctrl.setMarkdown(desired);
+        if (!ctrl || !isWebWysiwygActive() || state.activeNoteHash !== targetHash) return;
+        const fresh = (targetHash && state.notes.get(targetHash)?.content) ?? desired;
+        if (webWysiwyg.loadedHash !== targetHash || ctrl.getMarkdown() !== fresh) {
+          ctrl.setMarkdown(fresh);
+          webWysiwyg.loadedHash = targetHash || null;
+        }
         syncKbdBarFormatState(ctrl.getFormatState());
         renderWebWysiwygPeers();
         if (window.innerWidth > 780) ctrl.focus();
@@ -5011,9 +5016,11 @@
         }
       }
       void ensureWebMonaco().then((ed) => {
-        if (!ed || state.noteReadMode || isWebWysiwygActive()) return;
-        const desired = getActiveNoteContent();
-        if (ed.getModel()?.getValue() !== desired) setActiveNoteContent(desired, false);
+        if (!ed || state.noteReadMode || isWebWysiwygActive() || state.activeNoteHash !== targetHash) return;
+        const fresh = (targetHash && state.notes.get(targetHash)?.content) ?? desired;
+        if (webMonaco.loadedHash !== targetHash || ed.getModel()?.getValue() !== fresh) {
+          setActiveNoteContent(fresh, false);
+        }
         ed.layout();
         if (window.innerWidth > 780) ed.focus();
         else if (webMonaco.iosBridge && !webMonaco.readOnly && document.activeElement !== webMonaco.iosBridge) {
@@ -6867,8 +6874,13 @@
           if (state.noteReadMode) {
             $('notePreviewBox').innerHTML = renderMarkdown(nextText);
             hydrateNoteImages($('notePreviewBox'));
-          } else if (webWysiwyg.ctrl) {
-            webWysiwyg.ctrl.applyRemoteMarkdown(nextText);
+          } else if (isWebWysiwygActive() && webWysiwyg.ctrl) {
+            if (webWysiwyg.loadedHash === hash) {
+              webWysiwyg.ctrl.applyRemoteMarkdown(nextText);
+            } else {
+              webWysiwyg.ctrl.setMarkdown(nextText);
+              webWysiwyg.loadedHash = hash;
+            }
           }
           if (insertedRanges.length > 0) {
             showWebCollabFlash(window.RacoonCollab.offsetToLineCol(nextText, insertedRanges[0].offset).line);
@@ -7020,6 +7032,7 @@
       void ensureWebWysiwyg().then((ctrl) => {
         if (ctrl && state.activeNoteHash === hash && content.length <= WEB_WYSIWYG_MAX_CHARS) {
           ctrl.setMarkdown(content);
+          webWysiwyg.loadedHash = hash;
           renderWebWysiwygPeers();
         }
       });
@@ -7036,6 +7049,11 @@
 
   window.selectNote = function selectNote(hash) {
     const prevHash = state.activeNoteHash;
+    if (prevHash && prevHash !== hash) {
+      flushWebAutoSave();
+      webWysiwyg.loadedHash = null;
+      webMonaco.loadedHash = null;
+    }
     state.activeNoteHash = hash;
     $('notesGrid').classList.add('editing');
     $('appView')?.classList.add('in-note-detail');
@@ -7067,7 +7085,7 @@
   function flushWebAutoSave() {
     clearTimeout(webAutoSaveTimer);
     webAutoSaveTimer = null;
-    if (webWysiwyg.ctrl) {
+    if (webWysiwyg.ctrl && webWysiwyg.loadedHash === state.activeNoteHash) {
       const flushed = webWysiwyg.ctrl.flush();
       if (typeof flushed === 'string') {
         handleWebWysiwygLocalChange(flushed);
@@ -7081,6 +7099,11 @@
 
   window.closeMobileNote = function closeMobileNote() {
     flushWebAutoSave();
+    webWysiwyg.loadedHash = null;
+    webMonaco.loadedHash = null;
+    if (webWysiwyg.ctrl) {
+      try { webWysiwyg.ctrl.setMarkdown(''); } catch {}
+    }
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
@@ -7885,6 +7908,7 @@
       uploadAndInsertNoteImages: (files) => uploadAndInsertNoteImages(files),
     });
     iosKeyboardCtrl.setupMobileKeyboardViewportSync();
+    iosKeyboardCtrl.bindSharedKbdBar();
   }
 
   if (window.RacoonOfflineSyncFactory) {

@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
   <title>Racoon · 零知识云端工作台</title>
-    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/app.css?v=2.39.0" />
 </head>
 <body>
   <!-- ==================== LOCK SCREEN (Matching Desktop vault/lock) ==================== -->
@@ -332,46 +332,34 @@
                 <div id="noteEditorStage" class="note-editor-stage hidden">
                   <div id="noteWysiwygHost" class="note-wysiwyg-host hidden"></div>
                   <div id="noteMonacoHost" class="note-monaco-host"></div>
-                  <!-- Native iOS Liquid Glass Keyboard Accessory Bar + 2D Cursor Trackpad (Docked flush above iOS keyboard) -->
+                  <!-- Native iOS Keyboard Accessory Bar (Zero-scroll full-width hit targets, docked flush above iOS keyboard) -->
                   <div id="monacoKbdBar" class="monaco-kbd-bar" role="toolbar" aria-label="编辑快捷栏">
-                    <div id="monacoTrackpadHud" class="monaco-trackpad-hud" aria-hidden="true">L1 : C1</div>
-                    <div class="mkb-group mkb-pin-left">
-                      <button type="button" class="mkb-btn" data-mkb="undo" title="撤销" aria-label="撤销">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-                      </button>
-                      <button type="button" class="mkb-btn" data-mkb="redo" title="重做" aria-label="重做">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
-                      </button>
-                    </div>
+                    <button type="button" class="mkb-btn" data-mkb="undo" title="撤销" aria-label="撤销">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                    </button>
+                    <button type="button" class="mkb-btn" data-mkb="redo" title="重做" aria-label="重做">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+                    </button>
                     <span class="mkb-sep" aria-hidden="true"></span>
-                    <div class="mkb-scroll">
-                      <button type="button" class="mkb-btn mkb-txt" data-mkb="heading" title="标题" aria-label="标题">#</button>
-                      <button type="button" class="mkb-btn mkb-txt" data-mkb="bold" title="加粗" aria-label="加粗"><strong>B</strong></button>
-                      <button type="button" class="mkb-btn" data-mkb="task" title="待办清单" aria-label="待办清单">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.2 12.2 2.5 2.5 5.1-5.2"/></svg>
-                      </button>
-                      <button type="button" class="mkb-btn" data-mkb="bullet" title="无序列表" aria-label="无序列表">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
-                      </button>
-                      <button type="button" class="mkb-btn mkb-txt mkb-mono" data-mkb="code" title="行内代码" aria-label="行内代码">&lt;/&gt;</button>
-                      <button type="button" class="mkb-btn" data-mkb="indent" title="缩进" aria-label="缩进">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M11 12h10M11 18h10M3 9l4 3-4 3"/></svg>
-                      </button>
-                      <button type="button" class="mkb-btn" data-mkb="image" title="插入图片" aria-label="插入图片">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.3"/><path d="m20.5 15.5-4.8-4.5-6.2 6-2.4-2.2-3.6 3.5"/></svg>
-                      </button>
-                    </div>
+                    <button type="button" class="mkb-btn mkb-txt" data-mkb="heading" title="标题 (H1/H2/H3)" aria-label="标题">H</button>
+                    <button type="button" class="mkb-btn mkb-txt" data-mkb="bold" title="加粗" aria-label="加粗"><strong>B</strong></button>
+                    <button type="button" class="mkb-btn" data-mkb="task" title="待办清单" aria-label="待办清单">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.2 12.2 2.5 2.5 5.1-5.2"/></svg>
+                    </button>
+                    <button type="button" class="mkb-btn" data-mkb="bullet" title="无序列表" aria-label="无序列表">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
+                    </button>
+                    <button type="button" class="mkb-btn" data-mkb="quote" title="引用块" aria-label="引用块">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12"/><path d="M9 8h11M9 12h11M9 16h7"/></svg>
+                    </button>
+                    <button type="button" class="mkb-btn mkb-txt mkb-mono" data-mkb="code" title="代码 / 代码块" aria-label="代码">&lt;/&gt;</button>
+                    <button type="button" class="mkb-btn" data-mkb="image" title="插入图片" aria-label="插入图片">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.3"/><path d="m20.5 15.5-4.8-4.5-6.2 6-2.4-2.2-3.6 3.5"/></svg>
+                    </button>
                     <span class="mkb-sep" aria-hidden="true"></span>
-                    <div class="mkb-group mkb-pin-right">
-                      <div id="monacoTrackpadPill" class="mkb-trackpad" aria-label="光标精调触控板">
-                        <button type="button" class="mkb-nudge" data-mkb="left" aria-label="光标左移">‹</button>
-                        <span id="monacoTrackpadNub" class="mkb-nub" title="按住滑动精调光标"></span>
-                        <button type="button" class="mkb-nudge" data-mkb="right" aria-label="光标右移">›</button>
-                      </div>
-                      <button type="button" class="mkb-done" data-mkb="done" title="收起键盘" aria-label="完成编辑">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                      </button>
-                    </div>
+                    <button type="button" class="mkb-done" data-mkb="done" title="收起键盘" aria-label="完成编辑">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -659,13 +647,14 @@
   </div>
 
 <script defer src="/yjs.bundle.js"></script>
+<script defer src="/md-ast.bundle.js?v=2.39.0"></script>
 <script defer src="/collab-core.js"></script>
 <script defer src="/crypto-idb.js"></script>
-<script defer src="/ios-keyboard.js"></script>
+<script defer src="/ios-keyboard.js?v=2.39.0"></script>
 <script defer src="/offline-sync.js"></script>
 <script defer src="/bookmarks-web.js"></script>
 <script defer src="/vault-web.js"></script>
 <script defer src="/whiteboard-web.js"></script>
-<script defer src="/app.js"></script>
+<script defer src="/app.js?v=2.39.0"></script>
 </body>
 </html>
