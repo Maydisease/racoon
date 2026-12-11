@@ -177,8 +177,8 @@ const noteRefDef: WhiteboardWidgetDefinition<NoteRefNodeData> = {
   type: 'note_ref',
   label: '笔记引用',
   category: 'card',
-  defaultSize: {width: 320, height: 210},
-  minSize: {width: 230, height: 140},
+  defaultSize: {width: 280, height: 396},
+  minSize: {width: 200, height: 220},
   doubleClickToEdit: false,
   component: NoteRefWidgetComponent,
   createDefaultData: (overrides) => ({

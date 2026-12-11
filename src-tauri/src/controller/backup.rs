@@ -138,6 +138,7 @@ pub async fn backup_restore_snapshot(
                 SyncOptions {
                     bypass_safety_guard: true,
                     force_push_local_authority: true,
+                    force_pull_cloud_authority: false,
                 },
             )
             .await?;

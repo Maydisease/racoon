@@ -153,11 +153,11 @@ async function main() {
 
   // 0. Bootstrap sync keyslot
   const boot = await req(env, 'POST', '/api/sync/bootstrap', {
-    salt_b64: 'c2FsdDEyMzQ1Njc4OTA=',
+    salt_b64: Buffer.from('0123456789abcdef0123456789abcdef').toString('base64'),
     wrapped_dek_b64: 'd3JhcHBlZF9kZWs=',
     auth_proof: AUTH_PROOF,
-    kdf: 'PBKDF2-SHA256',
-    kdf_params: { iterations: 210000 },
+    kdf: 'pbkdf2-sha256',
+    kdf_params: { iterations: 600000 },
   }, null, { 'X-Bootstrap-Token': BOOTSTRAP_TOKEN });
   assert.equal(boot.status, 200, `Bootstrap failed: ${boot.text}`);
 
@@ -263,7 +263,8 @@ async function main() {
   assert.equal(qRes.json.r2_auto_gc.coverage_complete, true);
   assert.equal(qRes.json.r2_auto_gc.last_deleted, 2);
   const r2Metric = qRes.json.metrics.find((m) => m.id === 'r2_storage_bytes');
-  assert.equal(r2Metric.used, 4096 + 20480 + 4096, 'sync_assets_index must match remaining live R2 bytes');
+  const snapBytes = Number(qRes.json.r2_snapshots_bytes || 0);
+  assert.equal(r2Metric.used, 4096 + 20480 + 4096 + snapBytes, 'sync_assets_index + snapshots must match remaining live R2 bytes');
   console.log('[4] Full Cloud Auto-GC sweep, grace window, note_file_meta tombstone & quota sync: OK');
 
   // 5. Snapshot create + restore must safely pause cloud auto-GC until clients backfill restored state

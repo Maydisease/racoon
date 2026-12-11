@@ -122,7 +122,6 @@
       *ngIf="wysiwygEverMounted"
       [class.active]="isFullDocWysiwygActive"
       [class.is-wide]="noteService.readingWidth === 'wide'"
-      [class.has-lightbox]="noteService.isImageLightboxOpen"
     >
       <wysiwyg-editor
         #wysiwygEditorRef
@@ -174,7 +173,6 @@
       #previewContainerRef
       class="preview-container"
       [class.active]="(noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg) && !isApertureRunning"
-      [class.has-lightbox]="noteService.isImageLightboxOpen"
       [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
     >
       <markdown-component

@@ -452,6 +452,7 @@ app-root {
 
 .cdk-overlay-container {
   font-size: 14px;
+  z-index: 10020;
 }
 
 [class^="codicon-"], [class*="codicon-"] {

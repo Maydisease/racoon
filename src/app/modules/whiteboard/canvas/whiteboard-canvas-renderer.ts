@@ -447,14 +447,7 @@ export function drawLiveEdgesLayer(
 }
 
 function stickyFlatFill(key?: string): string {
-  switch (key as StickyColorKey) {
-    case 'rose': return '#371D26';
-    case 'mint': return '#183029';
-    case 'sky': return '#18293B';
-    case 'violet': return '#28203B';
-    case 'slate': return '#242831';
-    default: return '#372D17';
-  }
+  return (STICKY_PALETTES[(key as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber).flatFill;
 }
 
 function nodeLodFill(n: WhiteboardNode): string {
@@ -645,7 +638,10 @@ export function drawWorldLodLayer(
           (n.type === 'image' ? (n.data as ImageNodeData).name : n.data?.text) ||
           '';
         if (label) {
-          ctx.fillStyle = n.type === 'sticky' ? '#F5ECD2' : '#DCE4F0';
+          ctx.fillStyle =
+            n.type === 'sticky'
+              ? (STICKY_PALETTES[(n.data?.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber).text
+              : '#DCE4F0';
           const firstLine = String(label).split('\n')[0].slice(0, 22);
           ctx.fillText(firstLine, n.x + 12, n.y + 14, n.width - 24);
         }

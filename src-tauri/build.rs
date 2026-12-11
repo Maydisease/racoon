@@ -40,36 +40,45 @@ fn main() {
 fn compile_macos_voice_bridge() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let swift_src = manifest_dir.join("swift/voice_bridge.swift");
+    let pdf_swift_src = manifest_dir.join("swift/pdf_bridge.swift");
     println!("cargo:rerun-if-changed={}", swift_src.display());
+    println!("cargo:rerun-if-changed={}", pdf_swift_src.display());
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let lib_path = out_dir.join("libracoon_voice.a");
+    let pdf_lib_path = out_dir.join("libracoon_pdf.a");
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".to_string());
     let swift_arch = if arch == "aarch64" { "arm64" } else { "x86_64" };
     let target = format!("{}-apple-macosx13.0", swift_arch);
 
-    let status = Command::new("swiftc")
-        .args([
-            "-O",
-            "-emit-library",
-            "-static",
-            "-parse-as-library",
-            "-target",
-            &target,
-            "-o",
-        ])
-        .arg(&lib_path)
-        .arg(&swift_src)
-        .status()
-        .expect("failed to invoke swiftc for voice_bridge.swift");
+    for (src, out, label) in [
+        (&swift_src, &lib_path, "voice_bridge.swift"),
+        (&pdf_swift_src, &pdf_lib_path, "pdf_bridge.swift"),
+    ] {
+        let status = Command::new("swiftc")
+            .args([
+                "-O",
+                "-emit-library",
+                "-static",
+                "-parse-as-library",
+                "-target",
+                &target,
+                "-o",
+            ])
+            .arg(out)
+            .arg(src)
+            .status()
+            .unwrap_or_else(|e| panic!("failed to invoke swiftc for {}: {}", label, e));
 
-    if !status.success() {
-        panic!("swiftc failed compiling {}", swift_src.display());
+        if !status.success() {
+            panic!("swiftc failed compiling {}", src.display());
+        }
     }
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     println!("cargo:rustc-link-lib=static=racoon_voice");
+    println!("cargo:rustc-link-lib=static=racoon_pdf");
 
     // System Swift runtime & Apple frameworks
     println!("cargo:rustc-link-search=native=/usr/lib/swift");
@@ -94,7 +103,18 @@ fn compile_macos_voice_bridge() {
         }
     }
 
-    for fw in ["Speech", "AVFoundation", "AVFAudio", "CoreMedia", "CoreAudio", "Foundation"] {
+    for fw in [
+        "Speech",
+        "AVFoundation",
+        "AVFAudio",
+        "CoreMedia",
+        "CoreAudio",
+        "Foundation",
+        "PDFKit",
+        "CoreGraphics",
+        "ImageIO",
+        "AppKit",
+    ] {
         println!("cargo:rustc-link-lib=framework={}", fw);
     }
 }

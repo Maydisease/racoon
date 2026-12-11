@@ -716,7 +716,7 @@
 .bm-masonry {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 10px;
 }
 
 .bm-masonry-col {
@@ -724,21 +724,21 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 /* ==================== 黑曜石微圆角扁平分类色块 + 提灯漫散射光效 ==================== */
 
 .bm-card {
-  --cat-accent: #38BDF8;
-  --cat-bg: rgba(56, 189, 248, .13);
+  --cat-accent: #60A5FA;
+  --cat-bg: rgba(96, 165, 250, .12);
 
   position: relative;
-  border-radius: 3px;
+  border-radius: 8px;
   background: #1D2027;
-  border: 1px solid rgba(255, 255, 255, .055);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .028);
-  padding: 0 10px 8px;
+  border: 1px solid rgba(255, 255, 255, .062);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+  padding: 0 11px 9px;
   display: flex;
   flex-direction: column;
   transition: background .18s ease, border-color .18s ease, opacity .14s ease;
@@ -753,29 +753,30 @@
   }
 
   &:hover {
-    background: #1F222A;
-    border-color: rgba(255, 255, 255, .075);
+    background: #1F232B;
+    border-color: rgba(255, 255, 255, .09);
 
     .bm-card-head-actions {
       opacity: 1;
     }
   }
 
-  &.tone-sky { --cat-accent: #38BDF8; --cat-title: #7DD3FC; --cat-bg: rgba(56, 189, 248, .13); }
-  &.tone-violet { --cat-accent: #A78BFA; --cat-title: #C4B5FD; --cat-bg: rgba(167, 139, 250, .13); }
-  &.tone-emerald { --cat-accent: #34D399; --cat-title: #6EE7B7; --cat-bg: rgba(52, 211, 153, .13); }
-  &.tone-orange { --cat-accent: #F39A56; --cat-title: #FDBA74; --cat-bg: rgba(243, 154, 86, .13); }
-  &.tone-rose { --cat-accent: #F2849E; --cat-title: #FDA4AF; --cat-bg: rgba(242, 132, 158, .13); }
-  &.tone-amber { --cat-accent: #ECC468; --cat-title: #FDE68A; --cat-bg: rgba(236, 196, 104, .13); }
-  &.tone-cyan { --cat-accent: #22D3EE; --cat-title: #67E8F9; --cat-bg: rgba(34, 211, 238, .13); }
-  &.tone-slate { --cat-accent: #94A3B8; --cat-title: #CBD5E1; --cat-bg: rgba(148, 163, 184, .13); }
+  /* 克制低饱和点缀色：仅作用于分类图标与拖拽槽，标题保持统一中性冷白 */
+  &.tone-sky { --cat-accent: #60A5FA; --cat-bg: rgba(96, 165, 250, .12); }
+  &.tone-violet { --cat-accent: #A78BFA; --cat-bg: rgba(167, 139, 250, .12); }
+  &.tone-emerald { --cat-accent: #4ADE80; --cat-bg: rgba(74, 222, 128, .12); }
+  &.tone-orange { --cat-accent: #F4A261; --cat-bg: rgba(244, 162, 97, .12); }
+  &.tone-rose { --cat-accent: #F08A9D; --cat-bg: rgba(240, 138, 157, .12); }
+  &.tone-amber { --cat-accent: #E9C46A; --cat-bg: rgba(233, 196, 106, .12); }
+  &.tone-cyan { --cat-accent: #38BDF8; --cat-bg: rgba(56, 189, 248, .12); }
+  &.tone-slate { --cat-accent: #94A3B8; --cat-bg: rgba(148, 163, 184, .12); }
 }
 
 .bm-card-slot-placeholder {
-  --slot-accent: rgba(56, 189, 248, .42);
-  --slot-fill: rgba(56, 189, 248, .045);
+  --slot-accent: rgba(96, 165, 250, .38);
+  --slot-fill: rgba(96, 165, 250, .04);
 
-  border-radius: 3px;
+  border-radius: 8px;
   box-sizing: border-box;
   background: var(--slot-fill);
   border: 1px dashed var(--slot-accent);
@@ -861,10 +862,11 @@
   align-items: center;
   justify-content: center;
   color: var(--cat-accent);
+  opacity: .88;
 
   svg {
-    width: 15px;
-    height: 15px;
+    width: 14.5px;
+    height: 14.5px;
   }
 }
 
@@ -872,8 +874,8 @@
   margin: 0;
   font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: .015em;
-  color: var(--cat-title, #7DD3FC);
+  letter-spacing: .01em;
+  color: #E6EAF2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

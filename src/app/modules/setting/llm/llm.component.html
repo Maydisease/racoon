@@ -8,9 +8,17 @@
       </div>
     </div>
 
-    <div class="provider-pills">
+    <div class="provider-pills" cardSpotlightGroup>
       @for (p of providerPresets; track p.label) {
-        <button type="button" class="p-pill" (click)="applyProviderPreset(p)">
+        <button
+          type="button"
+          racoonGlass
+          variant="button"
+          tone="subtle"
+          size="sm"
+          [active]="chatBaseUrl.trim() === p.baseUrl"
+          (click)="applyProviderPreset(p)"
+        >
           {{ p.label }}
         </button>
       }
@@ -49,11 +57,11 @@
       />
     </div>
 
-    <div class="chat-actions">
-      <button type="button" class="c-btn primary" [disabled]="chatSaving" (click)="saveChatConfig()">
+    <div class="chat-actions" cardSpotlightGroup>
+      <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chatSaving" (click)="saveChatConfig()">
         {{ chatSaving ? '保存中…' : '保存模型配置' }}
       </button>
-      <button type="button" class="c-btn" [disabled]="chatTesting" (click)="testChatConfig()">
+      <button type="button" racoonGlass variant="button" tone="default" [disabled]="chatTesting" (click)="testChatConfig()">
         {{ chatTesting ? '测试中…' : '测试连接' }}
       </button>
     </div>

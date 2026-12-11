@@ -35,11 +35,11 @@
             <span class="badge warn">发现云端新版 v{{ status!.bundled_version }}（含完整 Web 版与额度熔断）</span>
           }
         </div>
-        <div class="hero-actions">
-          <button type="button" class="btn primary" (click)="openExternal(status!.endpoint_url)">
+        <div class="hero-actions" cardSpotlightGroup>
+          <button type="button" racoonGlass variant="button" tone="primary" (click)="openExternal(status!.endpoint_url)">
             打开 Web 版 ↗
           </button>
-          <button type="button" class="btn" (click)="copyEndpoint(status!.endpoint_url)">
+          <button type="button" racoonGlass variant="button" tone="default" (click)="copyEndpoint(status!.endpoint_url)">
             {{ copiedTip ? '已复制 ✓' : '复制地址' }}
           </button>
         </div>
@@ -127,7 +127,7 @@
       @if (showUpgradeTokenBox) {
         <div class="inline-upgrade-box">
           <div class="iub-title">当前未保存管理令牌，粘贴临时 Cloudflare API 令牌以一键升级云端 Worker：</div>
-          <div class="iub-row">
+          <div class="iub-row" cardSpotlightGroup>
             <input
               type="password"
               class="cs-input"
@@ -136,46 +136,49 @@
             />
             <button
               type="button"
-              class="btn primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
               [disabled]="!upgradeTempToken.trim()"
               (click)="triggerUpgradeDeploy()"
             >
               开始升级
             </button>
-            <button type="button" class="btn ghost" (click)="showUpgradeTokenBox = false">取消</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" (click)="showUpgradeTokenBox = false">取消</button>
           </div>
         </div>
       }
 
       <div class="dash-footer">
-        <div class="dash-left-btns">
-          <button type="button" class="btn" [disabled]="healthLoading" (click)="testHealth()">
+        <div class="dash-left-btns" cardSpotlightGroup>
+          <button type="button" racoonGlass variant="button" tone="default" [disabled]="healthLoading" (click)="testHealth()">
             {{ healthLoading ? '检测中…' : '测试连通性' }}
           </button>
           @if (status!.account_id) {
             <button
               type="button"
-              class="btn"
-              [class.primary]="hasUpgradeAvailable"
+              racoonGlass
+              variant="button"
+              [tone]="hasUpgradeAvailable ? 'primary' : 'default'"
               (click)="triggerUpgradeDeploy()"
             >
               {{ hasUpgradeAvailable ? '一键升级到 v' + status!.bundled_version : '一键重新部署' }}
             </button>
           }
-          <button type="button" class="btn" (click)="startWizard()">重新运行配置向导</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" (click)="startWizard()">重新运行配置向导</button>
         </div>
 
-        <div class="dash-right-btns">
+        <div class="dash-right-btns" cardSpotlightGroup>
           @if (!confirmDisconnect) {
-            <button type="button" class="btn danger-text" (click)="confirmDisconnect = true">
+            <button type="button" racoonGlass variant="button" tone="ghost" class="cs-danger-ghost" (click)="confirmDisconnect = true">
               断开连接
             </button>
           } @else {
             <span class="confirm-hint">仅清除本地记录，不删云端数据：</span>
-            <button type="button" class="btn danger" [disabled]="disconnecting" (click)="doDisconnect()">
+            <button type="button" racoonGlass variant="button" tone="danger" size="sm" [disabled]="disconnecting" (click)="doDisconnect()">
               {{ disconnecting ? '断开中…' : '确认断开' }}
             </button>
-            <button type="button" class="btn ghost" (click)="confirmDisconnect = false">取消</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="sm" (click)="confirmDisconnect = false">取消</button>
           }
         </div>
       </div>
@@ -193,7 +196,9 @@
         @if (status!.sync_initialized) {
           <button
             type="button"
-            class="btn primary"
+            racoonGlass
+            variant="button"
+            tone="primary"
             [disabled]="syncing || !!quota?.stop_loss_active"
             (click)="runSyncNow()"
           >
@@ -230,7 +235,9 @@
           <div class="ssb-actions">
             <button
               type="button"
-              class="btn primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
               [disabled]="settingUpSync || syncPassInput.trim().length < 6"
               (click)="setupSyncEncryption()"
             >
@@ -294,28 +301,62 @@
               <div class="pc-title">🛡 {{ guardAlert.title }}</div>
               <div class="pc-detail">{{ guardAlert.summary }}</div>
             </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-              <button
-                type="button"
-                class="btn sm primary"
-                [disabled]="resolvingSafetyAlert"
-                (click)="resolveSafetyAlert('override_cloud')"
-              >
-                {{ resolvingSafetyAlert ? '正在执行…' : '拒绝云端异常 · 以本地覆盖云端' }}
-              </button>
-              @if (guardAlert.kind !== 'cloud_reset') {
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;" cardSpotlightGroup>
+              @if (guardAlert.kind === 'push_mass_delete') {
                 <button
                   type="button"
-                  class="btn sm"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
+                  size="sm"
+                  [disabled]="resolvingSafetyAlert"
+                  (click)="resolveSafetyAlert('restore_from_cloud')"
+                >
+                  {{ resolvingSafetyAlert ? '正在从云端恢复…' : '放弃本地异常 · 以云端恢复本地' }}
+                </button>
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  tone="default"
+                  size="sm"
                   [disabled]="resolvingSafetyAlert"
                   (click)="resolveSafetyAlert('approve_once')"
                 >
-                  确认是我本人操作 · 备份后放行本次同步
+                  确认是我本人删除 · 备份后推送本次删除
                 </button>
+              } @else {
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
+                  size="sm"
+                  [disabled]="resolvingSafetyAlert"
+                  (click)="resolveSafetyAlert('override_cloud')"
+                >
+                  {{ resolvingSafetyAlert ? '正在执行…' : '拒绝云端异常 · 以本地覆盖云端' }}
+                </button>
+                @if (guardAlert.kind !== 'cloud_reset') {
+                  <button
+                    type="button"
+                    racoonGlass
+                    variant="button"
+                    tone="default"
+                    size="sm"
+                    [disabled]="resolvingSafetyAlert"
+                    (click)="resolveSafetyAlert('approve_once')"
+                  >
+                    确认是我本人操作 · 备份后放行本次拉取
+                  </button>
+                }
               }
               <button
                 type="button"
-                class="btn sm ghost"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="sm"
                 [disabled]="resolvingSafetyAlert"
                 (click)="resolveSafetyAlert('dismiss')"
               >
@@ -343,11 +384,14 @@
               </div>
               <div class="pc-detail">{{ status!.auto_sync_paused_reason }}</div>
             </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;" cardSpotlightGroup>
               @if (status!.auto_sync_paused_kind === 'restore_guard') {
                 <button
                   type="button"
-                  class="btn sm primary"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
+                  size="sm"
                   [disabled]="resolvingSafetyAlert"
                   (click)="resolveSafetyAlert('override_cloud')"
                 >
@@ -356,8 +400,10 @@
               }
               <button
                 type="button"
-                class="btn sm"
-                [class.primary]="status!.auto_sync_paused_kind !== 'restore_guard'"
+                racoonGlass
+                variant="button"
+                [tone]="status!.auto_sync_paused_kind !== 'restore_guard' ? 'primary' : 'default'"
+                size="sm"
                 [disabled]="togglingAutoSync"
                 (click)="resumeAutoSync()"
               >
@@ -414,7 +460,7 @@
     </div>
 
     <!-- ==================== 卡片 3 - 免费额度与止损保护 ==================== -->
-    <div class="cs-card quota-card">
+    <div #quotaCardRef class="cs-card quota-card">
       <div class="card-head-row">
         <div class="card-head-text">
           <div class="card-title">
@@ -433,9 +479,26 @@
             免费额度超限可能产生费用。开启保护后，任意指标触达止损线即自动暂停同步，避免扣费。
           </div>
         </div>
-        <button type="button" class="btn sm head-action-btn" [disabled]="quotaLoading" (click)="refreshQuota()">
-          {{ quotaLoading ? '刷新中…' : '刷新用量' }}
-        </button>
+        <div class="card-head-actions" cardSpotlightGroup>
+          <button
+            type="button"
+            racoonGlass
+            variant="button"
+            tone="default"
+            size="sm"
+            class="head-action-btn"
+            [active]="showActorBreakdown"
+            (click)="toggleActorBreakdown()"
+          >
+            <span>用量明细</span>
+            @if (quota?.actor_breakdown?.items?.length) {
+              <span class="head-cnt-pill">{{ quota!.actor_breakdown!.items.length }}</span>
+            }
+          </button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" class="head-action-btn" [disabled]="quotaLoading" (click)="refreshQuota(true)">
+            {{ quotaLoading ? '校准中…' : '刷新用量' }}
+          </button>
+        </div>
       </div>
 
       @if (quotaError) {
@@ -502,21 +565,46 @@
         </div>
 
         <div class="quota-legend">
-          <span><i class="leg-dot ok"></i> 安全区 (0–{{ warnPctInput }}%)</span>
-          <span><i class="leg-dot warn"></i> 预警区 ({{ warnPctInput }}–{{ stopPctInput }}%)</span>
-          <span><i class="leg-dot stop"></i> 暂停区 ({{ stopPctInput }}–100%)</span>
-          <span class="mono" style="margin-left:auto;">{{ quota.day_utc }} · {{ quota.record_count }} 条记录 / {{ quota.asset_count }} 个附件</span>
+          <div class="ql-dots">
+            <span><i class="leg-dot ok"></i>安全 0–{{ warnPctInput }}%</span>
+            <span><i class="leg-dot warn"></i>预警 {{ warnPctInput }}–{{ stopPctInput }}%</span>
+            <span><i class="leg-dot stop"></i>暂停 {{ stopPctInput }}–100%</span>
+          </div>
+          <span
+            class="ql-meta mono"
+            [popHover]="formatQuotaSourceTooltip()"
+          >{{ formatQuotaLegendMeta() }}</span>
         </div>
+
+        @if (quota.analytics_permission_missing) {
+          <div class="callout warn" style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px;">
+            <span>当前 Cloudflare 令牌缺少「Account Analytics: Read」只读权限，暂仅统计本应用流量。补充该权限后可自动对齐 Cloudflare 后台全账号真实用量（防止同账号其他项目导致 R2 超额）。</span>
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="sm"
+              style="flex-shrink:0;"
+              (click)="startWizard()"
+            >
+              更新令牌权限
+            </button>
+          </div>
+        }
 
         <!-- 全自研阈值配置区（零原生 range / checkbox） -->
         <div class="quota-policy-box">
           <!-- 3 列等宽快捷策略卡片 -->
-          <div class="qp-preset-grid">
+          <div class="qp-preset-grid" cardSpotlightGroup>
             @for (p of quotaPresets; track p.id) {
               <button
                 type="button"
+                racoonGlass
+                variant="card"
+                [interactive]="true"
                 class="qp-preset-card"
-                [class.active]="isQuotaPresetActive(p.warn, p.stop)"
+                [active]="isQuotaPresetActive(p.warn, p.stop)"
                 (click)="applyQuotaPreset(p.warn, p.stop)"
               >
                 <span class="qpc-title">{{ p.title }}</span>
@@ -629,7 +717,10 @@
 
             <button
               type="button"
-              class="btn primary sm"
+              racoonGlass
+              variant="button"
+              tone="primary"
+              size="sm"
               [disabled]="savingQuotaPolicy"
               (click)="saveQuotaPolicy()"
             >
@@ -671,7 +762,11 @@
 
           <button
             type="button"
-            class="btn ghost sm head-action-btn"
+            racoonGlass
+            variant="button"
+            tone="subtle"
+            size="sm"
+            class="head-action-btn"
             [disabled]="mtlsLoading"
             (click)="refreshMtlsState()"
           >
@@ -685,7 +780,10 @@
             @if (mtlsNeedsSslPermission) {
               <button
                 type="button"
-                class="btn accent-outline sm"
+                racoonGlass
+                variant="button"
+                tone="default"
+                size="sm"
                 style="margin-top:8px;"
                 (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
               >
@@ -694,7 +792,10 @@
             } @else if (mtlsBlockedByStrictSelf) {
               <button
                 type="button"
-                class="btn accent-outline sm"
+                racoonGlass
+                variant="button"
+                tone="default"
+                size="sm"
                 style="margin-top:8px;"
                 [disabled]="mtlsTogglingStrict"
                 (click)="disableStrictModeRecovery()"
@@ -725,7 +826,10 @@
             </div>
             <button
               type="button"
-              class="btn primary sm"
+              racoonGlass
+              variant="button"
+              tone="primary"
+              size="sm"
               [disabled]="mtlsEnabling || mtlsIssuingDesktop"
               (click)="!mtlsState.hostname_mtls_enabled ? enableMtlsHostname() : issueDesktopMtlsCert()"
             >
@@ -745,7 +849,10 @@
             <div>{{ mtlsState?.hostname_check_error }}</div>
             <button
               type="button"
-              class="btn accent-outline sm"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="sm"
               style="margin-top:8px;"
               (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
             >
@@ -771,7 +878,10 @@
             </select>
             <button
               type="button"
-              class="btn primary sm"
+              racoonGlass
+              variant="button"
+              tone="primary"
+              size="sm"
               [disabled]="mtlsIssuingDevice || !mtlsDeviceLabel.trim()"
               (click)="issueDeviceMtlsCert()"
             >
@@ -803,11 +913,11 @@
                 <div class="mqp-pin-box">
                   <span class="mqp-pin-lbl">6 位一次性提取码</span>
                   <div class="mqp-pin-val mono">{{ mtlsFormattedPin }}</div>
-                  <div class="mqp-pin-acts">
-                    <button type="button" class="btn ghost sm" (click)="copyMtlsText(mtlsActiveIssue.pin, 'pin')">
+                  <div class="mqp-pin-acts" cardSpotlightGroup>
+                    <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="copyMtlsText(mtlsActiveIssue.pin, 'pin')">
                       {{ mtlsCopiedKey === 'pin' ? '已复制提取码 ✓' : '复制提取码' }}
                     </button>
-                    <button type="button" class="btn ghost sm" (click)="copyMtlsText(mtlsActiveIssue.claim_url, 'url')">
+                    <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="copyMtlsText(mtlsActiveIssue.claim_url, 'url')">
                       {{ mtlsCopiedKey === 'url' ? '已复制链接 ✓' : '复制链接' }}
                     </button>
                   </div>
@@ -888,8 +998,11 @@
                 <div class="mcl-acts">
                   <button
                     type="button"
-                    class="btn ghost sm"
-                    [class.danger-ghost]="isSelfMtlsCert(cert)"
+                    racoonGlass
+                    variant="button"
+                    tone="ghost"
+                    size="sm"
+                    [class.cs-danger-ghost]="isSelfMtlsCert(cert)"
                     (click)="openRevokeMtlsModal(cert)"
                   >
                     吊销
@@ -1001,10 +1114,13 @@
               </div>
             </div>
 
-            <div class="btn-row" style="display:flex;gap:8px;flex-shrink:0;">
+            <div class="btn-row" style="display:flex;gap:8px;flex-shrink:0;" cardSpotlightGroup>
               <button
                 type="button"
-                class="btn ghost sm"
+                racoonGlass
+                variant="button"
+                tone="subtle"
+                size="sm"
                 [disabled]="r2GcBusy"
                 (click)="runR2OrphanGc(true)"
               >
@@ -1013,7 +1129,10 @@
               @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
                 <button
                   type="button"
-                  class="btn primary sm"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
+                  size="sm"
                   [disabled]="r2GcBusy"
                   (click)="runR2OrphanGc(false)"
                 >
@@ -1169,7 +1288,7 @@
           </div>
         </div>
         @if (status?.configured) {
-          <button type="button" class="btn ghost" (click)="cancelWizard()">返回已连接面板</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="cancelWizard()">返回已连接面板</button>
         }
       </div>
 
@@ -1203,12 +1322,14 @@
             <div class="tg-left">
               <div class="tg-title">还没有专用 Cloudflare API 令牌？</div>
               <div class="tg-desc">
-                点击右侧按钮会直接打开 Cloudflare 令牌创建页并<strong>自动勾选好最小必要权限</strong>：拉到页面底部点「继续以显示摘要」→「创建令牌」，复制后粘贴到下方即可。
+                点击右侧按钮会直接打开 Cloudflare 令牌创建页并<strong>自动勾选好最小必要权限</strong>（含 Workers / D1 / R2 / 域名及 <code>Account Analytics: Read</code> 官方全账号用量统计权限）：拉到页面底部点「继续以显示摘要」→「创建令牌」，复制后粘贴到下方即可。
               </div>
             </div>
             <button
               type="button"
-              class="btn accent-outline"
+              racoonGlass
+              variant="button"
+              tone="default"
               (click)="openExternal(status?.token_template_url)"
             >
               前往 Cloudflare 生成令牌 ↗
@@ -1240,7 +1361,9 @@
               </div>
               <button
                 type="button"
-                class="btn primary"
+                racoonGlass
+                variant="button"
+                tone="primary"
                 [disabled]="preflightLoading || !tokenInput.trim()"
                 (click)="runPreflight(null, false)"
               >
@@ -1249,7 +1372,9 @@
               @if (status?.has_saved_token) {
                 <button
                   type="button"
-                  class="btn"
+                  racoonGlass
+                  variant="button"
+                  tone="default"
                   [disabled]="preflightLoading"
                   (click)="runPreflight(null, true)"
                 >
@@ -1320,7 +1445,10 @@
                     @if (item.action_url && item.action_label) {
                       <button
                         type="button"
-                        class="btn sm"
+                        racoonGlass
+                        variant="button"
+                        tone="subtle"
+                        size="sm"
                         (click)="openExternal(item.action_url)"
                       >
                         {{ item.action_label }}
@@ -1341,7 +1469,10 @@
                   </div>
                   <button
                     type="button"
-                    class="btn primary sm"
+                    racoonGlass
+                    variant="button"
+                    tone="primary"
+                    size="sm"
                     [disabled]="quickConnectLoading"
                     (click)="quickConnectDetected()"
                   >
@@ -1363,7 +1494,9 @@
 
             <button
               type="button"
-              class="btn primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
               [disabled]="!canProceedToStep2"
               (click)="goToStep2()"
             >
@@ -1383,7 +1516,9 @@
                 />
                 <button
                   type="button"
-                  class="btn primary"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
                   [disabled]="manualConnecting || !manualEndpointUrl.trim()"
                   (click)="connectManualEndpoint()"
                 >
@@ -1518,17 +1653,23 @@
                     你可以现在直接用「纯 D1 模式」完成部署（完全免费、免绑卡，可同步全部密码库、书签与笔记正文），以后开通 R2 后再一键升级即可。
                   </div>
                 </div>
-                <div class="r2-btns">
+                <div class="r2-btns" cardSpotlightGroup>
                   <button
                     type="button"
-                    class="btn sm"
+                    racoonGlass
+                    variant="button"
+                    tone="default"
+                    size="sm"
                     (click)="openExternal('https://dash.cloudflare.com/' + selectedAccountId + '/r2/overview')"
                   >
                     去开通免费 R2 ↗
                   </button>
                   <button
                     type="button"
-                    class="btn sm"
+                    racoonGlass
+                    variant="button"
+                    tone="subtle"
+                    size="sm"
                     [disabled]="preflightLoading"
                     (click)="recheckR2Activation()"
                   >
@@ -1564,11 +1705,13 @@
             </button>
           </div>
 
-          <div class="step-footer">
-            <button type="button" class="btn" (click)="backToStep1()">← 返回上一步</button>
+          <div class="step-footer" cardSpotlightGroup>
+            <button type="button" racoonGlass variant="button" tone="subtle" (click)="backToStep1()">← 返回上一步</button>
             <button
               type="button"
-              class="btn primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
               [disabled]="!canStartDeploy"
               (click)="startDeploy()"
             >
@@ -1611,9 +1754,9 @@
 
           @if (deployError) {
             <div class="callout error">{{ deployError }}</div>
-            <div class="step-footer">
-              <button type="button" class="btn" (click)="currentStep = 2">← 返回修改配置</button>
-              <button type="button" class="btn primary" (click)="startDeploy()">重试部署</button>
+            <div class="step-footer" cardSpotlightGroup>
+              <button type="button" racoonGlass variant="button" tone="subtle" (click)="currentStep = 2">← 返回修改配置</button>
+              <button type="button" racoonGlass variant="button" tone="primary" (click)="startDeploy()">重试部署</button>
             </div>
           }
         </div>
@@ -1633,17 +1776,21 @@
           <div class="endpoint-box highlight">
             <span class="endpoint-label">专属 Web 与云同步节点地址</span>
             <div class="endpoint-url">{{ deployResult.endpoint_url }}</div>
-            <div class="endpoint-btns">
+            <div class="endpoint-btns" cardSpotlightGroup>
               <button
                 type="button"
-                class="btn primary"
+                racoonGlass
+                variant="button"
+                tone="primary"
                 (click)="openExternal(deployResult.endpoint_url)"
               >
                 在浏览器打开 Web 版 ↗
               </button>
               <button
                 type="button"
-                class="btn"
+                racoonGlass
+                variant="button"
+                tone="default"
                 (click)="copyEndpoint(deployResult.endpoint_url)"
               >
                 {{ copiedTip ? '已复制 ✓' : '复制地址' }}
@@ -1652,7 +1799,7 @@
           </div>
 
           <div class="step-footer right-only">
-            <button type="button" class="btn primary" (click)="finishWizard()">
+            <button type="button" racoonGlass variant="button" tone="primary" (click)="finishWizard()">
               完成并进入云同步面板
             </button>
           </div>
@@ -1717,10 +1864,13 @@
           <div class="mrp-err">{{ mtlsRevokeModalError }}</div>
         }
 
-        <div class="mrp-foot">
+        <div class="mrp-foot" cardSpotlightGroup>
           <button
             type="button"
-            class="btn ghost sm"
+            racoonGlass
+            variant="button"
+            tone="subtle"
+            size="sm"
             [disabled]="!!mtlsRevokingSerial"
             (click)="closeRevokeMtlsModal()"
           >
@@ -1728,7 +1878,11 @@
           </button>
           <button
             type="button"
-            class="btn danger sm mrp-submit"
+            racoonGlass
+            variant="button"
+            tone="danger"
+            size="sm"
+            class="mrp-submit"
             [disabled]="!mtlsRevokePhraseMatched || !!mtlsRevokingSerial"
             (click)="confirmRevokeMtlsCert()"
           >
@@ -1750,4 +1904,99 @@
       </div>
     </div>
   }
+
+  <!-- 右侧浮动对联：用量实名明细（跟随滚动条，免费额度卡片离开视区时自动动画隐藏） -->
+  <aside
+    #actorRailRef
+    class="actor-rail"
+    [class.is-visible]="actorRailVisible"
+    [attr.aria-hidden]="!actorRailVisible"
+    aria-label="用量实名明细"
+  >
+    <div class="ar-head">
+      <div class="ar-title-wrap">
+        <span class="ar-title">用量实名明细</span>
+        @if (quota?.actor_breakdown; as ab) {
+          <span class="ar-badge mono">今日 {{ ab.items.length }} / {{ ab.registered_count }}</span>
+        }
+      </div>
+      <div class="ar-head-btns" cardSpotlightGroup>
+        <button
+          type="button"
+          racoonGlass
+          variant="orb"
+          [interactive]="true"
+          class="ar-icon-btn"
+          [disabled]="quotaLoading"
+          [popHover]="quotaLoading ? '校准中…' : '刷新用量'"
+          aria-label="刷新用量"
+          (click)="refreshQuota(true)"
+        >
+          <svg [class.ar-spin]="quotaLoading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <button
+          type="button"
+          racoonGlass
+          variant="orb"
+          [interactive]="true"
+          class="ar-icon-btn"
+          [popHover]="'收起明细'"
+          aria-label="收起明细"
+          (click)="closeActorBreakdown()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    @if (quota) {
+      <div class="ar-sub mono">
+        <span>{{ formatQuotaSourceLabel() }}</span>
+        <span>{{ quota.day_utc }}</span>
+      </div>
+    }
+
+    <div class="ar-body">
+      @if (!quota?.actor_breakdown) {
+        <div class="ar-empty">
+          当前云端运行的还是旧版 Worker，暂未返回实名明细。请先点击上方「一键重新部署」，完成后点「刷新用量」即可查看。
+        </div>
+      } @else if (quota!.actor_breakdown!.items.length === 0) {
+        <div class="ar-empty">今日暂无已记录的任务调用，稍后点击「刷新用量」即可查看。</div>
+      } @else {
+        @for (it of quota!.actor_breakdown!.items; track it.actor_id) {
+          <div class="ar-item">
+            <div class="ar-item-top">
+              <div class="ar-item-name">
+                <span class="ar-label">{{ it.label }}</span>
+                <code class="ar-id">{{ it.actor_id }}</code>
+              </div>
+              <span class="ar-time mono">{{ formatActorTime(it.last_at) }}</span>
+            </div>
+
+            <div class="ar-metrics mono">
+              <span class="ar-m"><em>请求</em>{{ it.requests }}</span>
+              <span class="ar-m"><em>SQL</em>{{ it.sql_queries }}</span>
+              <span class="ar-m" [class.is-hot]="it.rows_read >= 500"><em>D1读</em>{{ it.rows_read | number }}</span>
+              <span class="ar-m" [class.is-hot]="it.rows_written >= 50"><em>写</em>{{ it.rows_written | number }}</span>
+              <span class="ar-m" [class.is-hot]="it.r2_class_a + it.r2_class_b > 0"><em>R2</em>{{ it.r2_class_a }}/{{ it.r2_class_b }}</span>
+            </div>
+
+            @if (it.sources.length > 0) {
+              <div class="ar-sources">
+                @for (src of it.sources; track src.task) {
+                  <span class="ar-src-pill">{{ formatActorSourceLabel(src.task) }} ×{{ src.count }}</span>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  </aside>
 </div>

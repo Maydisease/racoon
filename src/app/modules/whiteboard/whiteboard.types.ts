@@ -128,11 +128,50 @@ export interface CodeNodeData {
 export interface FileNodeData {
   name: string;
   path: string;
+  /** 拖入白板时内置加密保存的附件 ID（无本地路径依赖，原文件移动/删除后仍可 QuickLook 与打开） */
+  assetId?: string;
   size: number;
   ext: string;
   isDir?: boolean;
   note: string;
   accent: string;
+  /** PDF 总页数（由原生 PDFKit 解析缓存） */
+  pageCount?: number;
+  /** PDF 上次阅读页码（1-based） */
+  lastPage?: number;
+}
+
+export interface PdfPageDim {
+  w: number;
+  h: number;
+}
+
+export interface PdfOutlineEntry {
+  title: string;
+  page: number;
+  depth: number;
+}
+
+export interface PdfDocumentMeta {
+  pageCount: number;
+  title: string;
+  pages: PdfPageDim[];
+  outline: PdfOutlineEntry[];
+}
+
+export interface WhiteboardPdfOpenRequest {
+  nodeId: string;
+  assetId?: string;
+  path?: string;
+  name: string;
+  page?: number;
+}
+
+export interface WhiteboardNotePreviewRequest {
+  nodeId: string;
+  noteId: number;
+  noteHash?: string;
+  title?: string;
 }
 
 export type MapStyleKind = 'dark' | 'normal' | 'whitesmoke' | 'darkblue' | 'satellite';
@@ -405,9 +444,10 @@ export interface WhiteboardLocalFileMeta {
 export interface StickyPalette {
   key: StickyColorKey;
   label: string;
+  appearance: 'light' | 'dark';
   bg: string;
+  flatFill: string;
   border: string;
-  fold: string;
   text: string;
   swatch: string;
 }
@@ -416,56 +456,62 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   amber: {
     key: 'amber',
     label: '暖黄',
-    bg: 'linear-gradient(160deg, #3D331B 0%, #312814 100%)',
-    border: 'rgba(245, 198, 86, .34)',
-    fold: 'rgba(245, 198, 86, .24)',
-    text: '#FDF2D0',
-    swatch: '#F0BC4A',
+    appearance: 'light',
+    bg: 'linear-gradient(165deg, #FFF7D6 0%, #FDECA8 100%)',
+    flatFill: '#FEF1BF',
+    border: 'rgba(15, 23, 42, .08)',
+    text: '#292113',
+    swatch: '#F7C948',
   },
   rose: {
     key: 'rose',
     label: '玫粉',
-    bg: 'linear-gradient(160deg, #3E212B 0%, #301922 100%)',
-    border: 'rgba(244, 122, 158, .34)',
-    fold: 'rgba(244, 122, 158, .24)',
-    text: '#FCE2EA',
-    swatch: '#F27D9E',
+    appearance: 'light',
+    bg: 'linear-gradient(165deg, #FFEBF1 0%, #FCD6E3 100%)',
+    flatFill: '#FDE1EA',
+    border: 'rgba(15, 23, 42, .08)',
+    text: '#361723',
+    swatch: '#F47EA1',
   },
   mint: {
     key: 'mint',
     label: '薄荷',
-    bg: 'linear-gradient(160deg, #1B362E 0%, #152B24 100%)',
-    border: 'rgba(78, 212, 166, .34)',
-    fold: 'rgba(78, 212, 166, .24)',
-    text: '#D8F8EC',
-    swatch: '#4AD2A2',
+    appearance: 'light',
+    bg: 'linear-gradient(165deg, #E8FBF1 0%, #CFF5E1 100%)',
+    flatFill: '#DBF8E9',
+    border: 'rgba(15, 23, 42, .08)',
+    text: '#133024',
+    swatch: '#4AD29E',
   },
   sky: {
     key: 'sky',
     label: '天蓝',
-    bg: 'linear-gradient(160deg, #1B2E42 0%, #152435 100%)',
-    border: 'rgba(92, 184, 246, .36)',
-    fold: 'rgba(92, 184, 246, .24)',
-    text: '#DCEEFF',
-    swatch: '#5CB8F6',
+    appearance: 'light',
+    bg: 'linear-gradient(165deg, #EAF4FF 0%, #D3E8FF 100%)',
+    flatFill: '#DFEEFF',
+    border: 'rgba(15, 23, 42, .08)',
+    text: '#142A44',
+    swatch: '#60B2F7',
   },
   violet: {
     key: 'violet',
     label: '丁香',
-    bg: 'linear-gradient(160deg, #2D2442 0%, #231C35 100%)',
-    border: 'rgba(167, 139, 250, .36)',
-    fold: 'rgba(167, 139, 250, .24)',
-    text: '#EAE3FF',
-    swatch: '#A78BFA',
+    appearance: 'light',
+    bg: 'linear-gradient(165deg, #F3EEFF 0%, #E4DAFF 100%)',
+    flatFill: '#ECE4FF',
+    border: 'rgba(15, 23, 42, .08)',
+    text: '#271C44',
+    swatch: '#A589FA',
   },
   slate: {
     key: 'slate',
     label: '石墨',
-    bg: 'linear-gradient(160deg, #272B35 0%, #1F232C 100%)',
-    border: 'rgba(164, 180, 206, .28)',
-    fold: 'rgba(164, 180, 206, .2)',
-    text: '#E6ECF5',
-    swatch: '#8A9AB5',
+    appearance: 'dark',
+    bg: 'linear-gradient(165deg, #2A2E39 0%, #222630 100%)',
+    flatFill: '#262A34',
+    border: 'rgba(255, 255, 255, .12)',
+    text: '#EEF2FA',
+    swatch: '#7E8DA6',
   },
 };
 

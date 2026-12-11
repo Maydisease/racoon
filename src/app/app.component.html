@@ -11,7 +11,7 @@
      (drop)="onDrop($event)"
 >
   <nav class="module-bar" aria-label="主导航" data-tauri-drag-region [class.hidden]="appService.isOpenModuleBar === MODULE_BAR_STATUS.CLOSE">
-    <div id="window-menu-note" class="item tone-note" data-label="笔记" routerLink="/note" routerLinkActive="active">
+    <div id="window-menu-note" class="item tone-note" data-label="笔记" routerLink="/note" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <rect class="tone-fill" x="5" y="3.5" width="14" height="17" rx="2.8"/>
         <path class="tone-band" d="M5 6.3A2.8 2.8 0 0 1 7.8 3.5h8.4A2.8 2.8 0 0 1 19 6.3V8.2H5V6.3Z"/>
@@ -24,7 +24,7 @@
       }
     </div>
 
-    <div class="item tone-whiteboard" data-label="白板" routerLink="/whiteboard" routerLinkActive="active">
+    <div class="item tone-whiteboard" data-label="白板" routerLink="/whiteboard" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <rect class="tone-fill" x="3.5" y="4.5" width="17" height="15" rx="3"/>
         <rect class="tone-band" x="6.25" y="7.25" width="5.5" height="5.5" rx="1.4"/>
@@ -35,7 +35,7 @@
       </svg>
     </div>
 
-    <div class="item tone-bookmark" data-label="书签" routerLink="/bookmark" routerLinkActive="active">
+    <div class="item tone-bookmark" data-label="书签" routerLink="/bookmark" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <path class="tone-fill" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/>
         <path class="tone-band" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V7.5H6.25V4.75Z"/>
@@ -44,7 +44,7 @@
       </svg>
     </div>
 
-    <div class="item tone-transform" data-label="编解码工具" routerLink="/transform" routerLinkActive="active">
+    <div class="item tone-transform" data-label="编解码工具" routerLink="/transform" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <rect class="tone-fill" x="4.5" y="6.5" width="15" height="11" rx="3.25"/>
         <path class="tone-stroke" d="M4.5 11V9.75A3.25 3.25 0 0 1 7.75 6.5h10.5m-2.6-2.6 2.85 2.6-2.85 2.6"/>
@@ -53,7 +53,7 @@
     </div>
 
     @if (!IS_PRODUCTION) {
-      <div class="item tone-com" data-label="组件演示" routerLink="/com" routerLinkActive="active">
+      <div class="item tone-com" data-label="组件演示" routerLink="/com" routerLinkActive="active" (click)="onModuleNavClick($event)">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <rect class="tone-fill" x="4" y="4" width="6.5" height="6.5" rx="1.75"/>
           <rect class="tone-band" x="13.5" y="4" width="6.5" height="6.5" rx="1.75"/>
@@ -67,7 +67,7 @@
       </div>
     }
 
-    <div class="item tone-vault" data-label="密码库" routerLink="/vault" routerLinkActive="active">
+    <div class="item tone-vault" data-label="密码库" routerLink="/vault" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <path class="tone-detail" d="M8.25 10.5V7.5a3.75 3.75 0 0 1 7.5 0v3"/>
         <rect class="tone-fill" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/>
@@ -120,7 +120,7 @@
       </div>
     }
 
-    <div class="item tone-setting" [class.is-debug]="!IS_PRODUCTION" [attr.data-label]="appUpdater.hasAvailableUpdate ? '设置（有新版本可用）' : (IS_PRODUCTION ? '设置' : '设置（开发模式）')" routerLink="/setting" [queryParams]="appUpdater.hasAvailableUpdate ? { tab: 'about_app' } : null" routerLinkActive="active">
+    <div class="item tone-setting" [class.is-debug]="!IS_PRODUCTION" [attr.data-label]="appUpdater.hasAvailableUpdate ? '设置（有新版本可用）' : (IS_PRODUCTION ? '设置' : '设置（开发模式）')" routerLink="/setting" [queryParams]="appUpdater.hasAvailableUpdate ? { tab: 'about_app' } : null" routerLinkActive="active" (click)="onModuleNavClick($event)">
       <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
         <path class="tone-fill" fill-rule="evenodd" clip-rule="evenodd" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
         <path class="tone-stroke" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
@@ -156,20 +156,54 @@
           @if (cloudStatus?.configured) {
             <button
               type="button"
-              class="pp-btn"
+              class="pp-btn pp-icon-btn"
               [class.accent]="!cloudStatus?.enabled"
               [disabled]="togglingCloudMode"
+              [popHover]="cloudStatus?.enabled ? '关闭云端' : '开启云端'"
+              [attr.aria-label]="cloudStatus?.enabled ? '关闭云端' : '开启云端'"
               (click)="toggleCloudMode()"
             >
-              {{ cloudStatus?.enabled ? '关闭云端' : '开启云端' }}
+              @if (cloudStatus?.enabled) {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 16.92A4.5 4.5 0 0 0 18.5 9h-1.26a7 7 0 0 0-9.19-4.1"/>
+                  <path d="M5.6 10.6A4.5 4.5 0 0 0 6.5 19h10.5"/>
+                  <path d="M3 3l18 18"/>
+                </svg>
+              } @else {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6.5 19h11a4.5 4.5 0 0 0 .88-8.91A6.5 6.5 0 0 0 5.65 9.3 4.5 4.5 0 0 0 6.5 19Z"/>
+                </svg>
+              }
             </button>
           }
           @if (cloudStatus?.enabled && cloudStatus?.configured) {
-            <button type="button" class="pp-btn" [disabled]="presenceLoading" (click)="refreshPresence()">
-              {{ presenceLoading ? '刷新中…' : '刷新' }}
+            <button
+              type="button"
+              class="pp-btn pp-icon-btn"
+              [class.is-spinning]="presenceLoading"
+              [disabled]="presenceLoading"
+              [popHover]="presenceLoading ? '刷新中…' : '刷新'"
+              [attr.aria-label]="presenceLoading ? '刷新中…' : '刷新'"
+              (click)="refreshPresence()"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+              </svg>
             </button>
           }
-          <button type="button" class="pp-btn" (click)="openCloudSettings()">设置</button>
+          <button
+            type="button"
+            class="pp-btn pp-icon-btn"
+            [popHover]="'设置'"
+            aria-label="设置"
+            (click)="openCloudSettings()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -269,7 +303,7 @@
       </div>
 
       <div class="pp-foot">
-        <span>活跃窗口 2.5 分钟</span>
+        <span>活跃窗口 5 分钟</span>
         @if (cloudStatus?.last_sync_rev) {
           <span class="pp-mono">游标 #{{ cloudStatus?.last_sync_rev }}</span>
         }
@@ -324,6 +358,14 @@
       (openWhiteboard)="openWhiteboardFromSpotlight($event)"
     ></app-spotlight>
   }
+  @if (unlockSweepActive) {
+    <app-unlock-optical-sweep
+      [originX]="unlockSweepOriginX"
+      [originY]="unlockSweepOriginY"
+      [triggerSeq]="unlockSweepSeq"
+      (done)="onUnlockSweepDone()"
+    ></app-unlock-optical-sweep>
+  }
   }
 
   @if (appGateRequired && (!appUnlocked || vault.unlocking)) {
@@ -346,4 +388,8 @@
       }
     </div>
   }
+}
+
+@if (isStandaloneWindow || appUnlocked) {
+  <app-image-lightbox [globalHost]="true"></app-image-lightbox>
 }

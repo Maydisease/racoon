@@ -115,6 +115,8 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   // Cloudflare Free-Tier Quota Guard & Stop-Loss state
   @ViewChild('quotaRulerTrack') quotaRulerTrack?: ElementRef<HTMLDivElement>;
+  @ViewChild('quotaCardRef') quotaCardRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('actorRailRef') actorRailRef?: ElementRef<HTMLElement>;
   public quotaLoading = false;
   public quota: CloudQuotaSnapshot | null = null;
   public quotaError = '';
@@ -124,6 +126,12 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public savingQuotaPolicy = false;
   public quotaSaveMsg = '';
   public draggingHandle: 'warn' | 'stop' | null = null;
+  public showActorBreakdown = false;
+  public actorRailVisible = false;
+  private quotaScrollerEl: HTMLElement | null = null;
+  private actorRailRafId: number | null = null;
+  private boundActorRailScroll: (() => void) | null = null;
+  private boundActorRailResize: (() => void) | null = null;
 
   // mTLS Client Certificates (Single-User Multi-Device Zero-Trust)
   public mtlsLoading = false;
@@ -220,6 +228,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       clearTimeout(this.mtlsCopiedTimer);
       this.mtlsCopiedTimer = null;
     }
+    this.teardownActorRailWatchers();
   }
 
   private resetDeploySteps(): void {
@@ -350,6 +359,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   startWizard(): void {
     this.wizardActive = true;
+    this.actorRailVisible = false;
     this.currentStep = 1;
     this.preflightError = '';
     this.deployError = '';
@@ -361,6 +371,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     if (this.status?.configured) {
       this.wizardActive = false;
       this.currentStep = 1;
+      if (!this.quota?.actor_breakdown) {
+        void this.refreshQuota(false);
+      }
+      this.scheduleActorRailSync();
     }
   }
 
@@ -664,6 +678,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     }
 
     this.wizardActive = true;
+    this.actorRailVisible = false;
     this.currentStep = 3;
     this.deploying = true;
     this.deployError = '';
@@ -705,8 +720,8 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       this.showUpgradeTokenBox = false;
       this.statusChanged.emit(true);
       this.currentStep = 4;
-      // Post-deploy live health & version verification
-      void this.testHealth();
+      // Refresh quota summary without duplicating deploy's Step-6 /api/health probe
+      void this.refreshQuota();
     } catch (err) {
       this.deployError = this.formatError(err);
     } finally {
@@ -788,7 +803,9 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     }
   }
 
-  async resolveSafetyAlert(action: 'approve_once' | 'override_cloud' | 'dismiss'): Promise<void> {
+  async resolveSafetyAlert(
+    action: 'approve_once' | 'override_cloud' | 'restore_from_cloud' | 'dismiss',
+  ): Promise<void> {
     if (this.resolvingSafetyAlert) return;
     this.resolvingSafetyAlert = true;
     this.syncError = '';
@@ -849,21 +866,194 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   // ==================== QUOTA GUARD & STOP-LOSS ACTIONS ====================
 
-  async refreshQuota(): Promise<void> {
+  async refreshQuota(forceCalibrate = false): Promise<void> {
     if (!this.status?.configured) return;
     this.quotaLoading = true;
     this.quotaError = '';
     try {
-      const snap = await CloudSyncApi.getQuota();
+      const snap = await CloudSyncApi.getQuota(forceCalibrate);
       this.quota = snap;
       this.warnPctInput = snap.policy.warn_pct;
       this.stopPctInput = snap.policy.stop_pct;
       this.hardStopInput = snap.policy.hard_stop;
+      this.scheduleActorRailSync();
     } catch (err) {
       this.quotaError = this.formatError(err);
     } finally {
       this.quotaLoading = false;
     }
+  }
+
+  formatQuotaSourceLabel(): string {
+    const cal = this.quota?.calibration;
+    if (cal?.source === 'cloudflare_official' && cal.calibrated_at) {
+      const mins = Math.max(0, Math.floor((Date.now() - cal.calibrated_at) / 60000));
+      const ago = mins < 1 ? '刚刚校准' : `${mins} 分钟前校准`;
+      return `Cloudflare 官方全账号口径 · ${ago}`;
+    }
+    return '本应用实时统计';
+  }
+
+  formatQuotaLegendMeta(): string {
+    const q = this.quota;
+    if (!q) return '';
+    const cal = q.calibration;
+    let src = '本应用统计';
+    if (cal?.source === 'cloudflare_official' && cal.calibrated_at) {
+      const mins = Math.max(0, Math.floor((Date.now() - cal.calibrated_at) / 60000));
+      const ago = mins < 1 ? '刚刚' : `${mins} 分钟前`;
+      src = `官方口径 · ${ago}`;
+    }
+    return `${src} · ${q.record_count} 条 / ${q.asset_count} 附件`;
+  }
+
+  formatQuotaSourceTooltip(): string {
+    const q = this.quota;
+    if (!q) return '';
+    return `${this.formatQuotaSourceLabel()}\n统计周期：${q.day_utc} (UTC) · ${q.record_count} 条记录 / ${q.asset_count} 个附件`;
+  }
+
+  toggleActorBreakdown(): void {
+    this.showActorBreakdown = !this.showActorBreakdown;
+    if (this.showActorBreakdown) {
+      this.ensureActorRailWatchers();
+      this.scheduleActorRailSync();
+    } else {
+      this.actorRailVisible = false;
+    }
+  }
+
+  closeActorBreakdown(): void {
+    this.showActorBreakdown = false;
+    this.actorRailVisible = false;
+  }
+
+  private ensureActorRailWatchers(): void {
+    if (this.boundActorRailScroll) return;
+    const cardEl = this.quotaCardRef?.nativeElement;
+    const scroller = (cardEl?.closest('.set-content') as HTMLElement | null) || null;
+    this.quotaScrollerEl = scroller;
+    this.boundActorRailScroll = () => this.scheduleActorRailSync();
+    this.boundActorRailResize = () => this.scheduleActorRailSync();
+    this.zone.runOutsideAngular(() => {
+      if (scroller) {
+        scroller.addEventListener('scroll', this.boundActorRailScroll!, { passive: true });
+      }
+      window.addEventListener('scroll', this.boundActorRailScroll!, { passive: true });
+      window.addEventListener('resize', this.boundActorRailResize!, { passive: true });
+    });
+  }
+
+  private teardownActorRailWatchers(): void {
+    if (this.actorRailRafId !== null) {
+      cancelAnimationFrame(this.actorRailRafId);
+      this.actorRailRafId = null;
+    }
+    if (this.boundActorRailScroll) {
+      if (this.quotaScrollerEl) {
+        this.quotaScrollerEl.removeEventListener('scroll', this.boundActorRailScroll);
+      }
+      window.removeEventListener('scroll', this.boundActorRailScroll);
+      this.boundActorRailScroll = null;
+    }
+    if (this.boundActorRailResize) {
+      window.removeEventListener('resize', this.boundActorRailResize);
+      this.boundActorRailResize = null;
+    }
+    this.quotaScrollerEl = null;
+  }
+
+  private scheduleActorRailSync(): void {
+    if (this.actorRailRafId !== null) return;
+    this.zone.runOutsideAngular(() => {
+      this.actorRailRafId = requestAnimationFrame(() => {
+        this.actorRailRafId = null;
+        this.syncActorRailLayout();
+      });
+    });
+  }
+
+  private syncActorRailLayout(): void {
+    const cardEl = this.quotaCardRef?.nativeElement;
+    const railEl = this.actorRailRef?.nativeElement;
+    if (!cardEl || !railEl) {
+      if (this.actorRailVisible) {
+        this.zone.run(() => {
+          this.actorRailVisible = false;
+        });
+      }
+      return;
+    }
+
+    if (!this.boundActorRailScroll && this.showActorBreakdown) {
+      this.ensureActorRailWatchers();
+    }
+
+    const scroller = this.quotaScrollerEl || (cardEl.closest('.set-content') as HTMLElement | null);
+    this.quotaScrollerEl = scroller;
+    const viewRect = scroller
+      ? scroller.getBoundingClientRect()
+      : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
+    const cardRect = cardEl.getBoundingClientRect();
+
+    // Hide rail smoothly as soon as the quota card leaves the visible viewport (< 48px overlap)
+    const overlapTop = Math.max(cardRect.top, viewRect.top);
+    const overlapBottom = Math.min(cardRect.bottom, viewRect.bottom);
+    const inView = overlapBottom - overlapTop >= 48;
+
+    const gap = 16;
+    const rightMargin = 18;
+    const spaceRight = window.innerWidth - cardRect.right - gap - rightMargin;
+    let railWidth: number;
+    let railLeft: number;
+    if (spaceRight >= 300) {
+      railWidth = Math.min(420, Math.floor(spaceRight));
+      railLeft = Math.round(cardRect.right + gap);
+    } else {
+      railWidth = Math.min(390, Math.max(280, window.innerWidth - 40));
+      railLeft = Math.max(16, Math.round(window.innerWidth - railWidth - rightMargin));
+    }
+
+    // Sticky-follow the scroll viewport while staying aligned with the quota card
+    const minTop = Math.round(viewRect.top + 16);
+    const maxTop = Math.max(minTop, Math.round(viewRect.bottom - 180));
+    const railTop = Math.min(maxTop, Math.max(minTop, Math.round(cardRect.top)));
+    const maxH = Math.max(220, Math.round(viewRect.bottom - railTop - 18));
+
+    railEl.style.left = `${railLeft}px`;
+    railEl.style.top = `${railTop}px`;
+    railEl.style.width = `${railWidth}px`;
+    railEl.style.maxHeight = `${maxH}px`;
+
+    const shouldShow = this.showActorBreakdown && inView && !this.wizardActive && Boolean(this.quota);
+    if (shouldShow !== this.actorRailVisible) {
+      this.zone.run(() => {
+        this.actorRailVisible = shouldShow;
+      });
+    }
+  }
+
+  formatActorSourceLabel(task: string): string {
+    const map: Record<string, string> = {
+      'desktop:presence_poll': '桌面端心跳',
+      'desktop:delta_sync_pull': '桌面端增量拉取',
+      'desktop:cloud_recovery_pull': '桌面端云端恢复',
+      'desktop:settings_quota_open': '桌面端打开设置',
+      'desktop:manual_quota_refresh': '桌面端手动刷新',
+      'desktop:mtls_admin': '桌面端证书查询',
+      'desktop:collab_ws': '桌面端协同建连',
+      'web:auto_poll': 'Web/PWA 轮询',
+      'cron:daily': '云端每日定时',
+    };
+    return map[task] || task;
+  }
+
+  formatActorTime(ms: number): string {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '—';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
   applyQuotaPreset(warnPct: number, stopPct: number): void {

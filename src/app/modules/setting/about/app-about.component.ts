@@ -30,11 +30,13 @@ import {APP_VERSION} from '../../../share/app-version';
 
         <p class="ab-tagline">本地优先、端到端加密的个人知识、白板与密码工作台</p>
 
-        <div class="ab-actions">
+        <div class="ab-actions" cardSpotlightGroup>
           @if (updater.checkResult?.has_update) {
             <button
               type="button"
-              class="ab-btn primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
               [disabled]="updater.installing"
               (click)="onUpgradeAction()"
             >
@@ -43,7 +45,9 @@ import {APP_VERSION} from '../../../share/app-version';
           } @else {
             <button
               type="button"
-              class="ab-btn"
+              racoonGlass
+              variant="button"
+              tone="default"
               [disabled]="updater.checking || updater.installing"
               (click)="updater.checkForUpdates(false)"
             >
@@ -55,7 +59,7 @@ import {APP_VERSION} from '../../../share/app-version';
             </button>
           }
 
-          <button type="button" class="ab-btn" (click)="copyDiagnostics()">
+          <button type="button" racoonGlass variant="button" tone="default" (click)="copyDiagnostics()">
             <svg class="ab-btn-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.6" stroke="currentColor" stroke-width="1.3"/>
               <path d="M10.6 5.4V4.2A1.4 1.4 0 0 0 9.2 2.8H4.2A1.4 1.4 0 0 0 2.8 4.2v5a1.4 1.4 0 0 0 1.4 1.4h1.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -65,7 +69,9 @@ import {APP_VERSION} from '../../../share/app-version';
 
           <button
             type="button"
-            class="ab-btn ghost"
+            racoonGlass
+            variant="button"
+            tone="subtle"
             (click)="updater.openExternalUrl(updater.checkResult?.release_url || updater.config?.releases_page_url || 'https://github.com/Maydisease/racoon-releases/releases')"
           >
             <span>发布记录</span>
@@ -143,15 +149,15 @@ import {APP_VERSION} from '../../../share/app-version';
                   placeholder="留空则直连 GitHub"
                   (keydown.enter)="saveMirror()"
                 />
-                <button type="button" class="ab-btn sm" [disabled]="updater.savingConfig" (click)="saveMirror()">
+                <button type="button" racoonGlass variant="button" tone="default" size="sm" [disabled]="updater.savingConfig" (click)="saveMirror()">
                   {{ mirrorSavedHint ? '已保存' : '保存' }}
                 </button>
               </div>
-              <div class="ab-mirror-chips">
-                <button type="button" class="ab-chip" [class.active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">直连</button>
-                <button type="button" class="ab-chip" [class.active]="mirrorPrefix.trim() === 'https://ghfast.top/'" (click)="applyMirrorPreset('https://ghfast.top/')">ghfast.top</button>
-                <button type="button" class="ab-chip" [class.active]="mirrorPrefix.trim() === 'https://gh-proxy.com/'" (click)="applyMirrorPreset('https://gh-proxy.com/')">gh-proxy.com</button>
-              </div>
+              <racoon-glass variant="capsule" class="ab-mirror-chips" cardSpotlightGroup>
+                <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">直连</button>
+                <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://ghfast.top/'" (click)="applyMirrorPreset('https://ghfast.top/')">ghfast.top</button>
+                <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://gh-proxy.com/'" (click)="applyMirrorPreset('https://gh-proxy.com/')">gh-proxy.com</button>
+              </racoon-glass>
             </div>
           </div>
         }
@@ -379,57 +385,6 @@ import {APP_VERSION} from '../../../share/app-version';
       justify-content: center;
       gap: 9px;
       flex-wrap: wrap;
-    }
-
-    .ab-btn {
-      height: 32px;
-      padding: 0 14px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, .11);
-      background: rgba(255, 255, 255, .048);
-      color: #E2E8F0;
-      font-size: 12.5px;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      outline: none;
-      transition: background .15s ease, border-color .15s ease, color .15s ease, filter .15s ease;
-
-      &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, .095);
-        border-color: rgba(255, 255, 255, .18);
-        color: #FFFFFF;
-      }
-
-      &:disabled {
-        opacity: .5;
-        cursor: not-allowed;
-      }
-
-      &.primary {
-        border-color: transparent;
-        background: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
-        color: #FFFFFF;
-        font-weight: 600;
-        box-shadow: 0 4px 14px rgba(59, 130, 246, .28);
-
-        &:hover:not(:disabled) {
-          filter: brightness(1.08);
-        }
-      }
-
-      &.ghost {
-        border-color: transparent;
-        background: transparent;
-        color: rgba(148, 163, 184, .88);
-
-        &:hover:not(:disabled) {
-          background: rgba(255, 255, 255, .055);
-          color: #F1F5F9;
-        }
-      }
     }
 
     .ab-btn-ico {
@@ -807,32 +762,13 @@ import {APP_VERSION} from '../../../share/app-version';
     .ab-mirror-inp:focus {
       border-color: rgba(59, 130, 246, .5);
     }
-    .ab-btn.sm {
-      height: 30px;
-      padding: 0 12px;
-      font-size: 12px;
-    }
     .ab-mirror-chips {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      align-self: flex-start;
+      gap: 2px;
+      padding: 2px;
       flex-wrap: wrap;
-    }
-    .ab-chip {
-      height: 24px;
-      padding: 0 9px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, .08);
-      background: rgba(255, 255, 255, .03);
-      color: #94A3B8;
-      font-size: 11.5px;
-      cursor: pointer;
-    }
-    .ab-chip.active,
-    .ab-chip:hover {
-      border-color: rgba(59, 130, 246, .45);
-      background: rgba(59, 130, 246, .14);
-      color: #DBEAFE;
     }
   `],
 })

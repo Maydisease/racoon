@@ -73,3 +73,136 @@
     }
   }
 }
+
+// 列表卡片项磨砂玻璃光影 + 1px 随鼠标动态受光边框（与书签行 / 黑曜石卡片同源物理光效）
+@mixin item-spotlight($border-radius-reach: 162px, $surface-reach: 204px) {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    background: radial-gradient(
+      $border-radius-reach circle at var(--mx, -999px) var(--my, -999px),
+      rgba(255, 250, 240, .64) 0%,
+      rgba(210, 226, 248, .28) 38%,
+      rgba(176, 198, 230, .07) 68%,
+      transparent 86%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    transition: opacity .18s ease;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    background-image:
+      radial-gradient(
+        $surface-reach circle at var(--mx, -999px) var(--my, -999px),
+        rgba(255, 250, 242, .10) 0%,
+        rgba(212, 226, 248, .042) 48%,
+        transparent 78%
+      ),
+      url("data:image/png;base64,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");
+    background-size: 100% 100%, 32px 32px;
+    background-repeat: no-repeat, repeat;
+    transition: opacity .18s ease;
+  }
+
+  &[data-lit="hover"] {
+    &::before,
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &[data-lit="near"] {
+    &::before {
+      opacity: .56;
+    }
+
+    &::after {
+      opacity: .28;
+    }
+  }
+}
+
+// 三层夹心液态玻璃探照灯（玻璃基板 → 克制暗淡的夹层光晕 ::after → 上层玻璃与 1px 细腻受光边框 ::before）
+@mixin glass-spotlight($border-reach: 124px, $surface-reach: 146px, $near-border-opacity: .42, $near-surface-opacity: .18) {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    background: radial-gradient(
+      $border-reach circle at var(--mx, -999px) var(--my, -999px),
+      rgba(255, 250, 242, .46) 0%,
+      rgba(210, 226, 248, .20) 38%,
+      rgba(176, 198, 230, .05) 66%,
+      transparent 84%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    transition: opacity .2s ease;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    background: radial-gradient(
+      $surface-reach circle at var(--mx, -999px) var(--my, -999px),
+      rgba(255, 252, 245, .072) 0%,
+      rgba(214, 230, 252, .030) 40%,
+      rgba(176, 198, 230, .008) 66%,
+      transparent 82%
+    );
+    transition: opacity .22s ease;
+  }
+
+  &[data-lit="hover"] {
+    &::before,
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &[data-lit="near"] {
+    &::before {
+      opacity: $near-border-opacity;
+    }
+
+    &::after {
+      opacity: $near-surface-opacity;
+    }
+  }
+}

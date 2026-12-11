@@ -243,7 +243,10 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
 
   async loadQuickFill() {
     try {
-      this.quickFill = await VaultApi.quickFillGetConfig();
+      const cfg = await VaultApi.quickFillGetConfig();
+      if (cfg && cfg.glass) {
+        this.quickFill = cfg;
+      }
     } catch {
       // ignore if outside Tauri
     }
@@ -436,6 +439,18 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       glass: {...preset},
     };
     this.pushGlassLive(true);
+  }
+
+  isGlassPresetActive(preset: QuickFillGlassStyle): boolean {
+    const g = this.quickFill.glass;
+    return (
+      g.material === preset.material &&
+      g.tint_opacity === preset.tint_opacity &&
+      g.border_opacity === preset.border_opacity &&
+      g.top_sheen === preset.top_sheen &&
+      g.corner_radius === preset.corner_radius &&
+      g.animation === preset.animation
+    );
   }
 
   updateGlassField<K extends keyof QuickFillGlassStyle>(key: K, value: QuickFillGlassStyle[K] | string) {

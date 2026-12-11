@@ -38,6 +38,39 @@
       animation: none;
     }
 
+    &.is-compact-preview {
+      max-width: 100%;
+      padding: 0;
+      font-size: 15px;
+      line-height: 1.7;
+      animation: none;
+      pointer-events: none;
+      user-select: none;
+
+      &::ng-deep * {
+        user-select: none;
+        pointer-events: none;
+      }
+
+      &::ng-deep .code-copy-btn,
+      &::ng-deep .code-fold-bar,
+      &::ng-deep .md-pic-actions,
+      &::ng-deep .doc-actions {
+        display: none !important;
+      }
+
+      &::ng-deep pre {
+        max-height: 220px;
+        overflow: hidden;
+      }
+
+      &::ng-deep .md-pic-container img,
+      &::ng-deep img {
+        max-height: 260px;
+        object-fit: contain;
+      }
+    }
+
     &::ng-deep * {
       user-select: auto;
     }
@@ -413,7 +446,7 @@
           height: auto;
         }
 
-        /* 右上角双入口浮层（灯箱放大镜 + 更改图片尺寸，轻薄烟熏玻璃质感，仅悬停图片时由各自圆心缩放弹显） */
+        /* 右上角两枚独立正圆液态玻璃按钮（与移动端 .mobile-fab / .note-dock-orb 及所见即所得 1:1 统一） */
         .md-pic-actions {
           position: absolute;
           top: 10px;
@@ -421,27 +454,25 @@
           z-index: 4;
           display: inline-flex;
           align-items: center;
-          gap: 6px;
+          gap: 8px;
           pointer-events: none;
 
           .md-pic-action-btn {
-            width: 32px;
-            height: 32px;
+            position: relative;
+            width: 34px;
+            height: 34px;
             padding: 0;
-            border-radius: 9px;
-            border: 1px solid rgba(255, 255, 255, .32);
-            background: linear-gradient(
-              180deg,
-              rgba(24, 30, 42, .54) 0%,
-              rgba(12, 16, 24, .44) 100%
-            );
-            backdrop-filter: blur(14px) saturate(180%);
-            -webkit-backdrop-filter: blur(14px) saturate(180%);
+            border-radius: 50%;
+            border: none;
+            overflow: hidden;
+            background: rgba(34, 34, 38, .42);
+            backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
+            -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
             box-shadow:
-              inset 0 .5px 0 rgba(255, 255, 255, .45),
-              0 0 0 .5px rgba(0, 0, 0, .32),
-              0 3px 10px rgba(0, 0, 0, .22);
-            color: #FFFFFF;
+              inset 0 0.5px 0 rgba(255, 255, 255, .14),
+              0 8px 22px rgba(0, 0, 0, .38),
+              0 2px 6px rgba(0, 0, 0, .22);
+            color: rgba(245, 247, 252, .90);
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -450,14 +481,46 @@
             transform-origin: 50% 50%;
             opacity: 0;
             visibility: hidden;
-            transform: scale(.45);
+            transform: scale(.65);
             transition:
               transform .17s cubic-bezier(.4, 0, 1, 1),
               opacity .14s ease,
               visibility 0s linear .18s,
-              background .15s ease,
-              border-color .15s ease,
-              box-shadow .15s ease;
+              background-color .16s ease,
+              box-shadow .16s ease,
+              color .16s ease;
+
+            &::before {
+              content: "";
+              position: absolute;
+              inset: 0;
+              border-radius: inherit;
+              padding: 1px;
+              pointer-events: none;
+              z-index: 3;
+              background: linear-gradient(
+                148deg,
+                rgba(255, 255, 255, .36) 0%,
+                rgba(255, 255, 255, .09) 24%,
+                rgba(255, 255, 255, .035) 50%,
+                rgba(255, 255, 255, .09) 76%,
+                rgba(255, 255, 255, .26) 100%
+              );
+              -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+              -webkit-mask-composite: xor;
+              mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+              mask-composite: exclude;
+            }
+
+            &::after {
+              content: "";
+              position: absolute;
+              inset: 1px;
+              border-radius: inherit;
+              pointer-events: none;
+              z-index: 0;
+              background: radial-gradient(120% 58% at 50% -10%, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, 0) 68%);
+            }
 
             &:nth-child(1) {
               transition-delay: .028s, .028s, .20s, 0s, 0s, 0s;
@@ -468,9 +531,12 @@
             }
 
             svg {
-              width: 20px;
-              height: 20px;
+              position: relative;
+              z-index: 2;
+              width: 17px;
+              height: 17px;
               display: block;
+              filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .28));
             }
           }
         }
@@ -481,15 +547,15 @@
           .md-pic-action-btn {
             opacity: 1;
             visibility: visible;
-            /* 静止态必须归回 transform: none，确保 WKWebView 以 2× Retina 原生矢量分辨率光栅化边框与 SVG */
+            /* 静止态必须归回 transform: none，确保 WKWebView 以 2× Retina 原生矢量分辨率光栅化圆环与 SVG */
             transform: none;
             transition:
-              transform .23s cubic-bezier(.34, 1.38, .64, 1),
+              transform .22s cubic-bezier(.34, 1.36, .64, 1),
               opacity .16s ease-out,
               visibility 0s linear 0s,
-              background .15s ease,
-              border-color .15s ease,
-              box-shadow .15s ease;
+              background-color .16s ease,
+              box-shadow .16s ease,
+              color .16s ease;
 
             &:nth-child(1) {
               transition-delay: 0s, 0s, 0s, 0s, 0s, 0s;
@@ -500,22 +566,19 @@
             }
 
             &:hover {
-              background: linear-gradient(
-                180deg,
-                rgba(34, 44, 62, .66) 0%,
-                rgba(18, 24, 36, .56) 100%
-              );
-              border-color: rgba(155, 210, 255, .78);
+              color: #FFFFFF;
+              background: rgba(46, 48, 56, .56);
               box-shadow:
-                inset 0 .5px 0 rgba(255, 255, 255, .58),
-                0 0 0 .5px rgba(0, 0, 0, .34),
-                0 5px 14px rgba(0, 0, 0, .28),
-                0 0 0 2px rgba(88, 166, 255, .18);
+                inset 0 0.5px 0 rgba(255, 255, 255, .24),
+                0 10px 26px rgba(0, 0, 0, .44),
+                0 2px 8px rgba(0, 0, 0, .26);
               transition-delay: 0s;
             }
 
             &:active {
-              transform: scale(.93);
+              color: #FFFFFF;
+              background: rgba(58, 62, 72, .64);
+              transform: scale(.92);
               transition-delay: 0s;
             }
           }
@@ -529,7 +592,7 @@
             .md-pic-action-btn {
               opacity: 0 !important;
               visibility: hidden !important;
-              transform: scale(.45) !important;
+              transform: scale(.65) !important;
               transition-delay: 0s !important;
             }
           }

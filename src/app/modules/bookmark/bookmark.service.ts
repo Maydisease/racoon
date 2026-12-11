@@ -30,6 +30,7 @@ export class BookmarkService implements OnDestroy {
   searchQuery = '';
   sortMode: 'manual' | 'recent' | 'frequent' = 'manual';
   onlyPinned = false;
+  hideEmptyCategories = false;
   expandedCategoryIds = new Set<string>();
   lastMeasuredBoardWidth = 0;
   lastScrollTop = 0;

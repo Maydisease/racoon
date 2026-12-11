@@ -86,87 +86,11 @@
   }
 }
 
-.btn {
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  background: rgba(255, 255, 255, .055);
-  color: #E2E8F0;
-  font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .15s ease, border-color .15s ease, color .15s ease;
+.bk-danger-ghost {
+  color: #FDA4AF;
 
   &:hover:not(:disabled) {
-    background: rgba(255, 255, 255, .11);
-  }
-
-  &.sm {
-    height: 29px;
-    padding: 0 11px;
-  }
-
-  &.primary {
-    border-color: transparent;
-    background: #2563EB;
-    color: #FFF;
-
-    &:hover:not(:disabled) {
-      background: #3B82F6;
-    }
-  }
-
-  &.accent-outline {
-    border-color: rgba(96, 165, 250, .4);
-    background: rgba(59, 130, 246, .13);
-    color: #93C5FD;
-
-    &:hover:not(:disabled) {
-      background: rgba(59, 130, 246, .24);
-      color: #DBEAFE;
-    }
-  }
-
-  &.ghost {
-    border-color: transparent;
-    background: transparent;
-    color: rgba(203, 213, 225, .72);
-
-    &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, .06);
-      color: #F1F5F9;
-    }
-  }
-
-  &.danger-text {
-    border-color: transparent;
-    background: transparent;
-    color: #FDA4AF;
-
-    &:hover:not(:disabled) {
-      background: rgba(244, 63, 94, .12);
-    }
-  }
-
-  &.danger {
-    border-color: rgba(244, 63, 94, .45);
-    background: rgba(225, 29, 72, .24);
     color: #FFE4E6;
-
-    &:hover:not(:disabled) {
-      background: rgba(225, 29, 72, .38);
-    }
-  }
-
-  &:disabled {
-    opacity: .5;
-    cursor: not-allowed;
   }
 }
 

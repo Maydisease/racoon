@@ -4,11 +4,14 @@ import {FormsModule} from '@angular/forms';
 import {RouterModule, Routes} from '@angular/router';
 import {CdkMenuModule} from '@angular/cdk/menu';
 import {ShareModule} from '../../share/share.module';
+import {NotePreviewSharedModule} from '../note/shared/note-preview-shared.module';
 
 import {WhiteboardComponent} from './whiteboard.component';
 import {WhiteboardCanvasComponent} from './canvas/whiteboard-canvas.component';
 import {WhiteboardMinimapComponent} from './canvas/whiteboard-minimap.component';
 import {WhiteboardNotePickerComponent} from './canvas/whiteboard-note-picker.component';
+import {WhiteboardPdfDrawerComponent} from './canvas/whiteboard-pdf-drawer.component';
+import {WhiteboardNoteDrawerComponent} from './canvas/whiteboard-note-drawer.component';
 import {WhiteboardWidgetHostComponent} from './widgets/whiteboard-widget-host.component';
 import {StickyWidgetComponent} from './widgets/sticky-widget.component';
 import {TextWidgetComponent} from './widgets/text-widget.component';
@@ -40,6 +43,8 @@ const routes: Routes = [
     WhiteboardCanvasComponent,
     WhiteboardMinimapComponent,
     WhiteboardNotePickerComponent,
+    WhiteboardPdfDrawerComponent,
+    WhiteboardNoteDrawerComponent,
     WhiteboardWidgetHostComponent,
     StickyWidgetComponent,
     TextWidgetComponent,
@@ -62,6 +67,7 @@ const routes: Routes = [
     FormsModule,
     CdkMenuModule,
     ShareModule,
+    NotePreviewSharedModule,
     VoiceClipStripComponent,
     RouterModule.forChild(routes),
   ],

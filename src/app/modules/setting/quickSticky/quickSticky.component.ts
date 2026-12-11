@@ -20,7 +20,7 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
 
       <div class="qs-set-row">
         <div class="qs-set-label">全局呼出快捷键</div>
-        <div class="qs-set-controls">
+        <div class="qs-set-controls" cardSpotlightGroup>
           <button
             type="button"
             class="qs-recorder"
@@ -40,14 +40,18 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
 
           <button
             type="button"
-            class="qs-action-btn"
+            racoonGlass
+            variant="button"
+            tone="subtle"
             [disabled]="saving"
             (click)="resetDefault()"
           >恢复默认</button>
 
           <button
             type="button"
-            class="qs-action-btn primary"
+            racoonGlass
+            variant="button"
+            tone="primary"
             (click)="testSpawn()"
           >立即呼出测试</button>
         </div>
@@ -204,32 +208,6 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
     .qs-rec-raw {
       font-size: 11px;
       color: rgba(186, 198, 218, 0.55);
-    }
-
-    .qs-action-btn {
-      height: 34px;
-      padding: 0 12px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.05);
-      color: #DCE5F2;
-      font-size: 12.5px;
-      cursor: pointer;
-      transition: background 0.14s ease, border-color 0.14s ease;
-
-      &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.11);
-      }
-
-      &.primary {
-        border-color: rgba(245, 198, 86, 0.36);
-        background: rgba(245, 198, 86, 0.16);
-        color: #FCE8B2;
-
-        &:hover {
-          background: rgba(245, 198, 86, 0.25);
-        }
-      }
     }
 
     .qs-set-msg {

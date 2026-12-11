@@ -5,7 +5,7 @@
     <div class="bk-card">
       <div class="callout error">{{ loadError }}</div>
       <div>
-        <button type="button" class="btn" (click)="refreshAll()">重试</button>
+        <button type="button" racoonGlass variant="button" tone="default" (click)="refreshAll()">重试</button>
       </div>
     </div>
   } @else if (overview) {
@@ -14,10 +14,13 @@
       <div class="bk-card alert-card">
         <div class="alert-title">{{ alert.title }}</div>
         <div class="alert-sub">{{ alert.summary }}</div>
-        <div class="alert-actions">
+        <div class="alert-actions" cardSpotlightGroup>
           <button
             type="button"
-            class="btn primary sm"
+            racoonGlass
+            variant="button"
+            tone="primary"
+            size="sm"
             [disabled]="resolvingAlert"
             (click)="resolveSafetyAlert('override_cloud')"
           >
@@ -26,7 +29,10 @@
           @if (alert.kind !== 'cloud_reset') {
             <button
               type="button"
-              class="btn sm"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="sm"
               [disabled]="resolvingAlert"
               (click)="resolveSafetyAlert('approve_once')"
             >
@@ -35,7 +41,10 @@
           }
           <button
             type="button"
-            class="btn ghost sm"
+            racoonGlass
+            variant="button"
+            tone="ghost"
+            size="sm"
             [disabled]="resolvingAlert"
             (click)="resolveSafetyAlert('dismiss')"
           >
@@ -49,7 +58,7 @@
       <div class="callout ok banner-row">
         <span>✓ {{ bannerOk }}</span>
         @if (lastRestoreCompleted) {
-          <button type="button" class="btn sm primary" (click)="reloadWindow()">刷新界面</button>
+          <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="reloadWindow()">刷新界面</button>
         }
       </div>
     }
@@ -64,14 +73,17 @@
           <span class="card-title">完整备份</span>
           <span class="hero-size mono">{{ formatBytes(overview.live_stats.total_logical_bytes) }}</span>
         </div>
-        <div class="hero-actions">
-          <button type="button" class="btn sm" [disabled]="importingBundle" (click)="importBundle()">
+        <div class="hero-actions" cardSpotlightGroup>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="importingBundle" (click)="importBundle()">
             {{ importingBundle ? '导入中…' : '导入' }}
           </button>
-          <button type="button" class="btn sm" (click)="openBackupDir()">打开目录</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openBackupDir()">打开目录</button>
           <button
             type="button"
-            class="btn primary sm"
+            racoonGlass
+            variant="button"
+            tone="primary"
+            size="sm"
             [disabled]="creatingBackup"
             (click)="createBackupNow()"
           >
@@ -244,11 +256,14 @@
                 </div>
               </div>
 
-              <div class="snap-actions">
+              <div class="snap-actions" cardSpotlightGroup>
                 @if (item.localSnap) {
                   <button
                     type="button"
-                    class="btn sm ghost"
+                    racoonGlass
+                    variant="button"
+                    tone="ghost"
+                    size="sm"
                     [disabled]="exportingKey === item.key"
                     (click)="exportBackup(item)"
                   >
@@ -257,7 +272,10 @@
                 }
                 <button
                   type="button"
-                  class="btn sm accent-outline"
+                  racoonGlass
+                  variant="button"
+                  tone="default"
+                  size="sm"
                   (click)="openRestoreModal(item)"
                 >
                   恢复
@@ -265,7 +283,11 @@
                 @if (confirmDeleteKey !== item.key) {
                   <button
                     type="button"
-                    class="btn sm danger-text"
+                    racoonGlass
+                    variant="button"
+                    tone="ghost"
+                    size="sm"
+                    class="bk-danger-ghost"
                     (click)="confirmDeleteKey = item.key"
                   >
                     删除
@@ -273,7 +295,10 @@
                 } @else {
                   <button
                     type="button"
-                    class="btn sm danger"
+                    racoonGlass
+                    variant="button"
+                    tone="danger"
+                    size="sm"
                     [disabled]="deletingKey === item.key"
                     (click)="deleteBackup(item)"
                   >
@@ -281,7 +306,10 @@
                   </button>
                   <button
                     type="button"
-                    class="btn sm ghost"
+                    racoonGlass
+                    variant="button"
+                    tone="ghost"
+                    size="sm"
                     (click)="confirmDeleteKey = ''"
                   >
                     取消
@@ -339,7 +367,11 @@
                 <span class="lr-size mono">{{ formatBytes(item.size) }}</span>
                 <button
                   type="button"
-                  class="btn sm danger-text"
+                  racoonGlass
+                  variant="button"
+                  tone="ghost"
+                  size="sm"
+                  class="bk-danger-ghost"
                   [disabled]="deletingLegacyName === item.filename"
                   (click)="deleteLegacyBin(item.filename)"
                 >
@@ -405,9 +437,9 @@
         <div class="callout error">✕ {{ restoreError }}</div>
       }
 
-      <div class="modal-footer">
-        <button type="button" class="btn ghost sm" [disabled]="restoring" (click)="closeRestoreModal()">取消</button>
-        <button type="button" class="btn primary sm" [disabled]="restoring" (click)="confirmRestore()">
+      <div class="modal-footer" cardSpotlightGroup>
+        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="restoring" (click)="closeRestoreModal()">取消</button>
+        <button type="button" racoonGlass variant="button" tone="primary" size="sm" [disabled]="restoring" (click)="confirmRestore()">
           @if (restoring) {
             <span class="mini-spin"></span>
             恢复中…

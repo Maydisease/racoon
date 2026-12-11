@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.40.0',
+    serverVersion: '2.41.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -2779,10 +2779,12 @@
   }
   async function pollCloudSyncStatus() {
     if (!state.authProof) return;
-    if (document.visibilityState === 'hidden') { scheduleStatusPoll(15000); return; }
-    let nextDelay = 18000;
+    if (document.visibilityState === 'hidden') { scheduleStatusPoll(60000); return; }
+    let nextDelay = 60000;
     try {
-      const res = await apiFetch('/api/sync/status', { headers: getWebClientHeaders() });
+      const res = await apiFetch('/api/sync/status', {
+        headers: { ...getWebClientHeaders(), 'X-Racoon-Task': 'web:auto_poll' },
+      });
       if (res.version && state.serverVersion && String(res.version) !== String(state.serverVersion)) {
         showPwaUpdatePill(String(res.version));
       }

@@ -678,6 +678,44 @@ fn main() {
             let lookup = match kind {
                 "note" => model::note_store::read_file_bytes_by_hash(&hash),
                 "note-thumb" => model::note_store::read_note_thumb_bytes_by_hash(&hash),
+                "wb-pdf" => {
+                    // Path format: /wb-pdf/<asset_id_or___local__>/<page>?w=<width>&path=<optional>
+                    let mut segs = raw_hash.splitn(2, '/');
+                    let raw_aid = segs.next().unwrap_or("");
+                    let page_str = segs.next().unwrap_or("1");
+                    let aid = url::form_urlencoded::parse(format!("a={}", raw_aid).as_bytes())
+                        .next()
+                        .map(|(_, v)| v.into_owned())
+                        .unwrap_or_else(|| raw_aid.to_string());
+                    let page_num = page_str.parse::<u32>().unwrap_or(1).max(1);
+                    let mut width: u32 = 1320;
+                    let mut local_path: Option<String> = None;
+                    if let Some(ref u) = parsed {
+                        for (k, v) in u.query_pairs() {
+                            if k == "w" {
+                                if let Ok(pw) = v.parse::<u32>() {
+                                    width = pw;
+                                }
+                            } else if k == "path" && !v.trim().is_empty() {
+                                local_path = Some(v.into_owned());
+                            }
+                        }
+                    }
+                    let asset_opt = if aid.is_empty() || aid == "__local__" {
+                        None
+                    } else {
+                        Some(aid.as_str())
+                    };
+                    match services::pdf_render::render_whiteboard_pdf_page(
+                        asset_opt,
+                        local_path.as_deref(),
+                        page_num,
+                        width,
+                    ) {
+                        Ok(bytes) => Ok(Some((bytes, "image/jpeg".to_string()))),
+                        Err(_) => Ok(None),
+                    }
+                }
                 _ => Ok(None),
             };
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -868,6 +906,11 @@ fn main() {
             controller::whiteboard::whiteboard_stat_local_file,
             controller::whiteboard::whiteboard_quicklook_file,
             controller::whiteboard::whiteboard_open_local_file,
+            controller::whiteboard::whiteboard_quicklook_asset,
+            controller::whiteboard::whiteboard_open_asset,
+            controller::whiteboard::whiteboard_pdf_inspect,
+            controller::whiteboard::whiteboard_pdf_prefetch,
+            controller::whiteboard::whiteboard_pdf_render_page,
             controller::whiteboard::whiteboard_import_local_image,
             controller::whiteboard::whiteboard_migrate_flowcharts,
             controller::whiteboard::whiteboard_apply_collab_upsert,

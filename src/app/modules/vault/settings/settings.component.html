@@ -31,8 +31,18 @@
                     }
                   </div>
                 </div>
-                <button class="btn" [disabled]="touchIdBusy || (!status.touch_id_available && !status.touch_id_enabled)" (click)="toggleTouchId(!status.touch_id_enabled)">
-                  {{ touchIdBusy ? '等待 Touch ID…' : status.touch_id_enabled ? '关闭' : '开启' }}
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  [active]="status.touch_id_enabled"
+                  [disabled]="touchIdBusy || (!status.touch_id_available && !status.touch_id_enabled)"
+                  (click)="toggleTouchId(!status.touch_id_enabled)"
+                >
+                  @if (status.touch_id_enabled && !touchIdBusy) {
+                    <span class="qf-on-dot" aria-hidden="true"></span>
+                  }
+                  <span>{{ touchIdBusy ? '等待 Touch ID…' : status.touch_id_enabled ? '已开启' : '开启' }}</span>
                 </button>
               </div>
             }
@@ -57,8 +67,8 @@
                 <vault-secret-input [(value)]="confirmPassword" (enter)="changePassword()"/>
               </div>
             </div>
-            <div class="actions">
-              <button class="btn primary" [disabled]="!canChangePassword" (click)="changePassword()">
+            <div class="actions" cardSpotlightGroup>
+              <button type="button" racoonGlass variant="button" tone="primary" [disabled]="!canChangePassword" (click)="changePassword()">
                 {{ passwordBusy ? '正在修改…' : '修改主密码' }}
               </button>
               @if (newPassword) {
@@ -82,19 +92,19 @@
                   <span>{{ group }}</span>
                 }
               </div>
-              <div class="actions">
-                <button class="btn" (click)="vault.copyText(recoveryKey, '恢复密钥', true)">
+              <div class="actions" cardSpotlightGroup>
+                <button type="button" racoonGlass variant="button" tone="primary" (click)="vault.copyText(recoveryKey, '恢复密钥', true)">
                   <vault-icon name="copy" [size]="13"/>
                   复制
                 </button>
-                <button class="btn" (click)="recoveryKey = ''">我已保存，隐藏</button>
+                <button type="button" racoonGlass variant="button" tone="subtle" (click)="recoveryKey = ''">我已保存，隐藏</button>
                 <span class="desc inline">请抄写或打印后离线保存，离开此页面后不会再次显示</span>
               </div>
             } @else {
               <div class="desc">{{ status.has_recovery ? '重新生成后，旧的恢复密钥立即作废。' : '恢复密钥可以在忘记主密码时重置主密码。' }}需要输入主密码确认。</div>
-              <div class="actions">
+              <div class="actions" cardSpotlightGroup>
                 <vault-secret-input class="narrow" placeholder="主密码" [(value)]="recoveryPassword" (enter)="createRecoveryKey()"/>
-                <button class="btn" [disabled]="recoveryBusy || !recoveryPassword" (click)="createRecoveryKey()">
+                <button type="button" racoonGlass variant="button" tone="default" [disabled]="recoveryBusy || !recoveryPassword" (click)="createRecoveryKey()">
                   {{ recoveryBusy ? '正在生成…' : (status.has_recovery ? '重新生成恢复密钥' : '生成恢复密钥') }}
                 </button>
                 <span class="error">{{ recoveryError }}</span>
@@ -123,7 +133,7 @@
                 </div>
               </div>
               <div class="qf-ctrl">
-                <button type="button" class="btn primary" [disabled]="chromeExtBusy" (click)="installChromeExtension()">
+                <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chromeExtBusy" (click)="installChromeExtension()">
                   {{ chromeExtBusy ? '正在准备…' : chromeExt?.connected ? '更新扩展' : '一键安装 Chrome 扩展' }}
                 </button>
               </div>
@@ -135,8 +145,18 @@
                   <div class="name">填充前验证 Touch ID 指纹</div>
                   <div class="desc">开启后，即使应用已解锁，在网页自动填入密码前也会弹出系统指纹确认（15 秒内连续操作免重复验证）</div>
                 </div>
-                <button type="button" class="btn" [disabled]="quickFillBusy" (click)="toggleQuickFillField('require_touch_id_on_fill')">
-                  {{ quickFill.require_touch_id_on_fill ? '已开启' : '已关闭' }}
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  [active]="quickFill.require_touch_id_on_fill"
+                  [disabled]="quickFillBusy"
+                  (click)="toggleQuickFillField('require_touch_id_on_fill')"
+                >
+                  @if (quickFill.require_touch_id_on_fill) {
+                    <span class="qf-on-dot" aria-hidden="true"></span>
+                  }
+                  <span>{{ quickFill.require_touch_id_on_fill ? '已开启' : '已关闭' }}</span>
                 </button>
               </div>
             }
@@ -166,11 +186,18 @@
                 <div class="name">实时预览与预设风格</div>
                 <div class="desc">点击右侧开启常驻预览浮窗后，拖动下方任意滑杆即可实时看到 macOS 原生毛玻璃变化，调整后自动保存</div>
               </div>
-              <div class="qf-ctrl">
-                <button type="button" class="btn" (click)="replayGlassAnimation()">
+              <div class="qf-ctrl" cardSpotlightGroup>
+                <button type="button" racoonGlass variant="button" tone="default" (click)="replayGlassAnimation()">
                   演示弹出动效
                 </button>
-                <button type="button" class="btn" [class.primary]="!glassPreviewOpen" (click)="toggleGlassPreview()">
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  [tone]="glassPreviewOpen ? 'default' : 'primary'"
+                  [active]="glassPreviewOpen"
+                  (click)="toggleGlassPreview()"
+                >
                   {{ glassPreviewOpen ? '关闭预览浮窗' : '打开预览浮窗' }}
                 </button>
               </div>
@@ -179,39 +206,56 @@
             <div class="line glass-block">
               <div class="glass-presets">
                 <span class="glass-sub-label">预设风格</span>
-                <div class="glass-seg">
+                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
                   @for (p of glassPresets; track p.name) {
-                    <button type="button" class="seg-btn" (click)="applyGlassPreset(p.style)">{{ p.name }}</button>
+                    <button
+                      type="button"
+                      racoonGlass
+                      variant="button"
+                      tone="ghost"
+                      size="sm"
+                      spotlightTone="subtle"
+                      [active]="isGlassPresetActive(p.style)"
+                      (click)="applyGlassPreset(p.style)"
+                    >{{ p.name }}</button>
                   }
-                </div>
+                </racoon-glass>
               </div>
 
               <div class="glass-presets">
                 <span class="glass-sub-label">macOS 原生材质</span>
-                <div class="glass-seg">
+                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
                   @for (m of glassMaterialOptions; track m.code) {
                     <button
                       type="button"
-                      class="seg-btn"
-                      [class.active]="quickFill.glass.material === m.code"
+                      racoonGlass
+                      variant="button"
+                      tone="ghost"
+                      size="sm"
+                      spotlightTone="subtle"
+                      [active]="quickFill.glass.material === m.code"
                       (click)="updateGlassField('material', m.code)"
                     >{{ m.label }}</button>
                   }
-                </div>
+                </racoon-glass>
               </div>
 
               <div class="glass-presets">
                 <span class="glass-sub-label">弹出与收起动效</span>
-                <div class="glass-seg">
+                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
                   @for (an of glassAnimationOptions; track an.code) {
                     <button
                       type="button"
-                      class="seg-btn"
-                      [class.active]="quickFill.glass.animation === an.code"
+                      racoonGlass
+                      variant="button"
+                      tone="ghost"
+                      size="sm"
+                      spotlightTone="subtle"
+                      [active]="quickFill.glass.animation === an.code"
                       (click)="updateGlassField('animation', an.code)"
                     >{{ an.label }}</button>
                   }
-                </div>
+                </racoon-glass>
               </div>
 
               <div class="glass-sliders">
@@ -324,10 +368,10 @@
             <div class="section-title">开发测试</div>
             <div class="card padded">
               <div class="desc">批量生成带“测试数据”标签的随机条目，用来测试画布。只在开发构建中出现，正式版里没有。</div>
-              <div class="actions">
+              <div class="actions" cardSpotlightGroup>
                 <input class="count" type="number" min="1" max="100000" [(ngModel)]="seedCount"/>
-                <button class="btn" [disabled]="seedBusy" (click)="seedTestItems()">{{ seedBusy ? '正在处理…' : '生成测试卡片' }}</button>
-                <button class="btn danger" [disabled]="seedBusy" [popConfirm]="'永久删除全部测试卡片？你自己建的条目不受影响。'" (confirmHandle)="deleteTestItems()">清除测试卡片</button>
+                <button type="button" racoonGlass variant="button" tone="default" [disabled]="seedBusy" (click)="seedTestItems()">{{ seedBusy ? '正在处理…' : '生成测试卡片' }}</button>
+                <button type="button" racoonGlass variant="button" tone="danger" [disabled]="seedBusy" [popConfirm]="'永久删除全部测试卡片？你自己建的条目不受影响。'" (confirmHandle)="deleteTestItems()">清除测试卡片</button>
               </div>
             </div>
           </div>

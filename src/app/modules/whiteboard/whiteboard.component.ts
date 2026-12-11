@@ -585,20 +585,45 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   }
 
   private async hydrateMissingThumbnails(list: WhiteboardSummary[]): Promise<void> {
+    const richThumbMigrated = (() => {
+      try {
+        return localStorage.getItem('racoon_wb_rich_thumb_v5') === '1';
+      } catch {
+        return true;
+      }
+    })();
+    let completedRichMigrationScan = !richThumbMigrated;
+
     for (const b of list) {
-      if (this.viewMode !== 'gallery') return;
+      if (this.viewMode !== 'gallery') {
+        completedRichMigrationScan = false;
+        return;
+      }
       if (this.thumbHydrating.has(b.id)) continue;
 
       const missingThumb = !b.thumbnail && b.node_count > 0;
       const possiblyStaleEmptyThumb = Boolean(b.thumbnail) && b.node_count === 0;
-      if (!missingThumb && !possiblyStaleEmptyThumb) {
+      const needsRichMigrationCheck = !richThumbMigrated && Boolean(b.thumbnail) && b.node_count > 0;
+      if (!missingThumb && !possiblyStaleEmptyThumb && !needsRichMigrationCheck) {
         continue;
       }
 
       this.thumbHydrating.add(b.id);
       try {
         const record = await this.api.get(b.id);
-        if (this.viewMode !== 'gallery') return;
+        if (this.viewMode !== 'gallery') {
+          completedRichMigrationScan = false;
+          return;
+        }
+        if (needsRichMigrationCheck && !missingThumb && !possiblyStaleEmptyThumb) {
+          const raw = record.doc_json || '';
+          const hasPdf = raw.includes('"file"') && /pdf/i.test(raw);
+          const hasNoteRef = raw.includes('"note_ref"');
+          const hasSticky = raw.includes('"sticky"');
+          if (!hasPdf && !hasNoteRef && !hasSticky) {
+            continue;
+          }
+        }
         const doc = this.parseDocJson(record.doc_json);
 
         // If board is genuinely empty (0 nodes & 0 strokes), clear stale non-empty thumbnail
@@ -623,8 +648,11 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
         }
 
         const thumb = await this.exportService.renderThumbnail(doc);
-        if (this.viewMode !== 'gallery') return;
-        if (thumb) {
+        if (this.viewMode !== 'gallery') {
+          completedRichMigrationScan = false;
+          return;
+        }
+        if (thumb && thumb !== b.thumbnail) {
           await this.api.save(
             record.id,
             record.title,
@@ -640,6 +668,14 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
         // ignore
       } finally {
         this.thumbHydrating.delete(b.id);
+      }
+    }
+
+    if (completedRichMigrationScan) {
+      try {
+        localStorage.setItem('racoon_wb_rich_thumb_v5', '1');
+      } catch {
+        // ignore storage restrictions
       }
     }
   }
@@ -713,9 +749,16 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   private parseDocJson(raw: string): WhiteboardDoc {
     try {
       const parsed = JSON.parse(raw);
+      const rawNodes = Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+      const nodes = rawNodes.map((n: any) => {
+        if (n?.type === 'note_ref' && n.width === 320 && n.height === 210) {
+          return {...n, width: 280, height: 396};
+        }
+        return n;
+      });
       return {
         version: parsed?.version ?? 1,
-        nodes: Array.isArray(parsed?.nodes) ? parsed.nodes : [],
+        nodes,
         edges: Array.isArray(parsed?.edges) ? parsed.edges : [],
         strokes: Array.isArray(parsed?.strokes) ? parsed.strokes : [],
         settings: {showGrid: parsed?.settings?.showGrid ?? true},
@@ -1132,16 +1175,33 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     const existingBoard = this.boards.find((b) => b.id === closingBoardId);
     const isBoardEmpty =
       this.activeDoc.nodes.length === 0 && (this.activeDoc.strokes?.length || 0) === 0;
-    const needsFreshSave = Boolean(
+    const hasRichPreviewNodes = this.activeDoc.nodes.some(
+      (n) =>
+        n.type === 'note_ref' ||
+        (n.type === 'file' &&
+          !n.data?.isDir &&
+          ((n.data?.ext || '').trim().toLowerCase() === 'pdf' ||
+            /\.pdf$/i.test(n.data?.name || ''))),
+    );
+    const prevThumb = existingBoard?.thumbnail || '';
+    const shouldCheckThumb = Boolean(
       closingBoardId &&
         (this.dirty ||
           this.thumbnailDirty ||
-          (!isBoardEmpty && !existingBoard?.thumbnail) ||
-          (isBoardEmpty && Boolean(existingBoard?.thumbnail))),
+          hasRichPreviewNodes ||
+          (!isBoardEmpty && !prevThumb) ||
+          (isBoardEmpty && Boolean(prevThumb))),
     );
 
-    let freshThumb = existingBoard?.thumbnail || '';
-    if (needsFreshSave) {
+    let freshThumb = prevThumb;
+    let shouldPersist = Boolean(
+      closingBoardId &&
+        (this.dirty ||
+          this.thumbnailDirty ||
+          (!isBoardEmpty && !prevThumb) ||
+          (isBoardEmpty && Boolean(prevThumb))),
+    );
+    if (shouldCheckThumb) {
       if (isBoardEmpty) {
         freshThumb = '';
       } else {
@@ -1151,7 +1211,10 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
           // keep existing thumb
         }
       }
-      if (existingBoard) {
+      if (freshThumb !== prevThumb) {
+        shouldPersist = true;
+      }
+      if (shouldPersist && existingBoard) {
         this.updateLocalBoardSummary(closingBoardId, {
           title: this.activeTitle || existingBoard.title,
           node_count: this.activeDoc.nodes.length,
@@ -1161,7 +1224,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       }
     }
 
-    const saveTask = needsFreshSave
+    const saveTask = shouldPersist
       ? this.saveWithFreshThumbnail(freshThumb)
       : Promise.resolve();
 

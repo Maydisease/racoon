@@ -1,7 +1,9 @@
 import {Injectable} from '@angular/core';
 import {save} from '@tauri-apps/api/dialog';
 import {writeBinaryFile} from '@tauri-apps/api/fs';
+import {db, NoteItem} from '../../share/services/db.service';
 import {Invoke} from '../../share/services/invokeInterface.service';
+import {WhiteboardApi} from './whiteboard.api';
 import {WhiteboardAssetService} from './whiteboard-asset.service';
 import {
   buildOrthogonalPoints,
@@ -33,9 +35,26 @@ import {
   WhiteboardStroke,
 } from './whiteboard.types';
 
+interface PreloadedNotePreview {
+  title: string;
+  content: string;
+  updatedAt: number;
+  totalChars: number;
+  noteId: number;
+  images: Map<string, HTMLImageElement>;
+}
+
 @Injectable({providedIn: 'root'})
 export class WhiteboardExportService {
-  constructor(private assetService: WhiteboardAssetService) {}
+  private readonly pdfPageUrlCache = new Map<string, string>();
+  private readonly maxPdfPageCache = 32;
+  private readonly noteImgUrlCache = new Map<string, string>();
+  private readonly maxNoteImgCache = 32;
+
+  constructor(
+    private assetService: WhiteboardAssetService,
+    private api: WhiteboardApi,
+  ) {}
 
   async exportPngFile(
     doc: WhiteboardDoc,
@@ -133,14 +152,8 @@ export class WhiteboardExportService {
     if (nodes.length > 250) {
       // Fast LOD thumbnail path for massive boards (10,000 nodes renders in ~2ms instead of 3,000ms)
       const stickyFill = (k?: string): string => {
-        switch (k) {
-          case 'rose': return '#5C2A3B';
-          case 'mint': return '#1F4B3E';
-          case 'sky': return '#1E3C5C';
-          case 'violet': return '#3B2B5C';
-          case 'slate': return '#343A47';
-          default: return '#5C4A1F';
-        }
+        const pal = STICKY_PALETTES[(k as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
+        return pal.flatFill;
       };
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
@@ -164,6 +177,7 @@ export class WhiteboardExportService {
           case 'table': ctx.fillStyle = '#24665A'; break;
           case 'timeline': ctx.fillStyle = '#2A558F'; break;
           case 'embed': ctx.fillStyle = '#1E4E6E'; break;
+          case 'file': ctx.fillStyle = this.isPdfFileData(n.data) ? '#7F2E34' : '#334155'; break;
           case 'image': ctx.fillStyle = '#4B5568'; break;
           default: ctx.fillStyle = 'rgba(220,232,248,0.55)'; break;
         }
@@ -175,18 +189,7 @@ export class WhiteboardExportService {
         }
       }
     } else {
-      const imageMap = new Map<string, HTMLImageElement>();
-      for (const n of nodes) {
-        if (n.type === 'image' && n.data?.assetId) {
-          try {
-            const url = await this.assetService.resolveUrl(n.data.assetId);
-            const img = await this.loadImage(url);
-            if (img) imageMap.set(n.id, img);
-          } catch {
-            // ignore
-          }
-        }
-      }
+      const {imageMap, notePreviewMap} = await this.preloadNodeResources(nodes, () => 560);
 
       const sortedNodes = [...nodes].sort((a, b) => a.zIndex - b.zIndex);
       for (const n of sortedNodes.filter((item) => item.type === 'frame')) {
@@ -197,7 +200,7 @@ export class WhiteboardExportService {
         this.drawEdge(ctx, e, nodeById);
       }
       for (const n of sortedNodes.filter((item) => item.type !== 'frame')) {
-        this.drawNode(ctx, n, imageMap.get(n.id));
+        this.drawNode(ctx, n, imageMap.get(n.id), notePreviewMap.get(n.id));
       }
       for (const s of strokes) {
         this.drawStroke(ctx, s);
@@ -282,19 +285,10 @@ export class WhiteboardExportService {
     ctx.save();
     ctx.translate(pad - minX, pad - minY);
 
-    // Preload images
-    const imageMap = new Map<string, HTMLImageElement>();
-    for (const n of nodes) {
-      if (n.type === 'image' && n.data?.assetId) {
-        try {
-          const url = await this.assetService.resolveUrl(n.data.assetId);
-          const img = await this.loadImage(url);
-          if (img) imageMap.set(n.id, img);
-        } catch {
-          // ignore missing asset
-        }
-      }
-    }
+    // Preload images, PDF page previews & referenced note contents in parallel
+    const {imageMap, notePreviewMap} = await this.preloadNodeResources(nodes, (n) =>
+      Math.max(560, Math.min(1600, Math.round(n.width * scale))),
+    );
 
     const sortedNodes = [...nodes].sort((a, b) => a.zIndex - b.zIndex);
 
@@ -311,7 +305,7 @@ export class WhiteboardExportService {
 
     // 3. Regular nodes
     for (const n of sortedNodes.filter((item) => item.type !== 'frame')) {
-      this.drawNode(ctx, n, imageMap.get(n.id));
+      this.drawNode(ctx, n, imageMap.get(n.id), notePreviewMap.get(n.id));
     }
 
     // 4. Freehand strokes on top (so annotations sit over screenshots/cards)
@@ -368,26 +362,33 @@ export class WhiteboardExportService {
     ctx: CanvasRenderingContext2D,
     n: WhiteboardNode,
     img?: HTMLImageElement,
+    notePreview?: PreloadedNotePreview,
   ): void {
     ctx.save();
     switch (n.type) {
       case 'sticky': {
         const d = n.data as StickyNodeData;
         const pal = STICKY_PALETTES[(d.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
-        this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 12);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 5;
+        this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
         ctx.fillStyle = this.stickyFlatFill(pal.key);
         ctx.fill();
+        ctx.restore();
+        this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
         ctx.strokeStyle = pal.border;
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = pal.text;
-        ctx.font = `${d.fontSize || 15}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
+        ctx.font = `450 ${d.fontSize || 15}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
         this.drawWrappedText(
           ctx,
           d.text || '',
-          n.x + 16,
+          n.x + 18,
           n.y + 18,
-          n.width - 32,
+          n.width - 36,
           (d.fontSize || 15) * 1.55,
           n.height - 34,
           d.textAlign || 'left',
@@ -489,10 +490,7 @@ export class WhiteboardExportService {
       }
       case 'note_ref': {
         const d = n.data as NoteRefNodeData;
-        this.drawCardChrome(ctx, n, `笔记 · ${d.title || '未关联'}`, d.accent || '#F39A56');
-        ctx.fillStyle = '#D2DCEB';
-        ctx.font = '12.5px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
-        this.drawWrappedText(ctx, d.excerpt || '', n.x + 14, n.y + 48, n.width - 28, 20, n.height - 60);
+        this.drawNoteRefNode(ctx, n, d, notePreview);
         break;
       }
       case 'checklist': {
@@ -520,6 +518,10 @@ export class WhiteboardExportService {
       }
       case 'file': {
         const d = n.data as FileNodeData;
+        if (this.isPdfFileData(d)) {
+          this.drawPdfNode(ctx, n, d, img);
+          break;
+        }
         const tag = d.isDir ? '文件夹' : (d.ext ? d.ext.toUpperCase() : 'FILE');
         this.drawCardChrome(ctx, n, `[${tag}] ${d.name || '本地文件'}`, d.accent || '#5CB8F6');
         ctx.fillStyle = '#9FB0C9';
@@ -849,14 +851,7 @@ export class WhiteboardExportService {
   }
 
   private stickyFlatFill(key: StickyColorKey): string {
-    switch (key) {
-      case 'rose': return '#371D26';
-      case 'mint': return '#183029';
-      case 'sky': return '#18293B';
-      case 'violet': return '#28203B';
-      case 'slate': return '#242831';
-      default: return '#372D17';
-    }
+    return (STICKY_PALETTES[key] || STICKY_PALETTES.amber).flatFill;
   }
 
   private roundRectPath(
@@ -924,6 +919,569 @@ export class WhiteboardExportService {
       ctx.fillText(ln, drawX, curY);
       curY += lineH;
     }
+  }
+
+  private isPdfFileData(d?: FileNodeData | null): boolean {
+    if (!d || d.isDir) return false;
+    const isPdfExt =
+      (d.ext || '').trim().toLowerCase() === 'pdf' || /\.pdf$/i.test(d.name || '');
+    return isPdfExt && Boolean((d.assetId || '').trim() || (d.path || '').trim());
+  }
+
+  private async preloadNodeResources(
+    nodes: WhiteboardNode[],
+    pdfWidthForNode: (n: WhiteboardNode) => number,
+  ): Promise<{
+    imageMap: Map<string, HTMLImageElement>;
+    notePreviewMap: Map<string, PreloadedNotePreview>;
+  }> {
+    const imageMap = new Map<string, HTMLImageElement>();
+    const notePreviewMap = new Map<string, PreloadedNotePreview>();
+    const tasks: Array<Promise<void>> = [];
+
+    for (const n of nodes) {
+      if (n.type === 'image' && n.data?.assetId) {
+        tasks.push(
+          (async () => {
+            try {
+              const url = await this.assetService.resolveUrl(n.data.assetId);
+              const img = await this.loadImage(url);
+              if (img) imageMap.set(n.id, img);
+            } catch {
+              // ignore missing asset
+            }
+          })(),
+        );
+      } else if (n.type === 'file' && this.isPdfFileData(n.data as FileNodeData)) {
+        const d = n.data as FileNodeData;
+        const targetWidth = pdfWidthForNode(n);
+        tasks.push(
+          (async () => {
+            try {
+              const img = await this.loadPdfPageImage(d, targetWidth);
+              if (img) imageMap.set(n.id, img);
+            } catch {
+              // ignore unreadable PDF
+            }
+          })(),
+        );
+      } else if (n.type === 'note_ref') {
+        const d = n.data as NoteRefNodeData;
+        if (d?.noteId || d?.noteHash) {
+          tasks.push(
+            (async () => {
+              try {
+                const preview = await this.loadNotePreview(d);
+                if (preview) notePreviewMap.set(n.id, preview);
+              } catch {
+                // fallback to node snapshot
+              }
+            })(),
+          );
+        }
+      }
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+    return {imageMap, notePreviewMap};
+  }
+
+  private async loadNotePreview(d: NoteRefNodeData): Promise<PreloadedNotePreview | null> {
+    let match: NoteItem | undefined = d.noteId ? await db.get('note', d.noteId) : undefined;
+    if (!match && d.noteHash) {
+      const summaries = await db.getAllNoteSummaries();
+      const hit = summaries.find((item) => item.hash === d.noteHash && !item.isDelete);
+      if (hit?.id) {
+        match = await db.get('note', hit.id);
+      }
+    }
+
+    const raw = match ? (match.content || '') : (d.excerpt || '');
+    const bounded = raw.length > 2400 ? raw.slice(0, 2400) : raw;
+    const images = new Map<string, HTMLImageElement>();
+
+    // 预加载前 2 张本地笔记内嵌图片（走 O(1) getFilesByHashes -> 同源 Blob URL，绝不污染画布）
+    const hashMatches: string[] = [];
+    const imgRe = /!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = imgRe.exec(bounded)) !== null && hashMatches.length < 2) {
+      const target = (m[1] || '').trim().replace(/^<|>$/g, '');
+      if (
+        target &&
+        !/^(https?:|data:|blob:|file:|racoon-asset:)/i.test(target) &&
+        !hashMatches.includes(target)
+      ) {
+        hashMatches.push(target);
+      }
+    }
+
+    if (hashMatches.length > 0) {
+      const missingHashes = hashMatches.filter((h) => !this.noteImgUrlCache.has(h));
+      if (missingHashes.length > 0) {
+        try {
+          const files = await db.getFilesByHashes(new Set(missingHashes));
+          for (const f of files) {
+            if (!f?.hash) continue;
+            let blobUrl = '';
+            if (f.data instanceof Blob && f.data.size > 0) {
+              blobUrl = URL.createObjectURL(f.data);
+            } else if (f.fileData?.base64) {
+              const rawB64 = f.fileData.base64.includes('base64,')
+                ? f.fileData.base64.split('base64,')[1]
+                : f.fileData.base64;
+              const bin = atob(rawB64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) {
+                bytes[i] = bin.charCodeAt(i);
+              }
+              blobUrl = URL.createObjectURL(
+                new Blob([bytes], {type: f.fileData.type || 'image/png'}),
+              );
+            }
+            if (blobUrl) {
+              this.noteImgUrlCache.set(f.hash, blobUrl);
+              if (this.noteImgUrlCache.size > this.maxNoteImgCache) {
+                const oldestKey = this.noteImgUrlCache.keys().next().value;
+                if (oldestKey) {
+                  const oldestUrl = this.noteImgUrlCache.get(oldestKey);
+                  this.noteImgUrlCache.delete(oldestKey);
+                  if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore missing note image
+        }
+      }
+
+      await Promise.all(
+        hashMatches.map(async (h) => {
+          const url = this.noteImgUrlCache.get(h);
+          if (!url) return;
+          const img = await this.loadImage(url);
+          if (img) images.set(h, img);
+        }),
+      );
+    }
+
+    return {
+      title: match?.title || d.title || '未命名笔记',
+      content: bounded,
+      updatedAt: match?.updateDate || match?.createDate || d.updatedAt || 0,
+      totalChars: raw.trim().length,
+      noteId: match?.id || d.noteId || 0,
+      images,
+    };
+  }
+
+  private drawNoteRefNode(
+    ctx: CanvasRenderingContext2D,
+    n: WhiteboardNode,
+    d: NoteRefNodeData,
+    preview?: PreloadedNotePreview,
+  ): void {
+    const r = 10;
+    const title = preview?.title || d.title || '未命名笔记';
+    const content = preview?.content ?? d.excerpt ?? '';
+    const noteImages = preview?.images;
+
+    ctx.save();
+    this.roundRectPath(ctx, n.x, n.y, n.width, n.height, r);
+    ctx.fillStyle = '#1F222A';
+    ctx.fill();
+    ctx.clip();
+
+    const innerPadX = 16;
+    const innerPadTop = 15;
+    const contentX = n.x + innerPadX;
+    const contentW = Math.max(24, n.width - innerPadX * 2);
+    const maxY = n.y + n.height - 10;
+    let curY = n.y + innerPadTop;
+
+    // Document title
+    ctx.fillStyle = '#F4F7FC';
+    ctx.font = '700 13px -apple-system, "SF Pro Display", "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(this.truncateText(ctx, title, contentW), contentX, curY);
+    curY += 20;
+
+    // Subtle divider under title
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(contentX, curY);
+    ctx.lineTo(contentX + contentW, curY);
+    ctx.stroke();
+    curY += 8;
+
+    // Structured miniature Markdown preview lines (headings, code blocks, quotes, checklists, images, prose)
+    const lines = content.split(/\r?\n/);
+    let inCode = false;
+    let codeBuf: string[] = [];
+
+    const flushCodeBlock = () => {
+      if (!codeBuf.length || curY >= maxY) {
+        codeBuf = [];
+        return;
+      }
+      const visibleLines = codeBuf.slice(0, 7);
+      const boxH = Math.min(maxY - curY, visibleLines.length * 13 + 10);
+      if (boxH >= 14) {
+        ctx.save();
+        this.roundRectPath(ctx, contentX, curY, contentW, boxH, 5);
+        ctx.fillStyle = '#151821';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#A9C0DE';
+        ctx.font = '400 9.2px ui-monospace, "SF Mono", Menlo, monospace';
+        let cy = curY + 5;
+        for (const cl of visibleLines) {
+          if (cy + 10 > curY + boxH) break;
+          ctx.fillText(this.truncateText(ctx, cl, contentW - 10), contentX + 6, cy);
+          cy += 13;
+        }
+        ctx.restore();
+        curY += boxH + 6;
+      }
+      codeBuf = [];
+    };
+
+    for (let i = 0; i < lines.length && curY < maxY; i++) {
+      const rawLine = lines[i];
+      const trimmed = rawLine.trim();
+
+      if (/^(?:```|~~~)/.test(trimmed)) {
+        if (inCode) {
+          flushCodeBlock();
+          inCode = false;
+        } else {
+          inCode = true;
+          codeBuf = [];
+        }
+        continue;
+      }
+      if (inCode) {
+        codeBuf.push(rawLine);
+        continue;
+      }
+      if (!trimmed) {
+        curY += 5;
+        continue;
+      }
+
+      // Embedded image ![alt](hash)
+      const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)$/);
+      if (imgMatch) {
+        const key = (imgMatch[2] || '').trim().replace(/^<|>$/g, '');
+        const embeddedImg = noteImages?.get(key);
+        if (embeddedImg && embeddedImg.naturalWidth > 0 && embeddedImg.naturalHeight > 0) {
+          const availImgH = Math.min(132, maxY - curY);
+          if (availImgH >= 24) {
+            const ratio = Math.min(contentW / embeddedImg.naturalWidth, availImgH / embeddedImg.naturalHeight);
+            const dw = Math.max(12, embeddedImg.naturalWidth * ratio);
+            const dh = Math.max(12, embeddedImg.naturalHeight * ratio);
+            ctx.save();
+            this.roundRectPath(ctx, contentX, curY, dw, dh, 4);
+            ctx.clip();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(embeddedImg, contentX, curY, dw, dh);
+            ctx.restore();
+            curY += dh + 7;
+          }
+          continue;
+        }
+      }
+
+      // Heading
+      const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        const cleanHeading = this.stripInlineMarkdown(headingMatch[2]);
+        const fs = level === 1 ? 11.8 : level === 2 ? 10.8 : 10;
+        ctx.fillStyle = '#EEF3FA';
+        ctx.font = `650 ${fs}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
+        curY += this.drawMiniatureLines(ctx, cleanHeading, contentX, curY, contentW, fs + 4.5, maxY) + 3;
+        continue;
+      }
+
+      // Blockquote
+      if (trimmed.startsWith('>')) {
+        const quoteText = this.stripInlineMarkdown(trimmed.replace(/^>+\s*/, ''));
+        ctx.fillStyle = 'rgba(182, 196, 218, 0.78)';
+        ctx.font = '400 9.6px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+        const usedH = this.drawMiniatureLines(ctx, quoteText, contentX + 8, curY, contentW - 8, 14, maxY);
+        if (usedH > 0) {
+          ctx.fillStyle = 'rgba(88, 166, 255, 0.65)';
+          ctx.fillRect(contentX, curY + 1, 2, Math.max(10, usedH - 2));
+          curY += usedH + 3;
+        }
+        continue;
+      }
+
+      // Task list or bullet list
+      const taskMatch = trimmed.match(/^[-*+]\s+\[([ xX])\]\s+(.+)$/);
+      if (taskMatch) {
+        const done = taskMatch[1].toLowerCase() === 'x';
+        const itemText = this.stripInlineMarkdown(taskMatch[2]);
+        ctx.fillStyle = done ? '#4AD2A2' : 'rgba(186, 198, 218, 0.55)';
+        ctx.font = '600 9.6px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+        ctx.fillText(done ? '☑' : '☐', contentX, curY);
+        ctx.fillStyle = done ? 'rgba(186, 198, 218, 0.52)' : '#C8D3E4';
+        ctx.font = '400 9.6px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+        curY += this.drawMiniatureLines(ctx, itemText, contentX + 12, curY, contentW - 12, 14, maxY) + 2;
+        continue;
+      }
+
+      const bulletMatch = trimmed.match(/^[-*+]\s+(.+)$/);
+      if (bulletMatch) {
+        const itemText = this.stripInlineMarkdown(bulletMatch[1]);
+        ctx.fillStyle = '#7AA8E8';
+        ctx.beginPath();
+        ctx.arc(contentX + 3, curY + 5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#C8D3E4';
+        ctx.font = '400 9.6px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+        curY += this.drawMiniatureLines(ctx, itemText, contentX + 10, curY, contentW - 10, 14, maxY) + 2;
+        continue;
+      }
+
+      // Regular paragraph / link line
+      const plain = this.stripInlineMarkdown(trimmed);
+      if (!plain) continue;
+      const isUrlLine = /^https?:\/\/\S+$/i.test(plain);
+      ctx.fillStyle = isUrlLine ? '#6DBBF8' : '#C8D3E4';
+      ctx.font = '400 9.6px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+      curY += this.drawMiniatureLines(ctx, plain, contentX, curY, contentW, 14.2, maxY) + 3;
+    }
+    if (inCode) {
+      flushCodeBlock();
+    }
+
+    // Gentle bottom fade into card surface
+    const fadeH = Math.min(34, n.height * 0.16);
+    const fadeGrad = ctx.createLinearGradient(0, n.y + n.height - fadeH, 0, n.y + n.height);
+    fadeGrad.addColorStop(0, 'rgba(31, 34, 42, 0)');
+    fadeGrad.addColorStop(1, '#1F222A');
+    ctx.fillStyle = fadeGrad;
+    ctx.fillRect(n.x, n.y + n.height - fadeH, n.width, fadeH);
+
+    ctx.restore();
+
+    // Clean 1px hairline border
+    ctx.save();
+    this.roundRectPath(ctx, n.x, n.y, n.width, n.height, r);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private stripInlineMarkdown(text: string): string {
+    return text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .trim();
+  }
+
+  private drawMiniatureLines(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    maxW: number,
+    lineH: number,
+    maxY: number,
+  ): number {
+    if (!text || y >= maxY) return 0;
+    let curY = y;
+    let line = '';
+    for (const ch of text) {
+      const next = line + ch;
+      if (ctx.measureText(next).width > maxW && line) {
+        ctx.fillText(line, x, curY);
+        curY += lineH;
+        if (curY + lineH * 0.6 > maxY) return curY - y;
+        line = ch;
+      } else {
+        line = next;
+      }
+    }
+    if (line && curY < maxY) {
+      ctx.fillText(line, x, curY);
+      curY += lineH;
+    }
+    return curY - y;
+  }
+
+  private formatShortDate(ts: number): string {
+    const dt = new Date(ts);
+    return `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}`;
+  }
+
+  private async loadPdfPageImage(
+    d: FileNodeData,
+    width: number,
+  ): Promise<HTMLImageElement | null> {
+    const aid = (d.assetId || '').trim();
+    const path = (d.path || '').trim();
+    if (!aid && !path) return null;
+    const page = Math.max(1, Math.round(d.lastPage || 1));
+    const safeWidth = Math.max(240, Math.min(1600, Math.round(width)));
+    const cacheKey = `${aid}::${path}::${page}::${safeWidth}`;
+
+    let blobUrl = this.pdfPageUrlCache.get(cacheKey);
+    if (blobUrl) {
+      this.pdfPageUrlCache.delete(cacheKey);
+      this.pdfPageUrlCache.set(cacheKey, blobUrl);
+    } else {
+      const rendered = await this.api.renderPdfPage(
+        aid || undefined,
+        path || undefined,
+        page,
+        safeWidth,
+      );
+      if (!rendered?.base64) return null;
+      const mime = rendered.mime || 'image/jpeg';
+      const bin = atob(rendered.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], {type: mime});
+      blobUrl = URL.createObjectURL(blob);
+      this.pdfPageUrlCache.set(cacheKey, blobUrl);
+      if (this.pdfPageUrlCache.size > this.maxPdfPageCache) {
+        const oldestKey = this.pdfPageUrlCache.keys().next().value;
+        if (oldestKey) {
+          const oldestUrl = this.pdfPageUrlCache.get(oldestKey);
+          this.pdfPageUrlCache.delete(oldestKey);
+          if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+        }
+      }
+    }
+
+    return this.loadImage(blobUrl);
+  }
+
+  private drawPdfNode(
+    ctx: CanvasRenderingContext2D,
+    n: WhiteboardNode,
+    d: FileNodeData,
+    img?: HTMLImageElement,
+  ): void {
+    const r = 10;
+    const captionH = Math.min(30, Math.max(24, Math.round(n.height * 0.09)));
+    const stageH = Math.max(32, n.height - captionH);
+    const capY = n.y + stageH;
+    const pageCount = Number(d.pageCount || 0);
+
+    // Frameless rounded paper card clipped cleanly
+    ctx.save();
+    this.roundRectPath(ctx, n.x, n.y, n.width, n.height, r);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.clip();
+
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const ratio = Math.min(n.width / img.naturalWidth, stageH / img.naturalHeight);
+      const drawW = Math.max(1, img.naturalWidth * ratio);
+      const drawH = Math.max(1, img.naturalHeight * ratio);
+      const drawX = n.x + (n.width - drawW) / 2;
+      const drawY = n.y + (stageH - drawH) / 2;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(n.x, n.y, n.width, stageH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#181B22';
+      ctx.fillRect(n.x, n.y, n.width, stageH);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.58)';
+      ctx.font = '600 12px ui-monospace, "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PDF', n.x + n.width / 2, n.y + stageH / 2);
+    }
+
+    // Ultra-slim single-line bottom caption
+    ctx.fillStyle = '#1B1E26';
+    ctx.fillRect(n.x, capY, n.width, captionH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(n.x, capY + 0.5);
+    ctx.lineTo(n.x + n.width, capY + 0.5);
+    ctx.stroke();
+
+    const curPage = Math.max(1, Math.min(Math.max(1, pageCount), Math.round(d.lastPage || 1)));
+    const pageLabel = pageCount > 0 ? (curPage > 1 ? `${curPage}/${pageCount}` : `${pageCount} 页`) : '';
+    let rightReserved = 0;
+    if (pageLabel) {
+      ctx.font = '500 10px ui-monospace, "SF Mono", Menlo, monospace';
+      rightReserved = Math.ceil(ctx.measureText(pageLabel).width) + 10;
+      ctx.fillStyle = 'rgba(154, 168, 190, 0.65)';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pageLabel, n.x + n.width - 11, capY + captionH / 2 + 0.5);
+    }
+
+    const nameMaxW = Math.max(20, n.width - 22 - rightReserved);
+    ctx.fillStyle = 'rgba(232, 238, 248, 0.88)';
+    ctx.font = '500 11.5px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      this.truncateText(ctx, d.name || '未命名 PDF', nameMaxW),
+      n.x + 11,
+      capY + captionH / 2 + 0.5,
+    );
+
+    ctx.restore();
+
+    // Clean 1px hairline border
+    ctx.save();
+    this.roundRectPath(ctx, n.x, n.y, n.width, n.height, r);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private truncateText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+    if (ctx.measureText(text).width <= maxW) return text;
+    const ellipsis = '…';
+    let lo = 0;
+    let hi = text.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (ctx.measureText(text.slice(0, mid) + ellipsis).width <= maxW) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return text.slice(0, Math.max(1, lo)) + ellipsis;
+  }
+
+  private formatFileSize(bytes: number): string {
+    if (!bytes || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
   private loadImage(url: string): Promise<HTMLImageElement | null> {

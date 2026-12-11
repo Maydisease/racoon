@@ -16,6 +16,7 @@ pub mod embeddings;
 pub mod vault;
 pub mod quick_sticky;
 pub mod vision_ocr;
+pub mod pdf_render;
 pub mod voice;
 pub mod note_audit;
 pub mod flowchart_migration;

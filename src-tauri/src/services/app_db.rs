@@ -60,6 +60,7 @@ pub fn clear_master_key() {
     let mut guard = APP_KEYS.lock().unwrap_or_else(|p| p.into_inner());
     *guard = None;
     crate::model::note_store::clear_asset_caches();
+    crate::services::pdf_render::clear_caches();
 }
 
 pub fn is_key_installed() -> bool {

@@ -1,5 +1,5 @@
 import {EventEmitter} from '@angular/core';
-import {WhiteboardNode} from '../whiteboard.types';
+import {WhiteboardNode, WhiteboardNotePreviewRequest, WhiteboardPdfOpenRequest} from '../whiteboard.types';
 
 /**
  * 所有可插拔白板渲染组件统一实现的宿主契约。
@@ -13,5 +13,7 @@ export interface WhiteboardWidgetComponent<T = any> {
   editingChange: EventEmitter<boolean>;
   previewImage?: EventEmitter<{assetId: string; url: string; name: string}>;
   openNote?: EventEmitter<{noteId: number; noteHash: string}>;
+  openNoteDrawer?: EventEmitter<WhiteboardNotePreviewRequest>;
   pickNote?: EventEmitter<string>;
+  openPdfReader?: EventEmitter<WhiteboardPdfOpenRequest>;
 }

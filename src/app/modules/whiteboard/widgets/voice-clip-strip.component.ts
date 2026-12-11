@@ -20,6 +20,7 @@ import {formatVoiceDuration} from '../voice.service';
   template: `
     <div
       class="vc-dots"
+      [class.is-light]="lightSurface"
       (mousedown)="$event.stopPropagation()"
       (pointerdown)="$event.stopPropagation()"
       (dblclick)="$event.stopPropagation()"
@@ -75,6 +76,20 @@ import {formatVoiceDuration} from '../voice.service';
         animation: vcDotBlink 0.9s ease-in-out infinite;
       }
     }
+    .vc-dots.is-light .vc-dot {
+      border-color: rgba(15, 23, 42, 0.2);
+      background: rgba(15, 23, 42, 0.28);
+
+      &:hover {
+        background: rgba(37, 99, 235, 0.85);
+        border-color: rgba(59, 130, 246, 0.9);
+      }
+
+      &.playing {
+        background: #2563EB;
+        border-color: #93C5FD;
+      }
+    }
     @keyframes vcDotBlink {
       0%, 100% {
         opacity: 1;
@@ -92,6 +107,7 @@ import {formatVoiceDuration} from '../voice.service';
 export class VoiceClipStripComponent implements OnDestroy {
   @Input() clips: StickyVoiceClip[] = [];
   @Input() removable = true;
+  @Input() lightSurface = false;
   @Output() removeClip = new EventEmitter<number>();
 
   playingIndex = -1;

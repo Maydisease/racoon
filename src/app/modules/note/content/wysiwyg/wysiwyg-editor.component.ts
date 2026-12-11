@@ -21,7 +21,10 @@ import { CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { open as openExternal } from '@tauri-apps/api/shell';
 import { MenuDataItem } from '../../../../share/components/contextMenu/contextMenu.component';
 import { GlassPopoverAnchorRect } from '../../../../share/components/glassConfirmPopover/glass-confirm-popover.component';
-import { ImageLightboxComponent, LightboxImageItem } from '../../../../share/components/imageLightbox/image-lightbox.component';
+import {
+  ImageLightboxService,
+  LightboxImageItem,
+} from '../../../../share/components/imageLightbox/image-lightbox.service';
 import {
   applyRemoteMarkdownPatch,
   buildMdPmOffsetMap,
@@ -48,12 +51,13 @@ import {
 } from '../../../../share/markdown-ast';
 import { db, FileItem, NoteItem } from '../../../../share/services/db.service';
 import { EditorService, RichEditorCommandTarget } from '../../../../share/services/editor.service';
-import { computeReadStats, MarkdownReadStats, MarkdownTocItem } from '../../../../share/services/markdown.service';
+import { computeReadStats, MarkdownReadStats, MarkdownService, MarkdownTocItem } from '../../../../share/services/markdown.service';
 import { ImagePanelMangeService } from '../../imagePanelManage/imagePanelMange.service';
 import { NoteService } from '../../note.service';
 import { SearchPanelService } from '../../searchPanel/searchPanel.service';
 import { NoteActivationScheduler } from '../../shared/note-activation.scheduler';
 import { NoteAssetService } from '../../shared/note-asset.service';
+import { NoteImageResizeController } from '../../shared/note-image-resize.controller';
 import {
   BlockDropTarget,
   buildLiveDragDecorationEntries,
@@ -213,16 +217,12 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   @ViewChild('slashMenuRef') slashMenuRef?: ElementRef<HTMLElement>;
   @ViewChild('imageFileInputRef') imageFileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('tableGridCanvasRef') tableGridCanvasRef?: ElementRef<HTMLElement>;
-  @ViewChild('imageLightboxRef') imageLightboxRef?: ImageLightboxComponent;
 
   public isEditorFocused = false;
+  public isImageResizing = false;
   private ephemeralTrailingActive = false;
   private trailingRevealTimer: any = null;
-
-  readonly getLightboxLeftOffset = (): number => {
-    const wrapEl = this.scrollerRef?.nativeElement.closest('.content-wrap') as HTMLElement | null;
-    return wrapEl ? Math.max(0, Math.round(wrapEl.getBoundingClientRect().left)) : 0;
-  };
+  private readonly imageResizeController: NoteImageResizeController;
 
   public get showTrailingHint(): boolean {
     if (this.readonly || this.sectionMode || this.isEditorFocused || !this.editor || this.editor.isDestroyed) {
@@ -421,9 +421,27 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     private searchPanelService: SearchPanelService,
     private activationScheduler: NoteActivationScheduler,
     private noteAssetService: NoteAssetService,
+    private markdownService: MarkdownService,
+    private imageLightboxService: ImageLightboxService,
   ) {
     this.allSlashItems = this.buildSlashItems();
     this.filteredSlashItems = [...this.allSlashItems];
+    this.imageResizeController = new NoteImageResizeController({
+      getHostElement: () => this.scrollerRef?.nativeElement || null,
+      zone: this.zone,
+      onActiveChange: (active) => {
+        this.zone.run(() => {
+          this.isImageResizing = active;
+          if (!active) {
+            this.scheduleOverlayGeometrySync();
+          }
+          this.cdr.markForCheck();
+        });
+      },
+      onCommit: ({ rawSrc, width, height }) => {
+        void this.handleImageResizeCommit(rawSrc, width, height);
+      },
+    });
   }
 
   ngAfterViewInit(): void {
@@ -460,9 +478,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         this.hideFloatingMenus();
         this.hideCustomCaret();
         this.cancelScheduledHydration();
-        if (this.imageLightboxRef?.isOpen) {
-          this.imageLightboxRef.close();
-        }
+        this.imageResizeController.exit(false);
+        this.imageLightboxService.close(this);
       }
     }
 
@@ -490,10 +507,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.ephemeralTrailingActive = false;
       this.dirty = false;
       this.lastEmittedMarkdown = '';
-      if (this.imageLightboxRef?.isOpen) {
-        this.imageLightboxRef.close();
-      }
-      this.imageLightboxRef?.clearOptimizedCache();
+      this.imageResizeController.exit(false);
+      this.imageLightboxService.close(this);
       if (noteChanged || incoming !== this.loadedMarkdown || this.noteId !== this.loadedNoteId) {
         this.scheduleNoteSwitchHydration(incoming);
       }
@@ -510,10 +525,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   ngOnDestroy(): void {
     this.clearTrailingRevealAnimation();
     this.revertEphemeralTrailingIfNeeded();
-    if (this.imageLightboxRef?.isOpen) {
-      this.imageLightboxRef.close();
-    }
-    this.imageLightboxRef?.clearOptimizedCache();
+    this.imageResizeController.destroy();
+    this.imageLightboxService.close(this);
     this.cancelScheduledHydration();
     clearTimeout(this.emitTimer);
     clearTimeout(this.tocTimer);
@@ -1122,6 +1135,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   public openImageLightbox(clickedImg: HTMLImageElement): void {
+    this.imageResizeController.exit(false);
     if (!clickedImg?.src) return;
     const hostEl = this.editorHostRef?.nativeElement;
     const allImgs = hostEl
@@ -1147,7 +1161,31 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (idx < 0) {
       idx = images.findIndex((item) => item.src === clickedImg.src);
     }
-    this.imageLightboxRef?.open(images, Math.max(0, idx));
+    const toRect = (el: HTMLImageElement | undefined) => {
+      if (!el || !el.isConnected) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+    };
+    this.imageLightboxService.open(images, Math.max(0, idx), {
+      owner: this,
+      singleImageHint: '当前笔记仅 1 张图片',
+      sourceRect: toRect(clickedImg),
+      getSourceRect: (i) => toRect(allImgs[i] || (i === 0 ? clickedImg : undefined)),
+      onOpenChange: (open) => this.onLightboxOpenChange(open),
+    });
+  }
+
+  private async handleImageResizeCommit(rawSrc: string, width: number, height: number): Promise<void> {
+    if (this.noteId === undefined || !rawSrc) {
+      return;
+    }
+    try {
+      const savedHash = await this.noteAssetService.saveImageConfig(this.noteId, rawSrc, width, height);
+      if (savedHash) {
+        this.markdownService.updateImageConfigInMemory(this.noteId, savedHash, width, height);
+      }
+    } catch {
+    }
   }
 
   public onTrailingHintClick(event: MouseEvent): void {
@@ -1256,17 +1294,25 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
                 this.activationScheduler.activeToken?.signal,
               ),
             zoomTrigger: 'button',
+            enableResize: true,
             onImageClick: (src, alt, imgEl) => {
               this.zone.run(() => {
                 this.openImageLightbox(imgEl);
                 this.imageClick.emit({ src, alt, url: imgEl.src || src });
               });
             },
+            onImageResizeStart: (src, _imgEl, wrapEl) => {
+              if (this.readonly) return;
+              this.imageResizeController.enter(wrapEl, src);
+            },
             onImageSelect: (pos) => {
               if (!this.editor || this.editor.isDestroyed || pos < 0) return;
               try {
                 const { state, view } = this.editor;
                 const safePos = Math.max(0, Math.min(pos, state.doc.content.size - 1));
+                if (state.selection instanceof NodeSelection && state.selection.from === safePos && view.hasFocus()) {
+                  return;
+                }
                 const tr = state.tr.setSelection(NodeSelection.create(state.doc, safePos));
                 view.dispatch(tr);
                 view.focus();
@@ -1634,12 +1680,15 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
    * 3) Rapid machine-gun clicking (<130ms apart): coalesces intermediate notes via a 55ms settle window so
    *    intermediate remark-parse / ProseMirror.setContent / lowlight work is 100% skipped.
    */
+  /**
+   * 同步同一帧提交标题、元信息与 ProseMirror 正文，彻底消除“新笔记标题先渲染出来，下方仍残留上一篇图片/正文，
+   * 随后突然被替换”的割裂暂存感。
+   * 连续高频点切（<140ms）已在 ContentComponent.updateRouterInit 中通过 NoteActivationScheduler.waitUntilSettled(75ms)
+   * 完成统一防抖合并；进入此处时该笔记已是稳定目标，直接同帧落地即可。
+   */
   private scheduleNoteSwitchHydration(md: string): void {
     this.cancelScheduledHydration();
-    const seq = this.hydrateSeq;
     const now = performance.now();
-    const activeToken = this.activationScheduler.activeToken;
-    const isRapid = activeToken ? activeToken.isRapid : now - this.lastNoteSwitchTs < 140;
     this.lastNoteSwitchTs = now;
 
     this.hideFloatingMenus();
@@ -1658,46 +1707,13 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.scrollerRef.nativeElement.scrollTop = 0;
     }
 
-    const cached = !this.sectionMode ? peekCachedAst(this.noteId, md) : undefined;
-    if (cached) {
-      this.readStats = cached.stats;
-    }
-
-    const commit = () => {
-      if (seq !== this.hydrateSeq || !this.editor || !this.active) {
-        return;
-      }
-      this.hydrateMarkdownNow(md, true);
-    };
-
-    if (activeToken && !this.sectionMode) {
-      // Delegate coalescing + automatic cancellation to the centralized NoteActivationScheduler
-      this.activationScheduler.runInteractive('wysiwyg-hydrate', () => commit(), {
-        token: activeToken,
-        rapidDelayMs: 65,
-      });
+    if (!this.editor || !this.active) {
       return;
     }
-
-    this.zone.runOutsideAngular(() => {
-      if (isRapid) {
-        this.hydrateTimer = setTimeout(() => {
-          this.hydrateTimer = null;
-          this.hydrateRafId = requestAnimationFrame(() => {
-            this.hydrateRafId = 0;
-            commit();
-          });
-        }, 65);
-      } else {
-        this.hydrateRafId = requestAnimationFrame(() => {
-          this.hydrateRafId = 0;
-          commit();
-        });
-      }
-    });
+    this.hydrateMarkdownNow(md, true, true);
   }
 
-  private hydrateMarkdownNow(md: string, clearDirty = true): void {
+  private hydrateMarkdownNow(md: string, clearDirty = true, deferParentOutputs = false): void {
     if (!this.editor) return;
     this.hydrating = true;
     const t0 = performance.now();
@@ -1721,11 +1737,24 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         this.dirty = false;
       }
       if (!this.sectionMode) {
-        this.zone.run(() => {
-          this.readStats = parsed.stats;
-          this.tocChange.emit(parsed.toc);
-          this.cdr.markForCheck();
-        });
+        this.readStats = parsed.stats;
+        if (deferParentOutputs) {
+          const toc = parsed.toc;
+          const targetNoteId = this.noteId;
+          queueMicrotask(() => {
+            if (this.noteId === targetNoteId) {
+              this.zone.run(() => {
+                this.tocChange.emit(toc);
+                this.cdr.markForCheck();
+              });
+            }
+          });
+        } else {
+          this.zone.run(() => {
+            this.tocChange.emit(parsed.toc);
+            this.cdr.markForCheck();
+          });
+        }
       }
       if (this.searchKeyword) {
         this.setSearchKeyword(this.searchKeyword, false);
@@ -3674,24 +3703,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       ? Math.max(minLeftInPage, nextLeft - compactGutterOffset)
       : nextLeft - fullGutterOffset;
 
-    let nextHandleTop = Math.round(visTop - pageRect.top + 3);
-    if (
-      info.nodeType === 'codeBlock' ||
-      info.nodeType === 'table' ||
-      info.nodeType === 'blockquote' ||
-      info.badge === 'Image'
-    ) {
-      nextHandleTop = Math.round(visTop - pageRect.top + 8);
-    } else if (
-      info.nodeType === 'horizontalRule' ||
-      info.nodeType === 'rawHtmlBlock' ||
-      info.nodeType === 'rawMarkdownBlock'
-    ) {
-      nextHandleTop = Math.round(visTop - pageRect.top + Math.max(0, (visHeight - 22) / 2));
-    } else if (info.nodeType === 'heading') {
-      const lh = parseFloat(getComputedStyle(info.dom).lineHeight) || 32;
-      nextHandleTop = Math.round(visTop - pageRect.top + Math.max(0, (lh - 22) / 2));
-    }
+    // Top-align the left gutter (+ / ⋮⋮ / 🗑) with the top edge of the right-side block badge (blockOutlineTop - 19)
+    const nextHandleTop = nextTop - 19;
 
     const changed =
       nextTop !== this.blockOutlineTop ||

@@ -648,7 +648,8 @@ async fn worker_json_with_bootstrap(
     let url = format!("{base}{path}");
     let mut req = client
         .request(method, &url)
-        .bearer_auth(&cfg.sync_auth_proof_hex);
+        .bearer_auth(&cfg.sync_auth_proof_hex)
+        .header("X-Racoon-Task", "desktop:mtls_admin");
     if include_bootstrap && !cfg.bootstrap_token.trim().is_empty() {
         req = req.header("X-Bootstrap-Token", cfg.bootstrap_token.trim());
     }

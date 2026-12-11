@@ -1,50 +1,120 @@
-import {Component, EventEmitter, Input, OnChanges, Output, SimpleChanges} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
 import {db, NoteItem} from '../../../share/services/db.service';
-import {NoteRefNodeData, WhiteboardNode} from '../whiteboard.types';
+import {NoteRefNodeData, WhiteboardNode, WhiteboardNotePreviewRequest} from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+
+const MINI_PREVIEW_MAX_CHARS = 3600;
+
+/**
+ * 截取卡片微缩预览所需的安全 Markdown 头部片段：
+ * - 避免超大笔记在白板小卡片中解析全量 DOM，保证画布始终 60fps；
+ * - 落在换行边界并补齐未闭合代码围栏，保证高亮与排版完整。
+ */
+function buildBoundedPreviewMarkdown(raw: string): string {
+  const text = (raw || '').trim();
+  if (!text) return '';
+  if (text.length <= MINI_PREVIEW_MAX_CHARS) {
+    return text;
+  }
+  let cut = text.slice(0, MINI_PREVIEW_MAX_CHARS);
+  const lastNl = cut.lastIndexOf('\n');
+  if (lastNl > MINI_PREVIEW_MAX_CHARS * 0.65) {
+    cut = cut.slice(0, lastNl);
+  }
+  const fenceMatches = cut.match(/^[ \t]*(?:```|~~~)/gm);
+  if (fenceMatches && fenceMatches.length % 2 === 1) {
+    cut += '\n```';
+  }
+  return cut;
+}
 
 @Component({
   selector: 'wb-note-ref-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="wb-note-card">
-      <div class="wb-note-head" [style.border-top-color]="data.accent || '#F39A56'">
-        <span class="wb-note-badge">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
-            <rect x="3" y="2.2" width="10" height="11.6" rx="1.8"/>
-            <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3"/>
-          </svg>
-          笔记引用
-        </span>
-        <div class="wb-note-actions">
-          <button
-            type="button"
-            class="wb-note-btn"
-            title="更换关联笔记"
-            (pointerdown)="$event.stopPropagation()"
+    <div
+      class="wb-note-card"
+      [class.has-note]="hasLinkedNote"
+      (dblclick)="onCardDoubleClick($event)"
+    >
+      @if (hasLinkedNote) {
+        <!-- 无边框极简 A4 文档纸张：去除装饰外框、彩条与常驻按钮，让笔记排版自身即视觉主角 -->
+        <div class="note-sheet-body">
+          <div class="note-mini-zoom">
+            <div class="note-sheet-title">{{ displayTitle }}</div>
+            @if (previewMarkdown) {
+              <markdown-component
+                class="note-sheet-md"
+                [markdown]="previewMarkdown"
+                [noteId]="resolvedNoteId"
+                [readonlyNote]="true"
+                [hideDocHeader]="true"
+                [compactPreview]="true"
+                [isolatedPreview]="true"
+                [active]="true"
+              ></markdown-component>
+            } @else if (loading) {
+              <div class="note-sheet-placeholder">正在加载…</div>
+            } @else {
+              <div class="note-sheet-placeholder">空白笔记</div>
+            }
+          </div>
+          <div class="note-sheet-fade" aria-hidden="true"></div>
+        </div>
+
+        <!-- 仅悬停显现的悬浮极简操作胶囊（常态零干扰，不拦截拖拽与点选） -->
+        <div class="note-hover-dock">
+          <div
+            class="note-hover-pill"
             (mousedown)="$event.stopPropagation()"
-            (click)="onPickNote($event)"
-          >更换</button>
-          @if (data.noteId) {
+            (pointerdown)="$event.stopPropagation()"
+            (dblclick)="$event.stopPropagation()"
+          >
             <button
               type="button"
-              class="wb-note-btn primary"
-              title="跳转到原笔记"
-              (pointerdown)="$event.stopPropagation()"
-              (mousedown)="$event.stopPropagation()"
+              class="note-pill-primary"
+              title="在右侧抽屉打开全文预览"
+              (click)="openInDrawer($event)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.5 3.5h4a1.8 1.8 0 0 1 1.5.8 1.8 1.8 0 0 1 1.5-.8h4v9h-4a1.8 1.8 0 0 0-1.5.8 1.8 1.8 0 0 0-1.5-.8h-4v-9Z"/>
+                <path d="M8 4.3v9"/>
+              </svg>
+              <span>阅读</span>
+            </button>
+            <span class="note-pill-sep"></span>
+            <button
+              type="button"
+              class="note-pill-ico"
+              title="更换关联笔记"
+              (click)="onPickNote($event)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 5.8h9.5m0 0-2.3-2.3M12.5 5.8l-2.3 2.3"/>
+                <path d="M13 10.4H3.5m0 0 2.3-2.3M3.5 10.4l2.3 2.3"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="note-pill-ico"
+              title="前往原笔记编辑"
               (click)="onOpenNote($event)"
-            >打开 ↗</button>
-          }
-        </div>
-      </div>
-
-      @if (data.noteId) {
-        <div class="wb-note-body" (wheel)="onBodyWheel($event)">
-          <div class="wb-note-title">{{ liveTitle || data.title || '未命名笔记' }}</div>
-          <div class="wb-note-excerpt">{{ liveExcerpt || data.excerpt || '（空白笔记）' }}</div>
-        </div>
-        <div class="wb-note-foot">
-          <span>ID #{{ data.noteId }}</span>
-          <span>{{ formatDate(liveUpdatedAt || data.updatedAt) }}</span>
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.5 3h3.5v3.5M12.8 3.2 7.2 8.8"/>
+                <path d="M11.8 9.2v2.6a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 11.8V5.4a1.2 1.2 0 0 1 1.2-1.2h2.6"/>
+              </svg>
+            </button>
+          </div>
         </div>
       } @else {
         <div class="wb-note-empty">
@@ -54,136 +124,197 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (click)="onPickNote($event)"
-          >从笔记库选择一篇笔记…</button>
+          >选择关联笔记…</button>
         </div>
       }
     </div>
   `,
-  styles: [`
-    :host {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-    .wb-note-card {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      border-radius: 14px;
-      background: linear-gradient(180deg, #272629 0%, #1F2026 100%);
-      border: 1px solid rgba(243, 154, 86, .24);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06);
-      overflow: hidden;
-      box-sizing: border-box;
-    }
-    .wb-note-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 11px;
-      border-top: 3px solid #F39A56;
-      border-bottom: 1px solid rgba(255, 255, 255, .07);
-      background: rgba(243, 154, 86, .06);
-      flex-shrink: 0;
-    }
-    .wb-note-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #F7BE8B;
-
-      svg {
-        width: 13px;
-        height: 13px;
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
-    }
-    .wb-note-actions {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .wb-note-btn {
-      height: 22px;
-      padding: 0 8px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      background: rgba(255, 255, 255, .05);
-      color: #CBD5E1;
-      font-size: 11px;
-      cursor: pointer;
-
-      &:hover {
-        background: rgba(255, 255, 255, .13);
-        color: #F8FAFC;
+      .wb-note-card {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 10px;
+        background: #1F222A;
+        border: 1px solid rgba(255, 255, 255, .10);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, .07),
+          0 12px 30px rgba(0, 0, 0, .38),
+          0 2px 6px rgba(0, 0, 0, .24);
+        overflow: hidden;
+        contain: strict;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+        transition: border-color .16s ease, box-shadow .16s ease;
       }
-
-      &.primary {
-        border-color: rgba(243, 154, 86, .38);
-        background: rgba(243, 154, 86, .16);
-        color: #FDD8B8;
+      .wb-note-card:hover {
+        border-color: rgba(255, 255, 255, .18);
       }
-
-      &.primary:hover {
-        background: rgba(243, 154, 86, .28);
+      :host-context(.wb-node.is-resizing) .wb-note-card {
+        box-shadow: none;
       }
-    }
-    .wb-note-body {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      padding: 11px 14px 8px;
-    }
-    .wb-note-title {
-      font-size: 14.5px;
-      font-weight: 650;
-      color: #F4F7FC;
-      line-height: 1.38;
-      margin-bottom: 7px;
-      word-break: break-word;
-    }
-    .wb-note-excerpt {
-      font-size: 12.5px;
-      color: rgba(209, 219, 234, .76);
-      line-height: 1.62;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .wb-note-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 14px 8px;
-      border-top: 1px solid rgba(255, 255, 255, .05);
-      font-size: 11px;
-      color: rgba(186, 198, 218, .48);
-      flex-shrink: 0;
-    }
-    .wb-note-empty {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .wb-note-pick-cta {
-      height: 32px;
-      padding: 0 14px;
-      border-radius: 9px;
-      border: 1px dashed rgba(243, 154, 86, .45);
-      background: rgba(243, 154, 86, .1);
-      color: #FDD8B8;
-      font-size: 12.5px;
-      cursor: pointer;
-
-      &:hover {
-        background: rgba(243, 154, 86, .2);
+      :host-context(.wb-node.is-resizing) .note-hover-dock {
+        display: none !important;
       }
-    }
-  `],
+      .note-sheet-body {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        padding: 15px 16px 14px;
+        box-sizing: border-box;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      /* 使用原生 CSS zoom 替代 transform: scale()，在 WKWebView Retina 下保持矢量字形清晰不发糊 */
+      .note-mini-zoom {
+        zoom: 0.54;
+        width: 100%;
+        color: #D7DFEC;
+        pointer-events: none;
+      }
+      .note-sheet-title {
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+        color: #F4F7FC;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, .075);
+        word-break: break-word;
+      }
+      .note-sheet-md {
+        display: block;
+        width: 100%;
+        background: transparent;
+      }
+      .note-sheet-placeholder {
+        font-size: 15px;
+        color: rgba(154, 168, 190, .55);
+        padding: 8px 0;
+      }
+      .note-sheet-fade {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 44px;
+        background: linear-gradient(to bottom, rgba(31, 34, 42, 0) 0%, rgba(31, 34, 42, .88) 76%, #1F222A 100%);
+        pointer-events: none;
+      }
+      .note-hover-dock {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 16px 10px 10px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        background: linear-gradient(to top, rgba(16, 18, 24, .72) 0%, rgba(16, 18, 24, .18) 58%, transparent 100%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .15s ease;
+      }
+      .wb-note-card:hover .note-hover-dock {
+        opacity: 1;
+      }
+      .note-hover-pill {
+        pointer-events: auto;
+        height: 28px;
+        padding: 0 4px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, .16);
+        background: rgba(20, 23, 31, .94);
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 22px rgba(0, 0, 0, .48);
+      }
+      .note-pill-primary {
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(255, 255, 255, .12);
+        color: #F4F7FC;
+        font-size: 11px;
+        font-weight: 550;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        transition: background-color .14s ease, color .14s ease;
+      }
+      .note-pill-primary:hover {
+        background: #F4F7FC;
+        color: #14171F;
+      }
+      .note-pill-primary svg {
+        width: 12px;
+        height: 12px;
+      }
+      .note-pill-sep {
+        width: 1px;
+        height: 12px;
+        margin: 0 2px;
+        background: rgba(255, 255, 255, .14);
+      }
+      .note-pill-ico {
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: #C7D2E2;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color .14s ease, color .14s ease;
+      }
+      .note-pill-ico:hover {
+        background: rgba(255, 255, 255, .14);
+        color: #FFFFFF;
+      }
+      .note-pill-ico svg {
+        width: 12.5px;
+        height: 12.5px;
+      }
+      .wb-note-empty {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      .wb-note-pick-cta {
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1px dashed rgba(255, 255, 255, .24);
+        background: rgba(255, 255, 255, .05);
+        color: #DCE5F2;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .wb-note-pick-cta:hover {
+        background: rgba(255, 255, 255, .12);
+        color: #FFFFFF;
+      }
+    `,
+  ],
 })
 export class NoteRefWidgetComponent implements WhiteboardWidgetComponent<NoteRefNodeData>, OnChanges {
   @Input() node!: WhiteboardNode<NoteRefNodeData>;
@@ -193,68 +324,115 @@ export class NoteRefWidgetComponent implements WhiteboardWidgetComponent<NoteRef
   @Output() dataChange = new EventEmitter<Partial<NoteRefNodeData>>();
   @Output() editingChange = new EventEmitter<boolean>();
   @Output() openNote = new EventEmitter<{noteId: number; noteHash: string}>();
+  @Output() openNoteDrawer = new EventEmitter<WhiteboardNotePreviewRequest>();
   @Output() pickNote = new EventEmitter<string>();
 
+  loading = false;
   liveTitle = '';
-  liveExcerpt = '';
   liveUpdatedAt = 0;
-  private syncedNoteId = 0;
+  resolvedNoteId = 0;
+  resolvedNoteHash = '';
+  previewMarkdown = '';
+
+  private syncedKey = '';
+  private loadSeq = 0;
+
+  constructor(private cdr: ChangeDetectorRef) {}
 
   get data(): NoteRefNodeData {
     return this.node.data;
   }
 
+  get hasLinkedNote(): boolean {
+    return Boolean(this.data?.noteId || this.data?.noteHash);
+  }
+
+  get displayTitle(): string {
+    return this.liveTitle || this.data?.title || '未命名笔记';
+  }
+
   ngOnChanges(_changes: SimpleChanges): void {
     const id = this.node?.data?.noteId || 0;
-    if (id && id !== this.syncedNoteId) {
-      this.syncedNoteId = id;
-      void this.syncFromIndexedDb(id);
+    const hash = (this.node?.data?.noteHash || '').trim();
+    const key = `${id}::${hash}`;
+    if (!id && !hash) {
+      this.syncedKey = '';
+      this.previewMarkdown = '';
+      return;
+    }
+    if (key !== this.syncedKey) {
+      this.syncedKey = key;
+      this.resolvedNoteId = id;
+      this.resolvedNoteHash = hash;
+      if (!this.previewMarkdown && this.data?.excerpt) {
+        this.previewMarkdown = this.data.excerpt;
+      }
+      void this.loadSingleNote(id, hash);
     }
   }
 
-  private async syncFromIndexedDb(noteId: number): Promise<void> {
+  private async loadSingleNote(noteId: number, noteHash: string): Promise<void> {
+    const seq = ++this.loadSeq;
+    this.loading = true;
+    this.cdr.markForCheck();
+
     try {
-      const notes = (await db.getAll('note')) as NoteItem[];
-      const match =
-        notes.find((n) => n.id === noteId) ??
-        (this.data.noteHash ? notes.find((n) => n.hash === this.data.noteHash) : undefined);
-      if (!match) return;
-      this.liveTitle = match.title || this.data.title;
-      const clean = (match.content || '')
-        .replace(/```[\s\S]*?```/g, '[代码块]')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '[图片]')
-        .replace(/[#>*`_-]{1,3}/g, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-      this.liveExcerpt = clean.slice(0, 260) + (clean.length > 260 ? '…' : '');
-      this.liveUpdatedAt = match.updateDate || match.createDate || this.data.updatedAt;
+      let match: NoteItem | undefined = noteId ? await db.get('note', noteId) : undefined;
+      if (!match && noteHash) {
+        const summaries = await db.getAllNoteSummaries();
+        const foundSummary = summaries.find((item) => item.hash === noteHash && !item.isDelete);
+        if (foundSummary?.id) {
+          match = await db.get('note', foundSummary.id);
+        }
+      }
+      if (seq !== this.loadSeq) return;
+      if (match) {
+        this.resolvedNoteId = match.id || noteId;
+        this.resolvedNoteHash = match.hash || noteHash;
+        this.liveTitle = match.title || this.data.title;
+        this.liveUpdatedAt = match.updateDate || match.createDate || this.data.updatedAt;
+        this.previewMarkdown = buildBoundedPreviewMarkdown(match.content || '');
+      } else if (this.data?.excerpt) {
+        this.previewMarkdown = buildBoundedPreviewMarkdown(this.data.excerpt);
+      }
     } catch {
-      // Keep snapshot data on error
+      if (seq === this.loadSeq && this.data?.excerpt && !this.previewMarkdown) {
+        this.previewMarkdown = buildBoundedPreviewMarkdown(this.data.excerpt);
+      }
+    } finally {
+      if (seq === this.loadSeq) {
+        this.loading = false;
+        this.cdr.markForCheck();
+      }
     }
+  }
+
+  onCardDoubleClick(event: MouseEvent): void {
+    if (this.editing || !this.hasLinkedNote) return;
+    event.stopPropagation();
+    this.openInDrawer(event);
+  }
+
+  openInDrawer(event?: MouseEvent): void {
+    event?.stopPropagation();
+    if (!this.hasLinkedNote) return;
+    this.openNoteDrawer.emit({
+      nodeId: this.node.id,
+      noteId: this.resolvedNoteId || this.data.noteId,
+      noteHash: this.resolvedNoteHash || this.data.noteHash || '',
+      title: this.displayTitle,
+    });
   }
 
   onOpenNote(event: MouseEvent): void {
     event.stopPropagation();
-    if (!this.data.noteId) return;
-    this.openNote.emit({noteId: this.data.noteId, noteHash: this.data.noteHash || ''});
+    const id = this.resolvedNoteId || this.data.noteId;
+    if (!id) return;
+    this.openNote.emit({noteId: id, noteHash: this.resolvedNoteHash || this.data.noteHash || ''});
   }
 
   onPickNote(event: MouseEvent): void {
     event.stopPropagation();
     this.pickNote.emit(this.node.id);
-  }
-
-  onBodyWheel(event: WheelEvent): void {
-    if (event.ctrlKey || event.metaKey) return;
-    const el = event.currentTarget as HTMLElement | null;
-    if (el && el.scrollHeight > el.clientHeight + 2) {
-      event.stopPropagation();
-    }
-  }
-
-  formatDate(ts: number): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
   }
 }

@@ -766,10 +766,6 @@
         &.active {
           display: block;
         }
-
-        &.has-lightbox {
-          z-index: 60;
-        }
       }
 
       .large-doc-wysiwyg-bar {
@@ -859,10 +855,6 @@
 
         &.active {
           pointer-events: all;
-        }
-
-        &.has-lightbox {
-          z-index: 60;
         }
 
       }

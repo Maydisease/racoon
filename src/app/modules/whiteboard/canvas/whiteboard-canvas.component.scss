@@ -9,6 +9,16 @@
 }
 
 .wb-stage {
+  &.is-resizing-node {
+    .wb-node {
+      pointer-events: none;
+    }
+
+    .wb-floating-inspector {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
   position: relative;
   width: 100%;
   height: 100%;
@@ -174,6 +184,16 @@
   position: absolute;
   box-sizing: border-box;
   cursor: move;
+  contain: layout style;
+
+  &.is-resizing {
+    /* 拖拽调整尺寸期间独占合成层，避免污染整张 .wb-world 后备缓冲；松手即撤销以保 Retina 矢量锐度 */
+    transform: translateZ(0);
+
+    .wb-anchor {
+      display: none;
+    }
+  }
 
   &.is-draw-passthrough {
     pointer-events: none;

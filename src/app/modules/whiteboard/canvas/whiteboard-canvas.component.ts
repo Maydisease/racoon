@@ -27,9 +27,10 @@ import {
   isTextEditableElement,
 } from '../../../share/utils/keyboard.util';
 import {
-  ImageLightboxComponent,
+  ImageLightboxService,
   LightboxImageItem,
-} from '../../../share/components/imageLightbox/image-lightbox.component';
+  LightboxSourceRect,
+} from '../../../share/components/imageLightbox/image-lightbox.service';
 import {
   applyWhiteboardHistoryDelta,
   computeWhiteboardHistoryDelta,
@@ -65,6 +66,8 @@ import {
   WhiteboardDoc,
   WhiteboardEdge,
   WhiteboardNode,
+  WhiteboardNotePreviewRequest,
+  WhiteboardPdfOpenRequest,
   WhiteboardRecord,
   WhiteboardSnapshotSummary,
   WhiteboardStroke,
@@ -212,7 +215,6 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   @ViewChild('resizeBadgeRef') resizeBadgeRef?: ElementRef<HTMLDivElement>;
   @ViewChild('ctxAnchor', {static: true}) ctxAnchor!: ElementRef<HTMLDivElement>;
   @ViewChild('ctxTrigger', {static: true}) ctxTrigger!: CdkContextMenuTrigger;
-  @ViewChild('imageLightboxRef') imageLightboxRef?: ImageLightboxComponent;
 
   readonly stickyPaletteList = Object.values(STICKY_PALETTES);
   readonly framePalettes = FRAME_PALETTES;
@@ -314,6 +316,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   searchMatchIndex = 0;
 
   notePickerOpen = false;
+  activePdfDrawer: WhiteboardPdfOpenRequest | null = null;
+  activeNoteDrawer: WhiteboardNotePreviewRequest | null = null;
   private notePickerTargetNodeId: string | null = null;
   private notePickerAtWorld: {x: number; y: number} | undefined = undefined;
 
@@ -325,11 +329,6 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   contextMenuData: MenuDataItem[] = [];
   toastText = '';
   private toastTimer: any = null;
-
-  readonly getLightboxLeftOffset = (): number => {
-    const el = this.stageRef?.nativeElement;
-    return el ? Math.max(0, Math.round(el.getBoundingClientRect().left)) : 0;
-  };
 
   private undoStack: WhiteboardHistoryDelta[] = [];
   private redoStack: WhiteboardHistoryDelta[] = [];
@@ -428,6 +427,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     handle: ResizeHandle;
     startWorldX: number;
     startWorldY: number;
+    stageLeft: number;
+    stageTop: number;
     origX: number;
     origY: number;
     origW: number;
@@ -440,6 +441,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     minH: number;
     aspectLocked: boolean;
     domEl: HTMLElement | null;
+    pendingClientX: number;
+    pendingClientY: number;
+    pendingShift: boolean;
+    hasPendingFrame: boolean;
     liveGroupContext?: {
       staticMinX: number;
       staticMinY: number;
@@ -460,6 +465,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     moved: boolean;
     snapshot: HistorySnapshot;
   } | null = null;
+  private resizeRafId: number | null = null;
   private groupResizeSession: {
     handle: 'nw' | 'ne' | 'sw' | 'se';
     startWorldX: number;
@@ -538,6 +544,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     private assetService: WhiteboardAssetService,
     private exportService: WhiteboardExportService,
     private voice: VoiceService,
+    private imageLightboxService: ImageLightboxService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -568,8 +575,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         this.presentModeChange.emit(false);
       }
       this.cancelCameraAnimation();
-      this.imageLightboxRef?.close();
-      this.imageLightboxRef?.clearOptimizedCache();
+      this.imageLightboxService.close(this);
+      this.activePdfDrawer = null;
+      this.activeNoteDrawer = null;
       this.spatial.sync(this.doc.nodes, this.doc.edges, this.doc.strokes || [], true);
       this.reconcileVisibleDom(true);
       this.requestCanvasFrame(true, true, true);
@@ -620,7 +628,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       stage.addEventListener('gesturestart', this.boundGestureStart, {passive: false} as any);
       stage.addEventListener('gesturechange', this.boundGestureChange, {passive: false} as any);
       stage.addEventListener('gestureend', this.boundGestureEnd, {passive: false} as any);
-      window.addEventListener('pointermove', this.boundPointerMove);
+      window.addEventListener('pointermove', this.boundPointerMove, {passive: true});
       window.addEventListener('pointerup', this.boundPointerUp);
       this.watchDevicePixelRatio();
     });
@@ -696,6 +704,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   ngOnDestroy(): void {
+    this.imageLightboxService.close(this);
     this.cancelCameraAnimation();
     this.clearLaserTrail();
     if (this.webkitRepaintRaf1 !== null) {
@@ -735,6 +744,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     this.resizeObserver?.disconnect();
     if (this.frameRafId !== null) cancelAnimationFrame(this.frameRafId);
     if (this.hydrateRafId !== null) cancelAnimationFrame(this.hydrateRafId);
+    if (this.resizeRafId !== null) {
+      cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = null;
+    }
     if (this.toastTimer) clearTimeout(this.toastTimer);
     if (this.menuCloseTimer) clearTimeout(this.menuCloseTimer);
     if (this.viewportEmitTimer) clearTimeout(this.viewportEmitTimer);
@@ -2806,13 +2819,22 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   onNotePicked(payload: PickedNotePayload): void {
     this.notePickerOpen = false;
     if (this.notePickerTargetNodeId) {
-      this.patchNodeData(this.notePickerTargetNodeId, {
+      const targetId = this.notePickerTargetNodeId;
+      this.patchNodeData(targetId, {
         noteId: payload.noteId,
         noteHash: payload.noteHash,
         title: payload.title,
         excerpt: payload.excerpt,
         updatedAt: payload.updatedAt,
       });
+      if (this.activeNoteDrawer?.nodeId === targetId) {
+        this.activeNoteDrawer = {
+          nodeId: targetId,
+          noteId: payload.noteId,
+          noteHash: payload.noteHash,
+          title: payload.title,
+        };
+      }
       this.notePickerTargetNodeId = null;
       this.showToast('已更新关联笔记');
     } else {
@@ -3682,17 +3704,36 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
   }
 
+  onNodePointerEnter(nodeId: string): void {
+    if (this.resizeSession || this.dragSession || this.groupResizeSession) return;
+    if (this.hoveredNodeId !== nodeId) {
+      this.hoveredNodeId = nodeId;
+    }
+  }
+
+  onNodePointerLeave(nodeId: string): void {
+    if (this.resizeSession || this.dragSession || this.groupResizeSession) return;
+    if (this.hoveredNodeId === nodeId) {
+      this.hoveredNodeId = null;
+    }
+  }
+
   onResizePointerDown(event: PointerEvent, node: WhiteboardNode, handle: ResizeHandle): void {
     event.stopPropagation();
     event.preventDefault();
     if (node.locked) return;
 
-    const pt = this.clientToStage(event.clientX, event.clientY);
+    const stageRect = this.stageRef.nativeElement.getBoundingClientRect();
+    const pt = {x: event.clientX - stageRect.left, y: event.clientY - stageRect.top};
     const world = this.screenToWorld(pt.x, pt.y);
     const def = getWidgetDefinition(node.type);
 
     const worldEl = this.worldRef?.nativeElement;
     const domEl = worldEl?.querySelector<HTMLElement>(`.wb-node[data-node-id="${node.id}"]`) ?? null;
+    if (domEl) {
+      domEl.classList.add('is-resizing');
+    }
+    this.stageRef.nativeElement.classList.add('is-resizing-node');
     const affectedEdges: NonNullable<typeof this.resizeSession>['affectedEdges'] = [];
     if (worldEl) {
       const connected = this.spatial.edgesByNodeId.get(node.id) || [];
@@ -3769,6 +3810,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       handle,
       startWorldX: world.x,
       startWorldY: world.y,
+      stageLeft: stageRect.left,
+      stageTop: stageRect.top,
       origX: node.x,
       origY: node.y,
       origW: node.width,
@@ -3781,6 +3824,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       minH: def?.minSize.height ?? 48,
       aspectLocked: Boolean(def?.aspectLocked),
       domEl,
+      pendingClientX: event.clientX,
+      pendingClientY: event.clientY,
+      pendingShift: event.shiftKey,
+      hasPendingFrame: false,
       liveGroupContext,
       affectedEdges,
       edgesHidden: false,
@@ -3813,6 +3860,23 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   private onGlobalPointerMove(event: PointerEvent): void {
+    // Fast-path: during active node resize, never call getBoundingClientRect() on raw pointermove!
+    // Coalesce 120-240Hz pointer events strictly to 1 rAF per vsync for locked 60-120fps in WKWebView.
+    if (this.resizeSession) {
+      const s = this.resizeSession;
+      s.pendingClientX = event.clientX;
+      s.pendingClientY = event.clientY;
+      s.pendingShift = event.shiftKey;
+      s.hasPendingFrame = true;
+      if (this.resizeRafId === null) {
+        this.resizeRafId = requestAnimationFrame(() => {
+          this.resizeRafId = null;
+          this.flushResizeFrame();
+        });
+      }
+      return;
+    }
+
     // Live peer cursor broadcast (throttled ~70ms, 100% outside Angular!)
     const nowCursor = Date.now();
     if (nowCursor - this.lastCursorEmitAt >= 70 && this.stageRef?.nativeElement) {
@@ -4052,115 +4116,6 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       return;
     }
 
-    if (this.resizeSession) {
-      const s = this.resizeSession;
-      const pt = this.clientToStage(event.clientX, event.clientY);
-      const world = this.screenToWorld(pt.x, pt.y);
-      const dx = world.x - s.startWorldX;
-      const dy = world.y - s.startWorldY;
-
-      let nx = s.origX;
-      let ny = s.origY;
-      let nw = s.origW;
-      let nh = s.origH;
-
-      const isCorner = s.handle.length === 2;
-      const lockAspect = (s.aspectLocked || event.shiftKey) && isCorner;
-      const ratio = s.origW / Math.max(1, s.origH);
-
-      if (s.handle.includes('e')) nw = Math.max(s.minW, s.origW + dx);
-      if (s.handle.includes('s')) nh = Math.max(s.minH, s.origH + dy);
-      if (s.handle.includes('w')) {
-        nw = Math.max(s.minW, s.origW - dx);
-        nx = s.origX + (s.origW - nw);
-      }
-      if (s.handle.includes('n')) {
-        nh = Math.max(s.minH, s.origH - dy);
-        ny = s.origY + (s.origH - nh);
-      }
-
-      if (lockAspect) {
-        const dw = Math.abs(nw - s.origW);
-        const dh = Math.abs(nh - s.origH);
-        if (dw >= dh) {
-          nh = Math.max(s.minH, Math.round(nw / ratio));
-          if (s.handle.includes('n')) ny = s.origY + (s.origH - nh);
-        } else {
-          nw = Math.max(s.minW, Math.round(nh * ratio));
-          if (s.handle.includes('w')) nx = s.origX + (s.origW - nw);
-        }
-      }
-
-      s.moved = true;
-      const rx = Math.round(nx);
-      const ry = Math.round(ny);
-      const rw = Math.round(nw);
-      const rh = Math.round(nh);
-      s.curX = rx;
-      s.curY = ry;
-      s.curW = rw;
-      s.curH = rh;
-
-      // Zero-CD direct DOM resize outside NgZone (commits to doc ONCE on pointerup!)
-      if (s.domEl) {
-        s.domEl.style.left = `${rx}px`;
-        s.domEl.style.top = `${ry}px`;
-        s.domEl.style.width = `${rw}px`;
-        s.domEl.style.height = `${rh}px`;
-      }
-      if (s.liveGroupContext) {
-        const lg = s.liveGroupContext;
-        const minX = Math.min(lg.staticMinX, rx);
-        const minY = Math.min(lg.staticMinY, ry);
-        const maxX = Math.max(lg.staticMaxX, rx + rw);
-        const maxY = Math.max(lg.staticMaxY, ry + rh);
-        const bx = minX - lg.pad;
-        const by = minY - lg.pad;
-        const bw = Math.max(24, maxX - minX + lg.pad * 2);
-        const bh = Math.max(24, maxY - minY + lg.pad * 2);
-        this.applySelectionBoundsRect(lg.boundsEls, bx, by, bw, bh);
-      }
-      const badgeEl = this.resizeBadgeRef?.nativeElement;
-      if (badgeEl) {
-        const bx = Math.min(this.stageWidth - 96, Math.max(8, (rx + rw) * this.viewport.zoom + this.viewport.x + 10));
-        const by = Math.min(this.stageHeight - 36, Math.max(8, (ry + rh) * this.viewport.zoom + this.viewport.y + 8));
-        badgeEl.textContent = `${rw} × ${rh}`;
-        badgeEl.style.transform = `translate3d(${Math.round(bx)}px, ${Math.round(by)}px, 0)`;
-        badgeEl.style.display = 'block';
-      }
-      if (s.affectedEdges.length) {
-        if (!s.edgesHidden) {
-          s.edgesHidden = true;
-          for (let i = 0; i < s.affectedEdges.length; i++) {
-            s.affectedEdges[i].groupEl.style.visibility = 'hidden';
-          }
-        }
-        const live: LiveDragEdge[] = [];
-        for (let i = 0; i < s.affectedEdges.length; i++) {
-          const ae = s.affectedEdges[i];
-          const fromN =
-            ae.edge.fromNodeId === s.nodeId
-              ? {...ae.fromNode, x: rx, y: ry, width: rw, height: rh}
-              : ae.fromNode;
-          const toN =
-            ae.edge.toNodeId === s.nodeId
-              ? {...ae.toNode, x: rx, y: ry, width: rw, height: rh}
-              : ae.toNode;
-          const p1 = this.getAnchorPoint(fromN, ae.edge.fromAnchor);
-          const p2 = this.getAnchorPoint(toN, ae.edge.toAnchor);
-          live.push({edge: ae.edge, p1, p2, selected: this.selectedEdgeId === ae.edge.id});
-          if (ae.labelEl) {
-            const ldx = (p1.x + p2.x) * 0.5 - ae.labelBase.x;
-            const ldy = (p1.y + p2.y) * 0.5 - ae.labelBase.y;
-            ae.labelEl.style.transform = `translate3d(${ldx}px, ${ldy}px, 0) translate(-50%, -50%)`;
-          }
-        }
-        this.liveDragEdges = live;
-        this.requestCanvasFrame(false, true, false);
-      }
-      return;
-    }
-
     if (this.groupResizeSession) {
       const s = this.groupResizeSession;
       const pt = this.clientToStage(event.clientX, event.clientY);
@@ -4328,6 +4283,121 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
   }
 
+  private flushResizeFrame(): void {
+    const s = this.resizeSession;
+    if (!s || !s.hasPendingFrame) return;
+    s.hasPendingFrame = false;
+
+    const ptX = s.pendingClientX - s.stageLeft;
+    const ptY = s.pendingClientY - s.stageTop;
+    const world = this.screenToWorld(ptX, ptY);
+    const dx = world.x - s.startWorldX;
+    const dy = world.y - s.startWorldY;
+
+    let nx = s.origX;
+    let ny = s.origY;
+    let nw = s.origW;
+    let nh = s.origH;
+
+    const isCorner = s.handle.length === 2;
+    const lockAspect = (s.aspectLocked || s.pendingShift) && isCorner;
+    const ratio = s.origW / Math.max(1, s.origH);
+
+    if (s.handle.includes('e')) nw = Math.max(s.minW, s.origW + dx);
+    if (s.handle.includes('s')) nh = Math.max(s.minH, s.origH + dy);
+    if (s.handle.includes('w')) {
+      nw = Math.max(s.minW, s.origW - dx);
+      nx = s.origX + (s.origW - nw);
+    }
+    if (s.handle.includes('n')) {
+      nh = Math.max(s.minH, s.origH - dy);
+      ny = s.origY + (s.origH - nh);
+    }
+
+    if (lockAspect) {
+      const dw = Math.abs(nw - s.origW);
+      const dh = Math.abs(nh - s.origH);
+      if (dw >= dh) {
+        nh = Math.max(s.minH, Math.round(nw / ratio));
+        if (s.handle.includes('n')) ny = s.origY + (s.origH - nh);
+      } else {
+        nw = Math.max(s.minW, Math.round(nh * ratio));
+        if (s.handle.includes('w')) nx = s.origX + (s.origW - nw);
+      }
+    }
+
+    const rx = Math.round(nx);
+    const ry = Math.round(ny);
+    const rw = Math.round(nw);
+    const rh = Math.round(nh);
+    if (rx === s.curX && ry === s.curY && rw === s.curW && rh === s.curH) {
+      return;
+    }
+
+    s.moved = true;
+    s.curX = rx;
+    s.curY = ry;
+    s.curW = rw;
+    s.curH = rh;
+
+    if (s.domEl) {
+      s.domEl.style.left = `${rx}px`;
+      s.domEl.style.top = `${ry}px`;
+      s.domEl.style.width = `${rw}px`;
+      s.domEl.style.height = `${rh}px`;
+    }
+    if (s.liveGroupContext) {
+      const lg = s.liveGroupContext;
+      const minX = Math.min(lg.staticMinX, rx);
+      const minY = Math.min(lg.staticMinY, ry);
+      const maxX = Math.max(lg.staticMaxX, rx + rw);
+      const maxY = Math.max(lg.staticMaxY, ry + rh);
+      const bx = minX - lg.pad;
+      const by = minY - lg.pad;
+      const bw = Math.max(24, maxX - minX + lg.pad * 2);
+      const bh = Math.max(24, maxY - minY + lg.pad * 2);
+      this.applySelectionBoundsRect(lg.boundsEls, bx, by, bw, bh);
+    }
+    const badgeEl = this.resizeBadgeRef?.nativeElement;
+    if (badgeEl) {
+      const bx = Math.min(this.stageWidth - 96, Math.max(8, (rx + rw) * this.viewport.zoom + this.viewport.x + 10));
+      const by = Math.min(this.stageHeight - 36, Math.max(8, (ry + rh) * this.viewport.zoom + this.viewport.y + 8));
+      badgeEl.textContent = `${rw} × ${rh}`;
+      badgeEl.style.transform = `translate3d(${Math.round(bx)}px, ${Math.round(by)}px, 0)`;
+      badgeEl.style.display = 'block';
+    }
+    if (s.affectedEdges.length) {
+      if (!s.edgesHidden) {
+        s.edgesHidden = true;
+        for (let i = 0; i < s.affectedEdges.length; i++) {
+          s.affectedEdges[i].groupEl.style.visibility = 'hidden';
+        }
+      }
+      const live: LiveDragEdge[] = [];
+      for (let i = 0; i < s.affectedEdges.length; i++) {
+        const ae = s.affectedEdges[i];
+        const fromN =
+          ae.edge.fromNodeId === s.nodeId
+            ? {...ae.fromNode, x: rx, y: ry, width: rw, height: rh}
+            : ae.fromNode;
+        const toN =
+          ae.edge.toNodeId === s.nodeId
+            ? {...ae.toNode, x: rx, y: ry, width: rw, height: rh}
+            : ae.toNode;
+        const p1 = this.getAnchorPoint(fromN, ae.edge.fromAnchor);
+        const p2 = this.getAnchorPoint(toN, ae.edge.toAnchor);
+        live.push({edge: ae.edge, p1, p2, selected: this.selectedEdgeId === ae.edge.id});
+        if (ae.labelEl) {
+          const ldx = (p1.x + p2.x) * 0.5 - ae.labelBase.x;
+          const ldy = (p1.y + p2.y) * 0.5 - ae.labelBase.y;
+          ae.labelEl.style.transform = `translate3d(${ldx}px, ${ldy}px, 0) translate(-50%, -50%)`;
+        }
+      }
+      this.liveDragEdges = live;
+      this.requestCanvasFrame(false, true, false);
+    }
+  }
+
   private onGlobalPointerUp(_event: PointerEvent): void {
     if (this.laserDrawing) {
       this.laserDrawing = false;
@@ -4400,7 +4470,18 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
 
     if (this.resizeSession) {
+      if (this.resizeRafId !== null) {
+        cancelAnimationFrame(this.resizeRafId);
+        this.resizeRafId = null;
+      }
+      if (this.resizeSession.hasPendingFrame) {
+        this.flushResizeFrame();
+      }
       const s = this.resizeSession;
+      if (s.domEl) {
+        s.domEl.classList.remove('is-resizing');
+      }
+      this.stageRef?.nativeElement?.classList.remove('is-resizing-node');
       this.zone.run(() => {
         if (s.edgesHidden) {
           for (let i = 0; i < s.affectedEdges.length; i++) {
@@ -5228,7 +5309,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           const items = await this.resolveAttachmentsToLightboxItems(atts);
           const idx = Math.max(0, atts.findIndex((a) => a.assetId === payload.assetId));
           if (items.length) {
-            this.imageLightboxRef?.open(items, idx);
+            this.openGlobalLightbox(items, idx, this.getWhiteboardNodeImageRect(node.id));
             return;
           }
         }
@@ -5259,9 +5340,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
             }),
           );
           const idx = Math.max(0, resolved.findIndex((r) => r.nodeId === node.id));
-          this.imageLightboxRef?.open(
+          this.openGlobalLightbox(
             resolved.map((r) => r.item),
             idx,
+            this.getWhiteboardNodeImageRect(node.id),
+            (i) => this.getWhiteboardNodeImageRect(resolved[i]?.nodeId),
           );
           return;
         }
@@ -5269,7 +5352,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
       const url = payload.url || (await this.assetService.resolveUrl(payload.assetId));
       const imgData = node.type === 'image' ? this.asImage(node) : null;
-      this.imageLightboxRef?.open(
+      this.openGlobalLightbox(
         [
           {
             src: url,
@@ -5279,6 +5362,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           },
         ],
         0,
+        this.getWhiteboardNodeImageRect(node.id),
       );
     } catch (err) {
       console.error('[Whiteboard] open lightbox failed:', err);
@@ -5328,26 +5412,38 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   async quicklookFileNode(node: WhiteboardNode): Promise<void> {
-    const p = (this.asFile(node)?.path || '').trim();
-    if (!p) {
+    const f = this.asFile(node);
+    const p = (f?.path || '').trim();
+    const aid = (f?.assetId || '').trim();
+    if (!p && !aid) {
       this.showToast('文件路径为空');
       return;
     }
     try {
-      await this.api.quicklookFile(p);
+      if (p) {
+        await this.api.quicklookFile(p);
+      } else {
+        await this.api.quicklookAsset(aid, f?.name || undefined);
+      }
     } catch (err) {
       this.showToast(typeof err === 'string' ? err : 'QuickLook 预览失败');
     }
   }
 
   async openFileNode(node: WhiteboardNode, revealInFinder = false): Promise<void> {
-    const p = (this.asFile(node)?.path || '').trim();
-    if (!p) {
+    const f = this.asFile(node);
+    const p = (f?.path || '').trim();
+    const aid = (f?.assetId || '').trim();
+    if (!p && !aid) {
       this.showToast('文件路径为空');
       return;
     }
     try {
-      await this.api.openLocalFile(p, revealInFinder);
+      if (p) {
+        await this.api.openLocalFile(p, revealInFinder);
+      } else {
+        await this.api.openAsset(aid, f?.name || undefined, revealInFinder);
+      }
     } catch (err) {
       this.showToast(typeof err === 'string' ? err : '打开文件失败');
     }
@@ -5417,6 +5513,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
       try {
         const meta = await this.api.statLocalFile(p);
+        const isPdf = !meta.isDir && (meta.ext || '').toLowerCase() === 'pdf';
         this.addNode(
           'file',
           {
@@ -5427,9 +5524,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
             isDir: meta.isDir,
             note: '',
             accent: resolveFileAccent(meta.ext, meta.isDir),
+            ...(isPdf ? {lastPage: 1} : {}),
           },
           target,
-          undefined,
+          isPdf ? {width: 280, height: 396} : undefined,
           false,
         );
         addedFiles++;
@@ -5759,14 +5857,43 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     } else if (node.type === 'note_ref') {
       const nr = this.asNoteRef(node);
       if (nr.noteId) {
-        items.push({
-          label: '打开原笔记',
-          action: 'open-note',
-          iconName: 'preview',
-          handle: () => this.openNote.emit({noteId: nr.noteId, noteHash: nr.noteHash || ''}),
-        });
+        items.push(
+          {
+            label: '在右侧抽屉预览',
+            action: 'preview-note-drawer',
+            iconName: 'preview',
+            handle: () =>
+              this.openNoteDrawer({
+                nodeId: node.id,
+                noteId: nr.noteId,
+                noteHash: nr.noteHash || '',
+                title: nr.title || '',
+              }),
+          },
+          {
+            label: '打开原笔记',
+            action: 'open-note',
+            iconName: 'edit-tool-max-screen',
+            handle: () => this.openNote.emit({noteId: nr.noteId, noteHash: nr.noteHash || ''}),
+          },
+        );
       }
-      items.push({label: '更换关联笔记…', action: 'pick-note', iconName: 'edit', handle: () => this.openNotePickerForNode(node.id)});
+      items.push(
+        {label: '更换关联笔记…', action: 'pick-note', iconName: 'edit', handle: () => this.openNotePickerForNode(node.id)},
+        {
+          label: '恢复 A4 竖版比例',
+          action: 'note-ref-a4',
+          iconName: 'layout',
+          handle: () => {
+            const targetW = Math.max(200, Math.round(node.width || 280));
+            const targetH = Math.round(targetW * 1.414);
+            this.mutateDoc((doc) => ({
+              ...doc,
+              nodes: doc.nodes.map((n) => (n.id === node.id ? {...n, width: targetW, height: targetH} : n)),
+            }));
+          },
+        },
+      );
     } else if (node.type === 'file') {
       items.push(
         {label: 'QuickLook 原生预览', action: 'file-ql', iconName: 'preview', handle: () => void this.quicklookFileNode(node)},
@@ -5908,17 +6035,193 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     this.isDragOverFile = false;
     this.cdr.markForCheck();
     if (Date.now() - this.lastNativeDropTs < 450) return;
-    const files = Array.from(event.dataTransfer?.files || []).filter(
-      (f) =>
-        f.type.startsWith('image/') ||
-        /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|heic)$/i.test(f.name || ''),
-    );
-    if (!files.length) return;
+    const dt = event.dataTransfer;
+    const rawFiles = Array.from(dt?.files || []);
+    if (!rawFiles.length) return;
     event.preventDefault();
     event.stopPropagation();
+
     const pt = this.clientToStage(event.clientX, event.clientY);
     const world = this.screenToWorld(pt.x, pt.y);
-    await this.insertImageFiles(files, world);
+
+    // 区分图片文件与其他文档/附件（PDF、Office、压缩包、文本、代码等）
+    const isImageFile = (f: File) =>
+      f.type.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|heic)$/i.test(f.name || '');
+
+    const items = dt?.items ? Array.from(dt.items) : [];
+    const dirFileNames = new Set<string>();
+    for (const item of items) {
+      try {
+        const entry = (item as any).webkitGetAsEntry?.();
+        if (entry?.isDirectory && entry.name) {
+          dirFileNames.add(entry.name);
+        }
+      } catch {}
+    }
+
+    const imageFiles: File[] = [];
+    const docFiles: File[] = [];
+    let skippedDirCount = 0;
+
+    for (const f of rawFiles) {
+      if (dirFileNames.has(f.name) || (f.size === 0 && !f.type && !f.name.includes('.'))) {
+        skippedDirCount++;
+        continue;
+      }
+      if (isImageFile(f)) {
+        imageFiles.push(f);
+      } else {
+        docFiles.push(f);
+      }
+    }
+
+    if (imageFiles.length) {
+      await this.insertImageFiles(imageFiles, world);
+    }
+
+    if (docFiles.length) {
+      const docWorld = imageFiles.length
+        ? {x: world.x + imageFiles.length * 28, y: world.y + imageFiles.length * 28}
+        : world;
+      await this.insertDroppedDocumentFiles(docFiles, docWorld);
+    } else if (!imageFiles.length && skippedDirCount > 0) {
+      this.showToast('暂不支持直接拖入文件夹，请拖入 PDF、文档或图片文件');
+    }
+  }
+
+  private async insertDroppedDocumentFiles(
+    files: File[],
+    dropWorld?: {x: number; y: number},
+  ): Promise<void> {
+    const MAX_DOC_BYTES = 80 * 1024 * 1024;
+    let added = 0;
+    let offset = 0;
+    const errors: string[] = [];
+
+    for (const file of files) {
+      const name = (file.name || '未命名文件').trim();
+      const dotIdx = name.lastIndexOf('.');
+      const ext = dotIdx > 0 && dotIdx < name.length - 1 ? name.slice(dotIdx + 1).toLowerCase() : '';
+
+      if (file.size <= 0) {
+        errors.push(`「${name}」为空文件或文件夹，已跳过`);
+        continue;
+      }
+      if (file.size > MAX_DOC_BYTES) {
+        errors.push(`「${name}」超过 80 MB，暂不支持直接拖入白板`);
+        continue;
+      }
+
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+          reader.readAsDataURL(file);
+        });
+        const saved = await this.api.saveAsset(dataUrl, ext || 'bin');
+        const isPdf = ext === 'pdf';
+        let pageCount: number | undefined;
+        if (isPdf) {
+          try {
+            const pdfMeta = await this.api.inspectPdf(saved.asset_id, undefined);
+            if (pdfMeta.pageCount > 0) {
+              pageCount = pdfMeta.pageCount;
+            }
+          } catch {}
+        }
+        const target = dropWorld
+          ? {x: dropWorld.x + offset, y: dropWorld.y + offset}
+          : undefined;
+        this.addNode(
+          'file',
+          {
+            name,
+            path: '',
+            assetId: saved.asset_id,
+            size: saved.byte_size || file.size,
+            ext,
+            isDir: false,
+            note: '',
+            accent: resolveFileAccent(ext, false),
+            ...(isPdf ? {pageCount, lastPage: 1} : {}),
+          },
+          target,
+          isPdf ? {width: 280, height: 396} : undefined,
+          false,
+        );
+        added++;
+        offset += 28;
+      } catch (err) {
+        console.error('[Whiteboard] import dropped document failed:', err);
+        errors.push(`导入「${name}」失败`);
+      }
+    }
+
+    if (added > 0 && errors.length > 0) {
+      this.showToast(`已添加 ${added} 个文件卡片，${errors[0]}`);
+    } else if (added > 0) {
+      const hasPdf = files.some((f) => /\.pdf$/i.test(f.name || ''));
+      this.showToast(
+        hasPdf
+          ? `已添加 ${added} 个 PDF 迷你阅读卡片（双击可在右侧抽屉阅读）`
+          : `已添加 ${added} 个文件卡片（双击可 QuickLook 预览）`,
+      );
+    } else if (errors.length > 0) {
+      this.showToast(errors[0]);
+    }
+  }
+
+  openPdfDrawer(req: WhiteboardPdfOpenRequest): void {
+    this.activeNoteDrawer = null;
+    this.activePdfDrawer = {...req};
+    this.cdr.markForCheck();
+  }
+
+  closePdfDrawer(): void {
+    if (!this.activePdfDrawer) return;
+    this.activePdfDrawer = null;
+    this.cdr.markForCheck();
+  }
+
+  openNoteDrawer(req: WhiteboardNotePreviewRequest): void {
+    this.activePdfDrawer = null;
+    this.activeNoteDrawer = {...req};
+    this.cdr.markForCheck();
+  }
+
+  closeNoteDrawer(): void {
+    if (!this.activeNoteDrawer) return;
+    this.activeNoteDrawer = null;
+    this.cdr.markForCheck();
+  }
+
+  onPdfDrawerPageChange(ev: {nodeId: string; page: number; pageCount: number}): void {
+    const target = this.doc.nodes.find((n) => n.id === ev.nodeId && n.type === 'file');
+    if (!target) return;
+    const prevLast = target.data?.['lastPage'];
+    const prevCount = target.data?.['pageCount'];
+    if (prevLast === ev.page && (ev.pageCount <= 0 || prevCount === ev.pageCount)) {
+      return;
+    }
+    this.mutateDoc(
+      (draft) => {
+        draft.nodes = draft.nodes.map((n) =>
+          n.id === ev.nodeId
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  lastPage: ev.page,
+                  ...(ev.pageCount > 0 ? {pageCount: ev.pageCount} : {}),
+                },
+              }
+            : n,
+        );
+      },
+      false,
+    );
   }
 
   // ==================== Keyboard & Clipboard ====================
@@ -5932,7 +6235,17 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
-    if (this.imageLightboxRef?.isOpen) {
+    if (this.imageLightboxService.isOpen) {
+      return;
+    }
+    if (this.activeNoteDrawer && event.key === 'Escape') {
+      event.preventDefault();
+      this.closeNoteDrawer();
+      return;
+    }
+    if (this.activePdfDrawer && event.key === 'Escape') {
+      event.preventDefault();
+      this.closePdfDrawer();
       return;
     }
     if (this.snapshotsOpen) {
@@ -6416,14 +6729,14 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           const items = await this.resolveAttachmentsToLightboxItems(atts);
           const idx = Math.max(0, atts.findIndex((a) => a.assetId === assetId));
           if (items.length) {
-            this.imageLightboxRef?.open(items, idx);
+            this.openGlobalLightbox(items, idx);
             return;
           }
         }
       }
 
       const url = await this.assetService.resolveUrl(assetId);
-      this.imageLightboxRef?.open(
+      this.openGlobalLightbox(
         [
           {
             src: url,
@@ -6436,5 +6749,31 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       console.error('[Whiteboard] open lightbox failed:', err);
       this.showToast('原图加载失败');
     }
+  }
+
+  private getWhiteboardNodeImageRect(nodeId?: string): LightboxSourceRect | null {
+    if (!nodeId) return null;
+    const stage = this.stageRef?.nativeElement;
+    if (!stage) return null;
+    const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(nodeId) : nodeId.replace(/"/g, '\\"');
+    const el = (stage.querySelector(`[data-node-id="${safeId}"] img`) ||
+      stage.querySelector(`[data-node-id="${safeId}"]`)) as HTMLElement | null;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+  }
+
+  private openGlobalLightbox(
+    items: LightboxImageItem[],
+    initialIndex = 0,
+    sourceRect?: LightboxSourceRect | null,
+    getSourceRect?: (index: number) => LightboxSourceRect | null,
+  ): void {
+    this.imageLightboxService.open(items, initialIndex, {
+      owner: this,
+      singleImageHint: '当前仅 1 张图片',
+      sourceRect: sourceRect ?? null,
+      getSourceRect,
+    });
   }
 }

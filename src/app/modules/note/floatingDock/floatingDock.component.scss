@@ -1,3 +1,5 @@
+@use '../../../share/directives/card-spotlight' as spotlight;
+
 :host {
   display: contents;
 }
@@ -5,7 +7,7 @@
 /* ================= 可自由拖拽 + 六点释放二次磁吸归位的浮动胶囊 ================= */
 .floating-dock-stage {
   position: fixed;
-  top: 8px;
+  top: 10px;
   bottom: 14px;
   left: calc(260px + var(--module-bar-width, 84px) + 14px);
   right: 14px;
@@ -72,83 +74,99 @@
 }
 
 .floating-dock {
-  height: 40px;
+  position: relative;
+  overflow: hidden;
+  height: 36px;
   max-width: calc(100vw - 96px);
-  padding: 4px 6px;
+  padding: 3px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   box-sizing: border-box;
   pointer-events: auto;
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   transform-origin: center center;
-  background: rgba(20, 23, 30, .88);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, .105);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .07),
-    0 14px 36px rgba(0, 0, 0, .42),
-    0 2px 8px rgba(0, 0, 0, .24);
+  /* macOS 26 浮起切面光学玻璃胶囊（比内凹槽更透亮，确保在 #1E1F22 暗色画布上清晰浮起） */
+  &.rg-capsule {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, .072) 0%,
+      rgba(30, 33, 40, .62) 52%,
+      rgba(255, 255, 255, .042) 100%
+    );
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, .24),
+      inset 0 -1px 1.5px rgba(0, 0, 0, .32),
+      0 1px 1.5px rgba(0, 0, 0, .54),
+      0 10px 24px -8px rgba(0, 0, 0, .52);
+    --rg-rim: linear-gradient(
+      156deg,
+      rgba(255, 255, 255, .46) 0%,
+      rgba(224, 236, 255, .14) 17%,
+      rgba(255, 255, 255, .035) 44%,
+      rgba(255, 255, 255, .035) 58%,
+      rgba(220, 234, 255, .11) 83%,
+      rgba(255, 255, 255, .30) 100%
+    );
+  }
   user-select: none;
   -webkit-user-select: none;
   transition:
     transform .28s cubic-bezier(.22, 1, .36, 1),
     opacity .2s ease,
-    border-color .2s ease,
+    background-color .2s ease,
     box-shadow .24s ease;
+
+  > * {
+    position: relative;
+    z-index: 2;
+  }
 
   &.is-dragging {
     transform: translate3d(0, -2px, 0) scale(1.034);
-    border-color: rgba(126, 196, 255, .42);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, .105) 0%,
+      rgba(36, 40, 50, .70) 52%,
+      rgba(255, 255, 255, .06) 100%
+    );
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, .16),
-      0 24px 54px rgba(0, 0, 0, .58),
-      0 0 22px rgba(88, 166, 255, .18);
+      inset 0 0.5px 0 rgba(255, 255, 255, .32),
+      inset 0 -1px 1.5px rgba(0, 0, 0, .34),
+      0 20px 44px -6px rgba(0, 0, 0, .62),
+      0 2px 8px rgba(0, 0, 0, .36);
   }
 
   &.snap-landed {
-    border-color: rgba(138, 206, 255, .56);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, .22),
-      0 14px 36px rgba(0, 0, 0, .44),
-      0 0 24px rgba(88, 166, 255, .3);
+      inset 0 0.5px 0 rgba(255, 255, 255, .28),
+      0 14px 36px rgba(0, 0, 0, .48),
+      0 0 22px rgba(255, 255, 255, .12);
   }
 
-  /* 最左侧可拖拽点阵手柄（按住旋转散开点亮光环，松手弹性归位） */
+  /* 最左侧可拖拽点阵手柄（纯透明无底盘，悬停/拖拽仅提亮点阵与微旋转反馈） */
   .dock-drag-handle {
     position: relative;
-    width: 26px;
+    width: 24px;
     height: 30px;
     padding: 0;
     margin-left: 1px;
     border-radius: 999px;
     border: none;
     background: transparent;
-    color: #7E8BA0;
+    color: rgba(235, 235, 245, .48);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     cursor: grab;
     outline: none;
-    transition: color .16s ease, background-color .16s ease;
+    transition: color .18s ease;
 
     .drag-handle-halo {
-      position: absolute;
-      inset: 1px;
-      border-radius: 999px;
-      background: rgba(88, 166, 255, .2);
-      border: 1px solid rgba(130, 198, 255, .4);
-      opacity: 0;
-      transform: scale(.74);
-      pointer-events: none;
-      will-change: transform, opacity;
-      transition:
-        opacity .18s ease,
-        transform .24s cubic-bezier(.22, 1.25, .36, 1);
+      display: none;
     }
 
     .grip-dots {
@@ -163,7 +181,7 @@
       align-content: space-between;
       pointer-events: none;
       will-change: transform;
-      transition: transform .32s cubic-bezier(.22, 1.32, .36, 1);
+      transition: transform .32s cubic-bezier(.22, 1.32, .36, 1), filter .18s ease;
 
       .dot {
         width: 2.6px;
@@ -176,36 +194,34 @@
     }
 
     &:hover {
-      color: #DCE7F7;
-      background: rgba(255, 255, 255, .07);
+      color: rgba(255, 255, 255, .90);
+      background: transparent;
+      box-shadow: none;
 
       .grip-dots {
-        transform: scale(1.08);
+        transform: scale(1.06);
       }
     }
 
     &.active {
       cursor: grabbing;
-      color: #96CEFF;
+      color: #FFFFFF;
       background: transparent;
-
-      .drag-handle-halo {
-        opacity: 1;
-        transform: scale(1);
-      }
+      box-shadow: none;
 
       .grip-dots {
-        transform: rotate(90deg) scale(1.14);
+        transform: rotate(90deg) scale(1.12);
+        filter: drop-shadow(0 0 6px rgba(255, 255, 255, .45));
 
         .dot:nth-child(3),
         .dot:nth-child(4) {
-          transform: scale(1.22);
+          transform: scale(1.18);
         }
       }
     }
 
     &.snapping {
-      color: #8CC8FF;
+      color: rgba(255, 255, 255, .92);
 
       .grip-dots {
         transform: rotate(0deg) scale(.92);
@@ -214,14 +230,14 @@
   }
 
   .drag-divider {
-    margin: 0 1px 0 0;
+    margin: 0 2px 0 1px;
   }
 
   .dock-divider {
     width: 1px;
-    height: 16px;
+    height: 14px;
     margin: 0 2px;
-    background: rgba(255, 255, 255, .09);
+    background: rgba(255, 255, 255, .11);
     flex-shrink: 0;
   }
 
@@ -232,16 +248,17 @@
     line-height: 0;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, .08);
-    background: rgba(255, 255, 255, .04);
-    color: #AAB6C8;
+    border: none;
+    background: rgba(255, 255, 255, .06);
+    color: rgba(235, 235, 245, .72);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .12);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     cursor: pointer;
     outline: none;
-    transition: color .15s ease, background-color .15s ease, border-color .15s ease, transform .12s ease;
+    transition: color .16s ease, background-color .16s ease, box-shadow .16s ease, transform .14s ease;
 
     svg {
       width: 14px;
@@ -251,35 +268,44 @@
     }
 
     &:hover {
-      color: #F0F5FC;
-      background: rgba(255, 255, 255, .1);
-      border-color: rgba(255, 255, 255, .18);
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, .13);
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .24),
+        0 2px 8px rgba(0, 0, 0, .18);
     }
 
     &:active {
-      transform: scale(.94);
+      transform: scale(.92);
+      background: rgba(255, 255, 255, .20);
     }
 
     &.create-btn {
-      color: #79C0FF;
-      background: rgba(88, 166, 255, .13);
-      border-color: rgba(88, 166, 255, .28);
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, .14);
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .26),
+        0 2px 8px rgba(0, 0, 0, .2);
 
       &:hover {
-        color: #B6DCFF;
-        background: rgba(88, 166, 255, .22);
-        border-color: rgba(121, 192, 255, .45);
+        background: rgba(255, 255, 255, .20);
       }
     }
   }
 
   .dock-return-block-btn {
+    position: relative;
+    overflow: hidden;
     height: 28px;
     padding: 0 11px;
     border-radius: 999px;
-    border: 1px solid rgba(96, 165, 250, .34);
-    background: rgba(88, 166, 255, .14);
-    color: #93C5FD;
+    border: none;
+    background: rgba(255, 255, 255, .13);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .10),
+      inset 0 0.5px 0 rgba(255, 255, 255, .24),
+      0 2px 8px rgba(0, 0, 0, .18);
+    color: rgba(255, 255, 255, .92);
     font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
     font-size: 12px;
     font-weight: 500;
@@ -289,7 +315,14 @@
     cursor: pointer;
     outline: none;
     white-space: nowrap;
-    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+    transition: background-color .16s ease, box-shadow .16s ease, color .16s ease, transform .14s ease;
+    @include spotlight.glass-spotlight(110px, 128px, .52, .25);
+
+    svg,
+    span {
+      position: relative;
+      z-index: 2;
+    }
 
     svg {
       width: 13px;
@@ -299,9 +332,15 @@
     }
 
     &:hover {
-      background: rgba(88, 166, 255, .24);
-      border-color: rgba(147, 197, 253, .52);
-      color: #DBEAFE;
+      background: rgba(255, 255, 255, .19);
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .32),
+        0 3px 10px rgba(0, 0, 0, .22);
+      color: #FFFFFF;
+    }
+
+    &:active {
+      transform: scale(.96);
     }
   }
 
@@ -315,8 +354,8 @@
     grid-template-columns: 1fr 1fr;
     align-items: center;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, .032);
-    border: 1px solid rgba(255, 255, 255, .06);
+    background: rgba(255, 255, 255, .04);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, .08);
 
     &.is-3col {
       grid-template-columns: repeat(3, 1fr);
@@ -352,15 +391,11 @@
       border-radius: 999px;
       box-sizing: border-box;
       pointer-events: none;
-      background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, .135) 0%,
-        rgba(255, 255, 255, .085) 100%
-      );
-      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(255, 255, 255, .14);
+      border: none;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, .12),
-        0 2px 8px rgba(0, 0, 0, .28);
+        inset 0 0.5px 0 rgba(255, 255, 255, .26),
+        0 2px 8px rgba(0, 0, 0, .2);
       transform: translate3d(0, 0, 0);
       transition: transform .28s cubic-bezier(.22, 1, .36, 1);
       will-change: transform;
@@ -378,7 +413,7 @@
       border-radius: 999px;
       border: none;
       background: transparent;
-      color: #8D99AE;
+      color: rgba(235, 235, 245, .58);
       font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
       font-size: 12px;
       font-weight: 500;
@@ -399,7 +434,7 @@
       }
 
       &:hover:not(.active) {
-        color: #D7E0ED;
+        color: rgba(255, 255, 255, .86);
       }
 
       &:active {
@@ -407,16 +442,17 @@
       }
 
       &.active {
-        color: #F4F8FF;
+        color: #FFFFFF;
+        font-weight: 600;
       }
     }
   }
 
-  /* ================= 沉浸按钮组（常驻等距排列，切换编辑/预览零位移） ================= */
+  /* ================= 沉浸按钮组（保持正圆按钮 + 切面光学玻璃质感） ================= */
   .immersive-group {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
   }
 
   .dock-icon-btn {
@@ -426,9 +462,10 @@
     line-height: 0;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 1px solid transparent;
+    border: none;
+    overflow: hidden;
     background: transparent;
-    color: #9DA9BC;
+    color: rgba(235, 235, 245, .64);
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -436,13 +473,27 @@
     flex-shrink: 0;
     cursor: pointer;
     outline: none;
-    transition: color .18s ease, background-color .18s ease, border-color .18s ease, opacity .2s ease, transform .12s ease;
+    transition:
+      color .18s ease,
+      background-color .18s ease,
+      box-shadow .2s ease,
+      opacity .2s ease,
+      transform .18s cubic-bezier(.22, 1, .36, 1);
+    /* 1px 圆形切面受光（压低内晕，避免与外层胶囊叠加过亮） */
+    @include spotlight.glass-spotlight(64px, 72px, .24, 0);
+
+    &[data-lit="hover"]::after {
+      opacity: .36;
+    }
 
     svg {
-      width: 15px;
-      height: 15px;
+      position: relative;
+      z-index: 3;
+      width: 14.5px;
+      height: 14.5px;
       display: block;
       flex-shrink: 0;
+      transition: transform .22s cubic-bezier(.34, 1.4, .64, 1);
     }
 
     &.icon-morph-btn {
@@ -478,35 +529,59 @@
     }
 
     &:hover {
-      color: #EEF3FA;
-      background: rgba(255, 255, 255, .08);
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, .055);
+      box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, .06),
+        inset 0 0.5px 0 rgba(255, 255, 255, .14),
+        0 2px 6px rgba(0, 0, 0, .14);
     }
 
     &:active {
-      transform: scale(.94);
+      transform: scale(.92);
+      background: rgba(255, 255, 255, .18);
     }
 
-    &.active {
-      color: #79C0FF;
-      background: rgba(88, 166, 255, .15);
-      border-color: rgba(88, 166, 255, .3);
-    }
-
+    &.active,
     &.zen-btn.active {
-      color: #9CD2FF;
-      background: rgba(88, 166, 255, .18);
-      border-color: rgba(121, 192, 255, .36);
+      color: #FFFFFF;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, .13) 0%,
+        rgba(255, 255, 255, .06) 56%,
+        rgba(255, 255, 255, .085) 100%
+      );
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .28),
+        inset 0 -1px 1px rgba(0, 0, 0, .28),
+        0 2px 8px rgba(0, 0, 0, .38),
+        0 1px 1px rgba(0, 0, 0, .48);
+
+      &:hover {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, .17) 0%,
+          rgba(255, 255, 255, .085) 56%,
+          rgba(255, 255, 255, .11) 100%
+        );
+      }
     }
 
     &.is-disabled {
       opacity: .3;
       cursor: not-allowed;
       background: transparent;
-      border-color: transparent;
+      box-shadow: none;
+
+      &::before,
+      &::after {
+        opacity: 0 !important;
+      }
 
       &:hover {
-        color: #9DA9BC;
+        color: rgba(235, 235, 245, .64);
         background: transparent;
+        box-shadow: none;
       }
 
       &:active {
@@ -532,7 +607,8 @@
     transition:
       width .28s cubic-bezier(.22, 1, .36, 1),
       background-color .2s ease,
-      border-color .2s ease;
+      border-color .2s ease,
+      box-shadow .2s ease;
 
     .search-trigger {
       position: absolute;
@@ -547,7 +623,7 @@
     .search-inline-box {
       width: 100%;
       height: 100%;
-      padding: 0 5px;
+      padding: 0 6px;
       box-sizing: border-box;
       display: inline-flex;
       align-items: center;
@@ -561,9 +637,10 @@
         height: 20px;
         padding: 0 7px;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, .1);
-        background: rgba(255, 255, 255, .06);
-        color: #9AA6B8;
+        border: none;
+        background: rgba(255, 255, 255, .10);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .18);
+        color: rgba(235, 235, 245, .74);
         font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
         font-size: 10.5px;
         font-weight: 600;
@@ -572,9 +649,9 @@
         outline: none;
 
         &.is-content {
-          color: #79C0FF;
-          background: rgba(88, 166, 255, .15);
-          border-color: rgba(88, 166, 255, .3);
+          color: #FFFFFF;
+          background: rgba(255, 255, 255, .18);
+          box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .30);
         }
       }
 
@@ -585,12 +662,12 @@
         border: none;
         outline: none;
         background: transparent;
-        color: #E8EEF7;
+        color: #F4F6FA;
         font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
         font-size: 12.5px;
 
         &::placeholder {
-          color: rgba(255, 255, 255, .34);
+          color: rgba(235, 235, 245, .38);
         }
       }
 
@@ -615,14 +692,14 @@
 
       .search-step-btn,
       .search-clear-btn {
-        width: 19px;
-        height: 19px;
+        width: 20px;
+        height: 20px;
         padding: 0;
         line-height: 0;
         border-radius: 50%;
         border: none;
-        background: rgba(255, 255, 255, .07);
-        color: #9AA6B8;
+        background: rgba(255, 255, 255, .09);
+        color: rgba(235, 235, 245, .72);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -638,7 +715,7 @@
 
         &:hover {
           color: #FFF;
-          background: rgba(255, 255, 255, .16);
+          background: rgba(255, 255, 255, .18);
         }
 
         &:disabled {
@@ -651,8 +728,9 @@
 
     &.expanded {
       width: clamp(224px, 24vw, 292px);
-      background: rgba(10, 12, 17, .54);
-      border-color: rgba(88, 166, 255, .36);
+      background: rgba(14, 14, 18, .36);
+      border-color: rgba(255, 255, 255, .16);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24);
 
       .search-trigger {
         opacity: 0;

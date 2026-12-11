@@ -168,9 +168,18 @@ pub async fn whiteboard_save_asset(
         .await
         .map_err(|e| format!("保存白板图片任务异常: {}", e))??;
 
-    // Silently index OCR text in the background so pasted screenshots become globally searchable
+    // Silently index OCR text in the background only for raster images (skip PDF/docs/archives/SVG/audio)
     let aid = meta.asset_id.clone();
-    if !aid.ends_with(".svg") {
+    let lower_aid = aid.to_ascii_lowercase();
+    let is_raster_image = lower_aid.ends_with(".png")
+        || lower_aid.ends_with(".jpg")
+        || lower_aid.ends_with(".webp")
+        || lower_aid.ends_with(".gif")
+        || lower_aid.ends_with(".bmp")
+        || lower_aid.ends_with(".heic")
+        || lower_aid.ends_with(".avif")
+        || lower_aid.ends_with(".tiff");
+    if is_raster_image {
         tauri::async_runtime::spawn_blocking(move || {
             let _ = whiteboard::ensure_asset_ocr(&aid);
         });
@@ -919,6 +928,150 @@ pub fn whiteboard_open_local_file(path: String, reveal_in_finder: bool) -> Resul
         let _ = reveal_in_finder;
         Err("当前系统暂不支持此操作".to_string())
     }
+}
+
+fn sanitize_preview_filename(display_name: Option<&str>, fallback_asset_id: &str) -> String {
+    let raw = display_name
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(fallback_asset_id);
+    let cleaned: String = raw
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '\0' | '\r' | '\n' => '_',
+            c if c.is_control() => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_start_matches('.');
+    if trimmed.is_empty() || trimmed.contains("..") {
+        fallback_asset_id.to_string()
+    } else {
+        trimmed.chars().take(180).collect()
+    }
+}
+
+fn materialize_asset_preview_file(
+    asset_id: &str,
+    display_name: Option<&str>,
+) -> Result<std::path::PathBuf, String> {
+    if !whiteboard::is_safe_asset_id(asset_id) {
+        return Err("非法附件标识".to_string());
+    }
+    let bytes = whiteboard::read_asset_raw_bytes(asset_id)?;
+    let prefix = asset_id
+        .split('.')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("asset");
+    let root = std::env::temp_dir().join("racoon_wb_files");
+    let item_dir = root.join(prefix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        let _ = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&item_dir);
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(&item_dir)
+            .map_err(|e| format!("创建预览临时目录失败: {}", e))?;
+    }
+    let filename = sanitize_preview_filename(display_name, asset_id);
+    let target = item_dir.join(filename);
+    let needs_write = match std::fs::metadata(&target) {
+        Ok(meta) => !meta.is_file() || meta.len() != bytes.len() as u64,
+        Err(_) => true,
+    };
+    if needs_write {
+        std::fs::write(&target, &bytes).map_err(|e| format!("写入预览临时文件失败: {}", e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    Ok(target)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn whiteboard_quicklook_asset(asset_id: String, name: Option<String>) -> Result<(), String> {
+    let target = materialize_asset_preview_file(asset_id.trim(), name.as_deref())?;
+    whiteboard_quicklook_file(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn whiteboard_open_asset(
+    asset_id: String,
+    name: Option<String>,
+    reveal_in_finder: bool,
+) -> Result<(), String> {
+    let target = materialize_asset_preview_file(asset_id.trim(), name.as_deref())?;
+    whiteboard_open_local_file(target.to_string_lossy().into_owned(), reveal_in_finder)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn whiteboard_pdf_inspect(
+    asset_id: Option<String>,
+    path: Option<String>,
+) -> Result<crate::services::pdf_render::PdfDocumentMeta, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::pdf_render::inspect_whiteboard_pdf(asset_id.as_deref(), path.as_deref())
+    })
+    .await
+    .map_err(|e| format!("解析 PDF 任务异常: {}", e))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn whiteboard_pdf_prefetch(
+    asset_id: Option<String>,
+    path: Option<String>,
+    pages: Vec<u32>,
+    width: u32,
+) -> Result<u32, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::pdf_render::prefetch_whiteboard_pdf_pages(
+            asset_id.as_deref(),
+            path.as_deref(),
+            &pages,
+            width,
+        )
+    })
+    .await
+    .map_err(|e| format!("预渲染 PDF 页面任务异常: {}", e))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn whiteboard_pdf_render_page(
+    asset_id: Option<String>,
+    path: Option<String>,
+    page: u32,
+    width: u32,
+) -> Result<WhiteboardAssetData, String> {
+    use base64::Engine as _;
+    let key_id = asset_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| "__local__".to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = crate::services::pdf_render::render_whiteboard_pdf_page(
+            asset_id.as_deref(),
+            path.as_deref(),
+            page.max(1),
+            width.clamp(120, 2600),
+        )?;
+        Ok(WhiteboardAssetData {
+            asset_id: key_id,
+            mime: "image/jpeg".to_string(),
+            base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        })
+    })
+    .await
+    .map_err(|e| format!("渲染 PDF 页面任务异常: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]

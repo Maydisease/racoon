@@ -6,6 +6,7 @@
   [class.is-wide]="noteService.readingWidth === 'wide'"
   [class.is-readonly]="readonlyNote"
   [class.is-embedded]="hideDocHeader"
+  [class.is-compact-preview]="compactPreview"
   [class.is-section-editable]="sectionEditEnabled && !readonlyNote"
   markdown-tool
   (click)="onPreviewClick($event)"
@@ -190,14 +191,6 @@
   </header>
   <div #contentBodyRef class="content-body"></div>
 </div>
-
-<!-- 公共全屏高清图片灯箱（支持触控板阻尼捏合缩放、双指旋转、双指横滑幻灯片、左右切图、超大图 GPU 满帧旋转与复制原图） -->
-<app-image-lightbox
-  #imageLightboxRef
-  [leftOffsetProvider]="getLightboxLeftOffset"
-  singleImageHint="当前笔记仅 1 张图片"
-  (openChange)="onLightboxOpenChange($event)"
-></app-image-lightbox>
 
 <!-- 复用全局通用右键菜单（context-menu），替代 WKWebView 默认图片菜单，确保复制真实位图而非 blob:tauri:// 地址 -->
 <span

@@ -1,11 +1,10 @@
-import {Component, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren} from '@angular/core';
 import {ActivatedRoute} from '@angular/router';
 import {Subscription} from 'rxjs';
 import {OutputService} from '../../share/services/output.service';
 import {Invoke} from '../../share/services/invokeInterface.service';
 import {ListBarService} from '../note/listBar/listBar.service';
 import {MarkdownService} from '../../share/services/markdown.service';
-import {ButtonComponent} from '../../share/components/button/button.component';
 import {NoteAuditService} from '../note/audit/note-audit.service';
 import {CloudSyncApi} from './cloudSync/cloud-sync.api';
 import {AppUpdaterService} from './updater/app-updater.service';
@@ -46,9 +45,15 @@ export interface SettingModuleGroup {
   templateUrl: 'setting.component.html',
   styleUrls: ['./setting.component.scss']
 })
-export class SettingComponent implements OnInit, OnDestroy {
+export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
 
-  @ViewChild('createNoteTagsBtnRef') public createNoteTagsBtnRef?: ButtonComponent;
+  @ViewChildren('topTabRef') private topTabRefs?: QueryList<ElementRef<HTMLButtonElement>>;
+
+  public topSliderLeft = 0;
+  public topSliderWidth = 0;
+  public topSliderReady = false;
+  public topSliderAnimated = false;
+  private topSliderRaf = 0;
 
   public readonly moduleGroups: SettingModuleGroup[] = [
     {
@@ -124,6 +129,7 @@ export class SettingComponent implements OnInit, OnDestroy {
     private vaultService: VaultService,
     private noteAuditService: NoteAuditService,
     private activatedRoute: ActivatedRoute,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   get hasTouchIdUi(): boolean {
@@ -188,7 +194,18 @@ export class SettingComponent implements OnInit, OnDestroy {
     );
   }
 
+  ngAfterViewInit() {
+    this.syncTopSlider(false);
+    this.subs.add(
+      this.topTabRefs!.changes.subscribe(() => this.syncTopSlider(false))
+    );
+  }
+
   ngOnDestroy() {
+    if (this.topSliderRaf) {
+      cancelAnimationFrame(this.topSliderRaf);
+      this.topSliderRaf = 0;
+    }
     this.subs.unsubscribe();
   }
 
@@ -198,6 +215,7 @@ export class SettingComponent implements OnInit, OnDestroy {
     }
     this.activeModuleKey = moduleKey;
     this.activeItemKey = this.lastItemByModule[moduleKey];
+    this.syncTopSlider(true);
   }
 
   selectItem(itemKey: SettingItemKey): void {
@@ -211,9 +229,38 @@ export class SettingComponent implements OnInit, OnDestroy {
         this.activeModuleKey = group.key;
         this.activeItemKey = itemKey;
         this.lastItemByModule[group.key] = itemKey;
+        this.syncTopSlider(true);
         return;
       }
     }
+  }
+
+  private syncTopSlider(animate: boolean): void {
+    if (this.topSliderRaf) {
+      cancelAnimationFrame(this.topSliderRaf);
+    }
+    this.topSliderRaf = requestAnimationFrame(() => {
+      this.topSliderRaf = 0;
+      const list = this.topTabRefs?.toArray();
+      if (!list || !list.length) return;
+      const idx = this.moduleGroups.findIndex((m) => m.key === this.activeModuleKey);
+      const target = list[idx >= 0 ? idx : 0]?.nativeElement;
+      if (!target) return;
+      this.topSliderLeft = target.offsetLeft;
+      this.topSliderWidth = target.offsetWidth;
+      this.topSliderReady = this.topSliderWidth > 0;
+      if (animate) {
+        this.topSliderAnimated = true;
+      }
+      this.cdr.markForCheck();
+      if (!animate && this.topSliderReady && !this.topSliderAnimated) {
+        this.topSliderRaf = requestAnimationFrame(() => {
+          this.topSliderRaf = 0;
+          this.topSliderAnimated = true;
+          this.cdr.markForCheck();
+        });
+      }
+    });
   }
 
   async createNoteTags() {

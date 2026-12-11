@@ -101,8 +101,32 @@ export class NoteAssetService {
     return '';
   }
 
+  public normalizeConfigHash(raw: string | null | undefined): string {
+    const s = (raw || '').trim();
+    if (!s || s.startsWith('data:') || s.startsWith('blob:')) {
+      return '';
+    }
+    if (/^https?:\/\//i.test(s)) {
+      try {
+        return new URL(s).pathname.replace(/^\/+/, '').trim();
+      } catch {
+        return '';
+      }
+    }
+    if (/^racoon-asset:\/\//i.test(s)) {
+      try {
+        const path = new URL(s).pathname.replace(/^\/+/, '');
+        const parts = path.split('/');
+        return decodeURIComponent(parts[parts.length - 1] || '').trim();
+      } catch {
+        return '';
+      }
+    }
+    return this.normalizeHash(s);
+  }
+
   public getImageConfigSync(noteId: number | undefined, rawSrc: string): ImageConfigItem | undefined {
-    const hash = this.normalizeHash(rawSrc);
+    const hash = this.normalizeConfigHash(rawSrc);
     if (!hash) return undefined;
     if (noteId !== undefined) {
       const exact = this.configByNoteAndHash.get(`${noteId}:${hash}`);
@@ -144,7 +168,7 @@ export class NoteAssetService {
   }
 
   public updateImageConfigInMemory(noteId: number, hash: string, width: number, height: number): void {
-    const clean = this.normalizeHash(hash);
+    const clean = this.normalizeConfigHash(hash);
     if (!clean) return;
     const key = `${noteId}:${clean}`;
     const existing = this.configByNoteAndHash.get(key) || this.configByHash.get(clean);
@@ -153,6 +177,50 @@ export class NoteAssetService {
       : { noteId, hash: clean, width, height, createDate: Date.now() };
     this.configByNoteAndHash.set(key, next);
     this.configByHash.set(clean, next);
+  }
+
+  /**
+   * Persist resized image dimensions to `image_config` using the cached O(1) index
+   * (zero `db.getAll('image_config')` scans in editor/preview hot paths).
+   */
+  public async saveImageConfig(
+    noteId: number,
+    rawSrc: string,
+    width: number,
+    height: number,
+  ): Promise<string | null> {
+    const clean = this.normalizeConfigHash(rawSrc);
+    if (!clean || !Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+      return null;
+    }
+    await this.ensureImageConfigsLoaded();
+    const key = `${noteId}:${clean}`;
+    const existing = this.configByNoteAndHash.get(key);
+    this.updateImageConfigInMemory(noteId, clean, width, height);
+
+    if (existing?.id !== undefined) {
+      await db.update('image_config', existing.id, { width, height });
+      return clean;
+    }
+
+    const created = await new Promise<ImageConfigItem | null>((resolve) => {
+      db.add(
+        'image_config',
+        {
+          noteId,
+          hash: clean,
+          width,
+          height,
+          createDate: Date.now(),
+        },
+        (saved) => resolve(saved || null),
+      );
+    });
+    if (created) {
+      this.configByNoteAndHash.set(key, created);
+      this.configByHash.set(clean, created);
+    }
+    return clean;
   }
 
   /**

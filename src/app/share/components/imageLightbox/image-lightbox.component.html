@@ -3,11 +3,15 @@
   #lightboxBackdropRef
   class="img-lightbox-backdrop"
   *ngIf="lightboxSrc"
+  [class.is-closing]="isLightboxClosing"
   [style.left.px]="lightboxLeftPx"
   [style.--lb-left.px]="lightboxLeftPx"
   (pointerdown)="$event.stopPropagation()"
   (contextmenu)="onLightboxContextMenu($event)"
 >
+  <!-- 顶部 macOS 窗口标题栏拖拽与双击缩放热区（与全屏阅读器一致） -->
+  <div class="lb-drag-strip" data-tauri-drag-region aria-hidden="true"></div>
+
   <!-- 左侧上一张箭头 -->
   <button
     type="button"
@@ -33,6 +37,7 @@
       class="img-lightbox-img"
       [src]="leavingSlideSrc"
       alt=""
+      crossorigin="anonymous"
       decoding="sync"
       draggable="false"
     />
@@ -53,7 +58,8 @@
         [src]="lightboxDisplaySrc || lightboxSrc"
         [alt]="lightboxAlt"
         (load)="onLightboxImgLoad($event)"
-        decoding="sync"
+        crossorigin="anonymous"
+        decoding="async"
         draggable="false"
       />
 

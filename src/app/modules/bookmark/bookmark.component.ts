@@ -74,6 +74,15 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   }
   set onlyPinned(v: boolean) {
     this.service.onlyPinned = v;
+    this.cachedMasonryKey = '';
+  }
+
+  get hideEmptyCategories(): boolean {
+    return this.service.hideEmptyCategories;
+  }
+  set hideEmptyCategories(v: boolean) {
+    this.service.hideEmptyCategories = v;
+    this.cachedMasonryKey = '';
   }
 
   /** Active floating toolbar dropdown popover */
@@ -238,9 +247,9 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private computeColumnCount(containerWidth: number): number {
     const inner = Math.max(0, containerWidth - 32);
-    const minColWidth = 264;
-    const gap = 6;
-    return Math.max(1, Math.min(6, Math.floor((inner + gap) / (minColWidth + gap))));
+    const minColWidth = 300;
+    const gap = 10;
+    return Math.max(1, Math.min(5, Math.floor((inner + gap) / (minColWidth + gap))));
   }
 
   private estimateCategoryWeight(cat: BookmarkCategory): number {
@@ -250,7 +259,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
     const hasOverflow = !cat.collapsed && !expanded && count > this.collapsedLimit;
     return cat.collapsed
       ? 46
-      : 60 + shown * 44 + (hasOverflow ? 26 : 0) + 6;
+      : 48 + shown * 44 + (hasOverflow ? 26 : 0) + 10;
   }
 
   get masonryColumns(): BookmarkCategory[][] {
@@ -403,7 +412,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get hasActiveFilterOrSort(): boolean {
-    return this.onlyPinned || this.sortMode !== 'manual';
+    return this.onlyPinned || this.hideEmptyCategories || this.sortMode !== 'manual';
   }
 
   openQuickCreateItem(): void {
@@ -475,10 +484,13 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   get visibleCategories(): BookmarkCategory[] {
     const q = this.normalizedQuery;
     return this.scopedCategories.filter(cat => {
+      const items = this.getFilteredItemsForCategory(cat.id);
+      if (this.hideEmptyCategories && !q && !this.onlyPinned && items.length === 0 && this.quickAddCategoryId !== cat.id) {
+        return false;
+      }
       if (!q && !this.onlyPinned) {
         return true;
       }
-      const items = this.getFilteredItemsForCategory(cat.id);
       if (this.onlyPinned) {
         return cat.pinned || items.length > 0;
       }
@@ -654,6 +666,15 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
       this.quickAddCategoryId = null;
       this.service.showToast('已收藏链接，正在补全标题与图标…', 'success');
     }
+  }
+
+  onHeaderAddClick(cat: BookmarkCategory, e: MouseEvent): void {
+    e.stopPropagation();
+    if (cat.collapsed) {
+      this.openCreateItemModal(cat.id);
+      return;
+    }
+    this.startQuickAdd(cat.id);
   }
 
   private getDefaultQuickCategoryId(): string {

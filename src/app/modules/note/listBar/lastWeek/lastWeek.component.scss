@@ -1,3 +1,4 @@
+@use '../../../../share/directives/card-spotlight' as spotlight;
 @import "../../../../../custom-scrollbar";
 
 :host {
@@ -91,51 +92,110 @@
           white-space: nowrap;
           text-overflow: ellipsis;
           position: relative;
+          isolation: isolate;
+          contain: layout style;
           font-size: 12.5px;
-          transition: background-color .14s ease;
+          transition: background .15s ease, box-shadow .15s ease;
 
-          &:before {
-            content: "";
+          @include spotlight.item-spotlight(142px, 176px);
+
+          .active-bar {
             position: absolute;
             left: 5px;
             top: 8px;
+            z-index: 2;
             width: 3px;
             border-radius: 999px;
             height: calc(100% - 16px);
             background: transparent;
+            pointer-events: none;
           }
 
-          &:hover {
-            background: rgba(255, 255, 255, .04);
+          &:hover:not(.active),
+          &[data-lit="hover"]:not(.active) {
+            background: linear-gradient(180deg, rgba(255, 255, 255, .072), rgba(255, 255, 255, .03));
+            box-shadow:
+              inset 0 0 0 1px rgba(255, 255, 255, .055),
+              0 3px 10px rgba(0, 0, 0, .22);
+          }
 
+          /* 逐像素局部文字受光（仅对距离 ≤ 114px 的近光行启用 text-clip） */
+          &[data-text-lit="1"] {
             span.title {
-              color: #DCE4F0;
+              background-image: radial-gradient(
+                108px circle at calc(var(--mx, -999px) - 14px) var(--my, -999px),
+                #FFFFFF 0%,
+                #E8F0FC 26%,
+                #B5C2D6 56%,
+                #939FB2 100%
+              );
+              -webkit-background-clip: text;
+              background-clip: text;
+              -webkit-text-fill-color: transparent;
             }
           }
 
           span {
             &.title {
+              position: relative;
+              z-index: 1;
+              display: inline-block;
+              max-width: 100%;
+              height: 28px;
+              line-height: 28px;
+              vertical-align: top;
+              overflow: hidden;
               color: #939FB2;
               white-space: nowrap;
               text-overflow: ellipsis;
             }
 
             &.count {
+              position: relative;
+              z-index: 1;
               color: #5E6878;
               margin-left: 8px;
             }
           }
 
           &.active {
-            background: rgba(88, 166, 255, .12);
+            background:
+              radial-gradient(92px 100% at 0% 50%, rgba(88, 166, 255, .16) 0%, rgba(88, 166, 255, .045) 54%, transparent 100%),
+              linear-gradient(180deg, rgba(255, 255, 255, .088) 0%, rgba(255, 255, 255, .036) 100%);
+            box-shadow:
+              inset 0 1px 0 rgba(255, 255, 255, .15),
+              inset 0 0 0 1px rgba(255, 255, 255, .09),
+              0 4px 12px rgba(0, 0, 0, .28);
+
+            &::before {
+              background: radial-gradient(
+                150px circle at var(--mx, -999px) var(--my, -999px),
+                rgba(255, 252, 245, .74) 0%,
+                rgba(176, 214, 255, .36) 38%,
+                rgba(120, 176, 245, .10) 68%,
+                transparent 86%
+              );
+            }
 
             span.title {
-              color: #8CC8FF;
+              color: #F4F7FC;
               font-weight: 500;
             }
 
-            &:before {
-              background: #58A6FF;
+            &[data-text-lit="1"] {
+              span.title {
+                background-image: radial-gradient(
+                  108px circle at calc(var(--mx, -999px) - 14px) var(--my, -999px),
+                  #FFFFFF 0%,
+                  #FFFFFF 36%,
+                  #F4F7FC 100%
+                );
+              }
+            }
+
+            .active-bar {
+              background: linear-gradient(180deg, #A5D4FF 0%, #58A6FF 55%, #3B82F6 100%);
+              box-shadow: 0 0 8px rgba(88, 166, 255, .55);
             }
           }
         }

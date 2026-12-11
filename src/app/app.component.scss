@@ -446,7 +446,27 @@
       padding: 4px 8px;
       border-radius: 7px;
       cursor: pointer;
-      transition: background .12s ease, color .12s ease;
+      transition: background .12s ease, color .12s ease, border-color .12s ease;
+
+      &.pp-icon-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+
+        svg {
+          width: 14px;
+          height: 14px;
+          display: block;
+        }
+
+        &.is-spinning svg {
+          animation: ppSpin .85s linear infinite;
+        }
+      }
 
       &:hover:not(:disabled) {
         background: rgba(255, 255, 255, .11);
@@ -468,6 +488,11 @@
           color: #E0F2FE;
         }
       }
+    }
+
+    @keyframes ppSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
     }
 
     .pp-body {

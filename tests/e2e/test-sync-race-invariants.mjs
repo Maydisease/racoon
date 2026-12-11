@@ -158,6 +158,24 @@ check(
   'Ephemeral trailing empty paragraphs must never broadcast ghost awareness cursors to peers, and applyRemoteMarkdown must reset/restore ephemeral tail cleanly without dirtying.'
 );
 
+// 11. Note hash immutability: Differences panel must NEVER overwrite note.hash, and Rust note_store must preserve existing non-empty hash
+{
+  const diffPanel = fs.readFileSync(
+    path.join(ROOT, 'src/app/modules/note/content/diffContentPanel/diffContentPanel.component.ts'),
+    'utf8'
+  );
+  const noteStoreRs = fs.readFileSync(
+    path.join(ROOT, 'src-tauri/src/model/note_store.rs'),
+    'utf8'
+  );
+  check(
+    '11. Note hash immutability guard (diffContentPanel read-only + Rust update_note_core preserves non-empty hash)',
+    !/db\.update\(\s*['"]note['"]/.test(diffPanel) &&
+      /if\s+!existing_hash\.is_empty\(\)\s*\{[\s\S]{0,240}existing_hash\.to_string\(\)/.test(noteStoreRs),
+    'Overwriting an existing note.hash breaks cross-device sync/collab identity and duplicates notes; diffContentPanel must never mutate DB and note_store::update_note_core must treat non-empty hash as immutable.'
+  );
+}
+
 if (failures.length > 0) {
   console.error(`\nFAILED: ${failures.length} sync/race invariant(s) violated!`);
   process.exit(1);

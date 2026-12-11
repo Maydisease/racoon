@@ -5,7 +5,7 @@
 //! Strictly respects Cloudflare free-tier stop-loss limits (HTTP 429 `quota_stop_loss`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -87,6 +87,62 @@ pub struct CloudR2AutoGcStatus {
     pub last_freed_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloudQuotaCalibration {
+    #[serde(default)]
+    pub source: String, // "cloudflare_official" | "worker_local"
+    #[serde(default)]
+    pub calibrated_at: Option<u64>,
+    #[serde(default)]
+    pub day_matched: bool,
+    #[serde(default)]
+    pub month_matched: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloudQuotaActorSource {
+    #[serde(default)]
+    pub task: String,
+    #[serde(default)]
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloudQuotaActorItem {
+    #[serde(default)]
+    pub actor_id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub requests: u64,
+    #[serde(default)]
+    pub sql_queries: u64,
+    #[serde(default)]
+    pub rows_read: u64,
+    #[serde(default)]
+    pub rows_written: u64,
+    #[serde(default)]
+    pub r2_class_a: u64,
+    #[serde(default)]
+    pub r2_class_b: u64,
+    #[serde(default)]
+    pub last_at: u64,
+    #[serde(default)]
+    pub sources: Vec<CloudQuotaActorSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloudQuotaActorBreakdown {
+    #[serde(default)]
+    pub day_utc: String,
+    #[serde(default)]
+    pub registered_count: usize,
+    #[serde(default)]
+    pub items: Vec<CloudQuotaActorItem>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudQuotaSnapshot {
     pub ok: bool,
@@ -102,11 +158,17 @@ pub struct CloudQuotaSnapshot {
     pub r2_snapshots_bytes: u64,
     #[serde(default)]
     pub r2_auto_gc: Option<CloudR2AutoGcStatus>,
+    #[serde(default)]
+    pub calibration: Option<CloudQuotaCalibration>,
+    #[serde(default)]
+    pub analytics_permission_missing: bool,
     pub max_pct: f64,
     pub warn_active: bool,
     pub stop_loss_active: bool,
     pub tripped_metrics: Vec<CloudQuotaTripped>,
     pub metrics: Vec<CloudQuotaMetric>,
+    #[serde(default)]
+    pub actor_breakdown: Option<CloudQuotaActorBreakdown>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -133,6 +195,11 @@ pub struct SyncOptions {
     /// Authoritative local-to-cloud override: skip applying remote pull changes, force-push all
     /// local records to cloud, and remove extraneous remote records absent locally.
     pub force_push_local_authority: bool,
+    /// Authoritative cloud-to-local recovery (for `push_mass_delete` incidents):
+    /// takes an automatic pre-sync local snapshot, pulls full cloud state from rev 0,
+    /// restores mutated local note hashes in-place & cleans exact duplicate orphan shells
+    /// while preserving strictly-newer post-incident local edits and brand-new items.
+    pub force_pull_cloud_authority: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -546,8 +613,106 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
     Ok(super::get_public_status())
 }
 
-/// Fetches live Cloudflare Free-Tier usage & quota progress bars from the Worker.
+const OFFICIAL_CALIBRATION_COOLDOWN: Duration = Duration::from_secs(600);
+
+lazy_static::lazy_static! {
+    static ref LAST_OFFICIAL_CALIBRATION_AT: std::sync::Mutex<Option<Instant>> =
+        std::sync::Mutex::new(None);
+    static ref LAST_ANALYTICS_PERM_MISSING: std::sync::Mutex<bool> =
+        std::sync::Mutex::new(false);
+    static ref BACKFILL_ATTEMPTED_THIS_SESSION: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+}
+
+fn should_run_official_calibration(force: bool) -> bool {
+    if force {
+        return true;
+    }
+    let guard = LAST_OFFICIAL_CALIBRATION_AT
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    match *guard {
+        None => true,
+        Some(ts) => ts.elapsed() >= OFFICIAL_CALIBRATION_COOLDOWN,
+    }
+}
+
+fn mark_official_calibration_done(perm_missing: bool) {
+    if let Ok(mut g) = LAST_OFFICIAL_CALIBRATION_AT.lock() {
+        *g = Some(Instant::now());
+    }
+    if let Ok(mut p) = LAST_ANALYTICS_PERM_MISSING.lock() {
+        *p = perm_missing;
+    }
+}
+
+fn apply_local_official_fallback(
+    snap: &mut CloudQuotaSnapshot,
+    usage: &super::cloudflare::OfficialAccountUsage,
+) {
+    for m in &mut snap.metrics {
+        let off = match m.id.as_str() {
+            "workers_daily_requests" => usage.workers_daily_requests,
+            "d1_daily_rows_written" => usage.d1_daily_rows_written,
+            "d1_daily_rows_read" => usage.d1_daily_rows_read,
+            "d1_storage_bytes" => usage.d1_storage_bytes,
+            "r2_storage_bytes" => usage.r2_storage_bytes,
+            "r2_monthly_class_a" => usage.r2_monthly_class_a,
+            "r2_monthly_class_b" => usage.r2_monthly_class_b,
+            _ => None,
+        };
+        if let Some(v) = off {
+            let merged = m.used.max(v);
+            m.used = merged;
+            if m.limit > 0 {
+                let pct = ((merged as f64 / m.limit as f64) * 10000.0).round() / 100.0;
+                m.pct = pct.min(100.0);
+                m.status = if m.pct >= snap.policy.stop_pct as f64 {
+                    "stopped".to_string()
+                } else if m.pct >= snap.policy.warn_pct as f64 {
+                    "warn".to_string()
+                } else {
+                    "ok".to_string()
+                };
+            }
+        }
+    }
+    let max_pct = snap
+        .metrics
+        .iter()
+        .fold(0.0f64, |acc, m| acc.max(m.pct));
+    snap.max_pct = (max_pct * 100.0).round() / 100.0;
+    snap.tripped_metrics = snap
+        .metrics
+        .iter()
+        .filter(|m| m.pct >= snap.policy.stop_pct as f64)
+        .map(|m| CloudQuotaTripped {
+            id: m.id.clone(),
+            label: m.label.clone(),
+            pct: m.pct,
+        })
+        .collect();
+    snap.warn_active = snap
+        .metrics
+        .iter()
+        .any(|m| m.pct >= snap.policy.warn_pct as f64);
+    snap.stop_loss_active = snap.policy.hard_stop && !snap.tripped_metrics.is_empty();
+    snap.calibration = Some(CloudQuotaCalibration {
+        source: "cloudflare_official".to_string(),
+        calibrated_at: Some(now_unix_ms() as u64),
+        day_matched: true,
+        month_matched: true,
+    });
+}
+
+/// Fetches live Cloudflare Free-Tier usage & quota progress bars from the Worker,
+/// automatically calibrating against Cloudflare's official account-wide GraphQL Analytics
+/// on cooldown (or immediately when `force_calibrate` is true).
 pub async fn fetch_quota() -> Result<CloudQuotaSnapshot, String> {
+    fetch_quota_with_options(false).await
+}
+
+pub async fn fetch_quota_with_options(force_calibrate: bool) -> Result<CloudQuotaSnapshot, String> {
     let mut cfg = load_stored_config();
     if !cfg.enabled {
         return Err("云端模式已关闭".to_string());
@@ -555,7 +720,91 @@ pub async fn fetch_quota() -> Result<CloudQuotaSnapshot, String> {
     let base = endpoint_base(&cfg)?;
     let client = build_sync_client()?;
 
-    let mut req = client.get(format!("{base}/api/quota"));
+    // Attempt official Cloudflare GraphQL account-wide calibration from Desktop (management token
+    // NEVER leaves this Mac; only the 7 pure usage counters are sent to Worker `/api/quota/calibrate`).
+    let mut fallback_official_usage: Option<super::cloudflare::OfficialAccountUsage> = None;
+    let mut perm_missing = *LAST_ANALYTICS_PERM_MISSING
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+
+    if let Some(cf_token) = cfg
+        .saved_cf_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !cfg.account_id.trim().is_empty() && should_run_official_calibration(force_calibrate) {
+            let d1_id_opt = Some(cfg.d1_database_id.as_str()).filter(|s| !s.trim().is_empty());
+            match super::cloudflare::fetch_official_account_usage(
+                cf_token,
+                &cfg.account_id,
+                d1_id_opt,
+            )
+            .await
+            {
+                Ok(usage) => {
+                    perm_missing = false;
+                    mark_official_calibration_done(false);
+                    let mut cal_req = client
+                        .post(format!("{base}/api/quota/calibrate"))
+                        .header(
+                            "X-Racoon-Task",
+                            if force_calibrate {
+                                "desktop:manual_quota_refresh"
+                            } else {
+                                "desktop:settings_quota_open"
+                            },
+                        )
+                        .json(&usage);
+                    if !cfg.sync_auth_proof_hex.is_empty() {
+                        cal_req = cal_req.bearer_auth(&cfg.sync_auth_proof_hex);
+                    } else if !cfg.bootstrap_token.trim().is_empty() {
+                        cal_req = cal_req.header("X-Bootstrap-Token", cfg.bootstrap_token.trim());
+                    }
+                    if let Ok(cal_resp) = cal_req.send().await {
+                        if cal_resp.status().is_success() {
+                            let cal_text = cal_resp.text().await.unwrap_or_default();
+                            if let Ok(mut snap) =
+                                serde_json::from_str::<CloudQuotaSnapshot>(&cal_text)
+                            {
+                                snap.analytics_permission_missing = false;
+                                if cfg.quota_warn_pct != snap.policy.warn_pct
+                                    || cfg.quota_stop_pct != snap.policy.stop_pct
+                                    || cfg.quota_hard_stop != snap.policy.hard_stop
+                                {
+                                    cfg.quota_warn_pct = snap.policy.warn_pct;
+                                    cfg.quota_stop_pct = snap.policy.stop_pct;
+                                    cfg.quota_hard_stop = snap.policy.hard_stop;
+                                    let _ = save_stored_config(&cfg);
+                                }
+                                return Ok(snap);
+                            }
+                        }
+                    }
+                    // Older Worker (not yet redeployed with /api/quota/calibrate): still merge official usage locally
+                    fallback_official_usage = Some(usage);
+                }
+                Err(super::cloudflare::OfficialUsageError::PermissionDenied(_)) => {
+                    perm_missing = true;
+                    mark_official_calibration_done(true);
+                }
+                Err(super::cloudflare::OfficialUsageError::Transport(_)) => {
+                    // Transient network failure: do not lock cooldown, fall through to Worker /api/quota
+                }
+            }
+        }
+    }
+
+    let mut req = client
+        .get(format!("{base}/api/quota"))
+        .header(
+            "X-Racoon-Task",
+            if force_calibrate {
+                "desktop:manual_quota_refresh"
+            } else {
+                "desktop:settings_quota_open"
+            },
+        );
     if !cfg.sync_auth_proof_hex.is_empty() {
         req = req.bearer_auth(&cfg.sync_auth_proof_hex);
     }
@@ -576,8 +825,12 @@ pub async fn fetch_quota() -> Result<CloudQuotaSnapshot, String> {
         return Err(format!("获取免费额度失败: {msg}"));
     }
 
-    let snap: CloudQuotaSnapshot =
+    let mut snap: CloudQuotaSnapshot =
         serde_json::from_str(&text).map_err(|e| format!("解析免费额度数据失败: {e}"))?;
+    if let Some(ref usage) = fallback_official_usage {
+        apply_local_official_fallback(&mut snap, usage);
+    }
+    snap.analytics_permission_missing = perm_missing;
 
     // Keep local mirrored policy in sync with authoritative Worker state
     if cfg.quota_warn_pct != snap.policy.warn_pct
@@ -1209,7 +1462,187 @@ async fn post_cloud_job_status(
 struct StagedPullEntry {
     rec: PullRecord,
     rec_key: String,
+    prev_rev: u64,
     plaintext: Zeroizing<Vec<u8>>,
+}
+
+fn normalize_note_body_for_match(s: &str) -> String {
+    s.replace("\r\n", "\n")
+}
+
+/// Pass A of cloud-to-local recovery (runs BEFORE applying staged cloud records):
+/// Re-attaches locally mutated `note.hash` rows back to their canonical cloud hashes in-place
+/// (preserving `note.id`, `note_image_config`, `note_tags`, `note_visits`, and any strictly-newer
+/// post-incident local edits without creating duplicates).
+fn restore_mutated_note_hashes_for_cloud_recovery_at(
+    db_path: &Path,
+    cloud_live_notes: &HashMap<String, SyncedNotePayload>,
+    local_note_by_hash: &mut HashMap<String, NoteDto>,
+) -> usize {
+    if cloud_live_notes.is_empty() {
+        return 0;
+    }
+
+    let mut orphans: Vec<(String, NoteDto)> = local_note_by_hash
+        .iter()
+        .filter(|(h, _)| !cloud_live_notes.contains_key(*h))
+        .map(|(h, n)| (h.clone(), n.clone()))
+        .collect();
+    if orphans.is_empty() {
+        return 0;
+    }
+    orphans.sort_by_key(|(_, n)| n.id.unwrap_or(i64::MAX));
+
+    let mut cloud_create_counts: HashMap<i64, usize> = HashMap::new();
+    for p in cloud_live_notes.values() {
+        if p.create_date > 0 {
+            *cloud_create_counts.entry(p.create_date).or_insert(0) += 1;
+        }
+    }
+    let mut orphan_create_counts: HashMap<i64, usize> = HashMap::new();
+    for (_, n) in &orphans {
+        let cd = n.create_date.unwrap_or(0);
+        if cd > 0 {
+            *orphan_create_counts.entry(cd).or_insert(0) += 1;
+        }
+    }
+
+    let mut missing_cloud: Vec<(&String, &SyncedNotePayload)> = cloud_live_notes
+        .iter()
+        .filter(|(h, _)| !local_note_by_hash.contains_key(*h))
+        .collect();
+    missing_cloud.sort_by(|a, b| a.0.cmp(b.0));
+
+    let mut consumed_orphan_idx: HashSet<usize> = HashSet::new();
+    let orphan_norm_bodies: Vec<String> = orphans
+        .iter()
+        .map(|(_, n)| normalize_note_body_for_match(&n.content))
+        .collect();
+
+    let mut restored = 0usize;
+    for tier in 1..=4 {
+        for (cloud_hash, cloud_note) in &missing_cloud {
+            if local_note_by_hash.contains_key(*cloud_hash) {
+                continue;
+            }
+            let cloud_body = normalize_note_body_for_match(&cloud_note.content);
+            let cloud_title = cloud_note.title.trim();
+
+            let matched_idx = orphans.iter().enumerate().position(|(idx, (_, orphan))| {
+                if consumed_orphan_idx.contains(&idx) {
+                    return false;
+                }
+                let o_cd = orphan.create_date.unwrap_or(0);
+                let o_title = orphan.title.as_deref().unwrap_or("").trim();
+                let o_del = orphan.is_delete.unwrap_or(false);
+                match tier {
+                    1 => {
+                        cloud_note.create_date > 0
+                            && o_cd == cloud_note.create_date
+                            && o_del == cloud_note.is_delete
+                            && orphan_norm_bodies[idx] == cloud_body
+                    }
+                    2 => {
+                        cloud_note.create_date > 0
+                            && o_cd == cloud_note.create_date
+                            && o_title == cloud_title
+                    }
+                    3 => {
+                        !cloud_body.trim().is_empty()
+                            && o_del == cloud_note.is_delete
+                            && o_title == cloud_title
+                            && orphan_norm_bodies[idx] == cloud_body
+                    }
+                    4 => {
+                        cloud_note.create_date > 0
+                            && o_cd == cloud_note.create_date
+                            && cloud_create_counts.get(&cloud_note.create_date).copied().unwrap_or(0) == 1
+                            && orphan_create_counts.get(&o_cd).copied().unwrap_or(0) == 1
+                    }
+                    _ => false,
+                }
+            });
+
+            if let Some(idx) = matched_idx {
+                let (old_hash, mut orphan) = orphans[idx].clone();
+                if let Some(orphan_id) = orphan.id {
+                    if let Ok(true) = note_store::restore_note_hash_for_cloud_recovery_at(
+                        db_path,
+                        orphan_id,
+                        cloud_hash,
+                    ) {
+                        consumed_orphan_idx.insert(idx);
+                        local_note_by_hash.remove(&old_hash);
+                        orphan.hash = Some((*cloud_hash).clone());
+                        local_note_by_hash.insert((*cloud_hash).clone(), orphan);
+                        restored += 1;
+                    }
+                }
+            }
+        }
+    }
+    restored
+}
+
+/// Pass B of cloud-to-local recovery (runs AFTER staged cloud records are hydrated):
+/// Removes exact byte-for-byte duplicate orphan rows left over from a prior hash-rewrite +
+/// real-time index bounce, migrating any `note_image_config` rows to the canonical cloud-hash note.
+fn dedup_exact_orphan_notes_after_cloud_recovery_at(
+    db_path: &Path,
+    cloud_live_notes: &HashMap<String, SyncedNotePayload>,
+) -> usize {
+    if cloud_live_notes.is_empty() {
+        return 0;
+    }
+    let Ok(all_notes) = note_store::get_all_notes_at(db_path) else {
+        return 0;
+    };
+    let mut canonicals: Vec<(i64, i64, String, String, bool)> = Vec::new();
+    let mut orphans: Vec<&NoteDto> = Vec::new();
+
+    for n in &all_notes {
+        let h = n.hash.as_deref().map(str::trim).unwrap_or("");
+        if !h.is_empty() && cloud_live_notes.contains_key(h) {
+            if let Some(id) = n.id {
+                canonicals.push((
+                    id,
+                    n.create_date.unwrap_or(0),
+                    n.title.as_deref().unwrap_or("").trim().to_string(),
+                    normalize_note_body_for_match(&n.content),
+                    n.is_delete.unwrap_or(false),
+                ));
+            }
+        } else {
+            orphans.push(n);
+        }
+    }
+
+    let mut deduped = 0usize;
+    for orphan in orphans {
+        let Some(orphan_id) = orphan.id else {
+            continue;
+        };
+        let o_cd = orphan.create_date.unwrap_or(0);
+        if o_cd <= 0 {
+            continue;
+        }
+        let o_title = orphan.title.as_deref().unwrap_or("").trim();
+        let o_del = orphan.is_delete.unwrap_or(false);
+        let o_body = normalize_note_body_for_match(&orphan.content);
+
+        if let Some((cid, _, _, _, _)) = canonicals.iter().find(|(cid, cd, title, body, is_del)| {
+            *cid != orphan_id && *cd == o_cd && title == o_title && *is_del == o_del && body == &o_body
+        }) {
+            if let Ok(true) = note_store::merge_duplicate_orphan_note_into_canonical_at(
+                db_path,
+                orphan_id,
+                *cid,
+            ) {
+                deduped += 1;
+            }
+        }
+    }
+    deduped
 }
 
 #[derive(Default)]
@@ -1408,10 +1841,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let client = build_sync_client()?;
 
     // Take an automatic pre-sync safety snapshot whenever user explicitly approves a bypassed
-    // destructive sync or triggers an authoritative local-to-cloud override.
-    if opts.bypass_safety_guard || opts.force_push_local_authority {
+    // destructive sync, triggers local-to-cloud override, or restores local from cloud.
+    if opts.bypass_safety_guard || opts.force_push_local_authority || opts.force_pull_cloud_authority {
         let note = if opts.force_push_local_authority {
             "以本地强制覆盖云端前自动保护快照"
+        } else if opts.force_pull_cloud_authority {
+            "以云端恢复本地前自动保护快照"
         } else {
             "放行高风险同步前自动保护快照"
         };
@@ -1451,7 +1886,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let ev_start = make_ev(
         "running",
         "quota",
-        "检查 Cloudflare 免费额度与止损线…".into(),
+        "准备检查云端增量变更…".into(),
         0,
         0,
         5,
@@ -1459,48 +1894,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         0,
         0,
         0,
-        "确保所有操作处于免费额度安全区间".into(),
+        "边缘止损熔断由云端 Worker 自动实时护航".into(),
     );
     emit_sync_progress(app, &ev_start);
-    post_cloud_job_status(&client, &base, &auth_proof, &ev_start).await;
-    last_cloud_report = Instant::now();
-
-    // Pre-flight quota check: refuse to sync if hard stop-loss is already tripped!
-    let pre_quota = fetch_quota().await.ok();
-    if let Some(ref q) = pre_quota {
-        if q.stop_loss_active {
-            let msg = q
-                .tripped_metrics
-                .first()
-                .map(|m| {
-                    format!(
-                        "已触发免费额度止损熔断（{} 已达 {:.1}% ≥ 止损阈值 {}%），已自动暂停同步以防产生费用",
-                        m.label, m.pct, q.policy.stop_pct
-                    )
-                })
-                .unwrap_or_else(|| "已触发免费额度止损熔断，同步已暂停".to_string());
-            cfg.last_sync_error = Some(msg.clone());
-            let _ = save_stored_config(&cfg);
-            let ev_err = make_ev("error", "error", "已触发额度止损熔断".into(), 0, 0, 100, 0, 0, 0, 0, msg.clone());
-            emit_sync_progress(app, &ev_err);
-            post_cloud_job_status(&client, &base, &auth_proof, &ev_err).await;
-            return Ok(CloudSyncRunReport {
-                ok: false,
-                pulled: 0,
-                pushed: 0,
-                assets_uploaded: 0,
-                assets_downloaded: 0,
-                vault_synced: false,
-                stop_loss_tripped: true,
-                safety_guard_tripped: false,
-                safety_alert: None,
-                latest_rev: cfg.last_sync_rev,
-                message: msg,
-                quota: Some(q.clone()),
-                status: super::get_public_status(),
-            });
-        }
-    }
+    // Avoid wasting 1 Worker request + 1 D1 write on idle no-op sync checks; only report live job
+    // status to cloud once actual pull/push traffic begins!
+    // Pre-flight stop-loss is already enforced atomically on /api/sync/pull & /api/sync/push (HTTP 429).
+    let pre_quota: Option<CloudQuotaSnapshot> = None;
 
     let mut pulled_count = 0usize;
     let mut pushed_count = 0usize;
@@ -1514,6 +1914,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         "pull",
         if opts.force_push_local_authority {
             "正在核对云端记录（以本地为准覆盖模式）…".into()
+        } else if opts.force_pull_cloud_authority {
+            "正在以云端为准全量恢复本地数据…".into()
         } else {
             "正在拉取云端增量变更…".into()
         },
@@ -1526,6 +1928,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         0,
         if opts.force_push_local_authority {
             "跳过云端覆写，准备以本地数据为权威覆盖云端".into()
+        } else if opts.force_pull_cloud_authority {
+            "从云端版本 rev #0 拉取完整记录并智能对齐本地数据".into()
         } else {
             format!("从版本 rev #{} 增量拉取", cfg.last_sync_rev)
         },
@@ -1669,7 +2073,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     } else {
         // Normal delta pull: stage & decrypt everything in memory first, evaluate safety guard,
         // and ONLY mutate local SQLite if the guard passes!
-        let mut cursor = if vault_unlocked && cfg.vault_sync_rev < cfg.last_sync_rev {
+        let mut cursor = if opts.force_pull_cloud_authority {
+            0
+        } else if vault_unlocked && cfg.vault_sync_rev < cfg.last_sync_rev {
             cfg.vault_sync_rev
         } else {
             cfg.last_sync_rev
@@ -1682,6 +2088,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             let pull_resp = client
                 .get(format!("{base}/api/sync/pull?since={cursor}&limit=200"))
                 .bearer_auth(&*auth_proof)
+                .header(
+                    "X-Racoon-Task",
+                    if opts.force_pull_cloud_authority {
+                        "desktop:cloud_recovery_pull"
+                    } else {
+                        "desktop:delta_sync_pull"
+                    },
+                )
                 .send()
                 .await
                 .map_err(|e| format!("拉取云端增量失败: {e}"))?;
@@ -1717,7 +2131,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }
 
             // Detect cloud wipe / rollback before applying anything!
-            if first_page && !opts.bypass_safety_guard {
+            if first_page && !opts.bypass_safety_guard && !opts.force_pull_cloud_authority {
                 if let Some(alert) =
                     evaluate_cloud_reset_guard(&cfg, parsed.latest_rev, local_total_entities)
                 {
@@ -1768,7 +2182,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 let prev_rev = cfg.sync_cursors.get(&rec_key).copied().unwrap_or(0);
                 let is_vault_entity =
                     rec.entity_type == "vault_item" || rec.entity_type == "vault_layout";
-                if rec.rev <= prev_rev
+                if !opts.force_pull_cloud_authority
+                    && rec.rev <= prev_rev
                     && !(is_vault_entity && vault_unlocked && rec.rev > cfg.vault_sync_rev)
                 {
                     continue;
@@ -1913,6 +2328,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 staged.push(StagedPullEntry {
                     rec,
                     rec_key,
+                    prev_rev,
                     plaintext,
                 });
             }
@@ -1924,7 +2340,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         }
 
         // Pull Safety Guard check BEFORE mutating a single local row!
-        if !opts.bypass_safety_guard {
+        if !opts.bypass_safety_guard && !opts.force_pull_cloud_authority {
             if let Some(alert) = evaluate_pull_guard(&cfg, &impact, local_total_entities) {
                 cfg.safety_guard_alert = Some(alert.clone());
                 cfg.auto_sync_paused_kind = Some("safety_guard".into());
@@ -1963,16 +2379,51 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }
         }
 
+        // When recovering local from cloud (`force_pull_cloud_authority`), collect all live cloud
+        // notes and re-attach any locally mutated note hashes in-place BEFORE applying staged records.
+        let mut cloud_live_notes_for_recovery: HashMap<String, SyncedNotePayload> = HashMap::new();
+        if opts.force_pull_cloud_authority {
+            for entry in &staged {
+                if entry.rec.entity_type == "note" {
+                    if entry.rec.deleted {
+                        cloud_live_notes_for_recovery.remove(&entry.rec.entity_id);
+                    } else if let Ok(p) = serde_json::from_slice::<SyncedNotePayload>(&entry.plaintext) {
+                        cloud_live_notes_for_recovery.insert(p.hash.clone(), p);
+                    }
+                }
+            }
+            if let Ok(db_path) = crate::services::app_db::default_db_path() {
+                let restored_hashes = restore_mutated_note_hashes_for_cloud_recovery_at(
+                    &db_path,
+                    &cloud_live_notes_for_recovery,
+                    &mut local_note_by_hash,
+                );
+                if restored_hashes > 0 {
+                    notes_changed = true;
+                    pulled_count += restored_hashes;
+                }
+            }
+        }
+
         // Guard passed -> commit staged pull records with fine-grained 3-way reconciliation
         for entry in staged {
             let rec = entry.rec;
             let rec_key = entry.rec_key;
+            let prev_rev = entry.prev_rev;
+            let remote_unchanged_replay = opts.force_pull_cloud_authority && rec.rev <= prev_rev;
             let plaintext = entry.plaintext;
 
             match rec.entity_type.as_str() {
                 "note" => {
                     let base_fp = cfg.sync_fingerprints.get(&rec_key).map(String::as_str);
                     if rec.deleted {
+                        if remote_unchanged_replay {
+                            // Cloud tombstone already predates last sync: clean up stale sync_fingerprints
+                            // without deleting any locally re-created note.
+                            cfg.sync_fingerprints.remove(&rec_key);
+                            cfg.sync_cursors.insert(rec_key, rec.rev);
+                            continue;
+                        }
                         let live_existing = local_note_by_hash
                             .get(&rec.entity_id)
                             .cloned()
@@ -2142,7 +2593,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                         cfg.sync_fingerprints.insert(rec_key.clone(), fp);
                                     } else {
                                         // Remote is strictly older than local: NEVER overwrite newer local note!
-                                        if local_modified
+                                        if !remote_unchanged_replay
+                                            && local_modified
                                             && !same_content
                                             && !local_is_del
                                             && !p.is_delete
@@ -2164,7 +2616,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     }
                                 }
                             }
-                        } else if !p.is_delete {
+                        } else if !p.is_delete
+                            || (opts.force_pull_cloud_authority && cfg.sync_fingerprints.contains_key(&rec_key))
+                        {
                             let added = note_store::add_note(NoteDto {
                                 id: None,
                                 title: Some(p.title.clone()),
@@ -2176,7 +2630,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 thumb_url: p.thumb_url.clone(),
                                 thumb_hash: p.thumb_hash.clone(),
                                 unread: Some(p.unread),
-                                is_delete: Some(false),
+                                is_delete: Some(p.is_delete),
                                 create_date: Some(p.create_date),
                                 update_date: Some(p.update_date),
                                 last_visit_date: Some(p.last_visit_date),
@@ -2188,6 +2642,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 pulled_count += 1;
                             }
                             cfg.sync_fingerprints.insert(rec_key.clone(), fp);
+                        } else if opts.force_pull_cloud_authority {
+                            cfg.sync_fingerprints.remove(&rec_key);
                         } else {
                             cfg.sync_fingerprints.insert(rec_key.clone(), fp);
                         }
@@ -2358,6 +2814,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                     cfg.sync_cursors.insert(rec_key, rec.rev);
                 }
                 "whiteboard" => {
+                    if remote_unchanged_replay && !rec.deleted && local_wb_by_id.contains_key(&rec.entity_id) {
+                        cfg.sync_cursors.insert(rec_key, rec.rev);
+                        continue;
+                    }
                     let base_fp = cfg.sync_fingerprints.get(&rec_key).map(String::as_str);
                     let local_fp = local_wb_by_id
                         .get(&rec.entity_id)
@@ -2525,6 +2985,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     (None, Some(_)) => true,
                                     _ => false,
                                 };
+                                if remote_unchanged_replay && !rec.deleted && local_fp.is_some() {
+                                    cfg.sync_cursors.insert(rec_key, rec.rev);
+                                    continue;
+                                }
 
                                 if rec.deleted {
                                     let del_secs = if rec.updated_at > 0 {
@@ -2665,6 +3129,20 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }
         }
 
+        // Pass B: after all cloud records are hydrated, clean up any exact byte-for-byte
+        // duplicate orphan note rows left behind by a prior hash-rewrite + index bounce.
+        if opts.force_pull_cloud_authority && !cloud_live_notes_for_recovery.is_empty() {
+            if let Ok(db_path) = crate::services::app_db::default_db_path() {
+                let deduped = dedup_exact_orphan_notes_after_cloud_recovery_at(
+                    &db_path,
+                    &cloud_live_notes_for_recovery,
+                );
+                if deduped > 0 {
+                    notes_changed = true;
+                }
+            }
+        }
+
         cfg.last_sync_rev = highest_rev;
         if vault_unlocked {
             cfg.vault_sync_rev = highest_rev;
@@ -2708,7 +3186,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         "扫描笔记、书签、附件与密码库变更".into(),
     );
     emit_sync_progress(app, &ev_scan);
-    if last_cloud_report.elapsed() >= Duration::from_millis(1200) {
+    if pulled_count > 0 && last_cloud_report.elapsed() >= Duration::from_millis(1200) {
         post_cloud_job_status(&client, &base, &auth_proof, &ev_scan).await;
         last_cloud_report = Instant::now();
     }
@@ -4043,6 +4521,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         "done",
         if opts.force_push_local_authority {
             "已以本地为准完成云端覆盖".into()
+        } else if opts.force_pull_cloud_authority {
+            "已以云端为准安全恢复本地数据".into()
         } else {
             "增量同步已完成".into()
         },
@@ -4056,18 +4536,30 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         summary.clone(),
     );
     emit_sync_progress(app, &ev_done);
-    post_cloud_job_status(&client, &base, &auth_proof, &ev_done).await;
+    let had_traffic = pulled_count + pushed_count + assets_uploaded + assets_downloaded > 0
+        || opts.force_push_local_authority
+        || opts.force_pull_cloud_authority;
+    if had_traffic {
+        post_cloud_job_status(&client, &base, &auth_proof, &ev_done).await;
+    }
 
-    let mut post_quota = fetch_quota().await.ok();
+    // Only refresh quota after actual sync traffic (saves 1 Worker request + D1 reads on every idle startup/no-op check)
+    let mut post_quota = if had_traffic {
+        fetch_quota().await.ok()
+    } else {
+        None
+    };
 
     // One-time best-effort backfill of zero-knowledge R2 hash ref-counting index so Worker Cron auto-GC activates!
-    if cfg.r2_enabled {
+    // Guarded to run at most once per app session so a single locked-vault record can NEVER cause repeated full-DB pulls.
+    if cfg.r2_enabled && !BACKFILL_ATTEMPTED_THIS_SESSION.load(std::sync::atomic::Ordering::Relaxed) {
         let needs_backfill = cfg.asset_refs_backfilled_version < 1
             || post_quota
                 .as_ref()
                 .and_then(|q| q.r2_auto_gc.as_ref())
                 .is_some_and(|g| g.uncovered_count > 0);
         if needs_backfill {
+            BACKFILL_ATTEMPTED_THIS_SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
             if let Ok(complete) =
                 backfill_cloud_asset_refs(&client, &base, &auth_proof, &data_keys, &mut cfg).await
             {
@@ -5373,6 +5865,192 @@ mod safety_guard_tests {
             .expect("must block accidental mass push delete");
         assert_eq!(alert.kind, "push_mass_delete");
         assert_eq!(alert.affected_count, 35);
+    }
+
+    #[test]
+    fn cloud_recovery_restores_mutated_hashes_preserves_edits_and_dedups_orphans() {
+        let dir = std::env::temp_dir().join(format!(
+            "racoon-cloud-recovery-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let db = dir.join("app.db");
+
+        // 1. Identical active note whose hash was mutated locally
+        let n1 = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("正常笔记".into()),
+                content: "正文 1".into(),
+                hash: Some("mutated-1".into()),
+                is_delete: Some(false),
+                create_date: Some(1_700_000_001_000),
+                update_date: Some(1_700_000_001_500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 2. Trash note whose hash was mutated locally
+        let n2 = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("回收站笔记".into()),
+                content: "回收站内容".into(),
+                hash: Some("mutated-2".into()),
+                is_delete: Some(true),
+                create_date: Some(1_700_000_002_000),
+                update_date: Some(1_700_000_002_500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 3. Note whose hash was mutated AND whose content + title were edited locally AFTER last sync
+        let n3 = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("改名后的笔记".into()),
+                content: "10:30 之后用户新写的最新内容".into(),
+                hash: Some("mutated-3".into()),
+                is_delete: Some(false),
+                create_date: Some(1_700_000_003_000),
+                update_date: Some(1_700_000_999_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 4. Duplicate pair left over from an earlier note:_index bounce (canonical H_old + mutated H_new)
+        let n4_canon = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("已重复笔记".into()),
+                content: "重复正文".into(),
+                hash: Some("cloud-uuid-4".into()),
+                is_delete: Some(false),
+                create_date: Some(1_700_000_004_000),
+                update_date: Some(1_700_000_004_500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let _n4_dup = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("已重复笔记".into()),
+                content: "重复正文".into(),
+                hash: Some("mutated-4-dup".into()),
+                is_delete: Some(false),
+                create_date: Some(1_700_000_004_000),
+                update_date: Some(1_700_000_004_500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 5. Genuinely brand-new local note created AFTER last sync (must stay untouched!)
+        let n5_brand_new = note_store::add_note_at(
+            &db,
+            NoteDto {
+                title: Some("全新新建笔记".into()),
+                content: "刚写的新笔记".into(),
+                hash: Some("brand-new-local-5".into()),
+                is_delete: Some(false),
+                create_date: Some(1_700_000_888_000),
+                update_date: Some(1_700_000_888_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let mk_cloud = |hash: &str, title: &str, content: &str, is_delete: bool, cd: i64, ud: i64| {
+            SyncedNotePayload {
+                hash: hash.into(),
+                title: title.into(),
+                content: content.into(),
+                desc: String::new(),
+                thumb_url: None,
+                thumb_hash: None,
+                unread: 0,
+                is_delete,
+                create_date: cd,
+                update_date: ud,
+                last_visit_date: 0,
+                yjs_state_b64: None,
+            }
+        };
+
+        let mut cloud_live = HashMap::new();
+        cloud_live.insert(
+            "cloud-uuid-1".into(),
+            mk_cloud("cloud-uuid-1", "正常笔记", "正文 1", false, 1_700_000_001_000, 1_700_000_001_500),
+        );
+        cloud_live.insert(
+            "cloud-uuid-2".into(),
+            mk_cloud("cloud-uuid-2", "回收站笔记", "回收站内容", true, 1_700_000_002_000, 1_700_000_002_500),
+        );
+        cloud_live.insert(
+            "cloud-uuid-3".into(),
+            mk_cloud("cloud-uuid-3", "旧标题", "旧正文", false, 1_700_000_003_000, 1_700_000_003_500),
+        );
+        cloud_live.insert(
+            "cloud-uuid-4".into(),
+            mk_cloud("cloud-uuid-4", "已重复笔记", "重复正文", false, 1_700_000_004_000, 1_700_000_004_500),
+        );
+
+        let all_before = note_store::get_all_notes_at(&db).unwrap();
+        let mut local_by_hash: HashMap<String, NoteDto> = all_before
+            .into_iter()
+            .filter_map(|n| n.hash.clone().map(|h| (h, n)))
+            .collect();
+
+        // Pass A: restore mutated hashes in-place
+        let restored = restore_mutated_note_hashes_for_cloud_recovery_at(
+            &db,
+            &cloud_live,
+            &mut local_by_hash,
+        );
+        assert_eq!(restored, 3, "must restore n1, n2, n3 in-place");
+        assert_eq!(local_by_hash.get("cloud-uuid-1").and_then(|n| n.id), n1.id);
+        assert_eq!(local_by_hash.get("cloud-uuid-2").and_then(|n| n.id), n2.id);
+        assert_eq!(local_by_hash.get("cloud-uuid-3").and_then(|n| n.id), n3.id);
+        assert_eq!(
+            local_by_hash.get("cloud-uuid-3").map(|n| n.content.as_str()),
+            Some("10:30 之后用户新写的最新内容"),
+            "newer post-incident edit must be preserved on restored row"
+        );
+        assert_eq!(
+            local_by_hash.get("brand-new-local-5").and_then(|n| n.id),
+            n5_brand_new.id,
+            "brand-new local note must stay untouched"
+        );
+
+        // Pass B: remove exact byte-for-byte duplicate orphan (mutated-4-dup) while preserving canonical n4_canon
+        let deduped = dedup_exact_orphan_notes_after_cloud_recovery_at(&db, &cloud_live);
+        assert_eq!(deduped, 1, "must remove exact duplicate mutated-4-dup");
+
+        let all_after = note_store::get_all_notes_at(&db).unwrap();
+        assert_eq!(all_after.len(), 5, "should have 4 cloud notes + 1 brand-new note, ZERO duplicates");
+        let hashes_after: HashSet<String> = all_after
+            .iter()
+            .filter_map(|n| n.hash.clone())
+            .collect();
+        assert!(hashes_after.contains("cloud-uuid-1"));
+        assert!(hashes_after.contains("cloud-uuid-2"));
+        assert!(hashes_after.contains("cloud-uuid-3"));
+        assert!(hashes_after.contains("cloud-uuid-4"));
+        assert!(hashes_after.contains("brand-new-local-5"));
+        assert!(!hashes_after.contains("mutated-4-dup"));
+        assert_eq!(
+            all_after
+                .iter()
+                .find(|n| n.hash.as_deref() == Some("cloud-uuid-4"))
+                .and_then(|n| n.id),
+            n4_canon.id
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

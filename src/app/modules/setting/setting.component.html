@@ -1,6 +1,6 @@
 <div class="set-shell">
-  <!-- 一级导航：顶部模块级 Tabs -->
-  <header class="set-topbar" data-tauri-drag-region>
+  <!-- 一级导航：顶部模块级液态玻璃胶囊 Tabs -->
+  <header class="set-topbar" data-tauri-drag-region cardSpotlightGroup>
     <div class="set-brand" data-tauri-drag-region>
       <span class="brand-ico" aria-hidden="true">
         <svg viewBox="0 0 18 18" fill="none">
@@ -11,11 +11,21 @@
       <span class="brand-text">偏好设置</span>
     </div>
 
-    <nav class="set-top-tabs" aria-label="设置模块分类">
+    <nav class="set-top-tabs" racoonGlass variant="capsule" [borderReach]="180" aria-label="设置模块分类" (mousedown)="$event.stopPropagation()">
+      <span
+        class="set-top-slider"
+        [class.is-ready]="topSliderReady"
+        [class.is-animated]="topSliderAnimated"
+        [style.width.px]="topSliderWidth"
+        [style.transform]="'translate3d(' + topSliderLeft + 'px, 0, 0)'"
+        aria-hidden="true"
+      ></span>
       @for (mod of moduleGroups; track mod.key) {
         <button
+          #topTabRef
           type="button"
-          class="set-top-tab"
+          class="tab set-top-tab"
+          spotlightCard
           [class.active]="mod.key === activeModuleKey"
           (click)="selectModule(mod.key)"
         >
@@ -79,11 +89,17 @@
         <div class="side-group-desc">{{ activeModule.summary }}</div>
       </div>
 
-      <div class="side-nav-list">
+      <div class="side-nav-list" cardSpotlightGroup>
         @for (item of activeModule.items; track item.key) {
           <button
             type="button"
             class="side-nav-item"
+            racoonGlass
+            variant="ghost"
+            [interactive]="true"
+            [active]="item.key === activeItemKey"
+            [indicator]="true"
+            [borderReach]="164"
             [class.active]="item.key === activeItemKey"
             (click)="selectItem(item.key)"
           >
@@ -225,7 +241,9 @@
                 <div class="pc-title">笔记智能标签与向量索引</div>
                 <div class="pc-sub">基于已配置的向量服务，为现有笔记批量生成向量与标签数据。</div>
                 <div class="pc-actions">
-                  <easy-button #createNoteTagsBtnRef (click)="createNoteTags()">生成标签</easy-button>
+                  <button type="button" racoonGlass variant="button" tone="primary" (click)="createNoteTags()">
+                    生成标签
+                  </button>
                 </div>
               </div>
             }

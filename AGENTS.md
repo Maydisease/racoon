@@ -66,6 +66,12 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
 - 文本导入（`services/vault/import_text.rs`、`deepseek.rs`、前端 `vault/import/`）：完全靠提示词让 LLM 适应任意格式文本（不写标签/分隔符正则），输入带行号 `[line, text]`，按约 1.6 KB 切窗口、最多 6 个窗口并发流式请求（SSE，45 秒无数据或总计 240 秒超时；生成中途超时就对半切窗口重试）。防幻觉只做与格式无关的原文子串与词边界校验：密码、TOTP、隐藏字段、用户名必须在对应行附近原样出现且未被截断，已通过的条目立即展示，未通过的只针对该几行单独复核一次，仍不行标"待核对"。进度事件 `VAULT_IMPORT_PROGRESS` 只带已生成字数。
 - reqwest 会走 macOS 系统代理（若开启了本地代理），连 127.0.0.1 的请求也会被代理并返回 502；本地模拟服务器的测试要用 `.no_proxy()` 的客户端。
 
+## 液态玻璃基础视图规范（`<racoon-glass>` / `[racoonGlass]`）
+
+- 统一组件：`src/app/share/components/glassView/glass-view.component.ts`（已由 `ComponentsModule` / `ShareModule` 导出），配套 SCSS 规范：`src/app/share/styles/_liquid-glass.scss` 与 `src/app/share/directives/_card-spotlight.scss`（`@mixin glass-spotlight`）。
+- macOS 26 切面光学玻璃结构（杜绝“顶部白球 + 均匀灰边”塑料感）：内部保持深邃通透（不画大面积白色顶球渐变）；`::before`（`z-index: 4`，常驻 `opacity: 1`，`mask-composite: exclude`）绘制 `1px` 非对称对角菲涅尔光学棱（左上高光 → 中段隐入透明 → 右下内折射二次反光）；`::after`（`z-index: 5`，`mask-composite: exclude`）仅在 `1px` 切面上随光标流动动态镜面反光。**严禁对 `[racoonGlass]` 使用 `isolation: isolate` + `::after { z-index: -1 }`**：WKWebView 对负 `z-index` 伪元素做 `opacity` 过渡时会触发重叠合成层升降，导致文字亚像素抖动（已实测）。
+- 支持 `variant="capsule | orb | card | pill | ghost | button"`（按钮形态另支持 `tone="default | primary | subtle | ghost | danger"` 与 `size="xs | sm | md | lg"`）、`[frosted]`（仅最外层浮层开启 `backdrop-filter`，严禁嵌套）、`[spotlight]`（父级有 `cardSpotlightGroup` 自动邻近溢光，否则自动退化为单元素 rAF 探照灯）、`spotlightTone="normal | subtle"`、`[active]`、`[indicator]`、`[interactive]`。
+
 ## 笔记侧栏的 AI 清理卡片（流光动效）
 
 - 位置：`src/app/modules/note/listBar/` 模板底部的 `.audit-dock`，样式在同目录 SCSS 的末尾。层次从下到上：`.ad-halo`（边框外的模糊光晕）、`.ad-ring`（1px 流光描边，`:before` 是两束绕行的光，`:after` 是整圈色环）、`.ad-surface`（不透明底，里面是 `.ad-sheen` 扫光和内容）。

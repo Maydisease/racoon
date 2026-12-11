@@ -136,6 +136,14 @@
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               }
             </button>
+            <button type="button" class="bm-pop-item" [class.is-selected]="hideEmptyCategories" (click)="hideEmptyCategories = !hideEmptyCategories; closeDropdown()">
+              <span class="bm-pop-item-main">
+                <span>隐藏空分类</span>
+              </span>
+              @if (hideEmptyCategories) {
+                <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+            </button>
 
             <div class="bm-pop-divider"></div>
             <div class="bm-pop-section-label">排序</div>
@@ -316,8 +324,9 @@
                     <button
                       type="button"
                       class="bm-icon-btn"
-                      title="新建链接"
-                      (click)="$event.stopPropagation(); openCreateItemModal(cat.id)"
+                      [popHover]="'快速添加链接'"
+                      aria-label="快速添加链接"
+                      (click)="onHeaderAddClick(cat, $event)"
                     >
                       <svg viewBox="0 0 14 14" fill="none">
                         <path d="M7 2.8v8.4M2.8 7h8.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -326,7 +335,8 @@
                     <button
                       type="button"
                       class="bm-icon-btn"
-                      title="编辑分类"
+                      [popHover]="'编辑分类'"
+                      aria-label="编辑分类"
                       (click)="$event.stopPropagation(); openEditCategoryModal(cat)"
                     >
                       <svg viewBox="0 0 14 14" fill="none">
@@ -470,45 +480,47 @@
                     }
                   </div>
 
-                  <!-- 极简底部快速添加 -->
-                  <footer class="bm-card-foot">
-                    @if (quickAddCategoryId === cat.id) {
-                      <div class="bm-quick-input-wrap">
-                        <input
-                          [id]="'bm-quick-input-' + cat.id"
-                          type="text"
-                          class="bm-quick-input"
-                          placeholder="粘贴网址，回车添加…"
-                          [(ngModel)]="quickAddUrl"
-                          [disabled]="quickAddSubmitting"
-                          (blur)="onQuickAddBlur()"
-                          (keydown.enter)="submitQuickAdd(cat.id)"
-                          (keydown.escape)="cancelQuickAdd()"
-                        />
-                        @if (quickAddUrl.trim()) {
-                          <button
-                            type="button"
-                            class="bm-quick-enter"
-                            title="回车添加"
+                  <!-- 仅在触发快速添加或空分类展开态时显示底部输入，避免每张卡片重复堆砌"+ 添加链接" -->
+                  @if (quickAddCategoryId === cat.id || getFilteredItemsForCategory(cat.id).length === 0) {
+                    <footer class="bm-card-foot">
+                      @if (quickAddCategoryId === cat.id) {
+                        <div class="bm-quick-input-wrap">
+                          <input
+                            [id]="'bm-quick-input-' + cat.id"
+                            type="text"
+                            class="bm-quick-input"
+                            placeholder="粘贴网址，回车添加…"
+                            [(ngModel)]="quickAddUrl"
                             [disabled]="quickAddSubmitting"
-                            (mousedown)="$event.preventDefault()"
-                            (click)="submitQuickAdd(cat.id)"
-                          >
-                            <svg viewBox="0 0 14 14" fill="none">
-                              <path d="M11 3.5v3.2a1.5 1.5 0 0 1-1.5 1.5H3.5m0 0 2.4-2.4M3.5 8.2l2.4 2.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                          </button>
-                        }
-                      </div>
-                    } @else {
-                      <button type="button" class="bm-quick-trigger" (click)="startQuickAdd(cat.id)">
-                        <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                          <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-                        </svg>
-                        <span>添加链接</span>
-                      </button>
-                    }
-                  </footer>
+                            (blur)="onQuickAddBlur()"
+                            (keydown.enter)="submitQuickAdd(cat.id)"
+                            (keydown.escape)="cancelQuickAdd()"
+                          />
+                          @if (quickAddUrl.trim()) {
+                            <button
+                              type="button"
+                              class="bm-quick-enter"
+                              title="回车添加"
+                              [disabled]="quickAddSubmitting"
+                              (mousedown)="$event.preventDefault()"
+                              (click)="submitQuickAdd(cat.id)"
+                            >
+                              <svg viewBox="0 0 14 14" fill="none">
+                                <path d="M11 3.5v3.2a1.5 1.5 0 0 1-1.5 1.5H3.5m0 0 2.4-2.4M3.5 8.2l2.4 2.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                              </svg>
+                            </button>
+                          }
+                        </div>
+                      } @else {
+                        <button type="button" class="bm-quick-trigger" (click)="startQuickAdd(cat.id)">
+                          <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                            <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+                          </svg>
+                          <span>添加链接</span>
+                        </button>
+                      }
+                    </footer>
+                  }
                 }
                 </section>
               }

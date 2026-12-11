@@ -335,6 +335,7 @@ async fn connect_ws_once(
         .header("Sec-WebSocket-Version", "13")
         .header("Sec-WebSocket-Key", &sec_key)
         .header("X-Racoon-Client-Kind", "desktop")
+        .header("X-Racoon-Task", "desktop:collab_ws")
         .send()
         .await
         .map_err(|e| (false, format!("连接协同房间失败: {e}")))?;

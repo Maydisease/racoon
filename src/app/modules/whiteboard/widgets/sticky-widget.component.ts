@@ -28,12 +28,12 @@ const STICKY_PREVIEW_CHUNK = 9000;
   template: `
     <div
       class="wb-sticky"
+      [class.is-light]="palette.appearance === 'light'"
       [class.has-attachments]="attachments.length > 0 || voiceClips.length > 0"
       [style.background]="palette.bg"
       [style.border-color]="palette.border"
       [style.color]="palette.text"
     >
-      <div class="sticky-fold" [style.background]="palette.fold"></div>
       <div class="sticky-content-area" [style.justify-content]="verticalAlignCss">
         <div
           *ngIf="editing; else viewTpl"
@@ -80,6 +80,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
         <wb-voice-clip-strip
           [clips]="voiceClips"
           [removable]="selected || editing"
+          [lightSurface]="palette.appearance === 'light'"
           (removeClip)="onRemoveVoiceClip($event)"
         ></wb-voice-clip-strip>
       </div>
@@ -150,16 +151,26 @@ const STICKY_PREVIEW_CHUNK = 9000;
         height: 100%;
         padding: 0;
         box-sizing: border-box;
-        border-radius: 12px;
+        border-radius: 10px;
         border: 1px solid;
         box-shadow:
-          0 12px 28px rgba(0, 0, 0, .32),
-          0 2px 6px rgba(0, 0, 0, .2),
-          inset 0 1px 0 rgba(255, 255, 255, .1);
+          0 10px 26px rgba(0, 0, 0, .34),
+          0 2px 6px rgba(0, 0, 0, .18),
+          inset 0 1px 0 rgba(255, 255, 255, .09);
         overflow: hidden;
-        contain: layout style;
+        contain: strict;
         display: flex;
         flex-direction: column;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wb-sticky.is-light {
+        box-shadow:
+          0 10px 26px rgba(0, 0, 0, .32),
+          0 2px 6px rgba(0, 0, 0, .16),
+          inset 0 1px 0 rgba(255, 255, 255, .72);
+      }
+      :host-context(.wb-node.is-resizing) .wb-sticky {
+        box-shadow: none;
       }
       .sticky-content-area {
         flex: 1;
@@ -167,15 +178,6 @@ const STICKY_PREVIEW_CHUNK = 9000;
         width: 100%;
         display: flex;
         flex-direction: column;
-      }
-      .sticky-fold {
-        position: absolute;
-        right: 0;
-        bottom: 0;
-        width: 18px;
-        height: 18px;
-        border-top-left-radius: 7px;
-        pointer-events: none;
       }
       .sticky-edit-wrap {
         display: grid;
@@ -187,15 +189,21 @@ const STICKY_PREVIEW_CHUNK = 9000;
       .sticky-editor {
         width: 100%;
         margin: 0;
-        padding: 16px 16px 18px;
+        padding: 16px 18px;
         border: none;
         box-sizing: border-box;
         background: transparent;
         color: inherit;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+        font-weight: 450;
+        letter-spacing: -0.005em;
         line-height: 1.55;
         white-space: pre-wrap;
         word-break: break-word;
+      }
+      .sticky-editor::placeholder {
+        color: currentColor;
+        opacity: .4;
       }
       .wb-sticky.has-attachments .sticky-text,
       .wb-sticky.has-attachments .sticky-mirror,
@@ -244,12 +252,20 @@ const STICKY_PREVIEW_CHUNK = 9000;
         border: 1.5px solid transparent;
         background-clip: padding-box;
       }
+      .wb-sticky.is-light .sticky-text::-webkit-scrollbar-thumb,
+      .wb-sticky.is-light .sticky-editor::-webkit-scrollbar-thumb {
+        background: rgba(15, 23, 42, 0.16);
+      }
+      .wb-sticky.is-light .sticky-text::-webkit-scrollbar-thumb:hover,
+      .wb-sticky.is-light .sticky-editor::-webkit-scrollbar-thumb:hover {
+        background: rgba(15, 23, 42, 0.3);
+      }
       .sticky-text.empty {
-        opacity: .42;
+        opacity: .4;
       }
       .sticky-voice-wrap {
         flex-shrink: 0;
-        margin: 0 18px 8px 12px;
+        margin: 0 14px 10px;
       }
       .sticky-attach-strip {
         flex-shrink: 0;
@@ -262,6 +278,9 @@ const STICKY_PREVIEW_CHUNK = 9000;
         overflow-x: auto;
         overflow-y: hidden;
       }
+      .wb-sticky.is-light .sticky-attach-strip {
+        border-top-color: rgba(15, 23, 42, 0.1);
+      }
       .sticky-attach-strip::-webkit-scrollbar {
         height: 5px;
       }
@@ -271,6 +290,9 @@ const STICKY_PREVIEW_CHUNK = 9000;
       .sticky-attach-strip::-webkit-scrollbar-thumb {
         border-radius: 999px;
         background: rgba(255, 255, 255, 0.24);
+      }
+      .wb-sticky.is-light .sticky-attach-strip::-webkit-scrollbar-thumb {
+        background: rgba(15, 23, 42, 0.18);
       }
       .sticky-thumb {
         position: relative;
@@ -283,8 +305,16 @@ const STICKY_PREVIEW_CHUNK = 9000;
         border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
       }
+      .wb-sticky.is-light .sticky-thumb {
+        background: rgba(15, 23, 42, 0.06);
+        border-color: rgba(15, 23, 42, 0.12);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+      }
       .sticky-thumb:hover {
         border-color: rgba(255, 255, 255, 0.42);
+      }
+      .wb-sticky.is-light .sticky-thumb:hover {
+        border-color: rgba(15, 23, 42, 0.3);
       }
       .sticky-thumb:hover .sticky-thumb-zoom,
       .sticky-thumb:hover .sticky-thumb-del {

@@ -26,6 +26,8 @@ export interface RacoonImageHandlers {
   resolveImage?: RacoonImageResolver;
   onImageClick?: (src: string, alt: string, imgEl: HTMLImageElement) => void;
   zoomTrigger?: 'image' | 'button';
+  enableResize?: boolean;
+  onImageResizeStart?: (src: string, imgEl: HTMLImageElement, wrapEl: HTMLElement) => void;
   onImageSelect?: (pos: number, imgEl: HTMLImageElement, wrapEl: HTMLElement) => void;
 }
 

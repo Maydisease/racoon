@@ -1118,7 +1118,20 @@ fn update_note_core(
         let title = patch.title.or(existing.title).unwrap_or_default();
         let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
         let desc = patch.desc.or(existing.desc).unwrap_or_default();
-        let hash = patch.hash.or(existing.hash).unwrap_or_default();
+        let existing_hash = existing.hash.as_deref().unwrap_or("").trim();
+        let hash = if !existing_hash.is_empty() {
+            // `note.hash` is the immutable cross-device sync / collab / tags primary key:
+            // NEVER allow an update patch to overwrite or clear a non-empty hash!
+            existing_hash.to_string()
+        } else {
+            patch
+                .hash
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("")
+                .to_string()
+        };
         let thumb_url = patch.thumb_url.or(existing.thumb_url).unwrap_or_default();
         let thumb_hash = patch.thumb_hash.or(existing.thumb_hash).unwrap_or_default();
         let unread = patch.unread.or(existing.unread).unwrap_or(0);
@@ -1199,7 +1212,18 @@ fn update_note_core(
     let content_length = Some(content.len());
     let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
     let raw_desc = patch.desc.or(existing.desc).unwrap_or_default();
-    let hash = patch.hash.or(existing.hash).unwrap_or_default();
+    let existing_hash = existing.hash.as_deref().unwrap_or("").trim();
+    let hash = if !existing_hash.is_empty() {
+        existing_hash.to_string()
+    } else {
+        patch
+            .hash
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("")
+            .to_string()
+    };
     let thumb_url = patch.thumb_url.or(existing.thumb_url).unwrap_or_default();
     let raw_thumb_hash = if let Some(ref explicit) = patch.thumb_hash {
         let trimmed = explicit.trim();
@@ -1314,6 +1338,82 @@ pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, Strin
     Ok(true)
 }
 
+/// Internal-only cloud recovery helper: restores a local note's `hash` back to its canonical
+/// cloud hash when a legacy bug mutated `note.hash` in-place. Refuses to collide with an
+/// already-existing canonical row so `idx_note_hash_unique` is always preserved.
+pub fn restore_note_hash_for_cloud_recovery_at(
+    db_path: &Path,
+    id: i64,
+    canonical_hash: &str,
+) -> Result<bool, String> {
+    let clean = canonical_hash.trim();
+    if clean.is_empty() {
+        return Ok(false);
+    }
+    let mut conn = open_store(db_path)?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("开启笔记 hash 恢复事务失败: {}", e))?;
+
+    let conflict_id: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM note WHERE hash = ?1 LIMIT 1",
+            params![clean],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("检查目标 hash 冲突失败: {}", e))?;
+    if let Some(existing_id) = conflict_id {
+        if existing_id != id {
+            return Ok(false);
+        }
+        return Ok(true);
+    }
+
+    let changed = tx
+        .execute("UPDATE note SET hash = ?1 WHERE id = ?2", params![clean, id])
+        .map_err(|e| format!("恢复笔记 hash 失败: {}", e))?;
+    tx.commit()
+        .map_err(|e| format!("提交笔记 hash 恢复事务失败: {}", e))?;
+
+    if changed > 0 {
+        invalidate_search_cache(db_path);
+    }
+    Ok(changed > 0)
+}
+
+/// Internal-only cloud recovery helper: migrates `note_image_config` references from an
+/// exact byte-for-byte duplicate orphan note into its canonical cloud-hash sibling and deletes
+/// the duplicate orphan row.
+pub fn merge_duplicate_orphan_note_into_canonical_at(
+    db_path: &Path,
+    orphan_id: i64,
+    canonical_id: i64,
+) -> Result<bool, String> {
+    if orphan_id == canonical_id {
+        return Ok(false);
+    }
+    let mut conn = open_store(db_path)?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("开启去重合并事务失败: {}", e))?;
+
+    let _ = tx.execute(
+        "UPDATE note_image_config SET note_id = ?1 WHERE note_id = ?2",
+        params![canonical_id, orphan_id],
+    );
+    let deleted = tx
+        .execute("DELETE FROM note WHERE id = ?1", params![orphan_id])
+        .map_err(|e| format!("清理重复副本失败: {}", e))?;
+    tx.commit()
+        .map_err(|e| format!("提交去重合并事务失败: {}", e))?;
+
+    if deleted > 0 {
+        remove_search_cache_note(db_path, orphan_id);
+    }
+    Ok(deleted > 0)
+}
+
 // ==================== Files CRUD (metadata in SQLite + binary in note_assets/) ====================
 
 pub fn get_all_file_summaries_at(db_path: &Path) -> Result<Vec<NoteFileDto>, String> {
@@ -1388,6 +1488,11 @@ lazy_static! {
     /// Capped at 256 entries (~1–2 MB total) and immediately wiped on app lock via `clear_asset_caches()`.
     static ref THUMB_RAM_CACHE: RwLock<HashMap<String, (Vec<u8>, String)>> =
         RwLock::new(HashMap::new());
+    /// Bounded RAM LRU cache for decrypted full note assets served via `racoon-asset://localhost/note/<hash>`.
+    /// Eliminates repeat disk reads & XChaCha20-Poly1305 decryption on the Cocoa main thread when opening
+    /// lightbox, switching back to recent notes, or running Vision OCR. Wiped immediately on app lock.
+    static ref NOTE_ASSET_RAM_CACHE: std::sync::Mutex<NoteAssetRamLru> =
+        std::sync::Mutex::new(NoteAssetRamLru::default());
     /// Deduplicates background thumbnail generation so concurrent requests never decode the same image twice.
     static ref THUMB_IN_FLIGHT: std::sync::Mutex<HashSet<String>> =
         std::sync::Mutex::new(HashSet::new());
@@ -1395,6 +1500,59 @@ lazy_static! {
 
 const THUMB_RAM_CACHE_MAX: usize = 256;
 const THUMB_MAX_DIM: u32 = 160;
+const NOTE_ASSET_RAM_MAX_ENTRIES: usize = 12;
+const NOTE_ASSET_RAM_MAX_BYTES: usize = 48 * 1024 * 1024;
+const NOTE_ASSET_RAM_MAX_SINGLE_BYTES: usize = 24 * 1024 * 1024;
+
+#[derive(Default)]
+struct NoteAssetRamLru {
+    entries: HashMap<String, (Vec<u8>, String)>,
+    order: std::collections::VecDeque<String>,
+    total_bytes: usize,
+}
+
+impl NoteAssetRamLru {
+    fn get(&mut self, hash: &str) -> Option<(Vec<u8>, String)> {
+        let hit = self.entries.get(hash).cloned()?;
+        if let Some(pos) = self.order.iter().position(|k| k == hash) {
+            self.order.remove(pos);
+        }
+        self.order.push_back(hash.to_string());
+        Some(hit)
+    }
+
+    fn put(&mut self, hash: &str, bytes: Vec<u8>, mime: String) {
+        let len = bytes.len();
+        if len == 0 || len > NOTE_ASSET_RAM_MAX_SINGLE_BYTES {
+            return;
+        }
+        if let Some((old, _)) = self.entries.remove(hash) {
+            self.total_bytes = self.total_bytes.saturating_sub(old.len());
+            if let Some(pos) = self.order.iter().position(|k| k == hash) {
+                self.order.remove(pos);
+            }
+        }
+        while (self.entries.len() >= NOTE_ASSET_RAM_MAX_ENTRIES
+            || self.total_bytes.saturating_add(len) > NOTE_ASSET_RAM_MAX_BYTES)
+            && !self.order.is_empty()
+        {
+            if let Some(oldest) = self.order.pop_front() {
+                if let Some((evicted, _)) = self.entries.remove(&oldest) {
+                    self.total_bytes = self.total_bytes.saturating_sub(evicted.len());
+                }
+            }
+        }
+        self.total_bytes = self.total_bytes.saturating_add(len);
+        self.order.push_back(hash.to_string());
+        self.entries.insert(hash.to_string(), (bytes, mime));
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+        self.total_bytes = 0;
+    }
+}
 
 pub fn clear_asset_caches() {
     if let Ok(mut guard) = SCHEMA_VERIFIED_PATHS.write() {
@@ -1406,8 +1564,21 @@ pub fn clear_asset_caches() {
     if let Ok(mut guard) = THUMB_RAM_CACHE.write() {
         guard.clear();
     }
+    if let Ok(mut guard) = NOTE_ASSET_RAM_CACHE.lock() {
+        guard.clear();
+    }
     if let Ok(mut inflight) = THUMB_IN_FLIGHT.lock() {
         inflight.clear();
+    }
+}
+
+fn get_note_asset_ram_cache(hash: &str) -> Option<(Vec<u8>, String)> {
+    NOTE_ASSET_RAM_CACHE.lock().ok()?.get(hash)
+}
+
+fn put_note_asset_ram_cache(hash: &str, bytes: Vec<u8>, mime: String) {
+    if let Ok(mut guard) = NOTE_ASSET_RAM_CACHE.lock() {
+        guard.put(hash, bytes, mime);
     }
 }
 
@@ -1460,10 +1631,14 @@ pub fn read_file_bytes_by_hash_at(
         .unwrap_or(false);
 
     if is_default_db {
+        if let Some(hit) = get_note_asset_ram_cache(hash) {
+            return Ok(Some(hit));
+        }
         if let Ok(guard) = FILE_META_CACHE.read() {
             if let Some((asset_file, mime)) = guard.get(hash) {
                 if !asset_file.trim().is_empty() {
                     if let Ok(bytes) = app_db::read_asset_bytes(assets_dir, asset_file) {
+                        put_note_asset_ram_cache(hash, bytes.clone(), mime.clone());
                         return Ok(Some((bytes, mime.clone())));
                     }
                 }
@@ -1501,6 +1676,9 @@ pub fn read_file_bytes_by_hash_at(
         }
     }
     let bytes = app_db::read_asset_bytes(assets_dir, &asset_file)?;
+    if is_default_db {
+        put_note_asset_ram_cache(hash, bytes.clone(), mime.clone());
+    }
     Ok(Some((bytes, mime)))
 }
 
@@ -1768,6 +1946,7 @@ pub fn add_file_at(
             if let Ok(mut guard) = FILE_META_CACHE.write() {
                 guard.insert(payload.hash.clone(), (asset_name, mime.clone()));
             }
+            put_note_asset_ram_cache(&payload.hash, bytes, mime);
         }
     }
 
@@ -2940,6 +3119,21 @@ pub fn delete_note(id: i64, hard: bool) -> Result<bool, String> {
     delete_note_at(&app_db::default_db_path()?, id, hard)
 }
 
+pub fn restore_note_hash_for_cloud_recovery(id: i64, canonical_hash: &str) -> Result<bool, String> {
+    restore_note_hash_for_cloud_recovery_at(&app_db::default_db_path()?, id, canonical_hash)
+}
+
+pub fn merge_duplicate_orphan_note_into_canonical(
+    orphan_id: i64,
+    canonical_id: i64,
+) -> Result<bool, String> {
+    merge_duplicate_orphan_note_into_canonical_at(
+        &app_db::default_db_path()?,
+        orphan_id,
+        canonical_id,
+    )
+}
+
 pub fn get_all_file_summaries() -> Result<Vec<NoteFileDto>, String> {
     get_all_file_summaries_at(&app_db::default_db_path()?)
 }
@@ -3744,6 +3938,108 @@ mod tests {
         assert!(snippet.ends_with("_TAIL_MARKER"), "audit snippet must keep tail");
         assert_eq!(huge_row.content_length, Some(huge_body.chars().count()));
         assert!(huge_row.yjs_state_b64.is_none(), "audit inputs must not include yjs_state_b64");
+
+        invalidate_search_cache(&db);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_note_preserves_existing_non_empty_hash() {
+        let dir = std::env::temp_dir().join(format!(
+            "racoon-note-immutable-hash-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let db = dir.join("app.db");
+
+        // 1. Existing non-empty hash MUST survive both metadata-only and body update attempts
+        let original_hash = "3b968276-6778-4fa0-b396-aafc1f843586";
+        let created = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("原始笔记".into()),
+                content: "正文 A".into(),
+                hash: Some(original_hash.into()),
+                create_date: Some(1000),
+                update_date: Some(1000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let id = created.id.unwrap();
+
+        // Metadata-only patch trying to replace hash with a short random hash
+        let after_meta_replace = update_note_at(
+            &db,
+            id,
+            NotePatchDto {
+                hash: Some("deadbeef".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(after_meta_replace.hash.as_deref(), Some(original_hash));
+
+        // Metadata-only patch trying to clear hash to empty string
+        let after_meta_clear = update_note_at(
+            &db,
+            id,
+            NotePatchDto {
+                hash: Some("".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(after_meta_clear.hash.as_deref(), Some(original_hash));
+
+        // Body update patch trying to overwrite hash
+        let after_body = update_note_at(
+            &db,
+            id,
+            NotePatchDto {
+                content: Some("正文 B".into()),
+                hash: Some("12345678".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(after_body.hash.as_deref(), Some(original_hash));
+        assert_eq!(after_body.content, "正文 B");
+
+        // 2. Truly empty hash CAN still be backfilled once, then becomes immutable
+        let empty_note = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("旧无hash笔记".into()),
+                content: "旧正文".into(),
+                hash: Some("".into()),
+                create_date: Some(1000),
+                update_date: Some(1000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let empty_id = empty_note.id.unwrap();
+        let backfilled = update_note_at(
+            &db,
+            empty_id,
+            NotePatchDto {
+                hash: Some("first-stable-uuid".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(backfilled.hash.as_deref(), Some("first-stable-uuid"));
+        let locked = update_note_at(
+            &db,
+            empty_id,
+            NotePatchDto {
+                hash: Some("second-should-be-ignored".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(locked.hash.as_deref(), Some("first-stable-uuid"));
 
         invalidate_search_cache(&db);
         let _ = fs::remove_dir_all(&dir);

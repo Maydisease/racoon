@@ -2,6 +2,7 @@ import {Injectable} from '@angular/core';
 import {invoke} from '@tauri-apps/api/tauri';
 import {
   FlowchartMigrationReport,
+  PdfDocumentMeta,
   QuickStickyNodeData,
   QuickStickyNodeSummary,
   QuickStickyShortcutConfig,
@@ -231,6 +232,75 @@ export class WhiteboardApi {
       path,
       reveal_in_finder: revealInFinder,
     });
+  }
+
+  quicklookAsset(assetId: string, name?: string): Promise<void> {
+    return invoke<void>('whiteboard_quicklook_asset', {
+      asset_id: assetId,
+      name: name ?? null,
+    });
+  }
+
+  openAsset(assetId: string, name?: string, revealInFinder = false): Promise<void> {
+    return invoke<void>('whiteboard_open_asset', {
+      asset_id: assetId,
+      name: name ?? null,
+      reveal_in_finder: revealInFinder,
+    });
+  }
+
+  inspectPdf(assetId?: string, path?: string): Promise<PdfDocumentMeta> {
+    return invoke<PdfDocumentMeta>('whiteboard_pdf_inspect', {
+      asset_id: assetId?.trim() || null,
+      path: path?.trim() || null,
+    });
+  }
+
+  prefetchPdfPages(
+    assetId: string | undefined,
+    path: string | undefined,
+    pages: number[],
+    width: number,
+  ): Promise<number> {
+    return invoke<number>('whiteboard_pdf_prefetch', {
+      asset_id: assetId?.trim() || null,
+      path: path?.trim() || null,
+      pages,
+      width: Math.round(width),
+    });
+  }
+
+  renderPdfPage(
+    assetId: string | undefined,
+    path: string | undefined,
+    page: number,
+    width: number,
+  ): Promise<WhiteboardAssetData> {
+    return invoke<WhiteboardAssetData>('whiteboard_pdf_render_page', {
+      asset_id: assetId?.trim() || null,
+      path: path?.trim() || null,
+      page: Math.max(1, Math.round(page)),
+      width: Math.max(120, Math.min(2600, Math.round(width))),
+    });
+  }
+
+  buildPdfPageUrl(
+    assetId: string | undefined,
+    path: string | undefined,
+    page: number,
+    width: number,
+  ): string {
+    const safePage = Math.max(1, Math.round(page));
+    const safeWidth = Math.max(120, Math.min(2600, Math.round(width)));
+    const aid = (assetId || '').trim();
+    if (aid) {
+      return `racoon-asset://localhost/wb-pdf/${encodeURIComponent(aid)}/${safePage}?w=${safeWidth}`;
+    }
+    const p = (path || '').trim();
+    if (p) {
+      return `racoon-asset://localhost/wb-pdf/__local__/${safePage}?w=${safeWidth}&path=${encodeURIComponent(p)}`;
+    }
+    return '';
   }
 
   importLocalImage(path: string): Promise<WhiteboardAssetMeta> {

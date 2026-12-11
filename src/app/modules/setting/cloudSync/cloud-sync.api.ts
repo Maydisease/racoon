@@ -245,6 +245,7 @@ export interface CloudPreflightReport {
   r2_ready: boolean;
   r2_not_enabled: boolean;
   custom_domain_ready: boolean;
+  analytics_ready?: boolean;
   can_deploy: boolean;
   checks: PreflightCheckItem[];
   existing: ExistingDeploymentInfo;
@@ -333,6 +334,38 @@ export interface CloudR2AutoGcStatus {
   last_freed_bytes: number;
 }
 
+export interface CloudQuotaCalibration {
+  source: 'cloudflare_official' | 'worker_local' | string;
+  calibrated_at: number | null;
+  day_matched: boolean;
+  month_matched: boolean;
+}
+
+export interface CloudQuotaActorSource {
+  task: string;
+  count: number;
+}
+
+export interface CloudQuotaActorItem {
+  actor_id: string;
+  label: string;
+  group: string;
+  requests: number;
+  sql_queries: number;
+  rows_read: number;
+  rows_written: number;
+  r2_class_a: number;
+  r2_class_b: number;
+  last_at: number;
+  sources: CloudQuotaActorSource[];
+}
+
+export interface CloudQuotaActorBreakdown {
+  day_utc: string;
+  registered_count: number;
+  items: CloudQuotaActorItem[];
+}
+
 export interface CloudQuotaSnapshot {
   ok: boolean;
   day_utc: string;
@@ -344,11 +377,14 @@ export interface CloudQuotaSnapshot {
   r2_snapshots_count?: number;
   r2_snapshots_bytes?: number;
   r2_auto_gc?: CloudR2AutoGcStatus | null;
+  calibration?: CloudQuotaCalibration | null;
+  analytics_permission_missing?: boolean;
   max_pct: number;
   warn_active: boolean;
   stop_loss_active: boolean;
   tripped_metrics: CloudQuotaTripped[];
   metrics: CloudQuotaMetric[];
+  actor_breakdown?: CloudQuotaActorBreakdown | null;
 }
 
 export interface CloudSyncRunReport {
@@ -513,7 +549,9 @@ export const CloudSyncApi = {
     });
   },
 
-  resolveSafetyAlert(action: 'approve_once' | 'override_cloud' | 'dismiss'): Promise<CloudSyncRunReport> {
+  resolveSafetyAlert(
+    action: 'approve_once' | 'override_cloud' | 'restore_from_cloud' | 'dismiss',
+  ): Promise<CloudSyncRunReport> {
     return invoke<CloudSyncRunReport>('cloud_sync_resolve_safety_alert', { action });
   },
 
@@ -540,8 +578,10 @@ export const CloudSyncApi = {
     });
   },
 
-  getQuota(): Promise<CloudQuotaSnapshot> {
-    return invoke<CloudQuotaSnapshot>('cloud_sync_get_quota');
+  getQuota(forceCalibrate = false): Promise<CloudQuotaSnapshot> {
+    return invoke<CloudQuotaSnapshot>('cloud_sync_get_quota', {
+      force_calibrate: forceCalibrate,
+    });
   },
 
   setQuotaPolicy(warnPct: number, stopPct: number, hardStop: boolean): Promise<CloudQuotaSnapshot> {

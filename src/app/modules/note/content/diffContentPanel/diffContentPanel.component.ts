@@ -58,21 +58,16 @@ export class DiffContentPanelComponent implements OnInit {
 
     this.dataState = DATA_STATE.INIT;
     const noteListAll = (await db.getAll('note'));
-
-    for (const note of noteListAll) {
-      if (!note.hash || (note.hash && note.hash.length > 6)) {
-        await db.update('note', note.id!, {
-          hash: HashUtil.create(),
-        })
-      }
-    }
-
-    const noteList = noteListAll.filter((item) => item.id !== this.noteItem?.id)
+    const noteList = noteListAll.filter((item) => item.id !== this.noteItem?.id && !item.isDelete);
+    const keyByNote = new Map<string, NoteItem>();
     const payload = {
       current: this.markdownService.getPlaintext(this.noteItem!.content),
       target: noteList.map((item) => {
+        // 严禁修改已有笔记的 hash（hash 是跨端云同步/协同/标签/访问统计的唯一不可变主键）
+        const key = (item.hash || '').trim() || `note-id-${item.id}`;
+        keyByNote.set(key, item);
         return {
-          hash: item.hash,
+          hash: key,
           content: this.markdownService.getPlaintext(item.content)
         }
       })
@@ -81,8 +76,8 @@ export class DiffContentPanelComponent implements OnInit {
     this.diffList = [];
     const response = await Invoke.send<any, { hash: string, score: number }[]>('search_content_diff_ctrl', payload);
     const [err, data] = response;
-    let list = data.map((item) => {
-      const findItem = noteList.find((sItem) => sItem.hash === item.hash);
+    let list = (data || []).map((item) => {
+      const findItem = keyByNote.get(item.hash);
       return {
         id: findItem?.id!,
         hash: item.hash,
@@ -90,7 +85,7 @@ export class DiffContentPanelComponent implements OnInit {
         title: findItem?.title!,
       }
     }).filter((item) => {
-      return item.score >= 55
+      return Boolean(item.id) && item.score >= 55
     }).sort((aItem, bItem) => {
       return bItem.score - aItem.score
     });

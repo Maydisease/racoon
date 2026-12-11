@@ -2,7 +2,7 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.40.0";
+const API_VERSION = "2.41.0";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
@@ -33,8 +33,8 @@ const COLLAB_MAX_SOCKETS = 32;
 const COLLAB_MAX_HELLO_BYTES = 700 * 1024; // Stay safely under Cloudflare 1 MiB WS frame limit
 const COLLAB_TICKET_TTL_MS = 30_000;
 const SYNC_JOB_STALE_MS = 45_000;
-const PRESENCE_TTL_MS = 150_000;        // 2.5 minutes online window (covers 60s desktop probe + 18s web poll)
-const PRESENCE_WRITE_MIN_MS = 55_000;   // Throttle D1 presence writes to ~1/min/client to protect free tier
+const PRESENCE_TTL_MS = 300_000;        // 5 minutes online window (covers 120s desktop probe + 60s web poll)
+const PRESENCE_WRITE_MIN_MS = 180_000;  // Throttle D1 presence writes to ~1/3min/client to protect free tier
 const PRESENCE_MAX_CLIENTS = 16;
 const MTLS_CLAIM_MAX_ATTEMPTS = 5;
 const MTLS_CLAIM_MAX_TTL_MS = 15 * 60 * 1000;
@@ -54,14 +54,451 @@ const FREE_LIMITS = {
   workers_daily_requests: 100_000,               // 100k requests / UTC day
   d1_daily_rows_read:     5_000_000,             // 5M rows read / UTC day
   d1_daily_rows_written:  100_000,               // 100k rows written / UTC day
-  d1_storage_bytes:       5 * 1024 * 1024 * 1024, // 5 GB total
-  r2_storage_bytes:       10 * 1024 * 1024 * 1024,// 10 GB total
+  d1_storage_bytes:       500 * 1024 * 1024,     // 500 MB per D1 database on Free Plan
+  r2_storage_bytes:       10 * 1024 * 1024 * 1024,// 10 GB total across account
   r2_monthly_class_a:     1_000_000,             // 1M Class A ops (PUT/LIST) / UTC month
   r2_monthly_class_b:     10_000_000,            // 10M Class B ops (GET/HEAD) / UTC month
 };
 
 const DEFAULT_WARN_PCT = 20;
 const DEFAULT_STOP_PCT = 60;
+
+// ==================== REAL-NAME DB / R2 USAGE ATTRIBUTION ("用量实名制") ====================
+// Single source of truth for EVERY task allowed to query D1 or access R2.
+// Any new task or background job MUST register an entry here; unregistered calls throw at runtime.
+export const DB_ACTORS = Object.freeze({
+  MTLS_GATE:        Object.freeze({ id: "mtls_gate",        label: "mTLS 证书门禁",       group: "auth" }),
+  AUTH_GUARD:       Object.freeze({ id: "auth_guard",       label: "认证与防爆破校验",     group: "auth" }),
+  SYNC_PULL:        Object.freeze({ id: "sync_pull",        label: "增量拉取同步",         group: "sync" }),
+  SYNC_PUSH:        Object.freeze({ id: "sync_push",        label: "增量推送同步",         group: "sync" }),
+  SYNC_STATUS:      Object.freeze({ id: "sync_status",      label: "在线状态与进度心跳",   group: "sync" }),
+  SYNC_BOOTSTRAP:   Object.freeze({ id: "sync_bootstrap",   label: "密钥槽初始化与解锁",   group: "sync" }),
+  QUOTA_CHECK:      Object.freeze({ id: "quota_check",      label: "额度查询与止损检查",   group: "quota" }),
+  QUOTA_CALIBRATE:  Object.freeze({ id: "quota_calibrate",  label: "官方用量校准",         group: "quota" }),
+  QUOTA_POLICY:     Object.freeze({ id: "quota_policy",     label: "止损阈值配置",         group: "quota" }),
+  HEALTH_PROBE:     Object.freeze({ id: "health_probe",     label: "服务健康探活",         group: "system" }),
+  COLLAB_TICKET:    Object.freeze({ id: "collab_ticket",    label: "协同门票签发",         group: "collab" }),
+  COLLAB_CONNECT:   Object.freeze({ id: "collab_connect",   label: "实时协同建连",         group: "collab" }),
+  ASSET_TRANSFER:   Object.freeze({ id: "asset_transfer",   label: "R2 附件读写",          group: "r2" }),
+  ASSET_LIST:       Object.freeze({ id: "asset_list",       label: "R2 附件列举",          group: "r2" }),
+  ASSET_GC_MANUAL:  Object.freeze({ id: "asset_gc_manual",  label: "手动清理孤儿附件",     group: "r2" }),
+  ASSET_REFS_SYNC:  Object.freeze({ id: "asset_refs_sync",  label: "附件引用索引补齐",     group: "r2" }),
+  ASSET_AUTO_GC:    Object.freeze({ id: "asset_auto_gc",    label: "自动清理孤儿附件",     group: "cron" }),
+  SNAPSHOT_LIST:    Object.freeze({ id: "snapshot_list",    label: "查看云端快照列表",     group: "backup" }),
+  SNAPSHOT_CREATE:  Object.freeze({ id: "snapshot_create",  label: "创建云端密文快照",     group: "backup" }),
+  SNAPSHOT_RESTORE: Object.freeze({ id: "snapshot_restore", label: "恢复云端密文快照",     group: "backup" }),
+  SNAPSHOT_DELETE:  Object.freeze({ id: "snapshot_delete",  label: "删除云端密文快照",     group: "backup" }),
+  MTLS_ADMIN:       Object.freeze({ id: "mtls_admin",       label: "设备证书管理",         group: "auth" }),
+  MTLS_CLAIM:       Object.freeze({ id: "mtls_claim",       label: "扫码领取设备证书",     group: "auth" }),
+  PASSKEY_AUTH:     Object.freeze({ id: "passkey_auth",     label: "生物识别通行密钥",     group: "auth" }),
+  CRON_MAINTENANCE: Object.freeze({ id: "cron_maintenance", label: "每日定时巡检与维护",   group: "cron" }),
+  SCHEMA_INIT:      Object.freeze({ id: "schema_init",      label: "建表与迁移检查",       group: "system" }),
+  USAGE_ACCOUNTING: Object.freeze({ id: "usage_accounting", label: "用量统计落盘",         group: "system" }),
+});
+
+const DB_ACTOR_BY_ID = new Map(Object.values(DB_ACTORS).map((a) => [a.id, a]));
+const ACTOR_FLUSH_ROWS_READ_THRESHOLD = 300;
+const ACTOR_FLUSH_ROWS_WRITTEN_THRESHOLD = 10;
+const ACTOR_FLUSH_REQUESTS_THRESHOLD = 20;
+
+// In-isolate accumulator for zero-write-overhead idle metering; piggybacked into D1 on real writes / calibrate / cron.
+let actorDeltaDay = "";
+const actorDeltaMap = new Map();
+let actorDeltaDirtySummary = { requests: 0, rows_read: 0, rows_written: 0, r2_ops: 0 };
+
+export function resetActorUsageBufferForTest() {
+  actorDeltaDay = "";
+  actorDeltaMap.clear();
+  actorDeltaDirtySummary = { requests: 0, rows_read: 0, rows_written: 0, r2_ops: 0 };
+}
+
+export function resolveValidActor(actor) {
+  if (actor && typeof actor === "object" && typeof actor.id === "string") {
+    const registered = DB_ACTOR_BY_ID.get(actor.id);
+    if (registered && registered === actor) return registered;
+  }
+  if (typeof actor === "string") {
+    const registered = DB_ACTOR_BY_ID.get(actor);
+    if (registered) return registered;
+  }
+  throw new Error(
+    `[DB_ACTOR_REQUIRED] Unregistered or missing DB actor: ${String(actor?.id ?? actor ?? "")}. Register it in DB_ACTORS first.`
+  );
+}
+
+function sanitizeClientTask(raw) {
+  const s = String(raw || "").trim().replace(/[^a-zA-Z0-9._:/-]/g, "").slice(0, 64);
+  return s || "";
+}
+
+function getOrInitActorDelta(actorObj, nowMs = Date.now()) {
+  const day = utcDayStr(nowMs);
+  if (actorDeltaDay !== day) {
+    actorDeltaDay = day;
+    actorDeltaMap.clear();
+    actorDeltaDirtySummary = { requests: 0, rows_read: 0, rows_written: 0, r2_ops: 0 };
+  }
+  let entry = actorDeltaMap.get(actorObj.id);
+  if (!entry) {
+    entry = {
+      requests: 0,
+      sql_queries: 0,
+      rows_read: 0,
+      rows_written: 0,
+      r2_class_a: 0,
+      r2_class_b: 0,
+      last_at: nowMs,
+      sources: {},
+    };
+    actorDeltaMap.set(actorObj.id, entry);
+  }
+  entry.last_at = Math.max(entry.last_at || 0, nowMs);
+  return entry;
+}
+
+function recordActorRequest(actor, clientTask = "") {
+  const valid = resolveValidActor(actor);
+  const entry = getOrInitActorDelta(valid);
+  entry.requests += 1;
+  actorDeltaDirtySummary.requests += 1;
+  const cleanTask = sanitizeClientTask(clientTask);
+  if (cleanTask) {
+    entry.sources[cleanTask] = (entry.sources[cleanTask] || 0) + 1;
+  }
+}
+
+function recordActorDbMetrics(actor, sqlQueries, rowsRead, rowsWritten, clientTask = "") {
+  const valid = resolveValidActor(actor);
+  if (valid.id === DB_ACTORS.USAGE_ACCOUNTING.id) return;
+  const entry = getOrInitActorDelta(valid);
+  const q = Math.max(0, Number(sqlQueries) || 0);
+  const rr = Math.max(0, Math.round(Number(rowsRead) || 0));
+  const rw = Math.max(0, Math.round(Number(rowsWritten) || 0));
+  entry.sql_queries += q;
+  entry.rows_read += rr;
+  entry.rows_written += rw;
+  actorDeltaDirtySummary.rows_read += rr;
+  actorDeltaDirtySummary.rows_written += rw;
+  const cleanTask = sanitizeClientTask(clientTask);
+  if (cleanTask && !entry.sources[cleanTask]) {
+    entry.sources[cleanTask] = 1;
+  }
+}
+
+function recordActorR2Metrics(actor, classA, classB, clientTask = "") {
+  const valid = resolveValidActor(actor);
+  const entry = getOrInitActorDelta(valid);
+  const a = Math.max(0, Number(classA) || 0);
+  const b = Math.max(0, Number(classB) || 0);
+  entry.r2_class_a += a;
+  entry.r2_class_b += b;
+  actorDeltaDirtySummary.r2_ops += a + b;
+  const cleanTask = sanitizeClientTask(clientTask);
+  if (cleanTask && !entry.sources[cleanTask]) {
+    entry.sources[cleanTask] = 1;
+  }
+}
+
+function wrapMeteredDb(rawDb, actor, clientTask = "") {
+  if (!rawDb) return rawDb;
+  const validActor = resolveValidActor(actor);
+  const baseDb = rawDb.__rawDb || rawDb;
+
+  function wrapStmt(rawStmt, sql) {
+    return {
+      _rawStmt: rawStmt,
+      _sql: sql,
+      bind(...args) {
+        return wrapStmt(rawStmt.bind(...args), sql);
+      },
+      async first(colName) {
+        // Use .all() underneath so Cloudflare D1 returns exact meta.rows_read & meta.rows_written
+        if (typeof rawStmt.all === "function") {
+          const res = await rawStmt.all();
+          const rows = Array.isArray(res?.results) ? res.results : [];
+          const rr = res?.meta?.rows_read !== undefined ? Number(res.meta.rows_read) : rows.length;
+          const rw = res?.meta?.rows_written !== undefined ? Number(res.meta.rows_written) : 0;
+          recordActorDbMetrics(validActor, 1, rr, rw, clientTask);
+          const row = rows[0] ?? null;
+          if (!row) return null;
+          return colName !== undefined ? row[colName] : row;
+        }
+        const row = await rawStmt.first(colName);
+        recordActorDbMetrics(validActor, 1, row ? 1 : 0, 0, clientTask);
+        return row;
+      },
+      async all() {
+        const res = await rawStmt.all();
+        const rows = Array.isArray(res?.results) ? res.results : [];
+        const rr = res?.meta?.rows_read !== undefined ? Number(res.meta.rows_read) : rows.length;
+        const rw = res?.meta?.rows_written !== undefined ? Number(res.meta.rows_written) : 0;
+        recordActorDbMetrics(validActor, 1, rr, rw, clientTask);
+        return res;
+      },
+      async run() {
+        const res = await rawStmt.run();
+        const rr = res?.meta?.rows_read !== undefined ? Number(res.meta.rows_read) : 0;
+        const rw = res?.meta?.rows_written !== undefined
+          ? Number(res.meta.rows_written)
+          : Number(res?.meta?.changes || 0);
+        recordActorDbMetrics(validActor, 1, rr, rw, clientTask);
+        return res;
+      },
+    };
+  }
+
+  return {
+    __rawDb: baseDb,
+    __actor: validActor,
+    prepare(sql) {
+      return wrapStmt(baseDb.prepare(sql), sql);
+    },
+    async batch(stmts) {
+      const list = Array.isArray(stmts) ? stmts : [];
+      const rawStmts = list.map((s) => (s && s._rawStmt ? s._rawStmt : s));
+      const resList = await baseDb.batch(rawStmts);
+      let rr = 0;
+      let rw = 0;
+      for (const r of resList || []) {
+        if (r?.meta?.rows_read !== undefined) rr += Number(r.meta.rows_read);
+        else if (Array.isArray(r?.results)) rr += r.results.length;
+        if (r?.meta?.rows_written !== undefined) rw += Number(r.meta.rows_written);
+        else if (r?.meta?.changes !== undefined) rw += Number(r.meta.changes);
+      }
+      recordActorDbMetrics(validActor, list.length, rr, rw, clientTask);
+      return resList;
+    },
+  };
+}
+
+function wrapMeteredR2(rawR2, actor, clientTask = "") {
+  if (!rawR2) return rawR2;
+  const validActor = resolveValidActor(actor);
+  const baseR2 = rawR2.__rawR2 || rawR2;
+  return {
+    __rawR2: baseR2,
+    __actor: validActor,
+    async get(key, opts) {
+      recordActorR2Metrics(validActor, 0, 1, clientTask);
+      return await baseR2.get(key, opts);
+    },
+    async head(key) {
+      recordActorR2Metrics(validActor, 0, 1, clientTask);
+      return await baseR2.head(key);
+    },
+    async put(key, value, opts) {
+      recordActorR2Metrics(validActor, 1, 0, clientTask);
+      return await baseR2.put(key, value, opts);
+    },
+    async list(opts) {
+      recordActorR2Metrics(validActor, 1, 0, clientTask);
+      return await baseR2.list(opts);
+    },
+    async delete(keys) {
+      recordActorR2Metrics(validActor, 1, 0, clientTask);
+      return await baseR2.delete(keys);
+    },
+  };
+}
+
+// Creates a concurrency-safe scoped env bound to a registered DB_ACTORS constant.
+export function withActor(env, actor, clientTask = undefined) {
+  const validActor = resolveValidActor(actor);
+  const task = clientTask !== undefined ? sanitizeClientTask(clientTask) : (env?.__clientTask || "");
+  const baseDb = env?.__rawDb || env?.DB?.__rawDb || env?.DB || null;
+  const baseR2 = env?.__rawR2 || env?.ASSETS_BUCKET?.__rawR2 || env?.ASSETS_BUCKET || null;
+  return {
+    ...env,
+    __rawDb: baseDb,
+    __rawR2: baseR2,
+    __actor: validActor,
+    __clientTask: task,
+    DB: baseDb ? wrapMeteredDb(baseDb, validActor, task) : env?.DB,
+    ASSETS_BUCKET: baseR2 ? wrapMeteredR2(baseR2, validActor, task) : env?.ASSETS_BUCKET,
+  };
+}
+
+// Explicit lowest-layer DB functions requiring a registered DB_ACTORS constant on every call.
+export async function dbFirst(env, actor, sql, binds = [], colName = undefined) {
+  const scoped = withActor(env, actor);
+  let stmt = scoped.DB.prepare(sql);
+  if (Array.isArray(binds) && binds.length > 0) stmt = stmt.bind(...binds);
+  return await stmt.first(colName);
+}
+
+export async function dbAll(env, actor, sql, binds = []) {
+  const scoped = withActor(env, actor);
+  let stmt = scoped.DB.prepare(sql);
+  if (Array.isArray(binds) && binds.length > 0) stmt = stmt.bind(...binds);
+  return await stmt.all();
+}
+
+export async function dbRun(env, actor, sql, binds = []) {
+  const scoped = withActor(env, actor);
+  let stmt = scoped.DB.prepare(sql);
+  if (Array.isArray(binds) && binds.length > 0) stmt = stmt.bind(...binds);
+  return await stmt.run();
+}
+
+export async function dbBatch(env, actor, statements) {
+  const scoped = withActor(env, actor);
+  const prepared = (statements || []).map((item) => {
+    if (item && typeof item.sql === "string") {
+      let s = scoped.DB.prepare(item.sql);
+      if (Array.isArray(item.binds) && item.binds.length > 0) s = s.bind(...item.binds);
+      return s;
+    }
+    return item;
+  });
+  return await scoped.DB.batch(prepared);
+}
+
+function mergeActorMaps(day, persistedObj, deltaMap, deltaDay) {
+  const merged = {};
+  const baseActors =
+    persistedObj && persistedObj.day === day && persistedObj.actors && typeof persistedObj.actors === "object"
+      ? persistedObj.actors
+      : {};
+  for (const [id, v] of Object.entries(baseActors)) {
+    if (!v || typeof v !== "object") continue;
+    merged[id] = {
+      requests: Math.max(0, Number(v.requests || 0)),
+      sql_queries: Math.max(0, Number(v.sql_queries || 0)),
+      rows_read: Math.max(0, Number(v.rows_read || 0)),
+      rows_written: Math.max(0, Number(v.rows_written || 0)),
+      r2_class_a: Math.max(0, Number(v.r2_class_a || 0)),
+      r2_class_b: Math.max(0, Number(v.r2_class_b || 0)),
+      last_at: Math.max(0, Number(v.last_at || 0)),
+      sources: v.sources && typeof v.sources === "object" ? { ...v.sources } : {},
+    };
+  }
+  if (deltaDay === day && deltaMap && deltaMap.size > 0) {
+    for (const [id, d] of deltaMap.entries()) {
+      const cur = merged[id] || {
+        requests: 0,
+        sql_queries: 0,
+        rows_read: 0,
+        rows_written: 0,
+        r2_class_a: 0,
+        r2_class_b: 0,
+        last_at: 0,
+        sources: {},
+      };
+      cur.requests += Number(d.requests || 0);
+      cur.sql_queries += Number(d.sql_queries || 0);
+      cur.rows_read += Number(d.rows_read || 0);
+      cur.rows_written += Number(d.rows_written || 0);
+      cur.r2_class_a += Number(d.r2_class_a || 0);
+      cur.r2_class_b += Number(d.r2_class_b || 0);
+      cur.last_at = Math.max(cur.last_at, Number(d.last_at || 0));
+      for (const [src, cnt] of Object.entries(d.sources || {})) {
+        cur.sources[src] = (cur.sources[src] || 0) + Number(cnt || 0);
+      }
+      // Keep at most 8 top sources per actor to bound JSON size
+      const srcEntries = Object.entries(cur.sources)
+        .sort((a, b) => Number(b[1]) - Number(a[1]))
+        .slice(0, 8);
+      cur.sources = Object.fromEntries(srcEntries);
+      merged[id] = cur;
+    }
+  }
+  return merged;
+}
+
+function buildActorBreakdownResponse(day, persistedObj) {
+  const merged = mergeActorMaps(day, persistedObj, actorDeltaMap, actorDeltaDay);
+  const items = [];
+  for (const [actorId, stats] of Object.entries(merged)) {
+    const def = DB_ACTOR_BY_ID.get(actorId);
+    const totalActivity =
+      stats.requests + stats.sql_queries + stats.rows_read + stats.rows_written + stats.r2_class_a + stats.r2_class_b;
+    if (totalActivity <= 0) continue;
+    const sources = Object.entries(stats.sources || {})
+      .map(([task, count]) => ({ task, count: Number(count || 0) }))
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+    items.push({
+      actor_id: actorId,
+      label: def?.label || actorId,
+      group: def?.group || "other",
+      requests: stats.requests,
+      sql_queries: stats.sql_queries,
+      rows_read: stats.rows_read,
+      rows_written: stats.rows_written,
+      r2_class_a: stats.r2_class_a,
+      r2_class_b: stats.r2_class_b,
+      last_at: stats.last_at,
+      sources,
+    });
+  }
+  items.sort((a, b) => {
+    const scoreA = a.rows_read + a.rows_written * 10 + (a.r2_class_a + a.r2_class_b) * 100 + a.requests;
+    const scoreB = b.rows_read + b.rows_written * 10 + (b.r2_class_a + b.r2_class_b) * 100 + b.requests;
+    return scoreB - scoreA || b.last_at - a.last_at;
+  });
+  return {
+    day_utc: day,
+    registered_count: DB_ACTOR_BY_ID.size,
+    items,
+  };
+}
+
+function shouldAutoFlushActorBuffer() {
+  if (actorDeltaMap.size === 0) return false;
+  return (
+    actorDeltaDirtySummary.rows_read >= ACTOR_FLUSH_ROWS_READ_THRESHOLD ||
+    actorDeltaDirtySummary.rows_written >= ACTOR_FLUSH_ROWS_WRITTEN_THRESHOLD ||
+    actorDeltaDirtySummary.r2_ops >= 1 ||
+    actorDeltaDirtySummary.requests >= ACTOR_FLUSH_REQUESTS_THRESHOLD
+  );
+}
+
+async function flushActorUsageBuffer(env, preloadedPersisted = undefined) {
+  if (!env?.DB || actorDeltaMap.size === 0) return null;
+  const now = Date.now();
+  const day = actorDeltaDay || utcDayStr(now);
+  // Snapshot and clear immediately so concurrent requests don't double-count
+  const snapshotMap = new Map();
+  for (const [k, v] of actorDeltaMap.entries()) {
+    snapshotMap.set(k, { ...v, sources: { ...v.sources } });
+  }
+  actorDeltaMap.clear();
+  actorDeltaDirtySummary = { requests: 0, rows_read: 0, rows_written: 0, r2_ops: 0 };
+
+  try {
+    const acctEnv = withActor(env, DB_ACTORS.USAGE_ACCOUNTING);
+    let persisted = preloadedPersisted;
+    if (persisted === undefined) {
+      const row = await acctEnv.DB.prepare("SELECT value FROM sync_meta WHERE key = 'quota_actor_daily'").first();
+      if (row?.value) {
+        try { persisted = JSON.parse(row.value); } catch { persisted = null; }
+      }
+    }
+    const mergedActors = mergeActorMaps(day, persisted, snapshotMap, day);
+    const payload = { day, updated_at: now, actors: mergedActors };
+    await acctEnv.DB.prepare(
+      "INSERT INTO sync_meta (key, value, updated_at) VALUES ('quota_actor_daily', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    ).bind(JSON.stringify(payload), now).run();
+    return payload;
+  } catch {
+    // Non-fatal: put snapshot back if transient failure
+    for (const [k, v] of snapshotMap.entries()) {
+      const existing = actorDeltaMap.get(k);
+      if (!existing) {
+        actorDeltaMap.set(k, v);
+      } else {
+        existing.requests += v.requests;
+        existing.sql_queries += v.sql_queries;
+        existing.rows_read += v.rows_read;
+        existing.rows_written += v.rows_written;
+        existing.r2_class_a += v.r2_class_a;
+        existing.r2_class_b += v.r2_class_b;
+      }
+    }
+    return null;
+  }
+}
 
 const ALLOWED_ENTITY_TYPES = new Set([
   "vault_item",
@@ -186,8 +623,11 @@ function extractBearer(request) {
   return h.slice(7).trim();
 }
 
-async function ensureQuotaTables(env) {
-  if (!env.DB) return;
+let quotaTablesReady = false;
+
+async function ensureQuotaTables(rawEnv) {
+  if (quotaTablesReady || !rawEnv?.DB) return;
+  const env = withActor(rawEnv, DB_ACTORS.SCHEMA_INIT);
   try {
     await env.DB.batch([
       env.DB.prepare(
@@ -301,8 +741,10 @@ async function ensureQuotaTables(env) {
         )`
       ),
     ]);
+    quotaTablesReady = true;
   } catch {
     // Already exists
+    quotaTablesReady = true;
   }
 }
 
@@ -566,10 +1008,11 @@ async function reclaimReplacedOverflows(env, extraHashes = []) {
   return { deletedCount: toDelete.length, freedBytes };
 }
 
-async function runCloudAutoR2Gc(env, opts = {}) {
-  if (!env.DB || !env.ASSETS_BUCKET) {
+async function runCloudAutoR2Gc(rawEnv, opts = {}) {
+  if (!rawEnv?.DB || !rawEnv?.ASSETS_BUCKET) {
     return { ok: false, skipped: true, reason: "R2 not enabled", deleted_count: 0, freed_bytes: 0 };
   }
+  const env = withActor(rawEnv, DB_ACTORS.ASSET_AUTO_GC);
   await ensureQuotaTables(env);
   const now = Date.now();
   const parsedGrace = Number(opts.graceMs);
@@ -718,14 +1161,28 @@ async function runCloudAutoR2Gc(env, opts = {}) {
     }
   }
 
-  await setMeta(env, "r2_last_auto_gc_at", String(now));
-  await setMeta(env, "r2_last_auto_gc_deleted", String(totalDeleted));
-  await setMeta(env, "r2_last_auto_gc_freed_bytes", String(totalFreed));
+  if (totalDeleted > 0) {
+    await setMeta(env, "r2_last_auto_gc_at", String(now));
+    await setMeta(env, "r2_last_auto_gc_deleted", String(totalDeleted));
+    await setMeta(env, "r2_last_auto_gc_freed_bytes", String(totalFreed));
+  }
+  const updatedCov = {
+    ...cov,
+    pending_replaced_overflows: Math.max(0, Number(cov.pending_replaced_overflows || 0) - ovRes.deletedCount),
+    last_run_at: now,
+    last_deleted: totalDeleted,
+    last_freed_bytes: totalFreed,
+    cached_at: now,
+  };
+  await setMeta(env, "r2_auto_gc_summary", JSON.stringify(updatedCov)).catch(() => {});
+  if (totalDeleted > 0 || reconciledIndex > 0) {
+    await refreshQuotaStorageSummaryCache(env).catch(() => {});
+  }
 
   return {
     ok: true,
     full_sweep: true,
-    coverage: cov,
+    coverage: updatedCov,
     deleted_count: totalDeleted,
     freed_bytes: totalFreed,
     tombstoned_meta: tombstonedMeta,
@@ -745,20 +1202,40 @@ async function maybeRunLazyDailyR2Gc(env) {
   }
 }
 
+// Short-lived Worker isolate micro-cache for immutable/rarely-changing auth/mTLS flags
+// (invalidated immediately in setMeta when modified; saves 2 D1 reads on every warm request)
+const META_HOT_CACHE = new Map();
+const META_HOT_CACHE_TTL_MS = 30_000;
+const META_HOT_CACHE_KEYS = new Set(["auth_proof_hash", "mtls_strict"]);
+
 async function getMeta(env, key) {
+  if (META_HOT_CACHE_KEYS.has(key)) {
+    const hit = META_HOT_CACHE.get(key);
+    if (hit && Date.now() - hit.ts < META_HOT_CACHE_TTL_MS) {
+      return hit.val;
+    }
+  }
   const row = await env.DB.prepare("SELECT value FROM sync_meta WHERE key = ?1")
     .bind(key)
     .first();
-  return row ? row.value : null;
+  const val = row ? row.value : null;
+  if (META_HOT_CACHE_KEYS.has(key)) {
+    META_HOT_CACHE.set(key, { val, ts: Date.now() });
+  }
+  return val;
 }
 
 async function setMeta(env, key, value) {
   const now = Date.now();
+  const strVal = String(value);
   await env.DB.prepare(
     "INSERT INTO sync_meta (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
   )
-    .bind(key, String(value), now)
+    .bind(key, strVal, now)
     .run();
+  if (META_HOT_CACHE_KEYS.has(key)) {
+    META_HOT_CACHE.set(key, { val: strVal, ts: now });
+  }
 }
 
 async function getQuotaPolicy(env) {
@@ -808,12 +1285,81 @@ function makeMetric(id, label, period, unit, used, limit, warnPct, stopPct) {
   };
 }
 
-async function getQuotaSnapshot(env, projected = {}) {
-  const now = Date.now();
-  const day = utcDayStr(now);
-  const month = utcMonthStr(now);
-  const policy = await getQuotaPolicy(env);
+function mergeOfficialCounter(officialVal, baselineLocal, currentLocal, samePeriod) {
+  if (!samePeriod || officialVal === null || officialVal === undefined) {
+    return currentLocal;
+  }
+  const off = Number(officialVal);
+  if (!Number.isFinite(off) || off < 0) return currentLocal;
+  const base = Math.max(0, Number(baselineLocal) || 0);
+  const delta = Math.max(0, currentLocal - base);
+  return Math.max(currentLocal, Math.round(off + delta));
+}
 
+function mergeOfficialGauge(officialVal, baselineLocal, currentLocal) {
+  if (officialVal === null || officialVal === undefined) {
+    return currentLocal;
+  }
+  const off = Number(officialVal);
+  if (!Number.isFinite(off) || off < 0) return currentLocal;
+  const base = Math.max(0, Number(baselineLocal) || 0);
+  const netDelta = currentLocal - base;
+  return Math.max(currentLocal, Math.max(0, Math.round(off + netDelta)));
+}
+
+const QUOTA_STORAGE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const R2_AUTO_GC_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function refreshQuotaStorageSummaryCache(env) {
+  if (!env.DB) return null;
+  const [d1Stat, assetStat] = await Promise.all([
+    env.DB.prepare(
+      "SELECT COALESCE(SUM(LENGTH(ciphertext_b64) + LENGTH(entity_id) + 128), 0) AS bytes, COUNT(*) AS cnt FROM sync_records_v2"
+    ).first(),
+    env.DB.prepare(
+      "SELECT COALESCE(SUM(size_bytes), 0) AS bytes, COUNT(*) AS cnt FROM sync_assets_index"
+    ).first(),
+  ]);
+  const summary = {
+    d1_bytes: Number(d1Stat?.bytes || 0),
+    record_count: Number(d1Stat?.cnt || 0),
+    r2_bytes: Number(assetStat?.bytes || 0),
+    asset_count: Number(assetStat?.cnt || 0),
+    updated_at: Date.now(),
+  };
+  try {
+    await setMeta(env, "quota_storage_summary", JSON.stringify(summary));
+  } catch {}
+  return summary;
+}
+
+async function bumpCachedR2StorageBytes(env, deltaBytes, deltaCount = null) {
+  if (!env.DB || !Number.isFinite(deltaBytes) || (deltaBytes === 0 && !deltaCount)) return;
+  try {
+    const rawStr = await getMeta(env, "quota_storage_summary");
+    if (!rawStr) return;
+    const parsed = JSON.parse(rawStr);
+    parsed.r2_bytes = Math.max(0, Math.round(Number(parsed.r2_bytes || 0) + deltaBytes));
+    const cntDelta = deltaCount !== null ? Number(deltaCount) : (deltaBytes > 0 ? 1 : -1);
+    parsed.asset_count = Math.max(0, Math.round(Number(parsed.asset_count || 0) + cntDelta));
+    parsed.updated_at = Date.now();
+    await setMeta(env, "quota_storage_summary", JSON.stringify(parsed));
+  } catch {}
+}
+
+async function bumpCachedD1StorageBytes(env, deltaBytes) {
+  if (!env.DB || !Number.isFinite(deltaBytes) || deltaBytes === 0) return;
+  try {
+    const rawStr = await getMeta(env, "quota_storage_summary");
+    if (!rawStr) return;
+    const parsed = JSON.parse(rawStr);
+    parsed.d1_bytes = Math.max(0, Math.round(Number(parsed.d1_bytes || 0) + deltaBytes));
+    parsed.updated_at = Date.now();
+    await setMeta(env, "quota_storage_summary", JSON.stringify(parsed));
+  } catch {}
+}
+
+async function readLocalRawQuotaCounters(env, day, month, lightweight = false) {
   let workerReq = 0;
   let d1Read = 0;
   let d1Write = 0;
@@ -823,10 +1369,21 @@ async function getQuotaSnapshot(env, projected = {}) {
   let r2ClassB = 0;
   let r2Bytes = 0;
   let assetCount = 0;
+  let r2SnapshotsCount = 0;
+  let r2SnapshotsBytes = 0;
+  let r2AutoGc = null;
+  let anchorRaw = null;
+  let actorDailyRaw = null;
+  let policy = {
+    warn_pct: DEFAULT_WARN_PCT,
+    stop_pct: DEFAULT_STOP_PCT,
+    hard_stop: true,
+  };
 
   if (env.DB) {
     try {
-      const [dailyRow, monthlyRow, d1Stat, assetStat] = await Promise.all([
+      // Single indexed PK lookup for all quota meta keys (avoids 6 separate D1 queries)
+      const [dailyRow, monthlyRow, metaRes] = await Promise.all([
         env.DB.prepare(
           "SELECT worker_requests, d1_rows_read, d1_rows_written FROM sync_usage_daily WHERE day = ?1"
         )
@@ -838,11 +1395,17 @@ async function getQuotaSnapshot(env, projected = {}) {
           .bind(month)
           .first(),
         env.DB.prepare(
-          "SELECT COALESCE(SUM(LENGTH(ciphertext_b64) + LENGTH(entity_id) + 128), 0) AS bytes, COUNT(*) AS cnt FROM sync_records_v2"
-        ).first(),
-        env.DB.prepare(
-          "SELECT COALESCE(SUM(size_bytes), 0) AS bytes, COUNT(*) AS cnt FROM sync_assets_index"
-        ).first(),
+          `SELECT key, value FROM sync_meta WHERE key IN (
+            'quota_warn_pct',
+            'quota_stop_pct',
+            'quota_hard_stop',
+            'quota_official_anchor',
+            'quota_storage_summary',
+            'r2_snapshots_summary',
+            'r2_auto_gc_summary',
+            'quota_actor_daily'
+          )`
+        ).all(),
       ]);
 
       if (dailyRow) {
@@ -854,19 +1417,162 @@ async function getQuotaSnapshot(env, projected = {}) {
         r2ClassA = Number(monthlyRow.r2_class_a || 0);
         r2ClassB = Number(monthlyRow.r2_class_b || 0);
       }
-      if (d1Stat) {
-        d1Bytes = Number(d1Stat.bytes || 0);
-        recordCount = Number(d1Stat.cnt || 0);
+
+      let cachedStorage = null;
+      let cachedAutoGc = null;
+      for (const row of metaRes?.results || []) {
+        if (row.key === "quota_warn_pct") {
+          const n = Number(row.value);
+          if (Number.isFinite(n) && n >= 1 && n <= 95) policy.warn_pct = Math.round(n);
+        } else if (row.key === "quota_stop_pct") {
+          const n = Number(row.value);
+          if (Number.isFinite(n) && n >= 5 && n <= 95) policy.stop_pct = Math.round(n);
+        } else if (row.key === "quota_hard_stop") {
+          policy.hard_stop = row.value !== "0" && row.value !== "false";
+        } else if (row.key === "quota_official_anchor" && row.value) {
+          try {
+            anchorRaw = JSON.parse(row.value);
+          } catch {}
+        } else if (row.key === "quota_storage_summary" && row.value) {
+          try {
+            cachedStorage = JSON.parse(row.value);
+          } catch {}
+        } else if (row.key === "r2_snapshots_summary" && row.value) {
+          try {
+            const parsed = JSON.parse(row.value);
+            r2SnapshotsCount = Number(parsed?.count || 0);
+            r2SnapshotsBytes = Number(parsed?.bytes || 0);
+          } catch {}
+        } else if (row.key === "r2_auto_gc_summary" && row.value) {
+          try {
+            cachedAutoGc = JSON.parse(row.value);
+          } catch {}
+        } else if (row.key === "quota_actor_daily" && row.value) {
+          try {
+            actorDailyRaw = JSON.parse(row.value);
+          } catch {}
+        }
       }
-      if (assetStat) {
-        r2Bytes = Number(assetStat.bytes || 0);
-        assetCount = Number(assetStat.cnt || 0);
+      if (policy.warn_pct > policy.stop_pct) policy.warn_pct = policy.stop_pct;
+
+      const cacheFresh =
+        cachedStorage &&
+        Number.isFinite(Number(cachedStorage.updated_at)) &&
+        Date.now() - Number(cachedStorage.updated_at) < QUOTA_STORAGE_CACHE_TTL_MS;
+
+      if (cacheFresh) {
+        // Reuse cached storage summary for 24h (0 full-table scans on stop-loss, /api/quota & /api/quota/calibrate!)
+        d1Bytes = Number(cachedStorage.d1_bytes || 0);
+        recordCount = Number(cachedStorage.record_count || 0);
+        r2Bytes = Number(cachedStorage.r2_bytes || 0);
+        assetCount = Number(cachedStorage.asset_count || 0);
+      } else {
+        const refreshed = await refreshQuotaStorageSummaryCache(env);
+        if (refreshed) {
+          d1Bytes = refreshed.d1_bytes;
+          recordCount = refreshed.record_count;
+          r2Bytes = refreshed.r2_bytes;
+          assetCount = refreshed.asset_count;
+        }
+      }
+
+      // Always expose cached R2 ref-coverage summary at 0 extra D1 cost; only run full NOT EXISTS scan
+      // when explicitly requested (!lightweight) AND cache is absent or >24h stale.
+      if (env.ASSETS_BUCKET) {
+        const gcCacheFresh =
+          cachedAutoGc &&
+          Number.isFinite(Number(cachedAutoGc.cached_at)) &&
+          Date.now() - Number(cachedAutoGc.cached_at) < R2_AUTO_GC_CACHE_TTL_MS;
+        if (gcCacheFresh) {
+          r2AutoGc = cachedAutoGc;
+        } else if (cachedAutoGc && lightweight) {
+          r2AutoGc = cachedAutoGc;
+        } else if (!lightweight) {
+          try {
+            const cov = await getAssetRefCoverageStatus(env);
+            r2AutoGc = cov;
+            await setMeta(
+              env,
+              "r2_auto_gc_summary",
+              JSON.stringify({ ...cov, cached_at: Date.now() })
+            ).catch(() => {});
+          } catch {}
+        }
       }
     } catch {
-      // Tables may not be created on an older DB until ensured
       await ensureQuotaTables(env);
     }
   }
+
+  return {
+    policy,
+    workerReq,
+    d1Read,
+    d1Write,
+    d1Bytes,
+    recordCount,
+    r2ClassA,
+    r2ClassB,
+    r2Bytes,
+    assetCount,
+    r2SnapshotsCount,
+    r2SnapshotsBytes,
+    r2TotalBytes: r2Bytes + r2SnapshotsBytes,
+    r2AutoGc,
+    anchor: anchorRaw,
+    actorDaily: actorDailyRaw,
+  };
+}
+
+function buildQuotaSnapshotFromRaw(env, day, month, raw, projected = {}) {
+  const policy = raw.policy;
+  const anchor = raw.anchor && typeof raw.anchor === "object" ? raw.anchor : null;
+  const off = anchor?.official && typeof anchor.official === "object" ? anchor.official : null;
+  const base = anchor?.baseline_local && typeof anchor.baseline_local === "object" ? anchor.baseline_local : null;
+  const sameDay = Boolean(anchor && anchor.day === day);
+  const sameMonth = Boolean(anchor && anchor.month === month);
+  const hasAnchor = Boolean(anchor && off && Number(anchor.calibrated_at || 0) > 0);
+
+  const effWorkerReq = mergeOfficialCounter(
+    off?.workers_daily_requests,
+    base?.workers_daily_requests,
+    raw.workerReq,
+    sameDay
+  );
+  const effD1Write = mergeOfficialCounter(
+    off?.d1_daily_rows_written,
+    base?.d1_daily_rows_written,
+    raw.d1Write,
+    sameDay
+  );
+  const effD1Read = mergeOfficialCounter(
+    off?.d1_daily_rows_read,
+    base?.d1_daily_rows_read,
+    raw.d1Read,
+    sameDay
+  );
+  const effD1Bytes = mergeOfficialGauge(
+    off?.d1_storage_bytes,
+    base?.d1_storage_bytes,
+    raw.d1Bytes
+  );
+  const effR2Bytes = mergeOfficialGauge(
+    off?.r2_storage_bytes,
+    base?.r2_storage_bytes,
+    raw.r2TotalBytes
+  );
+  const effR2ClassA = mergeOfficialCounter(
+    off?.r2_monthly_class_a,
+    base?.r2_monthly_class_a,
+    raw.r2ClassA,
+    sameMonth
+  );
+  const effR2ClassB = mergeOfficialCounter(
+    off?.r2_monthly_class_b,
+    base?.r2_monthly_class_b,
+    raw.r2ClassB,
+    sameMonth
+  );
 
   const metrics = [
     makeMetric(
@@ -874,7 +1580,7 @@ async function getQuotaSnapshot(env, projected = {}) {
       "Workers 每日请求数",
       "daily",
       "count",
-      workerReq + (projected.worker_requests || 0),
+      effWorkerReq + (projected.worker_requests || 0),
       FREE_LIMITS.workers_daily_requests,
       policy.warn_pct,
       policy.stop_pct
@@ -884,7 +1590,7 @@ async function getQuotaSnapshot(env, projected = {}) {
       "D1 每日写入行数",
       "daily",
       "count",
-      d1Write + (projected.d1_rows_written || 0),
+      effD1Write + (projected.d1_rows_written || 0),
       FREE_LIMITS.d1_daily_rows_written,
       policy.warn_pct,
       policy.stop_pct
@@ -894,49 +1600,31 @@ async function getQuotaSnapshot(env, projected = {}) {
       "D1 每日读取行数",
       "daily",
       "count",
-      d1Read + (projected.d1_rows_read || 0),
+      effD1Read + (projected.d1_rows_read || 0),
       FREE_LIMITS.d1_daily_rows_read,
       policy.warn_pct,
       policy.stop_pct
     ),
     makeMetric(
       "d1_storage_bytes",
-      "D1 数据库存储容量",
+      "D1 单库存储容量",
       "total",
       "bytes",
-      d1Bytes + (projected.d1_storage_bytes || 0),
+      effD1Bytes + (projected.d1_storage_bytes || 0),
       FREE_LIMITS.d1_storage_bytes,
       policy.warn_pct,
       policy.stop_pct
     ),
   ];
 
-  let r2SnapshotsCount = 0;
-  let r2SnapshotsBytes = 0;
-  let r2AutoGc = null;
-  if (env.DB && env.ASSETS_BUCKET) {
-    try {
-      const [snapSumStr, cov] = await Promise.all([
-        getMeta(env, "r2_snapshots_summary"),
-        getAssetRefCoverageStatus(env),
-      ]);
-      if (snapSumStr) {
-        const parsed = JSON.parse(snapSumStr);
-        r2SnapshotsCount = Number(parsed?.count || 0);
-        r2SnapshotsBytes = Number(parsed?.bytes || 0);
-      }
-      r2AutoGc = cov;
-    } catch {}
-  }
-
   if (env.ASSETS_BUCKET) {
     metrics.push(
       makeMetric(
         "r2_storage_bytes",
-        "R2 加密附件容量",
+        "R2 全账号存储容量",
         "total",
         "bytes",
-        r2Bytes + r2SnapshotsBytes + (projected.r2_storage_bytes || 0),
+        effR2Bytes + (projected.r2_storage_bytes || 0),
         FREE_LIMITS.r2_storage_bytes,
         policy.warn_pct,
         policy.stop_pct
@@ -946,7 +1634,7 @@ async function getQuotaSnapshot(env, projected = {}) {
         "R2 本月写入操作 (Class A)",
         "monthly",
         "count",
-        r2ClassA + (projected.r2_class_a || 0),
+        effR2ClassA + (projected.r2_class_a || 0),
         FREE_LIMITS.r2_monthly_class_a,
         policy.warn_pct,
         policy.stop_pct
@@ -956,7 +1644,7 @@ async function getQuotaSnapshot(env, projected = {}) {
         "R2 本月读取操作 (Class B)",
         "monthly",
         "count",
-        r2ClassB + (projected.r2_class_b || 0),
+        effR2ClassB + (projected.r2_class_b || 0),
         FREE_LIMITS.r2_monthly_class_b,
         policy.warn_pct,
         policy.stop_pct
@@ -975,21 +1663,38 @@ async function getQuotaSnapshot(env, projected = {}) {
     month_utc: month,
     policy,
     has_r2: Boolean(env.ASSETS_BUCKET),
-    record_count: recordCount,
-    asset_count: assetCount,
-    r2_snapshots_count: r2SnapshotsCount,
-    r2_snapshots_bytes: r2SnapshotsBytes,
-    r2_auto_gc: r2AutoGc,
+    record_count: raw.recordCount,
+    asset_count: raw.assetCount,
+    r2_snapshots_count: raw.r2SnapshotsCount,
+    r2_snapshots_bytes: raw.r2SnapshotsBytes,
+    r2_auto_gc: raw.r2AutoGc,
+    calibration: {
+      source: hasAnchor ? "cloudflare_official" : "worker_local",
+      calibrated_at: hasAnchor ? Number(anchor.calibrated_at) : null,
+      day_matched: sameDay,
+      month_matched: sameMonth,
+    },
     max_pct: Number(maxPct.toFixed(2)),
     warn_active: warned.length > 0 || tripped.length > 0,
     stop_loss_active: stopLossActive,
     tripped_metrics: tripped.map((m) => ({ id: m.id, label: m.label, pct: m.pct })),
     metrics,
+    actor_breakdown: buildActorBreakdownResponse(day, raw.actorDaily),
   };
 }
 
-async function recordUsage(env, delta = {}) {
-  if (!env.DB) return;
+async function getQuotaSnapshot(env, projected = {}, options = {}) {
+  const now = Date.now();
+  const day = utcDayStr(now);
+  const month = utcMonthStr(now);
+  const lightweight = Boolean(options?.lightweight);
+  const raw = await readLocalRawQuotaCounters(env, day, month, lightweight);
+  return buildQuotaSnapshotFromRaw(env, day, month, raw, projected);
+}
+
+async function recordUsage(rawEnv, delta = {}) {
+  if (!rawEnv?.DB) return;
+  const env = withActor(rawEnv, DB_ACTORS.USAGE_ACCOUNTING);
   const now = Date.now();
   const day = utcDayStr(now);
   const month = utcMonthStr(now);
@@ -1024,14 +1729,18 @@ async function recordUsage(env, delta = {}) {
       );
     }
     await env.DB.batch(stmts);
+    if (shouldAutoFlushActorBuffer()) {
+      await flushActorUsageBuffer(env);
+    }
   } catch {
     // Non-fatal: ensure tables exist for next request
     await ensureQuotaTables(env);
   }
 }
 
-async function enforceQuotaStopLoss(env, projected = {}) {
-  const snap = await getQuotaSnapshot(env, projected);
+async function enforceQuotaStopLoss(rawEnv, projected = {}) {
+  const env = withActor(rawEnv, DB_ACTORS.QUOTA_CHECK);
+  const snap = await getQuotaSnapshot(env, projected, { lightweight: true });
   if (snap.stop_loss_active) {
     const top = snap.tripped_metrics[0];
     const msg = `已触发 Cloudflare 免费额度止损熔断（${top.label} 已达 ${top.pct}% ≥ 止损阈值 ${snap.policy.stop_pct}%），已自动暂停同步以防产生费用`;
@@ -1110,8 +1819,8 @@ async function getGuardKey(request) {
   return `ip_${h.slice(0, 24)}`;
 }
 
-async function checkAuthLockout(request, env) {
-  if (!env.DB) return null;
+async function checkAuthLockoutState(request, env) {
+  if (!env.DB) return { resp: null, hadRows: false };
   const now = Date.now();
   const ipKey = await getGuardKey(request);
   const queryLockout = async () => {
@@ -1120,18 +1829,22 @@ async function checkAuthLockout(request, env) {
     )
       .bind(ipKey)
       .all();
-    for (const row of results || []) {
+    const rows = results || [];
+    for (const row of rows) {
       const until = Number(row.locked_until || 0);
       if (until > now) {
         const waitSec = Math.max(1, Math.ceil((until - now) / 1000));
-        return errorResp("auth_locked", 429, {
-          message: `连续验证失败次数过多，账户保护锁已生效，请 ${Math.ceil(waitSec / 60)} 分钟后再试`,
-          retry_after_sec: waitSec,
-          locked_until: until,
-        });
+        return {
+          hadRows: true,
+          resp: errorResp("auth_locked", 429, {
+            message: `连续验证失败次数过多，账户保护锁已生效，请 ${Math.ceil(waitSec / 60)} 分钟后再试`,
+            retry_after_sec: waitSec,
+            locked_until: until,
+          }),
+        };
       }
     }
-    return null;
+    return { resp: null, hadRows: rows.length > 0 };
   };
   try {
     return await queryLockout();
@@ -1140,9 +1853,17 @@ async function checkAuthLockout(request, env) {
       await ensureQuotaTables(env);
       return await queryLockout();
     } catch {
-      return errorResp("Authentication guard temporarily unavailable", 503);
+      return {
+        hadRows: false,
+        resp: errorResp("Authentication guard temporarily unavailable", 503),
+      };
     }
   }
+}
+
+async function checkAuthLockout(request, env) {
+  const st = await checkAuthLockoutState(request, env);
+  return st.resp;
 }
 
 async function bumpGuardBucket(env, key, maxFails, now) {
@@ -1208,9 +1929,10 @@ async function clearAuthFailure(request, env) {
   } catch {}
 }
 
-async function verifyBootstrapToken(request, env) {
-  const locked = await checkAuthLockout(request, env);
-  if (locked) return { ok: false, resp: locked };
+async function verifyBootstrapToken(request, rawEnv) {
+  const env = withActor(rawEnv, DB_ACTORS.AUTH_GUARD);
+  const lockState = await checkAuthLockoutState(request, env);
+  if (lockState.resp) return { ok: false, resp: lockState.resp };
   const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
   if (!expectedBootstrap || expectedBootstrap.length < 16) {
     return {
@@ -1233,13 +1955,16 @@ async function verifyBootstrapToken(request, env) {
     }
     return { ok: false, resp: errorResp("Invalid bootstrap token", 403) };
   }
-  await clearAuthFailure(request, env);
+  if (lockState.hadRows) {
+    await clearAuthFailure(request, env);
+  }
   return { ok: true };
 }
 
-async function requireAuth(request, env, trackFailures = true) {
-  const locked = await checkAuthLockout(request, env);
-  if (locked) return { ok: false, resp: locked };
+async function requireAuth(request, rawEnv, trackFailures = true) {
+  const env = withActor(rawEnv, DB_ACTORS.AUTH_GUARD);
+  const lockState = await checkAuthLockoutState(request, env);
+  if (lockState.resp) return { ok: false, resp: lockState.resp };
   const storedHash = await getMeta(env, "auth_proof_hash");
   if (!storedHash) {
     return { ok: false, resp: errorResp("Sync vault is not initialized yet", 409) };
@@ -1272,7 +1997,10 @@ async function requireAuth(request, env, trackFailures = true) {
     }
     return { ok: false, resp: errorResp("Invalid sync credentials", 401) };
   }
-  await clearAuthFailure(request, env);
+  // Only issue D1 DELETE writes when sync_auth_guard actually had failure rows
+  if (lockState.hadRows) {
+    await clearAuthFailure(request, env);
+  }
   return { ok: true };
 }
 
@@ -1364,8 +2092,9 @@ function summarizeUaClient(ua, kind) {
 // ==================== mTLS CLIENT CERTIFICATE IDENTITY & ONE-TIME PIN CLAIM ====================
 let mtlsTablesReady = false;
 
-async function ensureMtlsTables(env) {
-  if (mtlsTablesReady || !env.DB) return;
+async function ensureMtlsTables(rawEnv) {
+  if (mtlsTablesReady || !rawEnv?.DB) return;
+  const env = withActor(rawEnv, DB_ACTORS.SCHEMA_INIT);
   try {
     await env.DB.batch([
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS sync_mtls_certs (
@@ -1469,14 +2198,8 @@ async function lookupMtlsCert(env, mtls) {
     try { return BigInt("0x" + cleaned).toString(16).toLowerCase(); } catch { return ""; }
   })();
   if (!serialNorm && !sha256Norm && !rawHexAlt) return null;
-  await ensureMtlsTables(env);
-  try {
-    if (sha256Norm) {
-      const byFp = await env.DB.prepare(
-        "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs WHERE REPLACE(LOWER(fingerprint_sha256), ':', '') = ?1 LIMIT 1"
-      ).bind(sha256Norm).first();
-      if (byFp) return byFp;
-    }
+  const doLookup = async () => {
+    // Primary key lookup by serial FIRST (O(1) PK read, avoids full-table scan on fingerprint function)
     const candidates = Array.from(new Set([serialNorm, rawHexAlt].filter(Boolean)));
     for (const s of candidates) {
       const row = await env.DB.prepare(
@@ -1484,9 +2207,23 @@ async function lookupMtlsCert(env, mtls) {
       ).bind(s).first();
       if (row) return row;
     }
+    if (sha256Norm) {
+      const byFp = await env.DB.prepare(
+        "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs WHERE REPLACE(LOWER(fingerprint_sha256), ':', '') = ?1 LIMIT 1"
+      ).bind(sha256Norm).first();
+      if (byFp) return byFp;
+    }
     return null;
+  };
+  try {
+    return await doLookup();
   } catch {
-    return null;
+    try {
+      await ensureMtlsTables(env);
+      return await doLookup();
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -1575,8 +2312,9 @@ function renderMtlsClaimPage({ token, label, expiresAt, errorMsg, expired }) {
   });
 }
 
-async function enforceMtlsGate(request, env, pathname) {
-  if (!env.DB) return null;
+async function enforceMtlsGate(request, rawEnv, pathname) {
+  if (!rawEnv?.DB) return { blocked: null, certRow: null };
+  const env = withActor(rawEnv, DB_ACTORS.MTLS_GATE);
 
   const mtls = readMtlsInfo(request);
   const certRow = mtls.presented ? await lookupMtlsCert(env, mtls) : null;
@@ -1587,17 +2325,17 @@ async function enforceMtlsGate(request, env, pathname) {
   // ALWAYS block explicitly revoked certificates first (even on exempted claim/policy routes)
   if (mtls.presented && (mtls.revoked || revokedInDb)) {
     if (pathname.startsWith("/api/")) {
-      return errorResp("该设备客户端证书已被吊销，请重新签发", 403);
+      return { blocked: errorResp("该设备客户端证书已被吊销，请重新签发", 403), certRow };
     }
-    return renderMtlsBlockHtml("当前设备的客户端证书已被桌面端吊销，无法继续访问。");
+    return { blocked: renderMtlsBlockHtml("当前设备的客户端证书已被桌面端吊销，无法继续访问。"), certRow };
   }
 
   // Allow one-time certificate claim flow (public PIN-protected download for newly issued devices)
   if (pathname.startsWith("/mtls/claim/") || pathname.startsWith("/api/mtls/claim/")) {
-    return null;
+    return { blocked: null, certRow };
   }
 
-  // Record verified mTLS handshake activity (throttled to 1 D1 write/min/cert) even on `/` or `/api/health`
+  // Record verified mTLS handshake activity (throttled to 1 D1 write/3min/cert) even on `/` or `/api/health`
   if (mtls.presented && mtls.verified && !mtls.revoked && certRow && !expiredInDb) {
     if ((now - Number(certRow.last_seen_at || 0)) >= PRESENCE_WRITE_MIN_MS) {
       const ip = (request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64);
@@ -1609,23 +2347,26 @@ async function enforceMtlsGate(request, env, pathname) {
   }
 
   const strictFlag = await getMeta(env, "mtls_strict");
-  if (strictFlag !== "1") return null;
+  if (strictFlag !== "1") return { blocked: null, certRow };
 
   // In strict mode, require a verified, allowlisted, non-revoked, non-expired client certificate in sync_mtls_certs
   const hasTrustedCert = Boolean(mtls.presented && mtls.verified && certRow && !revokedInDb && !expiredInDb);
-  if (hasTrustedCert) return null;
+  if (hasTrustedCert) return { blocked: null, certRow };
 
   // Emergency break-glass for PUT /api/mtls/policy ONLY when out-of-band BOOTSTRAP_TOKEN is also presented
   if (pathname === "/api/mtls/policy" && request.method === "PUT") {
     const bootCheck = await verifyBootstrapToken(request, env);
-    if (bootCheck.ok) return null;
-    return errorResp("已开启 mTLS 严格门禁：修改策略需要有效受信任客户端证书或应急 BOOTSTRAP_TOKEN", 403);
+    if (bootCheck.ok) return { blocked: null, certRow };
+    return { blocked: errorResp("已开启 mTLS 严格门禁：修改策略需要有效受信任客户端证书或应急 BOOTSTRAP_TOKEN", 403), certRow };
   }
 
   if (pathname.startsWith("/api/")) {
-    return errorResp("已开启 mTLS 严格门禁：当前客户端未携带已授权的有效双向证书", 403);
+    return { blocked: errorResp("已开启 mTLS 严格门禁：当前客户端未携带已授权的有效双向证书", 403), certRow };
   }
-  return renderMtlsBlockHtml("云端已开启 mTLS 严格门禁，仅允许安装了受信任客户端证书的设备访问。请在 Mac 桌面端签发二维码证书后扫码安装。");
+  return {
+    blocked: renderMtlsBlockHtml("云端已开启 mTLS 严格门禁，仅允许安装了受信任客户端证书的设备访问。请在 Mac 桌面端签发二维码证书后扫码安装。"),
+    certRow,
+  };
 }
 
 async function handleGetMtlsClaimPage(env, token) {
@@ -1734,12 +2475,19 @@ async function handlePostMtlsClaimDownload(request, env, token) {
 async function handleGetMtlsStatus(request, env) {
   const auth = await requireAuth(request, env);
   if (!auth.ok) return auth.resp;
-  await ensureMtlsTables(env);
   const strictFlag = await getMeta(env, "mtls_strict");
   const mtls = readMtlsInfo(request);
-  const { results } = await env.DB.prepare(
-    "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, claimed_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs ORDER BY revoked ASC, issued_at DESC"
-  ).all();
+  let results = [];
+  const queryCerts = () =>
+    env.DB.prepare(
+      "SELECT serial, cf_cert_id, label, kind, fingerprint_sha256, common_name, issued_at, claimed_at, expires_at, revoked, revoked_at, last_seen_at, last_ip, last_ua FROM sync_mtls_certs ORDER BY revoked ASC, issued_at DESC"
+    ).all();
+  try {
+    results = (await queryCerts())?.results || [];
+  } catch {
+    await ensureMtlsTables(env);
+    results = (await queryCerts())?.results || [];
+  }
   return jsonResp({
     ok: true,
     strict_mode: strictFlag === "1",
@@ -1854,7 +2602,7 @@ async function handleRevokeMtlsCert(request, env) {
   return jsonResp({ ok: true, serial });
 }
 
-async function buildClientPresenceEntry(request, env) {
+async function buildClientPresenceEntry(request, env, preloadedCertRow = undefined) {
   const ip = (request.headers.get("CF-Connecting-IP")
     || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()
     || "unknown").slice(0, 64);
@@ -1867,7 +2615,9 @@ async function buildClientPresenceEntry(request, env) {
   const version = (request.headers.get("X-Racoon-Client-Version") || "").trim().slice(0, 24);
 
   const mtls = readMtlsInfo(request);
-  const certRow = mtls.verified && !mtls.revoked && mtls.serial ? await lookupMtlsCert(env, mtls.serial) : null;
+  const certRow = preloadedCertRow !== undefined
+    ? preloadedCertRow
+    : (mtls.verified && !mtls.revoked && mtls.presented ? await lookupMtlsCert(env, mtls) : null);
   const mtlsVerified = Boolean(mtls.verified && !mtls.revoked && !(certRow && Number(certRow.revoked) === 1));
   const certLabel = certRow?.label || mtls.cn || "";
 
@@ -1911,12 +2661,12 @@ async function buildClientPresenceEntry(request, env) {
   };
 }
 
-async function touchAndListOnlineClients(request, env, removeOnly = false) {
+async function touchAndListOnlineClients(request, env, removeOnly = false, preloadedOnlineRaw = undefined, preloadedCertRow = undefined) {
   const now = Date.now();
-  const selfEntry = await buildClientPresenceEntry(request, env);
+  const selfEntry = await buildClientPresenceEntry(request, env, preloadedCertRow);
   let stored = [];
   try {
-    const raw = await getMeta(env, "online_clients");
+    const raw = preloadedOnlineRaw !== undefined ? preloadedOnlineRaw : await getMeta(env, "online_clients");
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) stored = parsed;
@@ -1988,14 +2738,40 @@ async function touchAndListOnlineClients(request, env, removeOnly = false) {
   return { selfClient: { ...selfEntry, is_self: true }, onlineClients: list };
 }
 
-async function handleGetSyncStatus(request, env) {
+async function handleGetSyncStatus(request, env, preloadedCertRow = undefined) {
   const auth = await requireAuth(request, env);
   if (!auth.ok) return auth.resp;
 
-  const revStr = await getMeta(env, "latest_rev");
-  const latestRev = revStr ? Number(revStr) || 0 : 0;
-  const activeJob = await getActiveSyncJob(env);
-  const { selfClient, onlineClients } = await touchAndListOnlineClients(request, env, false);
+  // Single batched PK lookup instead of 3 separate sync_meta queries
+  let latestRev = 0;
+  let activeJob = null;
+  let onlineRaw = null;
+  if (env.DB) {
+    try {
+      const { results } = await env.DB.prepare(
+        "SELECT key, value FROM sync_meta WHERE key IN ('latest_rev', 'active_sync_job', 'online_clients')"
+      ).all();
+      for (const row of results || []) {
+        if (row.key === "latest_rev") {
+          latestRev = Number(row.value) || 0;
+        } else if (row.key === "active_sync_job" && row.value) {
+          try {
+            const job = JSON.parse(row.value);
+            if (job && typeof job === "object") {
+              const age = Date.now() - Number(job.updated_at || 0);
+              activeJob = job.state === "running" && age > SYNC_JOB_STALE_MS
+                ? { ...job, state: "stale" }
+                : job;
+            }
+          } catch {}
+        } else if (row.key === "online_clients") {
+          onlineRaw = row.value || null;
+        }
+      }
+    } catch {}
+  }
+
+  const { selfClient, onlineClients } = await touchAndListOnlineClients(request, env, false, onlineRaw, preloadedCertRow);
   return jsonResp({
     ok: true,
     latest_rev: latestRev,
@@ -2028,28 +2804,33 @@ async function handlePostSyncStatus(request, env) {
   return jsonResp({ ok: true, active_job: job });
 }
 
-async function isHealthAuthorized(request, env) {
-  if (!env.DB) return false;
+async function isHealthAuthorized(request, rawEnv) {
+  if (!rawEnv?.DB) return false;
+  const env = withActor(rawEnv, DB_ACTORS.AUTH_GUARD);
   const bearer = extractBearer(request);
   const suppliedBootstrap = (request.headers.get("X-Bootstrap-Token") || "").trim();
   if (!bearer && !suppliedBootstrap) return false;
 
-  const locked = await checkAuthLockout(request, env);
-  if (locked) return false;
+  const lockState = await checkAuthLockoutState(request, env);
+  if (lockState.resp) return false;
 
   try {
     const storedHash = await getMeta(env, "auth_proof_hash");
     if (storedHash && bearer) {
       const h = await sha256Hex(bearer);
       if (constantTimeEqual(storedHash, h)) {
-        await clearAuthFailure(request, env);
+        if (lockState.hadRows) {
+          await clearAuthFailure(request, env);
+        }
         return true;
       }
     }
     const expectedBootstrap = (env.BOOTSTRAP_TOKEN || "").trim();
     if (expectedBootstrap && expectedBootstrap.length >= 16 && suppliedBootstrap) {
       if (constantTimeEqual(expectedBootstrap, suppliedBootstrap)) {
-        await clearAuthFailure(request, env);
+        if (lockState.hadRows) {
+          await clearAuthFailure(request, env);
+        }
         return true;
       }
     }
@@ -2086,7 +2867,7 @@ async function handleHealth(request, env) {
     try {
       const revStr = await getMeta(env, "latest_rev");
       latestRev = revStr ? Number(revStr) || 0 : 0;
-      const snap = await getQuotaSnapshot(env);
+      const snap = await getQuotaSnapshot(env, {}, { lightweight: true });
       quotaSummary = {
         max_pct: snap.max_pct,
         warn_pct: snap.policy.warn_pct,
@@ -2134,6 +2915,65 @@ async function handleGetQuota(request, env) {
   return jsonResp(snap);
 }
 
+async function handleCalibrateQuota(request, env) {
+  const initialized = Boolean(await getMeta(env, "auth_proof_hash"));
+  if (initialized) {
+    const auth = await requireAuth(request, env);
+    if (!auth.ok) return auth.resp;
+  } else {
+    const boot = await verifyBootstrapToken(request, env);
+    if (!boot.ok) return boot.resp;
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body", 400);
+  }
+
+  const cleanOptNum = (v) => {
+    if (v === null || v === undefined) return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) return null;
+    return Math.round(n);
+  };
+
+  const now = Date.now();
+  const day = utcDayStr(now);
+  const month = utcMonthStr(now);
+  const raw = await readLocalRawQuotaCounters(env, day, month, true);
+
+  const anchor = {
+    day,
+    month,
+    calibrated_at: now,
+    official: {
+      workers_daily_requests: cleanOptNum(body.workers_daily_requests),
+      d1_daily_rows_written: cleanOptNum(body.d1_daily_rows_written),
+      d1_daily_rows_read: cleanOptNum(body.d1_daily_rows_read),
+      d1_storage_bytes: cleanOptNum(body.d1_storage_bytes),
+      r2_storage_bytes: cleanOptNum(body.r2_storage_bytes),
+      r2_monthly_class_a: cleanOptNum(body.r2_monthly_class_a),
+      r2_monthly_class_b: cleanOptNum(body.r2_monthly_class_b),
+    },
+    baseline_local: {
+      workers_daily_requests: raw.workerReq,
+      d1_daily_rows_written: raw.d1Write,
+      d1_daily_rows_read: raw.d1Read,
+      d1_storage_bytes: raw.d1Bytes,
+      r2_storage_bytes: raw.r2TotalBytes,
+      r2_monthly_class_a: raw.r2ClassA,
+      r2_monthly_class_b: raw.r2ClassB,
+    },
+  };
+
+  await setMeta(env, "quota_official_anchor", JSON.stringify(anchor));
+  raw.anchor = anchor;
+  const snap = buildQuotaSnapshotFromRaw(env, day, month, raw, {});
+  return jsonResp(snap);
+}
+
 async function handlePutQuota(request, env) {
   const initialized = Boolean(await getMeta(env, "auth_proof_hash"));
   if (initialized) {
@@ -2169,7 +3009,7 @@ async function handlePutQuota(request, env) {
   await setMeta(env, "quota_stop_pct", stopPct);
   await setMeta(env, "quota_hard_stop", hardStop ? "1" : "0");
 
-  const snap = await getQuotaSnapshot(env);
+  const snap = await getQuotaSnapshot(env, {}, { lightweight: true });
   return jsonResp(snap);
 }
 
@@ -2656,6 +3496,19 @@ async function handlePull(request, env, url) {
   if (blocked) return blocked;
 
   const since = Math.max(0, Number(url.searchParams.get("since") || 0) || 0);
+  const revStrPre = await getMeta(env, "latest_rev");
+  const latestRevPre = revStrPre ? Number(revStrPre) || 0 : 0;
+  if (since > 0 && since >= latestRevPre) {
+    // 0-change short-circuit: skip D1 usage write (official Cloudflare Analytics tracks all requests!)
+    return jsonResp({
+      ok: true,
+      latest_rev: latestRevPre,
+      next_cursor: since,
+      has_more: false,
+      records: [],
+    });
+  }
+
   const limit = Math.min(
     MAX_PULL_LIMIT,
     Math.max(1, Number(url.searchParams.get("limit") || 200) || 200)
@@ -2934,6 +3787,13 @@ async function handlePush(request, env, ctx) {
     } catch {
       // Non-fatal: ref table can always be backfilled
     }
+    const hadUntrackedRefItem = appliedRefItems.some((it) => !it.deleted && !Array.isArray(it.assetRefs));
+    if (refSyncRes.rowsWritten > 0 || hadUntrackedRefItem) {
+      await env.DB.prepare("DELETE FROM sync_meta WHERE key = 'r2_auto_gc_summary'").run().catch(() => {});
+    }
+  }
+  if (applied.length > 0 && projectedBytes > 0) {
+    await bumpCachedD1StorageBytes(env, projectedBytes);
   }
 
   await recordUsage(env, {
@@ -3007,11 +3867,12 @@ async function saveR2SnapshotIndex(env, indexObj) {
   return bytes.byteLength;
 }
 
-async function createR2CloudSnapshot(env, kind = "auto_daily", note = "") {
-  if (!env.DB) return { ok: false, error: "D1 database binding (DB) is missing" };
-  if (!env.ASSETS_BUCKET) {
+async function createR2CloudSnapshot(rawEnv, kind = "auto_daily", note = "") {
+  if (!rawEnv?.DB) return { ok: false, error: "D1 database binding (DB) is missing" };
+  if (!rawEnv?.ASSETS_BUCKET) {
     return { ok: false, error: "R2 storage is not enabled on this deployment" };
   }
+  const env = withActor(rawEnv, DB_ACTORS.SNAPSHOT_CREATE);
 
   await ensureQuotaTables(env);
   const now = Date.now();
@@ -3462,6 +4323,7 @@ async function handleRestoreR2Snapshot(request, env) {
       env.DB.prepare("DELETE FROM sync_asset_refs"),
       env.DB.prepare("DELETE FROM sync_asset_ref_entities"),
       env.DB.prepare("DELETE FROM sync_replaced_overflows"),
+      env.DB.prepare("DELETE FROM sync_meta WHERE key IN ('quota_storage_summary', 'r2_auto_gc_summary')"),
     ]);
   } catch {}
 
@@ -3588,6 +4450,7 @@ async function handleAsset(request, env, hash) {
       d1_rows_written: 2,
       r2_class_a: 1,
     });
+    await bumpCachedR2StorageBytes(env, buf.byteLength);
 
     return jsonResp({ ok: true, hash: hash.toLowerCase(), size: buf.byteLength });
   }
@@ -3694,6 +4557,7 @@ async function handleGcAssets(request, env) {
     d1_rows_read: hashes.length,
     d1_rows_written: hashes.length,
   });
+  await bumpCachedR2StorageBytes(env, -freedBytes, -hashes.length);
   return jsonResp({
     ok: true,
     deleted_count: hashes.length,
@@ -3763,6 +4627,11 @@ async function handleSyncAssetRefs(request, env) {
     d1_rows_written: res.rowsWritten,
   });
   const cov = await getAssetRefCoverageStatus(env);
+  await setMeta(
+    env,
+    "r2_auto_gc_summary",
+    JSON.stringify({ ...cov, cached_at: Date.now() })
+  ).catch(() => {});
   return jsonResp({
     ok: true,
     processed: normalized.length,
@@ -3834,12 +4703,11 @@ async function handleIssueCollabTicket(request, env) {
 }
 
 async function requireCollabAuth(request, env, url, roomId) {
-  const locked = await checkAuthLockout(request, env);
-  if (locked) return { ok: false, resp: locked };
-
   // 1. Preferred browser path: short-lived single-use ticket (?ticket=...) bound to roomId
   const ticket = String(url.searchParams.get("ticket") || "").trim();
   if (ticket) {
+    const locked = await checkAuthLockout(request, env);
+    if (locked) return { ok: false, resp: locked };
     await ensureQuotaTables(env);
     const now = Date.now();
     const row = await env.DB.prepare(
@@ -4132,159 +5000,175 @@ export class CollabRoom {
   }
 }
 
+function resolveApiRouteActor(pathname, method) {
+  if (pathname.startsWith("/mtls/claim/") || pathname.startsWith("/api/mtls/claim/")) return DB_ACTORS.MTLS_CLAIM;
+  if (pathname === "/api/health") return DB_ACTORS.HEALTH_PROBE;
+  if (pathname.startsWith("/api/mtls/")) return DB_ACTORS.MTLS_ADMIN;
+  if (pathname === "/api/quota/calibrate") return DB_ACTORS.QUOTA_CALIBRATE;
+  if (pathname === "/api/quota" && method === "PUT") return DB_ACTORS.QUOTA_POLICY;
+  if (pathname === "/api/quota") return DB_ACTORS.QUOTA_CHECK;
+  if (pathname === "/api/sync/bootstrap" || pathname === "/api/sync/unlock") return DB_ACTORS.SYNC_BOOTSTRAP;
+  if (pathname.startsWith("/api/passkey")) return DB_ACTORS.PASSKEY_AUTH;
+  if (pathname === "/api/sync/status" || pathname === "/api/sync/presence") return DB_ACTORS.SYNC_STATUS;
+  if (pathname === "/api/sync/pull") return DB_ACTORS.SYNC_PULL;
+  if (pathname === "/api/sync/push") return DB_ACTORS.SYNC_PUSH;
+  if (pathname === "/api/snapshots" && method === "GET") return DB_ACTORS.SNAPSHOT_LIST;
+  if (pathname === "/api/snapshots" && method === "POST") return DB_ACTORS.SNAPSHOT_CREATE;
+  if (pathname === "/api/snapshots/restore") return DB_ACTORS.SNAPSHOT_RESTORE;
+  if (pathname.startsWith("/api/snapshots/") && method === "DELETE") return DB_ACTORS.SNAPSHOT_DELETE;
+  if (pathname === "/api/collab/ticket") return DB_ACTORS.COLLAB_TICKET;
+  if (pathname.startsWith("/api/collab/room/")) return DB_ACTORS.COLLAB_CONNECT;
+  if (pathname === "/api/assets" && method === "GET") return DB_ACTORS.ASSET_LIST;
+  if (pathname.startsWith("/api/assets/refs/")) return DB_ACTORS.ASSET_REFS_SYNC;
+  if (pathname === "/api/assets/gc/auto") return DB_ACTORS.ASSET_AUTO_GC;
+  if (pathname === "/api/assets/gc") return DB_ACTORS.ASSET_GC_MANUAL;
+  if (pathname.startsWith("/api/assets/")) return DB_ACTORS.ASSET_TRANSFER;
+  return DB_ACTORS.HEALTH_PROBE;
+}
+
 export default {
-  async scheduled(event, env, ctx) {
-    if (env.DB) {
+  async scheduled(event, rawEnv, ctx) {
+    if (rawEnv.DB) {
+      const cronEnv = withActor(rawEnv, DB_ACTORS.CRON_MAINTENANCE, "cron:daily");
+      recordActorRequest(DB_ACTORS.CRON_MAINTENANCE, "cron:daily");
       ctx.waitUntil(
         (async () => {
           const now = Date.now();
-          await env.DB.prepare("DELETE FROM sync_mtls_claims WHERE expires_at < ?1").bind(now).run().catch(() => {});
-          await env.DB.prepare("DELETE FROM sync_webauthn_challenges WHERE expires_at < ?1").bind(now).run().catch(() => {});
-          await env.DB.prepare("DELETE FROM sync_collab_tickets WHERE expires_at < ?1").bind(now).run().catch(() => {});
-          if (env.ASSETS_BUCKET) {
-            await createR2CloudSnapshot(env, "auto_daily", "每日定时密文快照");
-            await runCloudAutoR2Gc(env);
+          await cronEnv.DB.prepare("DELETE FROM sync_mtls_claims WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          await cronEnv.DB.prepare("DELETE FROM sync_webauthn_challenges WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          await cronEnv.DB.prepare("DELETE FROM sync_collab_tickets WHERE expires_at < ?1").bind(now).run().catch(() => {});
+          if (cronEnv.ASSETS_BUCKET) {
+            await createR2CloudSnapshot(cronEnv, "auto_daily", "每日定时密文快照");
+            await runCloudAutoR2Gc(cronEnv);
           }
+          await refreshQuotaStorageSummaryCache(cronEnv).catch(() => {});
+          await flushActorUsageBuffer(cronEnv).catch(() => {});
         })()
       );
     }
   },
 
-  async fetch(request, env, ctx) {
+  async fetch(request, rawEnv, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
+    const clientTask = sanitizeClientTask(request.headers.get("X-Racoon-Task") || "");
+    const routeActor = resolveApiRouteActor(pathname, request.method);
+    const env = withActor(rawEnv, routeActor, clientTask);
+
+    const scheduleActorFlushIfNeeded = () => {
+      if (rawEnv?.DB && shouldAutoFlushActorBuffer()) {
+        const p = flushActorUsageBuffer(env).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(p);
+        }
+      }
+    };
 
     // Enforce mTLS certificate revocation & optional strict gate on all protected routes FIRST
-    const mtlsBlocked = await enforceMtlsGate(request, env, pathname);
+    const { blocked: mtlsBlocked, certRow: requestMtlsCert } = await enforceMtlsGate(request, env, pathname);
     if (mtlsBlocked) return mtlsBlocked;
 
     // Public one-time mTLS certificate claim page (iOS Safari QR flow, PIN-protected)
     if (pathname.startsWith("/mtls/claim/") && request.method === "GET") {
       if (!env.DB) return errorResp("D1 database binding (DB) is missing", 500);
+      recordActorRequest(DB_ACTORS.MTLS_CLAIM, clientTask);
       const rawTok = safeDecodeUriParam(pathname.slice("/mtls/claim/".length));
       if (rawTok === null) return errorResp("Invalid claim token", 400);
       const token = rawTok.replace(/[^a-zA-Z0-9_-]/g, "");
-      return await handleGetMtlsClaimPage(env, token);
+      const res = await handleGetMtlsClaimPage(env, token);
+      scheduleActorFlushIfNeeded();
+      return res;
     }
 
     if (pathname.startsWith("/api/")) {
+      recordActorRequest(routeActor, clientTask);
       try {
+        let resp = null;
         if (pathname.startsWith("/api/mtls/claim/") && request.method === "POST") {
           if (!env.DB) return errorResp("D1 database binding (DB) is missing", 500);
           const rawTok = safeDecodeUriParam(pathname.slice("/api/mtls/claim/".length));
           if (rawTok === null) return errorResp("Invalid claim token", 400);
           const token = rawTok.replace(/[^a-zA-Z0-9_-]/g, "");
-          return await handlePostMtlsClaimDownload(request, env, token);
-        }
-        if (pathname === "/api/health" && request.method === "GET") {
-          return await handleHealth(request, env);
-        }
-        if (!env.DB) {
-          return errorResp("D1 database binding (DB) is missing", 500);
-        }
-        if (pathname === "/api/mtls/status" && request.method === "GET") {
-          return await handleGetMtlsStatus(request, env);
-        }
-        if (pathname === "/api/mtls/policy" && request.method === "PUT") {
-          return await handlePutMtlsPolicy(request, env);
-        }
-        if (pathname === "/api/mtls/register" && request.method === "POST") {
-          return await handleRegisterMtlsCert(request, env);
-        }
-        if (pathname === "/api/mtls/revoke" && request.method === "POST") {
-          return await handleRevokeMtlsCert(request, env);
-        }
-        if (pathname === "/api/quota" && request.method === "GET") {
-          return await handleGetQuota(request, env);
-        }
-        if (pathname === "/api/quota" && request.method === "PUT") {
-          return await handlePutQuota(request, env);
-        }
-        if (pathname === "/api/sync/bootstrap" && request.method === "GET") {
-          return await handleGetBootstrap(env);
-        }
-        if (pathname === "/api/sync/bootstrap" && request.method === "POST") {
-          return await handlePostBootstrap(request, env);
-        }
-        if (pathname === "/api/sync/unlock" && request.method === "POST") {
-          return await handleUnlockKeyslot(request, env);
-        }
-        if (pathname === "/api/passkeys" && request.method === "GET") {
-          return await handleListPasskeys(request, env);
-        }
-        if (pathname.startsWith("/api/passkeys/") && request.method === "DELETE") {
+          resp = await handlePostMtlsClaimDownload(request, env, token);
+        } else if (pathname === "/api/health" && request.method === "GET") {
+          resp = await handleHealth(request, env);
+        } else if (!env.DB) {
+          resp = errorResp("D1 database binding (DB) is missing", 500);
+        } else if (pathname === "/api/mtls/status" && request.method === "GET") {
+          resp = await handleGetMtlsStatus(request, env);
+        } else if (pathname === "/api/mtls/policy" && request.method === "PUT") {
+          resp = await handlePutMtlsPolicy(request, env);
+        } else if (pathname === "/api/mtls/register" && request.method === "POST") {
+          resp = await handleRegisterMtlsCert(request, env);
+        } else if (pathname === "/api/mtls/revoke" && request.method === "POST") {
+          resp = await handleRevokeMtlsCert(request, env);
+        } else if (pathname === "/api/quota" && request.method === "GET") {
+          resp = await handleGetQuota(request, env);
+        } else if (pathname === "/api/quota" && request.method === "PUT") {
+          resp = await handlePutQuota(request, env);
+        } else if (pathname === "/api/quota/calibrate" && request.method === "POST") {
+          resp = await handleCalibrateQuota(request, env);
+        } else if (pathname === "/api/sync/bootstrap" && request.method === "GET") {
+          resp = await handleGetBootstrap(env);
+        } else if (pathname === "/api/sync/bootstrap" && request.method === "POST") {
+          resp = await handlePostBootstrap(request, env);
+        } else if (pathname === "/api/sync/unlock" && request.method === "POST") {
+          resp = await handleUnlockKeyslot(request, env);
+        } else if (pathname === "/api/passkeys" && request.method === "GET") {
+          resp = await handleListPasskeys(request, env);
+        } else if (pathname.startsWith("/api/passkeys/") && request.method === "DELETE") {
           const credId = safeDecodeUriParam(pathname.slice("/api/passkeys/".length));
-          if (credId === null) return errorResp("Malformed cred_id", 400);
-          return await handleDeletePasskey(request, env, credId);
-        }
-        if (pathname === "/api/passkey/register/options" && request.method === "POST") {
-          return await handlePasskeyRegisterOptions(request, env);
-        }
-        if (pathname === "/api/passkey/register/verify" && request.method === "POST") {
-          return await handlePasskeyRegisterVerify(request, env, url);
-        }
-        if (pathname === "/api/passkey/auth/options" && request.method === "POST") {
-          return await handlePasskeyAuthOptions(request, env);
-        }
-        if (pathname === "/api/passkey/auth/verify" && request.method === "POST") {
-          return await handlePasskeyAuthVerify(request, env, url);
-        }
-        if (pathname === "/api/sync/status" && request.method === "GET") {
-          return await handleGetSyncStatus(request, env);
-        }
-        if (pathname === "/api/sync/status" && request.method === "POST") {
-          return await handlePostSyncStatus(request, env);
-        }
-        if (pathname === "/api/sync/presence" && request.method === "DELETE") {
-          return await handleLeavePresence(request, env);
-        }
-        if (pathname === "/api/sync/pull" && request.method === "GET") {
-          return await handlePull(request, env, url);
-        }
-        if (pathname === "/api/sync/push" && request.method === "POST") {
-          return await handlePush(request, env, ctx);
-        }
-        if (pathname === "/api/snapshots" && request.method === "GET") {
-          return await handleListR2Snapshots(request, env);
-        }
-        if (pathname === "/api/snapshots" && request.method === "POST") {
-          return await handleCreateR2Snapshot(request, env);
-        }
-        if (pathname === "/api/snapshots/restore" && request.method === "POST") {
-          return await handleRestoreR2Snapshot(request, env);
-        }
-        if (pathname.startsWith("/api/snapshots/") && request.method === "DELETE") {
+          resp = credId === null ? errorResp("Malformed cred_id", 400) : await handleDeletePasskey(request, env, credId);
+        } else if (pathname === "/api/passkey/register/options" && request.method === "POST") {
+          resp = await handlePasskeyRegisterOptions(request, env);
+        } else if (pathname === "/api/passkey/register/verify" && request.method === "POST") {
+          resp = await handlePasskeyRegisterVerify(request, env, url);
+        } else if (pathname === "/api/passkey/auth/options" && request.method === "POST") {
+          resp = await handlePasskeyAuthOptions(request, env);
+        } else if (pathname === "/api/passkey/auth/verify" && request.method === "POST") {
+          resp = await handlePasskeyAuthVerify(request, env, url);
+        } else if (pathname === "/api/sync/status" && request.method === "GET") {
+          resp = await handleGetSyncStatus(request, env, requestMtlsCert);
+        } else if (pathname === "/api/sync/status" && request.method === "POST") {
+          resp = await handlePostSyncStatus(request, env);
+        } else if (pathname === "/api/sync/presence" && request.method === "DELETE") {
+          resp = await handleLeavePresence(request, env);
+        } else if (pathname === "/api/sync/pull" && request.method === "GET") {
+          resp = await handlePull(request, env, url);
+        } else if (pathname === "/api/sync/push" && request.method === "POST") {
+          resp = await handlePush(request, env, ctx);
+        } else if (pathname === "/api/snapshots" && request.method === "GET") {
+          resp = await handleListR2Snapshots(request, env);
+        } else if (pathname === "/api/snapshots" && request.method === "POST") {
+          resp = await handleCreateR2Snapshot(request, env);
+        } else if (pathname === "/api/snapshots/restore" && request.method === "POST") {
+          resp = await handleRestoreR2Snapshot(request, env);
+        } else if (pathname.startsWith("/api/snapshots/") && request.method === "DELETE") {
           const snapId = safeDecodeUriParam(pathname.slice("/api/snapshots/".length));
-          if (snapId === null) return errorResp("Malformed snapshot id", 400);
-          return await handleDeleteR2Snapshot(request, env, snapId);
-        }
-        if (pathname === "/api/collab/ticket" && request.method === "POST") {
-          return await handleIssueCollabTicket(request, env);
-        }
-        if (pathname.startsWith("/api/collab/room/") && request.method === "GET") {
+          resp = snapId === null ? errorResp("Malformed snapshot id", 400) : await handleDeleteR2Snapshot(request, env, snapId);
+        } else if (pathname === "/api/collab/ticket" && request.method === "POST") {
+          resp = await handleIssueCollabTicket(request, env);
+        } else if (pathname.startsWith("/api/collab/room/") && request.method === "GET") {
           const roomId = pathname.slice("/api/collab/room/".length);
-          return await handleCollabRoomUpgrade(request, env, url, roomId);
-        }
-        if (pathname === "/api/assets" && request.method === "GET") {
-          return await handleListAssets(request, env, url);
-        }
-        if (pathname === "/api/assets/refs/status" && request.method === "GET") {
-          return await handleGetAssetRefStatus(request, env);
-        }
-        if (pathname === "/api/assets/refs/sync" && request.method === "POST") {
-          return await handleSyncAssetRefs(request, env);
-        }
-        if (pathname === "/api/assets/gc/auto" && request.method === "POST") {
-          return await handleRunAutoGc(request, env);
-        }
-        if (pathname === "/api/assets/gc" && request.method === "POST") {
-          return await handleGcAssets(request, env);
-        }
-        if (pathname.startsWith("/api/assets/")) {
+          resp = await handleCollabRoomUpgrade(request, env, url, roomId);
+        } else if (pathname === "/api/assets" && request.method === "GET") {
+          resp = await handleListAssets(request, env, url);
+        } else if (pathname === "/api/assets/refs/status" && request.method === "GET") {
+          resp = await handleGetAssetRefStatus(request, env);
+        } else if (pathname === "/api/assets/refs/sync" && request.method === "POST") {
+          resp = await handleSyncAssetRefs(request, env);
+        } else if (pathname === "/api/assets/gc/auto" && request.method === "POST") {
+          resp = await handleRunAutoGc(request, env);
+        } else if (pathname === "/api/assets/gc" && request.method === "POST") {
+          resp = await handleGcAssets(request, env);
+        } else if (pathname.startsWith("/api/assets/")) {
           const hash = pathname.slice("/api/assets/".length);
-          return await handleAsset(request, env, hash);
+          resp = await handleAsset(request, env, hash);
+        } else {
+          resp = errorResp("Not found", 404);
         }
-        return errorResp("Not found", 404);
+        scheduleActorFlushIfNeeded();
+        return resp;
       } catch {
         return errorResp("Internal server error", 500);
       }

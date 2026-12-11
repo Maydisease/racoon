@@ -250,6 +250,67 @@ export class ListBarComponent implements OnInit, OnDestroy {
   public auditTotalCount = 0;
   public auditWorkerRunning = false;
   public auditWorkerTask = '';
+  public auditDockHovered = false;
+  private auditDockLeaveTimer: any = null;
+  private lastNonAuditUrl: string | null = null;
+  private suppressAuditHoverUntil = 0;
+  private auditExitWaitTileLeave = false;
+
+  get auditDockExpanded(): boolean {
+    return this.isAuditRoute || this.auditDockHovered;
+  }
+
+  onAuditTileEnter() {
+    if (Date.now() < this.suppressAuditHoverUntil) {
+      this.auditExitWaitTileLeave = true;
+      return;
+    }
+    if (this.auditExitWaitTileLeave) {
+      return;
+    }
+    this.onAuditDockEnter();
+  }
+
+  onAuditTileLeave() {
+    this.auditExitWaitTileLeave = false;
+    this.onAuditDockLeave();
+  }
+
+  onAuditCardEnter() {
+    if (Date.now() < this.suppressAuditHoverUntil || this.auditExitWaitTileLeave) {
+      return;
+    }
+    this.onAuditDockEnter();
+  }
+
+  onAuditDockEnter() {
+    if (this.auditDockLeaveTimer) {
+      clearTimeout(this.auditDockLeaveTimer);
+      this.auditDockLeaveTimer = null;
+    }
+    if (!this.auditDockHovered) {
+      this.auditDockHovered = true;
+      this.cdr.markForCheck();
+    }
+  }
+
+  onAuditDockLeave() {
+    if (this.auditDockLeaveTimer) {
+      clearTimeout(this.auditDockLeaveTimer);
+      this.auditDockLeaveTimer = null;
+    }
+    if (this.isAuditRoute) {
+      this.auditDockHovered = false;
+      return;
+    }
+    this.auditDockLeaveTimer = setTimeout(() => {
+      this.auditDockLeaveTimer = null;
+      if (!this.isAuditRoute && this.auditDockHovered) {
+        this.auditDockHovered = false;
+        this.cdr.markForCheck();
+      }
+    }, 130);
+  }
 
   get auditScanPercent(): number {
     if (this.auditScanTotal <= 0) return 0;
@@ -266,7 +327,29 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
   openAuditTab() {
     if (this.isAuditRoute) {
+      if (this.auditDockLeaveTimer) {
+        clearTimeout(this.auditDockLeaveTimer);
+        this.auditDockLeaveTimer = null;
+      }
+      this.auditDockHovered = false;
+      this.suppressAuditHoverUntil = Date.now() + 380;
+      this.auditExitWaitTileLeave = false;
+      this.cdr.markForCheck();
+      const targetUrl =
+        this.lastNonAuditUrl &&
+        this.lastNonAuditUrl.startsWith('/note') &&
+        !this.lastNonAuditUrl.startsWith('/note/audit')
+          ? this.lastNonAuditUrl
+          : null;
+      if (targetUrl) {
+        void this.router.navigateByUrl(targetUrl);
+      } else {
+        void this.router.navigate(['/note']);
+      }
       return;
+    }
+    if (this.router.url.startsWith('/note') && !this.router.url.startsWith('/note/audit')) {
+      this.lastNonAuditUrl = this.router.url;
     }
     void this.router.navigate(['/note/audit']);
   }
@@ -507,6 +590,10 @@ export class ListBarComponent implements OnInit, OnDestroy {
       clearTimeout(this.auditInitTimer);
       this.auditInitTimer = null;
     }
+    if (this.auditDockLeaveTimer) {
+      clearTimeout(this.auditDockLeaveTimer);
+      this.auditDockLeaveTimer = null;
+    }
     this.auditSubs.unsubscribe();
     this.nodeListChangeEventSubscribe?.unsubscribe();
   }
@@ -534,6 +621,9 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   noteItemClickHandle(item: NoteItem) {
+    if (this.auditDockHovered) {
+      this.auditDockHovered = false;
+    }
     if (item.id) {
       this.activationScheduler.markListItemClick(item.id, item.title || '');
     }

@@ -3,6 +3,7 @@
   class="wysiwyg-scroller"
   [class.is-section-mode]="sectionMode"
   [class.is-wide]="wide"
+  [class.is-readonly]="readonly"
 >
   <div #pageRef class="wysiwyg-page preview markdown-body" [class.is-wide]="wide">
     <!-- 与阅读模式 1:1 像素一致的文档顶栏（标题 + 元信息行 + 复制全文） -->
@@ -127,7 +128,7 @@
     <!-- Notion 风格零占位彩色悬浮结构框：普通文本块用托底抬高框+角标；表格/代码/图片/引用等自带外框的组件严丝合缝贴合原生圆角边框 -->
     <div
       class="rc-blk-outline"
-      *ngIf="hoveredBlock && !readonly"
+      *ngIf="hoveredBlock && !readonly && !isImageResizing"
       [attr.data-tone]="hoveredBlock.tone"
       [class.is-flush]="hoveredBlock.flushFrame"
       [class.is-accent]="isGutterHovered || blockMenuVisible"
@@ -144,7 +145,7 @@
     <button
       type="button"
       class="rc-blk-badge"
-      *ngIf="hoveredBlock && !hoveredBlock.flushFrame && !readonly"
+      *ngIf="hoveredBlock && !hoveredBlock.flushFrame && !readonly && !isImageResizing"
       [attr.data-tone]="hoveredBlock.tone"
       [class.is-accent]="isGutterHovered || blockMenuVisible"
       [class.is-dragging-src]="isDraggingBlock"
@@ -178,7 +179,7 @@
     <!-- 左侧留白区 Notion 风格 + / ⋮⋮ 拖拽手柄 + 下方快捷删除图标（带防闪退桥接热区） -->
     <div
       class="rc-blk-gutter"
-      *ngIf="hoveredBlock && !readonly && !isDraggingBlock"
+      *ngIf="hoveredBlock && !readonly && !isDraggingBlock && !isImageResizing"
       [attr.data-tone]="hoveredBlock.tone"
       [class.is-menu-open]="blockMenuVisible || blockDeleteConfirmOpen"
       [style.top.px]="blockHandleTop"
@@ -531,11 +532,3 @@
   (confirm)="confirmDeleteBlock()"
   (cancel)="closeBlockDeleteConfirm()"
 ></glass-confirm-popover>
-
-<!-- 公共全屏高清图片灯箱（支持右上角放大镜或双击图片唤起） -->
-<app-image-lightbox
-  #imageLightboxRef
-  [leftOffsetProvider]="getLightboxLeftOffset"
-  singleImageHint="当前笔记仅 1 张图片"
-  (openChange)="onLightboxOpenChange($event)"
-></app-image-lightbox>

@@ -13,7 +13,7 @@ import {AmapService} from '../../whiteboard/amap.service';
             为白板中的「高德地图」节点配置个人开发者 Key，支持在地图上标点、绘制路线与区域并自动随白板持久化保存。
           </div>
         </div>
-        <button type="button" class="amap-console-btn" (click)="openConsole()">
+        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openConsole()">
           高德开放平台 ↗
         </button>
       </div>
@@ -44,10 +44,12 @@ import {AmapService} from '../../whiteboard/amap.service';
         />
       </div>
 
-      <div class="amap-actions">
+      <div class="amap-actions" cardSpotlightGroup>
         <button
           type="button"
-          class="amap-btn primary"
+          racoonGlass
+          variant="button"
+          tone="primary"
           [disabled]="saving"
           (click)="save()"
         >
@@ -55,7 +57,9 @@ import {AmapService} from '../../whiteboard/amap.service';
         </button>
         <button
           type="button"
-          class="amap-btn"
+          racoonGlass
+          variant="button"
+          tone="default"
           [disabled]="testing || !key.trim()"
           (click)="testConnection()"
         >
@@ -97,21 +101,6 @@ import {AmapService} from '../../whiteboard/amap.service';
       font-size: 12.5px;
       line-height: 1.55;
       color: rgba(203, 213, 225, 0.68);
-    }
-    .amap-console-btn {
-      flex-shrink: 0;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(96, 165, 250, 0.34);
-      background: rgba(59, 130, 246, 0.14);
-      color: #93C5FD;
-      font-size: 12px;
-      cursor: pointer;
-
-      &:hover {
-        background: rgba(59, 130, 246, 0.24);
-      }
     }
     .amap-guide {
       padding: 11px 14px;
@@ -158,35 +147,6 @@ import {AmapService} from '../../whiteboard/amap.service';
       align-items: center;
       gap: 10px;
       padding-top: 2px;
-    }
-    .amap-btn {
-      height: 34px;
-      padding: 0 14px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.06);
-      color: #DCE5F2;
-      font-size: 12.5px;
-      cursor: pointer;
-
-      &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.12);
-      }
-
-      &.primary {
-        border-color: rgba(96, 165, 250, 0.42);
-        background: #2563EB;
-        color: #FFFFFF;
-
-        &:hover:not(:disabled) {
-          background: #3B82F6;
-        }
-      }
-
-      &:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-      }
     }
     .amap-msg {
       font-size: 12px;

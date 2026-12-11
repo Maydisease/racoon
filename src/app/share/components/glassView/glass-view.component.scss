@@ -1,0 +1,546 @@
+@use '../../styles/liquid-glass' as lg;
+
+:host {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: none;
+  --rg-border-reach: 120px;
+  --rg-surface-reach: 140px;
+  --rg-rim: none;
+  transition:
+    background-color .18s ease,
+    box-shadow .2s ease,
+    color .18s ease;
+
+  /* ==================== 永久 1px 非对称对角菲涅尔光学棱 ==================== */
+  /* 始终 opacity: 1、位于内容之上（z-index: 4），无合成层升降、零文字抖动 */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 4;
+    background: var(--rg-rim);
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+
+  /* ==================== 形态变体 ==================== */
+
+  /* 胶囊容器：内凹烟熏玻璃槽，衬托内部浮起的水晶滑块/选中项 */
+  &.rg-capsule {
+    border-radius: 999px;
+    @include lg.lg-substrate(rgba(11, 13, 18, .52), false);
+    --rg-rim: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, .22) 0%,
+      rgba(220, 234, 255, .05) 20%,
+      rgba(255, 255, 255, .012) 48%,
+      rgba(220, 234, 255, .045) 80%,
+      rgba(255, 255, 255, .14) 100%
+    );
+  }
+
+  /* 圆形切面玻璃按钮 */
+  &.rg-orb {
+    border-radius: 50%;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, .048) 0%,
+      rgba(12, 14, 19, .42) 56%,
+      rgba(255, 255, 255, .026) 100%
+    );
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, .14),
+      inset 0 -1px 1.5px rgba(0, 0, 0, .36),
+      0 1px 1.5px rgba(0, 0, 0, .50),
+      0 5px 14px -5px rgba(0, 0, 0, .42);
+    --rg-rim: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, .36) 0%,
+      rgba(218, 230, 248, .10) 18%,
+      rgba(255, 255, 255, .015) 45%,
+      rgba(218, 230, 248, .08) 82%,
+      rgba(255, 255, 255, .22) 100%
+    );
+  }
+
+  /* 切面玻璃卡片（预设策略卡、列表卡） */
+  &.rg-card {
+    border-radius: 12px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, .034) 0%,
+      rgba(12, 14, 19, .36) 58%,
+      rgba(255, 255, 255, .02) 100%
+    );
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, .09),
+      inset 0 -1px 1.5px rgba(0, 0, 0, .30),
+      0 1px 1.5px rgba(0, 0, 0, .42),
+      0 5px 14px -5px rgba(0, 0, 0, .34);
+    --rg-rim: linear-gradient(
+      156deg,
+      rgba(255, 255, 255, .26) 0%,
+      rgba(218, 230, 248, .07) 18%,
+      rgba(255, 255, 255, .015) 44%,
+      rgba(255, 255, 255, .015) 60%,
+      rgba(218, 230, 248, .06) 84%,
+      rgba(255, 255, 255, .17) 100%
+    );
+  }
+
+  /* 浮起水晶药丸 */
+  &.rg-pill {
+    border-radius: 999px;
+    @include lg.lg-active-pill;
+    --rg-rim: linear-gradient(
+      156deg,
+      rgba(255, 255, 255, .52) 0%,
+      rgba(226, 238, 255, .15) 18%,
+      rgba(255, 255, 255, .02) 45%,
+      rgba(255, 255, 255, .02) 60%,
+      rgba(220, 234, 255, .12) 84%,
+      rgba(255, 255, 255, .34) 100%
+    );
+  }
+
+  /* 透明列表项（悬停/选中时显现玻璃） */
+  &.rg-ghost {
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    --rg-rim: none;
+  }
+
+  /* ==================== 统一 macOS 26 切面光学玻璃按钮（variant="button"） ==================== */
+  &.rg-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    border-radius: 999px;
+    font-family: inherit;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    outline: none;
+    contain: style;
+    user-select: none;
+    -webkit-user-select: none;
+    --rg-border-reach: 96px;
+    --rg-px: 15px;
+    --rg-text-reach: 62px;
+    --rg-text-peak: #FFFFFF;
+
+    &.rg-size-xs {
+      height: 24px;
+      --rg-px: 10px;
+      font-size: 11px;
+      line-height: 16px;
+      gap: 4px;
+    }
+
+    &.rg-size-sm {
+      height: 28px;
+      --rg-px: 12px;
+      font-size: 12px;
+      line-height: 16px;
+      gap: 5px;
+    }
+
+    &.rg-size-md {
+      height: 32px;
+      --rg-px: 15px;
+      font-size: 12.5px;
+      line-height: 16px;
+      gap: 6px;
+    }
+
+    &.rg-size-lg {
+      height: 36px;
+      --rg-px: 18px;
+      font-size: 13px;
+      line-height: 18px;
+      gap: 7px;
+    }
+
+    /* 默认：深邃黑曜光学镜片（内部通透偏暗 + 锐利对角菲涅尔高光棱） */
+    &.rg-tone-default {
+      color: rgba(186, 198, 218, .76);
+      --rg-text-base: rgba(186, 198, 218, .76);
+      --rg-text-mid: rgba(226, 235, 248, .90);
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, .042) 0%,
+        rgba(12, 14, 19, .38) 56%,
+        rgba(255, 255, 255, .024) 100%
+      );
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .12),
+        inset 0 -1px 1.5px rgba(0, 0, 0, .36),
+        0 1px 1.5px rgba(0, 0, 0, .52),
+        0 6px 16px -6px rgba(0, 0, 0, .45);
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 255, 255, .34) 0%,
+        rgba(218, 230, 248, .10) 16%,
+        rgba(255, 255, 255, .015) 42%,
+        rgba(255, 255, 255, .015) 60%,
+        rgba(218, 230, 248, .07) 84%,
+        rgba(255, 255, 255, .22) 100%
+      );
+
+      &:hover:not(.rg-active):not(:disabled) {
+        color: #FFFFFF;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, .078) 0%,
+          rgba(20, 23, 30, .44) 56%,
+          rgba(255, 255, 255, .046) 100%
+        );
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 255, 255, .18),
+          inset 0 -1px 1.5px rgba(0, 0, 0, .34),
+          0 1px 1.5px rgba(0, 0, 0, .56),
+          0 8px 20px -6px rgba(0, 0, 0, .52);
+      }
+    }
+
+    /* 主操作：切面铂金水晶玻璃（无白雾顶球，靠高反差对角光学棱与纵深感体现高级感） */
+    &.rg-tone-primary {
+      color: rgba(208, 220, 240, .84);
+      --rg-text-base: rgba(208, 220, 240, .84);
+      --rg-text-mid: rgba(238, 244, 255, .94);
+      font-weight: 560;
+      letter-spacing: .005em;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, .105) 0%,
+        rgba(255, 255, 255, .048) 54%,
+        rgba(255, 255, 255, .072) 100%
+      );
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .32),
+        inset 0 -1px 1.5px rgba(0, 0, 0, .32),
+        0 1px 1.5px rgba(0, 0, 0, .60),
+        0 8px 22px -6px rgba(0, 0, 0, .55);
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 255, 255, .62) 0%,
+        rgba(226, 238, 255, .20) 16%,
+        rgba(255, 255, 255, .025) 42%,
+        rgba(255, 255, 255, .025) 60%,
+        rgba(220, 234, 255, .14) 84%,
+        rgba(255, 255, 255, .40) 100%
+      );
+
+      &:hover:not(:disabled) {
+        color: #FFFFFF;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, .148) 0%,
+          rgba(255, 255, 255, .075) 54%,
+          rgba(255, 255, 255, .102) 100%
+        );
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 255, 255, .40),
+          inset 0 -1px 1.5px rgba(0, 0, 0, .30),
+          0 1px 1.5px rgba(0, 0, 0, .64),
+          0 10px 24px -6px rgba(0, 0, 0, .60);
+      }
+    }
+
+    /* 轻态辅助：清透薄晶玻璃 */
+    &.rg-tone-subtle {
+      color: rgba(176, 188, 208, .72);
+      --rg-text-base: rgba(176, 188, 208, .72);
+      --rg-text-mid: rgba(218, 228, 244, .88);
+      background: rgba(255, 255, 255, .016);
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .06),
+        inset 0 -1px 1px rgba(0, 0, 0, .18),
+        0 1px 1px rgba(0, 0, 0, .24),
+        0 4px 10px -6px rgba(0, 0, 0, 0);
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 255, 255, .20) 0%,
+        rgba(255, 255, 255, .05) 20%,
+        rgba(255, 255, 255, .01) 50%,
+        rgba(255, 255, 255, .04) 80%,
+        rgba(255, 255, 255, .12) 100%
+      );
+
+      &:hover:not(.rg-active):not(:disabled) {
+        color: #F4F7FC;
+        background: rgba(255, 255, 255, .045);
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 255, 255, .12),
+          inset 0 -1px 1px rgba(0, 0, 0, .24),
+          0 1px 1px rgba(0, 0, 0, .36),
+          0 6px 14px -6px rgba(0, 0, 0, .32);
+      }
+    }
+
+    /* 透明态：适合分段胶囊内部选项或轻操作 */
+    &.rg-tone-ghost {
+      color: rgba(184, 196, 216, .62);
+      --rg-text-base: rgba(184, 196, 216, .62);
+      --rg-text-mid: rgba(224, 234, 248, .86);
+      background: transparent;
+      box-shadow: none;
+      --rg-rim: none;
+
+      &:hover:not(.rg-active):not(:disabled) {
+        color: #FFFFFF;
+        background: rgba(255, 255, 255, .05);
+      }
+    }
+
+    /* 危险操作：烟熏红晶玻璃 */
+    &.rg-tone-danger {
+      color: rgba(255, 192, 202, .76);
+      --rg-text-base: rgba(255, 192, 202, .76);
+      --rg-text-mid: rgba(255, 224, 230, .92);
+      background: linear-gradient(
+        180deg,
+        rgba(244, 63, 94, .20) 0%,
+        rgba(136, 19, 55, .20) 56%,
+        rgba(225, 29, 72, .14) 100%
+      );
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 205, 214, .26),
+        inset 0 -1px 1.5px rgba(42, 0, 14, .38),
+        0 1px 1.5px rgba(0, 0, 0, .50),
+        0 6px 16px -6px rgba(0, 0, 0, .42);
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 198, 210, .50) 0%,
+        rgba(251, 113, 133, .15) 18%,
+        rgba(251, 113, 133, .025) 44%,
+        rgba(251, 113, 133, .025) 60%,
+        rgba(251, 113, 133, .12) 84%,
+        rgba(255, 198, 210, .30) 100%
+      );
+
+      &:hover:not(:disabled) {
+        color: #FFF1F2;
+        background: linear-gradient(
+          180deg,
+          rgba(244, 63, 94, .28) 0%,
+          rgba(159, 18, 57, .28) 56%,
+          rgba(225, 29, 72, .22) 100%
+        );
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 224, 230, .36),
+          inset 0 -1px 1.5px rgba(42, 0, 14, .36),
+          0 1px 1.5px rgba(0, 0, 0, .54),
+          0 8px 20px -6px rgba(0, 0, 0, .48);
+      }
+    }
+
+    &.rg-spot-subtle {
+      --rg-text-reach: 56px;
+    }
+
+    /* 逐像素局部文字受光（仅在 data-text-lit="1" 近光范围内启用；.rg-btn-label 原点与宿主重合，0 偏移误差） */
+    &.rg-spotlight[data-text-lit="1"]:not(:disabled) {
+      .rg-btn-label {
+        background-image: radial-gradient(
+          var(--rg-text-reach) circle at var(--mx, -999px) var(--my, -999px),
+          var(--rg-text-peak) 0%,
+          var(--rg-text-peak) 22%,
+          var(--rg-text-mid) 48%,
+          var(--rg-text-base) 100%
+        );
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+    }
+
+    &:disabled {
+      opacity: .42;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+  }
+
+  /* 仅最外层浮层开启 backdrop-filter（严格禁止嵌套，确保 WKWebView 正常采样模糊） */
+  &.rg-frosted {
+    @include lg.lg-frosted-backdrop;
+  }
+
+  /* ==================== 1px 切面动态追光（::after, z-index: 5） ==================== */
+  /* 仅在 1px 玻璃切面上随光标流动锐利镜面反光，内部保持绝对通透、零雾感、零文字抖动 */
+  &.rg-spotlight {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 5;
+      opacity: 0;
+      background: radial-gradient(
+        var(--rg-border-reach) circle at var(--mx, -999px) var(--my, -999px),
+        rgba(255, 255, 255, .72) 0%,
+        rgba(214, 232, 255, .28) 38%,
+        rgba(176, 198, 230, .06) 66%,
+        transparent 82%
+      );
+      -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      transition: opacity .2s ease;
+    }
+
+    &[data-lit="hover"]::after {
+      opacity: 1;
+    }
+
+    &[data-lit="near"]::after {
+      opacity: .42;
+    }
+
+    /* 胶囊内部子选项：更克制的邻近切面追光 */
+    &.rg-spot-subtle {
+      &[data-lit="hover"]::after {
+        opacity: .72;
+      }
+
+      &[data-lit="near"]::after {
+        opacity: .22;
+      }
+    }
+  }
+
+  /* ==================== 交互态与激活态 ==================== */
+
+  &.rg-interactive {
+    cursor: pointer;
+
+    &:hover:not(.rg-active):not(.rg-button):not(:disabled) {
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, .062) 0%,
+        rgba(18, 21, 28, .42) 56%,
+        rgba(255, 255, 255, .036) 100%
+      );
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, .14),
+        inset 0 -1px 1.5px rgba(0, 0, 0, .32),
+        0 1px 1.5px rgba(0, 0, 0, .48),
+        0 6px 16px -6px rgba(0, 0, 0, .40);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(.975);
+    }
+
+    &.rg-orb:active:not(:disabled) {
+      transform: scale(.93);
+    }
+  }
+
+  &.rg-active {
+    color: #FFFFFF;
+    --rg-text-base: rgba(218, 228, 245, .86);
+    --rg-text-mid: rgba(244, 248, 255, .95);
+
+    &.rg-orb,
+    &.rg-capsule,
+    &.rg-pill,
+    &.rg-button {
+      font-weight: 560;
+      @include lg.lg-active-pill;
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 255, 255, .52) 0%,
+        rgba(226, 238, 255, .15) 18%,
+        rgba(255, 255, 255, .02) 45%,
+        rgba(255, 255, 255, .02) 60%,
+        rgba(220, 234, 255, .12) 84%,
+        rgba(255, 255, 255, .34) 100%
+      );
+    }
+
+    &.rg-card,
+    &.rg-ghost {
+      @include lg.lg-active-card;
+      --rg-rim: linear-gradient(
+        156deg,
+        rgba(255, 255, 255, .44) 0%,
+        rgba(224, 236, 255, .12) 18%,
+        rgba(255, 255, 255, .02) 45%,
+        rgba(255, 255, 255, .02) 60%,
+        rgba(220, 234, 255, .10) 84%,
+        rgba(255, 255, 255, .28) 100%
+      );
+    }
+
+    .rg-btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--rg-px, 15px);
+  box-sizing: border-box;
+}
+
+.rg-indicator {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+.rg-btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--rg-px, 15px);
+  box-sizing: border-box;
+}
+
+.rg-indicator {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  width: 3px;
+  height: 44%;
+  min-height: 16px;
+  max-height: 26px;
+  border-radius: 999px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleY(.45);
+  background: linear-gradient(180deg, #FFFFFF 0%, rgba(214, 232, 255, .82) 100%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, .36);
+  transition: opacity .18s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
+}

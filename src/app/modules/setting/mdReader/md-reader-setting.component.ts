@@ -33,10 +33,12 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
         </div>
       </div>
 
-      <div class="mdr-actions">
+      <div class="mdr-actions" cardSpotlightGroup>
         <button
           type="button"
-          class="mdr-btn primary"
+          racoonGlass
+          variant="button"
+          tone="primary"
           [disabled]="busy"
           (click)="setAsDefault()"
         >
@@ -45,7 +47,9 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
 
         <button
           type="button"
-          class="mdr-btn"
+          racoonGlass
+          variant="button"
+          tone="default"
           (click)="openLocalMarkdown()"
         >
           选择本地 .md 文件阅读
@@ -53,7 +57,9 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
 
         <button
           type="button"
-          class="mdr-btn subtle"
+          racoonGlass
+          variant="button"
+          tone="subtle"
           [disabled]="loading"
           (click)="refreshStatus()"
         >
@@ -180,44 +186,6 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-    }
-
-    .mdr-btn {
-      height: 34px;
-      padding: 0 14px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.06);
-      color: #E2E8F0;
-      font-size: 12.5px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background-color .15s ease, border-color .15s ease;
-
-      &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.11);
-        border-color: rgba(255, 255, 255, 0.22);
-      }
-
-      &.primary {
-        border-color: rgba(96, 165, 250, 0.48);
-        background: linear-gradient(180deg, rgba(59, 130, 246, 0.34), rgba(37, 99, 235, 0.28));
-        color: #E8F3FF;
-
-        &:hover:not(:disabled) {
-          background: linear-gradient(180deg, rgba(59, 130, 246, 0.48), rgba(37, 99, 235, 0.4));
-          border-color: rgba(147, 197, 253, 0.68);
-        }
-      }
-
-      &.subtle {
-        color: #94A3B8;
-      }
-
-      &:disabled {
-        opacity: 0.55;
-        cursor: default;
-      }
     }
 
     .mdr-msg {

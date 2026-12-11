@@ -12,7 +12,7 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import {Subscription} from 'rxjs';
-import {WhiteboardNode} from '../whiteboard.types';
+import {WhiteboardNode, WhiteboardNotePreviewRequest, WhiteboardPdfOpenRequest} from '../whiteboard.types';
 import {getWidgetDefinition} from '../whiteboard-widget.registry';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
 
@@ -37,7 +37,9 @@ export class WhiteboardWidgetHostComponent implements OnChanges, OnDestroy {
   @Output() editingChange = new EventEmitter<boolean>();
   @Output() previewImage = new EventEmitter<{assetId: string; url: string; name: string}>();
   @Output() openNote = new EventEmitter<{noteId: number; noteHash: string}>();
+  @Output() openNoteDrawer = new EventEmitter<WhiteboardNotePreviewRequest>();
   @Output() pickNote = new EventEmitter<string>();
+  @Output() openPdfReader = new EventEmitter<WhiteboardPdfOpenRequest>();
 
   @ViewChild('container', {read: ViewContainerRef, static: true})
   container!: ViewContainerRef;
@@ -84,8 +86,14 @@ export class WhiteboardWidgetHostComponent implements OnChanges, OnDestroy {
     if (inst.openNote) {
       this.subs.push(inst.openNote.subscribe((payload) => this.openNote.emit(payload)));
     }
+    if (inst.openNoteDrawer) {
+      this.subs.push(inst.openNoteDrawer.subscribe((req) => this.openNoteDrawer.emit(req)));
+    }
     if (inst.pickNote) {
       this.subs.push(inst.pickNote.subscribe((nodeId) => this.pickNote.emit(nodeId)));
+    }
+    if (inst.openPdfReader) {
+      this.subs.push(inst.openPdfReader.subscribe((req) => this.openPdfReader.emit(req)));
     }
     this.compRef.changeDetectorRef.detectChanges();
   }

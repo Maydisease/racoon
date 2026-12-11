@@ -10,6 +10,9 @@
   <div class="wrap" [ngClass]="{'open': openState}">
     <div
       class="list"
+      cardSpotlightGroup
+      [spotlightReach]="156"
+      [spotlightTextReach]="114"
       (mousemove)="listMousemoveHandle($event)"
     >
       @for (note of lastWeekNoteList; track note.lastVisitDate) {
@@ -19,7 +22,9 @@
           [routerLinkActive]="'active'"
           (contextmenu)="noteListItemContextMenuHandle(note)"
           [cdkContextMenuTriggerFor]="context_menu"
+          spotlightCard
           class="item">
+          <span class="active-bar" aria-hidden="true"></span>
           <span class="title">{{ note.title }}</span>
         </div>
       } @empty {

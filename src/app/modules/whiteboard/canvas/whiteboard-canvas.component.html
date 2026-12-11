@@ -146,8 +146,8 @@
         [style.width.px]="node.width"
         [style.height.px]="node.height"
         [style.z-index]="node.zIndex"
-        (pointerenter)="hoveredNodeId = node.id"
-        (pointerleave)="hoveredNodeId === node.id ? hoveredNodeId = null : null"
+        (pointerenter)="onNodePointerEnter(node.id)"
+        (pointerleave)="onNodePointerLeave(node.id)"
         (pointerdown)="onNodePointerDown($event, node)"
         (dblclick)="onNodeDoubleClick($event, node)"
         (contextmenu)="onNodeContextMenu($event, node)"
@@ -160,7 +160,9 @@
           (editingChange)="onWidgetEditingChange(node, $event)"
           (previewImage)="onWidgetPreviewImage(node, $event)"
           (openNote)="openNote.emit($event)"
+          (openNoteDrawer)="openNoteDrawer($event)"
           (pickNote)="openNotePickerForNode($event)"
+          (openPdfReader)="openPdfDrawer($event)"
         ></wb-widget-host>
 
         @if (node.locked && isNodeSelected(node)) {
@@ -783,7 +785,7 @@
     <div class="wb-drop-overlay">
       <div class="wb-drop-card">
         <div class="wb-drop-title">松开即可放入白板</div>
-        <div class="wb-drop-sub">图片自动入库并识别图中文字 · 文档与文件夹自动生成文件卡片</div>
+        <div class="wb-drop-sub">图片自动入库并识别图中文字 · PDF 与文档文件自动生成文件卡片</div>
       </div>
     </div>
   }
@@ -1294,6 +1296,19 @@
           }
 
           @case ('note_ref') {
+            @if (asNoteRef(node).noteId) {
+              <button
+                type="button"
+                class="wb-insp-ico-btn"
+                data-tip="右侧抽屉预览"
+                (click)="openNoteDrawer({nodeId: node.id, noteId: asNoteRef(node).noteId, noteHash: asNoteRef(node).noteHash, title: asNoteRef(node).title})"
+              >
+                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.8 4h4.5a2 2 0 0 1 1.7.9A2 2 0 0 1 10.7 4h4.5v10h-4.5a2 2 0 0 0-1.7.9 2 2 0 0 0-1.7-.9H2.8V4Z"/>
+                  <path d="M9 4.9v10"/>
+                </svg>
+              </button>
+            }
             <button type="button" class="wb-insp-ico-btn" data-tip="更换关联笔记" (click)="openNotePickerForNode(node.id)">
               <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3.5 6.8h10.5m0 0-2.6-2.6m2.6 2.6-2.6 2.6"/>
@@ -2571,12 +2586,19 @@
     ></wb-note-picker>
   }
 
-  <!-- Shared Fullscreen Image Preview Lightbox -->
-  <app-image-lightbox
-    #imageLightboxRef
-    [leftOffsetProvider]="getLightboxLeftOffset"
-    singleImageHint="当前仅 1 张图片"
-  ></app-image-lightbox>
+  <!-- 右侧高性能 PDF 虚拟化阅读器抽屉（可调宽、不阻断左侧白板操作） -->
+  <wb-pdf-drawer
+    [request]="activePdfDrawer"
+    (close)="closePdfDrawer()"
+    (pageChange)="onPdfDrawerPageChange($event)"
+  ></wb-pdf-drawer>
+
+  <!-- 右侧笔记预览抽屉（复用 Note 官方 MarkdownComponent，与笔记页渲染 100% 一致） -->
+  <wb-note-drawer
+    [request]="activeNoteDrawer"
+    (close)="closeNoteDrawer()"
+    (openFullNote)="openNote.emit($event)"
+  ></wb-note-drawer>
 
   <!-- Shared Context Menu Anchor -->
   <div

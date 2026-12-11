@@ -31,15 +31,15 @@ import {
               面向个人技术/工作笔记设计：拖动下方滑杆自定义你对各维度的重视程度。修改滑杆或阈值后，已检测笔记的分数与清理清单会<strong>瞬间本地重算，零额外 Token 消耗</strong>。
             </div>
           </div>
-          <div class="na-head-right">
+          <div class="na-head-right" cardSpotlightGroup>
             @if (llmConfigured) {
               <span class="na-status ok">模型已就绪 · {{ llmModel }}</span>
             } @else {
-              <button type="button" class="na-link-btn" (click)="goToLlmTab.emit()">
+              <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="goToLlmTab.emit()">
                 先配置大模型 ↗
               </button>
             }
-            <button type="button" class="na-open-wb-btn" (click)="openAuditWorkbench()">
+            <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="openAuditWorkbench()">
               <audit-icon name="sparkle" [size]="13"></audit-icon>
               <span>前往 AI 清理工作台 →</span>
             </button>
@@ -47,12 +47,15 @@ import {
         </div>
 
         <!-- 一键预设 -->
-        <div class="na-presets">
+        <div class="na-presets" cardSpotlightGroup>
           @for (preset of presets; track preset.id) {
             <button
               type="button"
+              racoonGlass
+              variant="card"
+              [interactive]="true"
               class="na-preset-btn"
-              [class.active]="isPresetActive(preset)"
+              [active]="isPresetActive(preset)"
               (click)="applyPreset(preset)"
             >
               <span class="p-name">{{ preset.name }}</span>
@@ -93,11 +96,14 @@ import {
               已学习 <strong>{{ habit.totalSamples }}</strong> 次（清理 {{ habit.deletedCount }} · 保护 {{ habit.protectedCount }} · 恢复 {{ habit.restoredCount }}）。
             </div>
           </div>
-          <div class="na-habit-btns">
+          <div class="na-habit-btns" cardSpotlightGroup>
             @if (feedback.length && llmConfigured) {
               <button
                 type="button"
-                class="na-ghost-btn accent"
+                racoonGlass
+                variant="button"
+                tone="primary"
+                size="sm"
                 [disabled]="workerStatus.running"
                 (click)="triggerAiSynthesis()"
               >
@@ -105,16 +111,16 @@ import {
                 <span>{{ workerStatus.running ? '后台归纳中…' : 'AI 立即归纳' }}</span>
               </button>
             }
-            <button type="button" class="na-ghost-btn" (click)="showLogs = !showLogs">
+            <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showLogs" (click)="showLogs = !showLogs">
               {{ showLogs ? '收起日志' : '观测日志 (' + habitLogs.length + ')' }}
             </button>
             @if (feedback.length) {
-              <button type="button" class="na-ghost-btn" (click)="showHistory = !showHistory">
+              <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showHistory" (click)="showHistory = !showHistory">
                 {{ showHistory ? '收起样本' : '样本 (' + feedback.length + ')' }}
               </button>
-              <button type="button" class="na-ghost-btn danger" (click)="clearHabits()">重置</button>
+              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="clearHabits()">重置</button>
             }
-            <button type="button" class="na-ghost-btn" (click)="resetDefaults()">恢复默认</button>
+            <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="resetDefaults()">恢复默认</button>
           </div>
         </div>
 
@@ -421,7 +427,7 @@ import {
               </div>
               <div class="na-rec-desc">{{ habit.recommendationReason }}</div>
             </div>
-            <button type="button" class="na-primary-btn" (click)="applyRecommendedWeights(rec)">
+            <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="applyRecommendedWeights(rec)">
               一键对齐滑杆
             </button>
           </div>
@@ -675,22 +681,6 @@ import {
       gap: 7px;
       flex-shrink: 0;
     }
-    .na-open-wb-btn {
-      height: 30px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: none;
-      background: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
-      color: #FFF;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      &:hover { filter: brightness(1.08); }
-    }
     .na-status {
       flex-shrink: 0;
       padding: 4px 10px;
@@ -700,19 +690,6 @@ import {
       border: 1px solid rgba(52, 211, 153, .34);
       color: #6EE7B7;
       white-space: nowrap;
-    }
-    .na-link-btn {
-      flex-shrink: 0;
-      height: 30px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(251, 191, 36, .42);
-      background: rgba(251, 191, 36, .14);
-      color: #FDE68A;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-      &:hover { background: rgba(251, 191, 36, .24); }
     }
     .na-presets {
       display: grid;
@@ -724,20 +701,13 @@ import {
       flex-direction: column;
       align-items: flex-start;
       gap: 4px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, .08);
-      background: rgba(15, 19, 27, .42);
+      padding: 11px 13px;
       text-align: left;
-      cursor: pointer;
-      transition: border-color .16s ease, background .16s ease;
-      .p-name { font-size: 12.5px; font-weight: 600; color: #E2E8F0; }
-      .p-desc { font-size: 11px; line-height: 1.4; color: rgba(148, 163, 184, .82); }
-      &:hover { border-color: rgba(147, 197, 253, .36); background: rgba(59, 130, 246, .09); }
-      &.active {
-        border-color: rgba(96, 165, 250, .55);
-        background: rgba(59, 130, 246, .16);
-        .p-name { color: #93C5FD; }
+      .p-name { font-size: 12.5px; font-weight: 600; color: #E8EEF7; }
+      .p-desc { font-size: 11px; line-height: 1.4; color: rgba(168, 180, 198, .78); }
+      &.rg-active {
+        .p-name { color: #FFFFFF; }
+        .p-desc { color: rgba(226, 234, 246, .78); }
       }
     }
     .na-sec-head {

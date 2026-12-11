@@ -116,8 +116,10 @@ pub fn cloud_sync_resume_auto_sync(app: AppHandle) -> Result<CloudSyncPublicStat
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn cloud_sync_get_quota() -> Result<CloudQuotaSnapshot, String> {
-    engine::fetch_quota().await
+pub async fn cloud_sync_get_quota(
+    force_calibrate: Option<bool>,
+) -> Result<CloudQuotaSnapshot, String> {
+    engine::fetch_quota_with_options(force_calibrate.unwrap_or(false)).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -233,6 +235,7 @@ pub async fn cloud_sync_resolve_safety_alert(
                 engine::SyncOptions {
                     bypass_safety_guard: true,
                     force_push_local_authority: false,
+                    force_pull_cloud_authority: false,
                 },
             )
             .await
@@ -245,6 +248,20 @@ pub async fn cloud_sync_resolve_safety_alert(
                 engine::SyncOptions {
                     bypass_safety_guard: true,
                     force_push_local_authority: true,
+                    force_pull_cloud_authority: false,
+                },
+            )
+            .await
+        }
+        "restore_from_cloud" => {
+            scheduler::run_sync_with_options(
+                &app,
+                &vault_state,
+                true,
+                engine::SyncOptions {
+                    bypass_safety_guard: false,
+                    force_push_local_authority: false,
+                    force_pull_cloud_authority: true,
                 },
             )
             .await
@@ -312,6 +329,7 @@ pub async fn cloud_sync_restore_r2_snapshot(
         engine::SyncOptions {
             bypass_safety_guard: true,
             force_push_local_authority: false,
+            force_pull_cloud_authority: false,
         },
     )
     .await;

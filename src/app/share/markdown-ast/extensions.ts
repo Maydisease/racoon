@@ -162,15 +162,25 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
         wrap.appendChild(fallback);
 
         const useZoomBtn = handlers.zoomTrigger === 'button';
+        const useResizeBtn = useZoomBtn && Boolean(handlers.enableResize);
         let zoomBtn: HTMLButtonElement | null = null;
+        let resizeBtn: HTMLButtonElement | null = null;
+        let actionsBar: HTMLDivElement | null = null;
         if (useZoomBtn) {
           zoomBtn = document.createElement('button');
           zoomBtn.type = 'button';
-          zoomBtn.className = 'rc-pm-img-zoom';
-          zoomBtn.title = '查看大图';
+          zoomBtn.className = useResizeBtn ? 'rc-pm-img-action-btn rc-pm-img-zoom' : 'rc-pm-img-zoom';
+          zoomBtn.title = useResizeBtn ? '打开高清灯箱预览 (也可双击图片)' : '查看大图';
           zoomBtn.setAttribute('aria-label', '查看大图');
-          zoomBtn.innerHTML =
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>';
+          zoomBtn.innerHTML = useResizeBtn
+            ? '<svg class="ico-loupe" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">' +
+              '<circle cx="8.5" cy="8.5" r="5.25" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.35"/>' +
+              '<path d="M5.7 7.6a3 3 0 0 1 2.4-2.1" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" opacity="0.68"/>' +
+              '<path class="ico-sparkle" d="M8.5 6.3 9.15 7.85 10.7 8.5 9.15 9.15 8.5 10.7 7.85 9.15 6.3 8.5 7.85 7.85Z" fill="currentColor"/>' +
+              '<path d="M12.4 12.4 13.7 13.7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>' +
+              '<path d="M13.8 13.8 16.6 16.6" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"/>' +
+              '</svg>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>';
           zoomBtn.addEventListener('mousedown', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -180,7 +190,41 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
             ev.stopPropagation();
             handlers.onImageClick?.(currentSrc, img.alt || '', img);
           });
-          wrap.appendChild(zoomBtn);
+
+          if (useResizeBtn) {
+            actionsBar = document.createElement('div');
+            actionsBar.className = 'rc-pm-img-actions';
+            actionsBar.contentEditable = 'false';
+
+            resizeBtn = document.createElement('button');
+            resizeBtn.type = 'button';
+            resizeBtn.className = 'rc-pm-img-action-btn rc-pm-img-resize';
+            resizeBtn.title = '调整图片尺寸';
+            resizeBtn.setAttribute('aria-label', '调整图片尺寸');
+            resizeBtn.innerHTML =
+              '<svg class="ico-resize" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">' +
+              '<rect x="3" y="3" width="14" height="14" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2.3 2" opacity="0.58"/>' +
+              '<rect x="3" y="3" width="9.5" height="9" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.35"/>' +
+              '<circle cx="9.6" cy="5.7" r="0.95" fill="currentColor" opacity="0.94"/>' +
+              '<path d="M4.6 10.3 7.0 7.7 8.8 9.4 9.6 8.6 10.9 10.3Z" fill="currentColor" fill-opacity="0.75"/>' +
+              '<path class="ico-drag-arrow" d="M12.3 12.3 16.5 16.5M16.5 13.1v3.4h-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+              '</svg>';
+            resizeBtn.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+            });
+            resizeBtn.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              handlers.onImageResizeStart?.(currentSrc, img, wrap);
+            });
+
+            actionsBar.appendChild(zoomBtn);
+            actionsBar.appendChild(resizeBtn);
+            wrap.appendChild(actionsBar);
+          } else {
+            wrap.appendChild(zoomBtn);
+          }
         }
 
         let disposed = false;
@@ -223,8 +267,18 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           if (asset && asset.url && !asset.failed) {
             img.src = asset.url;
             if (asset.width && asset.width > 0) {
-              img.style.width = `${asset.width}px`;
+              if (useResizeBtn) {
+                wrap.classList.add('is-sized');
+                wrap.style.width = `${asset.width}px`;
+                wrap.style.maxWidth = '100%';
+                img.style.width = '';
+              } else {
+                img.style.width = `${asset.width}px`;
+              }
             } else {
+              wrap.classList.remove('is-sized');
+              wrap.style.width = '';
+              wrap.style.maxWidth = '';
               img.style.width = '';
             }
             img.style.display = '';
@@ -317,7 +371,8 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
             const url = attempt > 0 && /^racoon-asset:\/\//i.test(src)
               ? `${src.split(/[?#]/)[0]}?r=${attempt}`
               : src;
-            applyResolvedAsset({ url });
+            const synced = handlers.resolveImageSync?.(src);
+            applyResolvedAsset({ url, width: synced?.width });
             return;
           }
 
@@ -368,6 +423,9 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
         img.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
+          if (wrap.classList.contains('resizable')) {
+            return;
+          }
           if (useZoomBtn) {
             const pos = typeof getPos === 'function' ? Number(getPos()) : -1;
             handlers.onImageSelect?.(Number.isFinite(pos) ? pos : -1, img, wrap);
@@ -380,6 +438,9 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           img.addEventListener('dblclick', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
+            if (wrap.classList.contains('resizable')) {
+              return;
+            }
             handlers.onImageClick?.(currentSrc, img.alt || '', img);
           });
         }
@@ -392,13 +453,31 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
 
         return {
           dom: wrap,
+          stopEvent(event) {
+            const target = event.target as HTMLElement | null;
+            if (!target) return false;
+            return Boolean(
+              target.closest('.rc-pm-img-actions, .rc-pm-img-zoom, .rc-pm-img-resize, .rc-pic-resizer'),
+            );
+          },
+          ignoreMutation() {
+            return true;
+          },
           update(updatedNode) {
             if (updatedNode.type.name !== 'racoonImage') return false;
             const nextSrc = String(updatedNode.attrs['src'] || '');
             const nextAlt = String(updatedNode.attrs['alt'] || '');
             const nextTitle = updatedNode.attrs['title'] ? String(updatedNode.attrs['title']) : null;
-            if (nextSrc !== currentSrc || nextAlt !== img.alt) {
-              loadSrc(nextSrc, nextAlt, nextTitle);
+            if (nextSrc !== currentSrc) {
+              // 图片源变更时强制重建 NodeView，彻底避免切笔记复用旧 <img> 时 WebKit 在新图解码前残留上一篇笔记的旧图
+              return false;
+            }
+            if (nextAlt !== img.alt || nextTitle !== currentTitle) {
+              currentAlt = nextAlt;
+              currentTitle = nextTitle;
+              img.alt = nextAlt;
+              if (nextTitle) img.title = nextTitle;
+              else img.removeAttribute('title');
             }
             return true;
           },

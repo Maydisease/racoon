@@ -7,6 +7,8 @@ import {
   Input,
   NgZone,
   OnDestroy,
+  OnInit,
+  Optional,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -14,13 +16,18 @@ import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {invoke} from '@tauri-apps/api/tauri';
 import {MenuDataItem} from '../contextMenu/contextMenu.component';
 import {copyImageToNativeClipboard} from '../../utils/image-clipboard';
+import {
+  ImageLightboxHost,
+  ImageLightboxService,
+  LightboxImageItem,
+  LightboxSourceRect,
+} from './image-lightbox.service';
+import {db} from '../../services/db.service';
 
-export interface LightboxImageItem {
-  src: string;
-  alt?: string;
-  naturalWidth?: number;
-  naturalHeight?: number;
-}
+export {LightboxImageItem, LightboxSourceRect} from './image-lightbox.service';
+
+const MAX_OPTIMIZED_URL_CACHE = 20;
+const MAX_OCR_CACHE = 32;
 
 interface OcrTextBlock {
   text: string;
@@ -52,7 +59,8 @@ const OCR_FONT_STACK = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helve
   styleUrls: ['./image-lightbox.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ImageLightboxComponent implements OnDestroy {
+export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxHost {
+  @Input() globalHost = false;
   @Input() leftOffsetProvider?: () => number;
   @Input() singleImageHint = '当前仅 1 张图片';
 
@@ -78,6 +86,7 @@ export class ImageLightboxComponent implements OnDestroy {
   public lightboxRotation = 0;
   public isLightboxDragging = false;
   public isLightboxImageCopied = false;
+  public isLightboxClosing = false;
   public ctxMenuData: MenuDataItem[] = [];
   public toastText: string | null = null;
 
@@ -104,10 +113,24 @@ export class ImageLightboxComponent implements OnDestroy {
   private measureCanvasCtx: CanvasRenderingContext2D | null = null;
   private imgResizeObserver?: ResizeObserver;
   private slideTransitionUntil = 0;
+  private openTransitionUntil = 0;
   private activeStageAnim?: Animation;
+  private activeStageOpacityAnim?: Animation;
   private activeLeavingAnim?: Animation;
   private activeCounterAnim?: Animation;
+  private activeOverlayAnims: Animation[] = [];
+  private closeAnimTimer: any = null;
+  private closeAnimSeq = 0;
+  private openAnimSeq = 0;
+  private openAnimRaf = 0;
+  private openAnimRaf2 = 0;
+  private openAnimLaunched = false;
+  private cleanupOpenImageWait?: () => void;
+  private downsampleDeferTimer: any = null;
+  private sourceRectProvider?: (index: number) => LightboxSourceRect | null;
+  private initialSourceRect: LightboxSourceRect | null = null;
   private optimizedLightboxUrls = new Map<string, string>();
+  private unbindLockReset?: () => void;
   private unbindLightboxKey?: () => void;
   private unbindLightboxGestures?: () => void;
   private unbindLightboxDrag?: () => void;
@@ -115,7 +138,15 @@ export class ImageLightboxComponent implements OnDestroy {
   constructor(
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
+    @Optional() private lightboxService?: ImageLightboxService,
   ) {}
+
+  ngOnInit(): void {
+    if (this.globalHost) {
+      this.lightboxService?.registerHost(this);
+    }
+    this.unbindLockReset = db.onResetForLock(() => this.clearOptimizedCache());
+  }
 
   get isOpen(): boolean {
     return !!this.lightboxSrc;
@@ -144,9 +175,68 @@ export class ImageLightboxComponent implements OnDestroy {
     clearTimeout(this.toastTimer);
     clearTimeout(this.ocrDebounceTimer);
     clearTimeout(this.ocrPulseTimer);
+    this.unbindLockReset?.();
+    this.unbindLockReset = undefined;
     this.imgResizeObserver?.disconnect();
-    this.close();
+    this.close(true);
     this.clearOptimizedCache();
+    if (this.globalHost) {
+      this.lightboxService?.unregisterHost(this);
+    }
+  }
+
+  private getOptimizedUrl(rawSrc: string): string | null {
+    const hit = this.optimizedLightboxUrls.get(rawSrc);
+    if (!hit) {
+      return null;
+    }
+    // LRU touch
+    this.optimizedLightboxUrls.delete(rawSrc);
+    this.optimizedLightboxUrls.set(rawSrc, hit);
+    return hit;
+  }
+
+  private putOptimizedUrl(rawSrc: string, blobUrl: string): void {
+    const prev = this.optimizedLightboxUrls.get(rawSrc);
+    if (prev && prev !== blobUrl) {
+      try {
+        URL.revokeObjectURL(prev);
+      } catch {
+      }
+      this.optimizedLightboxUrls.delete(rawSrc);
+    }
+    this.optimizedLightboxUrls.set(rawSrc, blobUrl);
+    while (this.optimizedLightboxUrls.size > MAX_OPTIMIZED_URL_CACHE) {
+      const oldestKey = this.optimizedLightboxUrls.keys().next().value as string | undefined;
+      if (!oldestKey) break;
+      if (oldestKey === this.lightboxSrc) {
+        // Never evict the currently displayed image
+        const cur = this.optimizedLightboxUrls.get(oldestKey)!;
+        this.optimizedLightboxUrls.delete(oldestKey);
+        this.optimizedLightboxUrls.set(oldestKey, cur);
+        break;
+      }
+      const oldestUrl = this.optimizedLightboxUrls.get(oldestKey);
+      this.optimizedLightboxUrls.delete(oldestKey);
+      if (oldestUrl) {
+        try {
+          URL.revokeObjectURL(oldestUrl);
+        } catch {
+        }
+      }
+    }
+  }
+
+  private putOcrCache(rawSrc: string, blocks: OcrTextBlock[]): void {
+    if (this.ocrCache.has(rawSrc)) {
+      this.ocrCache.delete(rawSrc);
+    }
+    this.ocrCache.set(rawSrc, blocks);
+    while (this.ocrCache.size > MAX_OCR_CACHE) {
+      const oldestKey = this.ocrCache.keys().next().value as string | undefined;
+      if (!oldestKey) break;
+      this.ocrCache.delete(oldestKey);
+    }
   }
 
   public clearOptimizedCache(): void {
@@ -173,12 +263,19 @@ export class ImageLightboxComponent implements OnDestroy {
     this.cdr.markForCheck();
   }
 
-  public open(images: LightboxImageItem[], initialIndex = 0): void {
+  public open(
+    images: LightboxImageItem[],
+    initialIndex = 0,
+    transition?: {
+      sourceRect?: LightboxSourceRect | null;
+      getSourceRect?: (index: number) => LightboxSourceRect | null;
+    },
+  ): void {
     const valid = images.filter((item) => !!item?.src);
     if (!valid.length) {
       return;
     }
-    this.close();
+    this.close(true);
 
     this.lightboxImages = valid.map((item) => ({
       src: item.src,
@@ -190,19 +287,49 @@ export class ImageLightboxComponent implements OnDestroy {
     this.lightboxIndex = clampedIndex;
     this.lightboxNatW = initial.naturalWidth || 1200;
     this.lightboxNatH = initial.naturalHeight || 800;
+    this.sourceRectProvider = transition?.getSourceRect;
+    this.initialSourceRect = this.sanitizeSourceRect(
+      transition?.sourceRect ?? this.querySourceRect(clampedIndex),
+    );
+    this.isLightboxClosing = false;
 
     this.updateLeftOffset();
-    this.openChange.emit(true);
+    this.emitOpenChange(true);
     this.loadLightboxSlide(this.lightboxIndex, 0);
     this.cdr.detectChanges();
     this.applyLightboxTransform(false);
+    this.playOpenTransition(this.initialSourceRect);
     this.observeImageBoxResize();
 
     this.bindLightboxListeners();
   }
 
-  public close(): void {
+  public close(immediate = false): void {
     const wasOpen = !!this.lightboxSrc;
+    if (!wasOpen) {
+      this.finalizeClose(false);
+      return;
+    }
+    if (immediate) {
+      this.finalizeClose(true);
+      return;
+    }
+    if (this.isLightboxClosing) {
+      return;
+    }
+
+    const backdropEl = this.lightboxBackdropRef?.nativeElement;
+    const stageEl = this.lightboxStageRef?.nativeElement;
+    if (!this.openAnimLaunched || !backdropEl || !stageEl || typeof stageEl.animate !== 'function') {
+      this.finalizeClose(true);
+      return;
+    }
+
+    this.isLightboxClosing = true;
+    const closeSeq = ++this.closeAnimSeq;
+    this.cancelPendingOpenTransition();
+    clearTimeout(this.downsampleDeferTimer);
+    this.downsampleDeferTimer = null;
     clearTimeout(this.leavingSlideTimer);
     this.leavingSlideTimer = null;
     clearTimeout(this.ocrDebounceTimer);
@@ -212,6 +339,154 @@ export class ImageLightboxComponent implements OnDestroy {
     this.ocrRequestSeq++;
     this.imgResizeObserver?.disconnect();
     this.imgResizeObserver = undefined;
+    if (this.lightboxUiRaf) {
+      cancelAnimationFrame(this.lightboxUiRaf);
+      this.lightboxUiRaf = 0;
+    }
+    this.unbindLightboxKey?.();
+    this.unbindLightboxKey = undefined;
+    this.unbindLightboxGestures?.();
+    this.unbindLightboxGestures = undefined;
+    this.unbindLightboxDrag?.();
+    this.unbindLightboxDrag = undefined;
+    this.isLightboxDragging = false;
+    this.lbCtxTrigger?.close();
+    this.leavingSlideSrc = null;
+    window.getSelection()?.removeAllRanges();
+    this.cancelOverlayAnimations();
+    this.cancelSlideAnimations();
+    this.cdr.detectChanges();
+
+    const durationMs = 230;
+    const curve = 'cubic-bezier(0.32, 0.72, 0, 1)';
+    const effScale = this.lightboxScale * this.computeRotationFitScale(this.lightboxRotation);
+    const currentTransform =
+      `translate3d(${this.lightboxX.toFixed(2)}px, ${this.lightboxY.toFixed(2)}px, 0) scale(${effScale.toFixed(4)}) rotate(${this.lightboxRotation.toFixed(2)}deg)`;
+
+    const canFlyBack =
+      Math.abs(((this.lightboxRotation % 360) + 360) % 360) < 1 &&
+      this.lightboxScale <= 1.35;
+    const targetSrcRect = canFlyBack
+      ? this.sanitizeSourceRect(this.querySourceRect(this.lightboxIndex))
+      : null;
+    const flip = targetSrcRect ? this.computeFlipDelta(targetSrcRect) : null;
+
+    this.zone.runOutsideAngular(() => {
+      const toolbarEl = backdropEl.querySelector<HTMLElement>('.img-lightbox-toolbar');
+      const navBtns = Array.from(backdropEl.querySelectorAll<HTMLElement>('.lb-nav-btn'));
+      const ocrLayerEl = backdropEl.querySelector<HTMLElement>('.lb-ocr-layer');
+
+      if (toolbarEl && typeof toolbarEl.animate === 'function') {
+        const anim = toolbarEl.animate(
+          [
+            { opacity: 1, transform: 'translate3d(-50%, 0, 0) scale(1)' },
+            { opacity: 0, transform: 'translate3d(-50%, 10px, 0) scale(0.95)' },
+          ],
+          { duration: 140, easing: curve, fill: 'forwards' },
+        );
+        this.activeOverlayAnims.push(anim);
+      }
+
+      for (const btn of navBtns) {
+        if (typeof btn.animate !== 'function') continue;
+        const startOp = Number(getComputedStyle(btn).opacity || 1);
+        const anim = btn.animate(
+          [{ opacity: startOp }, { opacity: 0 }],
+          { duration: 120, easing: curve, fill: 'forwards' },
+        );
+        this.activeOverlayAnims.push(anim);
+      }
+
+      if (ocrLayerEl && typeof ocrLayerEl.animate === 'function') {
+        const anim = ocrLayerEl.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 100, easing: 'ease-out', fill: 'forwards' },
+        );
+        this.activeOverlayAnims.push(anim);
+      }
+
+      if (typeof backdropEl.animate === 'function') {
+        const bgAnim = backdropEl.animate(
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: durationMs, easing: curve, fill: 'forwards' },
+        );
+        this.activeOverlayAnims.push(bgAnim);
+      }
+
+      stageEl.style.transition = 'none';
+      const targetTransform = flip
+        ? `translate3d(${flip.dx.toFixed(2)}px, ${flip.dy.toFixed(2)}px, 0) scale(${flip.scale.toFixed(4)}) rotate(0deg)`
+        : `translate3d(${this.lightboxX.toFixed(2)}px, ${(this.lightboxY + 14).toFixed(2)}px, 0) scale(${(effScale * 0.90).toFixed(4)}) rotate(${this.lightboxRotation.toFixed(2)}deg)`;
+
+      let completed = false;
+      const done = () => {
+        if (completed || closeSeq !== this.closeAnimSeq) return;
+        completed = true;
+        clearTimeout(this.closeAnimTimer);
+        this.closeAnimTimer = null;
+        this.zone.run(() => this.finalizeClose(true));
+      };
+
+      const stageAnim = stageEl.animate(
+        [
+          { transform: currentTransform },
+          { transform: targetTransform },
+        ],
+        {
+          duration: durationMs,
+          easing: curve,
+          fill: 'forwards',
+        },
+      );
+      const stageOpAnim = stageEl.animate(
+        flip
+          ? [
+              { opacity: 1, offset: 0 },
+              { opacity: 0.92, offset: 0.62 },
+              { opacity: 0, offset: 1 },
+            ]
+          : [
+              { opacity: 1 },
+              { opacity: 0 },
+            ],
+        {
+          duration: durationMs,
+          easing: 'ease-out',
+          fill: 'forwards',
+        },
+      );
+      this.activeStageAnim = stageAnim;
+      this.activeStageOpacityAnim = stageOpAnim;
+      stageAnim.onfinish = done;
+      stageAnim.oncancel = () => {
+        // 若仍在同一次关闭会话中却被外部意外取消动画，绝不能只清 timer 留下透明僵尸遮罩，必须兜底完成关闭
+        if (closeSeq === this.closeAnimSeq && this.isLightboxClosing) {
+          done();
+        }
+      };
+      this.closeAnimTimer = setTimeout(done, durationMs + 70);
+    });
+  }
+
+  private finalizeClose(emitClose: boolean): void {
+    const hadSrc = !!this.lightboxSrc;
+    this.closeAnimSeq++;
+    this.cancelPendingOpenTransition();
+    clearTimeout(this.downsampleDeferTimer);
+    this.downsampleDeferTimer = null;
+    clearTimeout(this.closeAnimTimer);
+    this.closeAnimTimer = null;
+    this.openTransitionUntil = 0;
+    clearTimeout(this.leavingSlideTimer);
+    this.leavingSlideTimer = null;
+    clearTimeout(this.ocrDebounceTimer);
+    this.ocrDebounceTimer = null;
+    clearTimeout(this.ocrPulseTimer);
+    this.ocrPulseTimer = null;
+    this.ocrRequestSeq++;
+    this.imgResizeObserver?.disconnect();
+    this.imgResizeObserver = undefined;
+    this.cancelOverlayAnimations();
     this.cancelSlideAnimations();
     this.slideTransitionUntil = 0;
     if (this.lightboxUiRaf) {
@@ -226,20 +501,382 @@ export class ImageLightboxComponent implements OnDestroy {
     this.unbindLightboxDrag = undefined;
     this.isLightboxDragging = false;
     this.isLightboxImageCopied = false;
+    this.isLightboxClosing = false;
     this.lbCtxTrigger?.close();
     this.leavingSlideSrc = null;
     this.lightboxSrc = null;
     this.lightboxDisplaySrc = null;
+    this.sourceRectProvider = undefined;
+    this.initialSourceRect = null;
     this.ocrBlocks = [];
     this.ocrRenderedBlocks = [];
     this.ocrStatus = 'idle';
     this.ocrHighlightVisible = false;
     this.ocrPulseActive = false;
     window.getSelection()?.removeAllRanges();
-    if (wasOpen) {
-      this.openChange.emit(false);
+    if (emitClose) {
+      this.emitOpenChange(false);
     }
-    this.cdr.markForCheck();
+    if (hadSrc) {
+      try {
+        this.cdr.detectChanges();
+      } catch {
+        this.cdr.markForCheck();
+      }
+    } else {
+      this.cdr.markForCheck();
+    }
+  }
+
+  private querySourceRect(index: number): LightboxSourceRect | null {
+    if (!this.sourceRectProvider) {
+      return null;
+    }
+    try {
+      return this.sourceRectProvider(index);
+    } catch {
+      return null;
+    }
+  }
+
+  private sanitizeSourceRect(rect: LightboxSourceRect | null | undefined): LightboxSourceRect | null {
+    if (!rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+      return null;
+    }
+    if (rect.width < 16 || rect.height < 16) {
+      return null;
+    }
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    if (rect.left + rect.width < -20 || rect.left > vw + 20 || rect.top + rect.height < -20 || rect.top > vh + 20) {
+      return null;
+    }
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  private computeFlipDelta(sourceRect: LightboxSourceRect): { dx: number; dy: number; scale: number } | null {
+    const backdropEl = this.lightboxBackdropRef?.nativeElement;
+    const imgEl = this.lightboxImgRef?.nativeElement;
+    if (!backdropEl) {
+      return null;
+    }
+    const bRect = backdropEl.getBoundingClientRect();
+    const backdropW = bRect.width || Math.max(640, window.innerWidth - this.lightboxLeftPx);
+    const backdropH = bRect.height || window.innerHeight;
+
+    let tgtW = 0;
+    let tgtH = 0;
+    let tgtCenterX = bRect.left + backdropW / 2;
+    let tgtCenterY = bRect.top + backdropH / 2;
+
+    if (imgEl) {
+      const r = imgEl.getBoundingClientRect();
+      if (r.width >= 24 && r.height >= 24) {
+        tgtW = r.width;
+        tgtH = r.height;
+        tgtCenterX = r.left + r.width / 2;
+        tgtCenterY = r.top + r.height / 2;
+      }
+    }
+
+    if (tgtW < 24 || tgtH < 24) {
+      const natW = Math.max(1, this.lightboxNatW || sourceRect.width);
+      const natH = Math.max(1, this.lightboxNatH || sourceRect.height);
+      const maxW = Math.max(200, backdropW - 152);
+      const maxH = Math.max(160, backdropH - 136);
+      const fit = Math.min(1, maxW / natW, maxH / natH);
+      tgtW = Math.max(40, natW * fit);
+      tgtH = Math.max(40, natH * fit);
+    }
+
+    const srcCenterX = sourceRect.left + sourceRect.width / 2;
+    const srcCenterY = sourceRect.top + sourceRect.height / 2;
+    const dx = srcCenterX - tgtCenterX;
+    const dy = srcCenterY - tgtCenterY;
+    const rawScale = Math.min(sourceRect.width / tgtW, sourceRect.height / tgtH);
+    const scale = Math.max(0.18, Math.min(1.65, rawScale));
+    return { dx, dy, scale };
+  }
+
+  private cancelPendingOpenTransition(): void {
+    this.openAnimSeq++;
+    this.openAnimLaunched = false;
+    if (this.openAnimRaf) {
+      cancelAnimationFrame(this.openAnimRaf);
+      this.openAnimRaf = 0;
+    }
+    if (this.openAnimRaf2) {
+      cancelAnimationFrame(this.openAnimRaf2);
+      this.openAnimRaf2 = 0;
+    }
+    if (this.cleanupOpenImageWait) {
+      this.cleanupOpenImageWait();
+      this.cleanupOpenImageWait = undefined;
+    }
+  }
+
+  private waitForImageDecoded(img: HTMLImageElement, onReady: () => void): () => void {
+    let finished = false;
+    let fallbackTimer: any = null;
+    let detachLoad: (() => void) | null = null;
+
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      detachLoad?.();
+      detachLoad = null;
+      onReady();
+    };
+
+    const decodeAndFinish = () => {
+      if (finished) return;
+      if (typeof img.decode === 'function') {
+        img.decode().then(done, done);
+      } else {
+        done();
+      }
+    };
+
+    // 仅在坏链或极端异常时兜底；正常 12MP 冷图（100–280ms）必须完整等加载+解码完成后再启动动画时钟
+    fallbackTimer = setTimeout(done, 1200);
+
+    if (img.complete && img.naturalWidth > 0) {
+      // decoding="async" 下即使 complete === true，WKWebView 目标分辨率 GPU 位图仍可能未就绪，必须显式 decode()
+      decodeAndFinish();
+    } else {
+      const onLoadOrError = () => {
+        detachLoad?.();
+        detachLoad = null;
+        decodeAndFinish();
+      };
+      img.addEventListener('load', onLoadOrError, { once: true });
+      img.addEventListener('error', onLoadOrError, { once: true });
+      detachLoad = () => {
+        img.removeEventListener('load', onLoadOrError);
+        img.removeEventListener('error', onLoadOrError);
+      };
+    }
+
+    return () => {
+      finished = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      detachLoad?.();
+      detachLoad = null;
+    };
+  }
+
+  private playOpenTransition(sourceRect: LightboxSourceRect | null): void {
+    const backdropEl = this.lightboxBackdropRef?.nativeElement;
+    const stageEl = this.lightboxStageRef?.nativeElement;
+    if (!backdropEl || !stageEl || typeof stageEl.animate !== 'function') {
+      this.openAnimLaunched = true;
+      return;
+    }
+
+    this.cancelPendingOpenTransition();
+    this.cancelOverlayAnimations();
+    this.cancelSlideAnimations();
+
+    const seq = this.openAnimSeq;
+    const imgEl = this.lightboxImgRef?.nativeElement || null;
+    const toolbarEl = backdropEl.querySelector<HTMLElement>('.img-lightbox-toolbar');
+    const prevBtn = backdropEl.querySelector<HTMLElement>('.lb-nav-btn.prev');
+    const nextBtn = backdropEl.querySelector<HTMLElement>('.lb-nav-btn.next');
+
+    // 等待冷图加载与 GPU 位图解码期间保持完全透明，不提前启动动画时钟、不闪现空白/终态
+    backdropEl.style.opacity = '0';
+    stageEl.style.transition = 'none';
+    stageEl.style.opacity = '0';
+    if (toolbarEl) toolbarEl.style.opacity = '0';
+    if (prevBtn) prevBtn.style.opacity = '0';
+    if (nextBtn) nextBtn.style.opacity = '0';
+
+    const openTransformCurve = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    const openUiCurve = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    // 保护窗口覆盖等待解码期，避免 onLightboxImgLoad / 降采样或双击复位在入场前介入
+    this.openTransitionUntil = performance.now() + 1800;
+
+    const launchTwoFrameGpuFlip = () => {
+      if (seq !== this.openAnimSeq || this.isLightboxClosing || !this.lightboxSrc) {
+        return;
+      }
+      // 第 1 帧：基于已解码且完成排版的真实目标盒计算 FLIP，并把层放到起点且用 opacity:0.001
+      // 强制 WKWebView / CoreAnimation 在动画时钟 t=0 前把 12MP 纹理与 CABackdropLayer 上传进 VRAM
+      this.openAnimRaf = requestAnimationFrame(() => {
+        this.openAnimRaf = 0;
+        if (seq !== this.openAnimSeq || this.isLightboxClosing || !this.lightboxSrc) {
+          return;
+        }
+        stageEl.style.transition = 'none';
+        stageEl.style.transform = 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)';
+        const flip = sourceRect ? this.computeFlipDelta(sourceRect) : null;
+
+        let startDx = 0;
+        let startDy = 18;
+        let startScale = 0.88;
+        let startOpacity = 0;
+
+        if (flip) {
+          startDx = flip.dx;
+          startDy = flip.dy;
+          // 即使原图在文内已经接近视口大小，也保留柔和的呼吸感升起，避免视觉上像硬切
+          const nearFullSize = flip.scale > 0.90 && Math.hypot(flip.dx, flip.dy) < 96;
+          startScale = nearFullSize ? Math.min(flip.scale, 0.86) : flip.scale;
+          startOpacity = nearFullSize ? 0.35 : 0.62;
+        }
+
+        const startTransform =
+          `translate3d(${startDx.toFixed(2)}px, ${startDy.toFixed(2)}px, 0) scale(${startScale.toFixed(4)}) rotate(0deg)`;
+
+        backdropEl.style.opacity = '0.001';
+        stageEl.style.opacity = '1';
+        stageEl.style.transform = startTransform;
+        void stageEl.offsetWidth;
+
+        // 第 2 帧：纹理与背景模糊层已在 VRAM 就绪，从 t=0 同步启动平滑 2-keyframe WAAPI 动画
+        this.openAnimRaf2 = requestAnimationFrame(() => {
+          this.openAnimRaf2 = 0;
+          if (seq !== this.openAnimSeq || this.isLightboxClosing || !this.lightboxSrc) {
+            return;
+          }
+          this.openAnimLaunched = true;
+          const stageDuration = flip ? 380 : 300;
+          this.openTransitionUntil = performance.now() + stageDuration + 50;
+
+          backdropEl.style.opacity = '1';
+          stageEl.style.transition = 'none';
+          stageEl.style.opacity = '1';
+          stageEl.style.transform = 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)';
+          if (toolbarEl) toolbarEl.style.opacity = '';
+          if (prevBtn) prevBtn.style.opacity = '';
+          if (nextBtn) nextBtn.style.opacity = '';
+          void stageEl.offsetWidth;
+
+          if (typeof backdropEl.animate === 'function') {
+            const bgAnim = backdropEl.animate(
+              [{ opacity: 0.001 }, { opacity: 1 }],
+              { duration: 280, easing: openUiCurve },
+            );
+            this.activeOverlayAnims.push(bgAnim);
+          }
+
+          // 使用单段 2-keyframe 平滑曲线驱动 transform，彻底避免多段 keyframe 分段 easing 导致首帧瞬跳
+          const stageAnim = stageEl.animate(
+            [
+              { transform: startTransform },
+              { transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)' },
+            ],
+            {
+              duration: stageDuration,
+              easing: openTransformCurve,
+            },
+          );
+          const stageOpAnim = stageEl.animate(
+            [
+              { opacity: startOpacity },
+              { opacity: 1 },
+            ],
+            {
+              duration: flip ? 170 : 210,
+              easing: openUiCurve,
+            },
+          );
+          this.activeStageAnim = stageAnim;
+          this.activeStageOpacityAnim = stageOpAnim;
+          stageAnim.onfinish = () => {
+            if (this.activeStageAnim === stageAnim) {
+              this.activeStageAnim = undefined;
+            }
+          };
+          stageOpAnim.onfinish = () => {
+            if (this.activeStageOpacityAnim === stageOpAnim) {
+              this.activeStageOpacityAnim = undefined;
+            }
+          };
+
+          if (toolbarEl && typeof toolbarEl.animate === 'function') {
+            const tbAnim = toolbarEl.animate(
+              [
+                { opacity: 0, transform: 'translate3d(-50%, 14px, 0) scale(0.95)' },
+                { opacity: 1, transform: 'translate3d(-50%, 0, 0) scale(1)' },
+              ],
+              {
+                duration: 280,
+                delay: 60,
+                easing: openUiCurve,
+                fill: 'backwards',
+              },
+            );
+            this.activeOverlayAnims.push(tbAnim);
+          }
+
+          const targetNavOpacity = this.lightboxImages.length > 1 ? 1 : 0.22;
+          if (prevBtn && typeof prevBtn.animate === 'function') {
+            const anim = prevBtn.animate(
+              [
+                { opacity: 0, transform: 'translate3d(-10px, -50%, 0)' },
+                { opacity: targetNavOpacity, transform: 'translate3d(0, -50%, 0)' },
+              ],
+              { duration: 250, delay: 80, easing: openUiCurve, fill: 'backwards' },
+            );
+            this.activeOverlayAnims.push(anim);
+          }
+          if (nextBtn && typeof nextBtn.animate === 'function') {
+            const anim = nextBtn.animate(
+              [
+                { opacity: 0, transform: 'translate3d(10px, -50%, 0)' },
+                { opacity: targetNavOpacity, transform: 'translate3d(0, -50%, 0)' },
+              ],
+              { duration: 250, delay: 80, easing: openUiCurve, fill: 'backwards' },
+            );
+            this.activeOverlayAnims.push(anim);
+          }
+        });
+      });
+    };
+
+    this.zone.runOutsideAngular(() => {
+      if (imgEl) {
+        this.cleanupOpenImageWait = this.waitForImageDecoded(imgEl, () => {
+          this.cleanupOpenImageWait = undefined;
+          launchTwoFrameGpuFlip();
+        });
+      } else {
+        launchTwoFrameGpuFlip();
+      }
+    });
+  }
+
+  private cancelOverlayAnimations(): void {
+    if (!this.activeOverlayAnims.length) {
+      return;
+    }
+    for (const anim of this.activeOverlayAnims) {
+      try {
+        anim.cancel();
+      } catch {
+      }
+    }
+    this.activeOverlayAnims = [];
+  }
+
+  private emitOpenChange(open: boolean): void {
+    if (this.globalHost) {
+      this.lightboxService?.handleHostOpenChange(open);
+    }
+    this.openChange.emit(open);
   }
 
   private cancelSlideAnimations(): void {
@@ -249,6 +886,13 @@ export class ImageLightboxComponent implements OnDestroy {
       } catch {
       }
       this.activeStageAnim = undefined;
+    }
+    if (this.activeStageOpacityAnim) {
+      try {
+        this.activeStageOpacityAnim.cancel();
+      } catch {
+      }
+      this.activeStageOpacityAnim = undefined;
     }
     if (this.activeLeavingAnim) {
       try {
@@ -278,6 +922,12 @@ export class ImageLightboxComponent implements OnDestroy {
       `translate3d(${this.lightboxX.toFixed(2)}px, ${this.lightboxY.toFixed(2)}px, 0) scale(${prevEffectiveScale.toFixed(4)}) rotate(${this.lightboxRotation.toFixed(2)}deg)`;
 
     clearTimeout(this.leavingSlideTimer);
+    if (slideDir !== 0) {
+      this.cancelPendingOpenTransition();
+      this.openAnimLaunched = true;
+      const bd = this.lightboxBackdropRef?.nativeElement;
+      if (bd) bd.style.opacity = '1';
+    }
     this.cancelSlideAnimations();
     this.leavingSlideSrc = prevRenderedSrc;
 
@@ -288,8 +938,8 @@ export class ImageLightboxComponent implements OnDestroy {
     this.lightboxRotation = 0;
     this.lightboxSrc = item.src;
     this.lightboxAlt = item.alt;
-    this.lightboxDisplaySrc = this.optimizedLightboxUrls.get(item.src) || null;
-    this.scheduleOcrForCurrentSlide(slideDir === 0 ? 90 : 220);
+    this.lightboxDisplaySrc = this.getOptimizedUrl(item.src);
+    this.scheduleOcrForCurrentSlide(slideDir === 0 ? 560 : 260);
 
     if (slideDir === 0) {
       this.slideTransitionUntil = 0;
@@ -505,7 +1155,7 @@ export class ImageLightboxComponent implements OnDestroy {
         const stepDir: 1 | -1 = swipeVisualOffset <= 0 ? 1 : -1;
         const neighborIdx = (this.lightboxIndex + stepDir + len) % len;
         const neighborItem = this.lightboxImages[neighborIdx];
-        const neighborSrc = this.optimizedLightboxUrls.get(neighborItem.src) || neighborItem.src;
+        const neighborSrc = this.getOptimizedUrl(neighborItem.src) || neighborItem.src;
 
         if (this.leavingSlideSrc !== neighborSrc) {
           clearTimeout(this.leavingSlideTimer);
@@ -615,7 +1265,7 @@ export class ImageLightboxComponent implements OnDestroy {
             this.lightboxRotation = 0;
             this.lightboxSrc = nextItem.src;
             this.lightboxAlt = nextItem.alt;
-            this.lightboxDisplaySrc = this.optimizedLightboxUrls.get(nextItem.src) || null;
+            this.lightboxDisplaySrc = this.getOptimizedUrl(nextItem.src);
             this.slideTransitionUntil = performance.now() + settleMs + 25;
             this.scheduleOcrForCurrentSlide(220);
             this.cdr.detectChanges();
@@ -1227,10 +1877,12 @@ export class ImageLightboxComponent implements OnDestroy {
     if (!imgEl || !this.lightboxSrc) {
       return;
     }
-    const isSlideAnimating = performance.now() < this.slideTransitionUntil;
+    const isAnimating =
+      performance.now() < this.slideTransitionUntil ||
+      performance.now() < this.openTransitionUntil;
 
     if (this.lightboxDisplaySrc && imgEl.src === this.lightboxDisplaySrc) {
-      if (!isSlideAnimating && Math.abs(this.lightboxRotation) > 0.01) {
+      if (!isAnimating && Math.abs(this.lightboxRotation) > 0.01) {
         this.applyLightboxTransform(false);
       }
       this.layoutOcrBlocks();
@@ -1238,21 +1890,37 @@ export class ImageLightboxComponent implements OnDestroy {
     }
     this.lightboxNatW = imgEl.naturalWidth || 1200;
     this.lightboxNatH = imgEl.naturalHeight || 800;
-    if (!isSlideAnimating && Math.abs(this.lightboxRotation) > 0.01) {
+    if (!isAnimating && Math.abs(this.lightboxRotation) > 0.01) {
       this.applyLightboxTransform(false);
     }
     this.layoutOcrBlocks();
 
     const rawSrc = this.lightboxSrc;
     if (Math.max(this.lightboxNatW, this.lightboxNatH) > 3072 && !this.optimizedLightboxUrls.has(rawSrc)) {
-      this.prepareDownsampledGpuTexture(rawSrc, imgEl);
+      const scheduleDownsample = () => {
+        if (!this.openAnimLaunched) {
+          this.downsampleDeferTimer = setTimeout(scheduleDownsample, 160);
+          return;
+        }
+        const remaining = Math.round(this.openTransitionUntil - performance.now());
+        if (remaining > 0) {
+          this.downsampleDeferTimer = setTimeout(scheduleDownsample, remaining + 60);
+          return;
+        }
+        this.downsampleDeferTimer = null;
+        if (this.lightboxSrc === rawSrc && !this.isLightboxClosing && !this.optimizedLightboxUrls.has(rawSrc)) {
+          this.prepareDownsampledGpuTexture(rawSrc, imgEl);
+        }
+      };
+      clearTimeout(this.downsampleDeferTimer);
+      this.downsampleDeferTimer = setTimeout(scheduleDownsample, 220);
     }
   }
 
   private prepareDownsampledGpuTexture(rawSrc: string, imgEl: HTMLImageElement): void {
     const natW = imgEl.naturalWidth;
     const natH = imgEl.naturalHeight;
-    const maxEdge = 2880;
+    const maxEdge = 2400;
     const ratio = maxEdge / Math.max(natW, natH);
     if (!(ratio > 0 && ratio < 1)) {
       return;
@@ -1280,6 +1948,12 @@ export class ImageLightboxComponent implements OnDestroy {
           ctx.drawImage(imgEl, 0, 0, targetW, targetH);
         }
 
+        // JPEG 编码在 WKWebView 主线程耗时仅为 WebP 的一半且画质肉眼无损（仅当源图明确为 PNG/WebP 透明图时保留 WebP）
+        const lower = rawSrc.toLowerCase();
+        const preferWebp = lower.endsWith('.png') || lower.endsWith('.webp') || lower.startsWith('data:image/png');
+        const mime = preferWebp ? 'image/webp' : 'image/jpeg';
+        const quality = preferWebp ? 0.90 : 0.91;
+
         canvas.toBlob((blob) => {
           canvas.width = 0;
           canvas.height = 0;
@@ -1287,14 +1961,14 @@ export class ImageLightboxComponent implements OnDestroy {
             return;
           }
           const blobUrl = URL.createObjectURL(blob);
-          this.optimizedLightboxUrls.set(rawSrc, blobUrl);
+          this.putOptimizedUrl(rawSrc, blobUrl);
           if (this.lightboxSrc === rawSrc) {
             this.zone.run(() => {
               this.lightboxDisplaySrc = blobUrl;
               this.cdr.markForCheck();
             });
           }
-        }, 'image/webp', 0.92);
+        }, mime, quality);
       } catch {
       }
     });
@@ -1318,6 +1992,9 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   private applyLightboxTransform(animate: boolean, durationMs = 280): void {
+    if (this.isLightboxClosing) {
+      return;
+    }
     const stageEl = this.lightboxStageRef?.nativeElement;
     if (!stageEl) {
       return;
@@ -1393,7 +2070,7 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   onLightboxContextMenu(event: MouseEvent): void {
-    if (!this.lightboxSrc) {
+    if (!this.lightboxSrc || this.isLightboxClosing) {
       return;
     }
     event.stopPropagation();
@@ -1549,7 +2226,7 @@ export class ImageLightboxComponent implements OnDestroy {
       if (seq !== this.ocrRequestSeq || this.lightboxSrc !== rawSrc) return;
 
       const blocks = Array.isArray(res?.blocks) ? res.blocks : [];
-      this.ocrCache.set(rawSrc, blocks);
+      this.putOcrCache(rawSrc, blocks);
       this.zone.run(() => {
         this.ocrBlocks = blocks;
         this.ocrStatus = 'done';
@@ -1577,12 +2254,16 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   private async encodeImageForOcr(rawSrc: string): Promise<string> {
-    const resp = await fetch(rawSrc);
+    const fastSrc = this.getOptimizedUrl(rawSrc) || rawSrc;
+    const resp = await fetch(fastSrc);
     const blob = await resp.blob();
     const longest = Math.max(this.lightboxNatW || 0, this.lightboxNatH || 0);
 
-    // For normal screenshots (<= 2200px), send original bytes directly with zero canvas overhead
-    if (longest > 0 && longest <= OCR_MAX_EDGE && blob.size <= 4 * 1024 * 1024) {
+    // 若已命中降采样缓存（<= 2400px）或本身为常规截图（<= 2200px），直接发送字节，免二次 canvas 编码
+    if (
+      (fastSrc !== rawSrc && blob.size <= 4 * 1024 * 1024) ||
+      (longest > 0 && longest <= OCR_MAX_EDGE && blob.size <= 4 * 1024 * 1024)
+    ) {
       return this.blobToBase64Raw(blob);
     }
 
@@ -1746,7 +2427,7 @@ export class ImageLightboxComponent implements OnDestroy {
 
   stepLightboxImage(delta: 1 | -1, event?: Event, axis: 'x' | 'y' = 'x'): void {
     event?.stopPropagation();
-    if (this.lightboxImages.length <= 1) {
+    if (this.isLightboxClosing || this.lightboxImages.length <= 1) {
       return;
     }
     this.lightboxIndex = (this.lightboxIndex + delta + this.lightboxImages.length) % this.lightboxImages.length;
@@ -1754,11 +2435,17 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   zoomLightboxByFactor(factor: number): void {
+    if (this.isLightboxClosing) {
+      return;
+    }
     this.setLightboxScaleInternal(this.lightboxScale * factor, true);
     this.lightboxScalePercent = Math.round(this.lightboxScale * 100);
   }
 
   rotateLightbox(deltaDeg: 90 | -90): void {
+    if (this.isLightboxClosing) {
+      return;
+    }
     const snappedBase = Math.round(this.lightboxRotation / 90) * 90;
     this.lightboxRotation = snappedBase + deltaDeg;
     this.applyLightboxTransform(true, 300);
@@ -1766,6 +2453,9 @@ export class ImageLightboxComponent implements OnDestroy {
 
   resetLightboxZoom(event: MouseEvent): void {
     event.stopPropagation();
+    if (performance.now() < this.openTransitionUntil || this.isLightboxClosing) {
+      return;
+    }
     this.lightboxScale = 1;
     this.lightboxScalePercent = 100;
     this.lightboxX = 0;
@@ -1775,7 +2465,7 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   onLightboxMouseDown(event: MouseEvent): void {
-    if (event.button !== 0) {
+    if (event.button !== 0 || this.isLightboxClosing || !this.lightboxSrc) {
       return;
     }
     window.getSelection()?.removeAllRanges();

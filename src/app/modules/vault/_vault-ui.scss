@@ -21,7 +21,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
     box-sizing: border-box;
   }
 
-  button {
+  button:not([racoonGlass]) {
     font: inherit;
     color: inherit;
     border: none;

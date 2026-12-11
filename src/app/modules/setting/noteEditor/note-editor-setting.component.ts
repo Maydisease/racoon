@@ -13,7 +13,7 @@ import {
         <div>
           <div class="nes-title">笔记编辑器模式</div>
           <div class="nes-sub">
-            切换所有笔记默认使用的编辑范式：选择「Block 所见即所得」让写作与阅读合二为一，或切回「传统 Monaco 编辑器」沿用经典双态。
+            选择默认笔记编辑方式，随时切换即时生效。
           </div>
         </div>
         <span class="nes-status-pill" [class.is-block]="mode === 'block'">
@@ -28,8 +28,8 @@ import {
           <div class="nes-switch-title">启用 Block 所见即所得模式</div>
           <div class="nes-switch-desc">
             {{ mode === 'block'
-              ? '已开启：打开笔记直接进入阅读写作一体的块级编辑态，顶栏隐藏多余模式切换按钮'
-              : '已关闭：使用传统 Monaco 源码编辑 + 阅读预览双态分离模式（按 ⌘E 切换编辑与阅读）' }}
+              ? '已开启：直接进入阅读写作一体的块级编辑'
+              : '已关闭：使用源码编辑与阅读预览双态（⌘E 切换）' }}
           </div>
         </div>
         <button
@@ -46,12 +46,16 @@ import {
       </div>
 
       <!-- 双模式可视化选择卡 -->
-      <div class="nes-grid">
-        <button
-          type="button"
+      <div class="nes-grid" role="radiogroup" aria-label="笔记编辑器模式">
+        <div
+          role="radio"
+          tabindex="0"
           class="nes-mode-card"
           [class.active]="mode === 'block'"
+          [attr.aria-checked]="mode === 'block'"
           (click)="selectMode('block')"
+          (keydown.enter)="selectMode('block')"
+          (keydown.space)="$event.preventDefault(); selectMode('block')"
         >
           <div class="nes-card-top">
             <div class="nes-card-heading">
@@ -75,7 +79,13 @@ import {
             <div class="pv-block-row">
               <span class="pv-grip">⋮⋮</span>
               <div class="pv-block-box">
-                <span class="pv-badge">H2</span>
+                <span
+                  class="pv-block-frame"
+                  [class.is-light-ink]="outlineOpacity <= 52"
+                  [style.--pv-tone-pct.%]="outlineOpacity"
+                >
+                  <span class="pv-badge">H2</span>
+                </span>
                 <span class="pv-line w-lg"></span>
               </div>
             </div>
@@ -84,17 +94,42 @@ import {
           </div>
 
           <ul class="nes-points">
-            <li>点开笔记即刻阅读与写作一体，告别反复切换预览</li>
-            <li>彩色 2px 直角块检视框、极简角标与左侧拖拽重排</li>
-            <li>顶栏隐藏模式切换滑块，回归极简纯净悬浮胶囊（超长文档自动按需分块 AST）</li>
+            <li>阅读与编辑合一，无需来回切换</li>
+            <li>支持块级选中、角标转换与拖拽排序</li>
           </ul>
-        </button>
 
-        <button
-          type="button"
+          <!-- 极简单行显色强度滑动杆（位于所见即所得卡片内部底部） -->
+          <div
+            class="nes-inline-tone"
+            (click)="$event.stopPropagation()"
+            (mousedown)="$event.stopPropagation()"
+            (keydown)="$event.stopPropagation()"
+          >
+            <span class="nes-inline-tone-label">选中框显色</span>
+            <input
+              type="range"
+              class="nes-slider"
+              min="0"
+              max="100"
+              step="1"
+              [value]="outlineOpacity"
+              [style.--slider-pct.%]="outlineOpacity"
+              (input)="onOpacitySliderInput($event)"
+              aria-label="选中框显色强度"
+            />
+            <span class="nes-inline-tone-val">{{ outlineOpacity }}%</span>
+          </div>
+        </div>
+
+        <div
+          role="radio"
+          tabindex="0"
           class="nes-mode-card"
           [class.active]="mode === 'monaco'"
+          [attr.aria-checked]="mode === 'monaco'"
           (click)="selectMode('monaco')"
+          (keydown.enter)="selectMode('monaco')"
+          (keydown.space)="$event.preventDefault(); selectMode('monaco')"
         >
           <div class="nes-card-top">
             <div class="nes-card-heading">
@@ -118,15 +153,14 @@ import {
           </div>
 
           <ul class="nes-points">
-            <li>沿用经典「阅读预览 + Monaco 源码」双态工作流</li>
-            <li>支持多光标、正则替换、行号定位与原始语法编写</li>
-            <li>顶栏回归 <code>编辑 / 阅读</code> 滑块，零 AST 解析开销</li>
+            <li>阅读预览与 Markdown 源码分离</li>
+            <li>支持多光标、正则替换与行号定位</li>
           </ul>
-        </button>
+        </div>
       </div>
 
       <div class="nes-footnote">
-        <span>说明：两种模式底层共享完全相同的纯 Markdown 存储，切换即时生效且无需重启，不产生任何格式改写或存储膨胀。</span>
+        <span>两种模式共用同一份纯 Markdown 数据，切换不会改写原文。</span>
       </div>
     </div>
   `,
@@ -417,11 +451,22 @@ import {
       flex: 1;
       height: 22px;
       padding: 0 8px;
-      border: 2px solid #60A5FA;
-      background: #252B38;
       display: flex;
       align-items: center;
+    }
+
+    .pv-block-frame {
+      position: absolute;
+      inset: 0;
+      border: 2px solid color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), #353C4C);
+      background: color-mix(in srgb, #252B38 var(--pv-tone-pct, 100%), #232732);
       box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      transition: border-color .1s ease, background-color .1s ease;
+
+      &.is-light-ink .pv-badge {
+        color: color-mix(in srgb, #60A5FA 24%, #E2E8F0);
+      }
     }
 
     .pv-badge {
@@ -430,15 +475,18 @@ import {
       left: -2px;
       height: 11px;
       padding: 0 4px;
-      background: #60A5FA;
+      background: color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), #353C4C);
       color: #08111F;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       font-size: 8px;
       font-weight: 700;
       line-height: 11px;
+      transition: background-color .1s ease, color .1s ease;
     }
 
     .pv-line {
+      position: relative;
+      z-index: 1;
       height: 5px;
       border-radius: 2px;
       background: #CBD5E1;
@@ -488,6 +536,79 @@ import {
       }
     }
 
+    .nes-inline-tone {
+      margin-top: auto;
+      padding-top: 11px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: default;
+    }
+
+    .nes-inline-tone-label {
+      flex-shrink: 0;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(203, 213, 225, 0.78);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .nes-inline-tone-val {
+      flex-shrink: 0;
+      min-width: 32px;
+      text-align: right;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: rgba(148, 163, 184, 0.88);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .nes-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      min-width: 0;
+      height: 4px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      background: linear-gradient(
+        90deg,
+        #3B82F6 0%,
+        #60A5FA var(--slider-pct, 100%),
+        rgba(148, 163, 184, 0.22) var(--slider-pct, 100%),
+        rgba(148, 163, 184, 0.22) 100%
+      );
+
+      &::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #F8FAFC;
+        border: 2px solid #60A5FA;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+        cursor: grab;
+        transition: transform .12s ease, box-shadow .12s ease;
+      }
+
+      &::-webkit-slider-thumb:hover {
+        transform: scale(1.1);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(96, 165, 250, 0.24);
+      }
+
+      &::-webkit-slider-thumb:active {
+        cursor: grabbing;
+        transform: scale(1.04);
+      }
+    }
+
     .nes-footnote {
       padding: 10px 13px;
       border-radius: 9px;
@@ -507,24 +628,34 @@ import {
 })
 export class NoteEditorSettingComponent implements OnInit, OnDestroy {
   public mode: NoteEditorEngineMode = 'block';
-  private sub?: Subscription;
+  public outlineOpacity = 100;
+  private subs = new Subscription();
 
   constructor(
     private editorModeService: NoteEditorModeService,
     private cdr: ChangeDetectorRef,
   ) {
     this.mode = this.editorModeService.mode;
+    this.outlineOpacity = this.editorModeService.blockOutlineOpacity;
   }
 
   ngOnInit(): void {
-    this.sub = this.editorModeService.mode$.subscribe((m) => {
-      this.mode = m;
-      this.cdr.markForCheck();
-    });
+    this.subs.add(
+      this.editorModeService.mode$.subscribe((m) => {
+        this.mode = m;
+        this.cdr.markForCheck();
+      }),
+    );
+    this.subs.add(
+      this.editorModeService.blockOutlineOpacity$.subscribe((val) => {
+        this.outlineOpacity = val;
+        this.cdr.markForCheck();
+      }),
+    );
   }
 
   ngOnDestroy(): void {
-    this.sub?.unsubscribe();
+    this.subs.unsubscribe();
   }
 
   public selectMode(next: NoteEditorEngineMode): void {
@@ -533,5 +664,15 @@ export class NoteEditorSettingComponent implements OnInit, OnDestroy {
 
   public toggleMode(): void {
     this.editorModeService.setMode(this.mode === 'block' ? 'monaco' : 'block');
+  }
+
+  public onOpacitySliderInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    if (!input) return;
+    this.setOutlineOpacity(Number(input.value));
+  }
+
+  public setOutlineOpacity(percent: number): void {
+    this.editorModeService.setBlockOutlineOpacity(percent);
   }
 }

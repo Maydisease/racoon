@@ -17,6 +17,7 @@ import {QuickStickyWindowComponent} from "./modules/whiteboard/quick-sticky/quic
 import {VaultGateModule} from "./modules/vault/vault-gate.module";
 import {VaultQuickFillWindowComponent} from "./modules/vault/quick-fill/quick-fill-window.component";
 import {SpotlightComponent} from "./share/components/spotlight/spotlight.component";
+import {UnlockOpticalSweepComponent} from "./share/components/unlock-optical-sweep/unlock-optical-sweep.component";
 
 const routers: Routes = [
   {path: '', pathMatch: 'full', redirectTo: 'note'},
@@ -73,6 +74,7 @@ const routers: Routes = [
     NoteModule,
     ShareModule,
     VaultGateModule,
+    UnlockOpticalSweepComponent,
     RouterModule.forRoot(routers, {useHash: true})
   ],
   bootstrap: [AppComponent],

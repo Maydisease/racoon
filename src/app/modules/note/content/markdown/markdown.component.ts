@@ -22,7 +22,7 @@ import {CdkOverlayOrigin} from '@angular/cdk/overlay';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {Subscription} from 'rxjs';
 import {MenuDataItem} from '../../../../share/components/contextMenu/contextMenu.component';
-import {ImageLightboxComponent} from '../../../../share/components/imageLightbox/image-lightbox.component';
+import {ImageLightboxService} from '../../../../share/components/imageLightbox/image-lightbox.service';
 import {copyImageToNativeClipboard} from '../../../../share/utils/image-clipboard';
 import {NoteActivationScheduler} from '../../shared/note-activation.scheduler';
 import {
@@ -263,6 +263,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   @Input('readerMeta') readerMeta?: MarkdownReaderMeta | null;
   @Input('hideDocHeader') hideDocHeader = false;
   @Input('sectionEditEnabled') sectionEditEnabled = false;
+  @Input('isolatedPreview') isolatedPreview = false;
+  @Input('compactPreview') compactPreview = false;
 
   @Output() diffClick = new EventEmitter<CdkOverlayOrigin>();
   @Output() tocChange = new EventEmitter<MarkdownTocList>();
@@ -279,7 +281,6 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   @ViewChild('markdownMountRef', {static: true}) markdownMountRef?: ElementRef<HTMLElement>;
   @ViewChild('contentBodyRef', {static: true}) contentBodyRef?: ElementRef<HTMLDivElement>;
   @ViewChild('titleInputRef') titleInputRef?: ElementRef<HTMLInputElement>;
-  @ViewChild('imageLightboxRef') imageLightboxRef?: ImageLightboxComponent;
   @ViewChild('imgCtxTrigger') imgCtxTrigger?: CdkContextMenuTrigger;
   @ViewChild(markdownToolDirective) markdownTool?: markdownToolDirective;
 
@@ -341,14 +342,6 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   private sectionPromoteTimer: any = null;
   private lastScrollActivityTs = 0;
 
-  readonly getLightboxLeftOffset = (): number => {
-    if (this.readerMeta) {
-      return 0;
-    }
-    const wrapEl = this.markdownMountRef?.nativeElement.closest('.content-wrap') as HTMLElement | null;
-    return wrapEl ? Math.max(0, Math.round(wrapEl.getBoundingClientRect().left)) : 0;
-  };
-
   constructor(
     public r2: Renderer2,
     public cdr: ChangeDetectorRef,
@@ -360,10 +353,14 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     private highlightService: HighlightService,
     public searchPanelService: SearchPanelService,
     private activationScheduler: NoteActivationScheduler,
+    private imageLightboxService: ImageLightboxService,
   ) {
   }
 
   get isContentSearching(): boolean {
+    if (this.compactPreview || this.isolatedPreview) {
+      return false;
+    }
     if (this.readerMeta) {
       return !!this.isolatedKeyword.trim();
     }
@@ -372,64 +369,56 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
 
   onLightboxOpenChange(open: boolean) {
     this.lightboxOpenChange.emit(open);
-    if (!this.readerMeta) {
+    if (!this.readerMeta && !this.isolatedPreview && !this.compactPreview) {
       this.noteService.setLightboxOpen(open);
     }
   }
 
   ngOnInit() {
-    this.subs.add(
-      this.searchPanelService.searchContentEvent.subscribe(() => {
-        if (!this.active || this.readerMeta) {
-          return;
-        }
-        this.flushRemainingChunksSync();
-        this.setSearchMark();
-      })
-    );
-    this.subs.add(
-      this.searchPanelService.searchModeEvent.subscribe(() => {
-        if (!this.active || this.readerMeta) {
-          return;
-        }
-        this.setSearchMark();
-      })
-    );
-    this.subs.add(
-      this.searchPanelService.searchStepEvent.subscribe((delta) => {
-        if (!this.active || this.readerMeta) {
-          return;
-        }
-        if (this.virtualSlots.length && this.virtualSearchActive) {
-          const res = this.stepVirtualSearch(delta === -1 ? -1 : 1);
-          this.searchPanelService.findKeywordMarkCount = res.total;
-          this.searchPanelService.currentMatchIndex = res.currentIndex;
-          this.cdr.markForCheck();
-        } else if (this.domSearchMarkGroups.length) {
-          const total = this.domSearchMarkGroups.length;
-          const idx = Math.min(Math.max(0, this.searchPanelService.currentMatchIndex), total - 1);
-          this.focusNonVirtualGroup(this.domSearchMarkGroups, idx);
-          this.updateSearchOverviewActive(idx, this.computeMarkRatio(this.domSearchMarkGroups[idx]?.[0]), total);
-          this.cdr.markForCheck();
-        }
-      })
-    );
+    if (this.compactPreview) {
+      return;
+    }
+    if (!this.isolatedPreview) {
+      this.subs.add(
+        this.searchPanelService.searchContentEvent.subscribe(() => {
+          if (!this.active || this.readerMeta) {
+            return;
+          }
+          this.flushRemainingChunksSync();
+          this.setSearchMark();
+        })
+      );
+      this.subs.add(
+        this.searchPanelService.searchModeEvent.subscribe(() => {
+          if (!this.active || this.readerMeta) {
+            return;
+          }
+          this.setSearchMark();
+        })
+      );
+      this.subs.add(
+        this.searchPanelService.searchStepEvent.subscribe((delta) => {
+          if (!this.active || this.readerMeta) {
+            return;
+          }
+          if (this.virtualSlots.length && this.virtualSearchActive) {
+            const res = this.stepVirtualSearch(delta === -1 ? -1 : 1);
+            this.searchPanelService.findKeywordMarkCount = res.total;
+            this.searchPanelService.currentMatchIndex = res.currentIndex;
+            this.cdr.markForCheck();
+          } else if (this.domSearchMarkGroups.length) {
+            const total = this.domSearchMarkGroups.length;
+            const idx = Math.min(Math.max(0, this.searchPanelService.currentMatchIndex), total - 1);
+            this.focusNonVirtualGroup(this.domSearchMarkGroups, idx);
+            this.updateSearchOverviewActive(idx, this.computeMarkRatio(this.domSearchMarkGroups[idx]?.[0]), total);
+            this.cdr.markForCheck();
+          }
+        })
+      );
+    }
     this.subs.add(
       this.noteService.immersiveSettingChangeEvent.subscribe(() => {
         this.cdr.markForCheck();
-      })
-    );
-    this.subs.add(
-      this.noteService.zenModeChangeEvent.subscribe(() => {
-        if (this.imageLightboxRef?.isOpen) {
-          this.imageLightboxRef.updateLeftOffset();
-          setTimeout(() => {
-            if (this.imageLightboxRef?.isOpen) {
-              this.imageLightboxRef.updateLeftOffset();
-              this.cdr.markForCheck();
-            }
-          }, 260);
-        }
       })
     );
   }
@@ -438,6 +427,9 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     if (this.dirtyWhileInactive && this.active) {
       this.dirtyWhileInactive = false;
       this.commitPreviewNow();
+    }
+    if (this.compactPreview) {
+      return;
     }
     const bodyEl = this.contentBodyRef?.nativeElement;
     if (bodyEl && typeof ResizeObserver !== 'undefined') {
@@ -460,7 +452,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   private isTopmostActiveMarkdown(): boolean {
-    if (!this.active || this.imageLightboxRef?.isOpen) {
+    if (!this.active || this.compactPreview || this.imageLightboxService.isOpen) {
       return false;
     }
     const overlayOpen = !!document.querySelector('.md-reader-overlay-host');
@@ -681,16 +673,10 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       this.demoteAllSectionEditors(false);
       const td = performance.now() - td0;
       if (td >= 1) this.activationScheduler.addTraceSpan('mdDemote', td);
-      if (this.imageLightboxRef?.isOpen) {
-        this.closeLightbox();
-      }
-      this.imageLightboxRef?.clearOptimizedCache();
+      this.closeLightbox();
     }
     if (changes['readerMeta'] && changes['readerMeta'].previousValue?.docKey !== changes['readerMeta'].currentValue?.docKey) {
-      if (this.imageLightboxRef?.isOpen) {
-        this.closeLightbox();
-      }
-      this.imageLightboxRef?.clearOptimizedCache();
+      this.closeLightbox();
     }
     const contentChanged = !!(
       changes['markdown'] ||
@@ -706,9 +692,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       // 否则再次切回同一篇超大文档时会误命中 lastRenderedKey 早退而显示空白。
       this.lastRenderedKey = '';
       this.dirtyWhileInactive = true;
-      if (this.imageLightboxRef?.isOpen) {
-        this.closeLightbox();
-      }
+      this.closeLightbox();
       const total = performance.now() - t0;
       if (total >= 1) this.activationScheduler.addTraceSpan('mdChanges', total);
       return;
@@ -738,7 +722,6 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     clearTimeout(this.imgToastTimer);
     this.closeImageContextMenu();
     this.closeLightbox();
-    this.imageLightboxRef?.clearOptimizedCache();
     this.tocItems = [];
     this.markdown = '';
     const bodyEl = this.contentBodyRef?.nativeElement;
@@ -1194,7 +1177,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     if (
       this.virtualHydratedCount <= VIRTUAL_MAX_HYDRATED_SLOTS ||
       (this.hasActiveMarks && !this.virtualSearchActive) ||
-      this.imageLightboxRef?.isOpen
+      this.imageLightboxService.isOpen
     ) {
       return;
     }
@@ -2525,11 +2508,22 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     if (idx < 0) {
       idx = images.findIndex((item) => item.src === clickedImg.src);
     }
-    this.imageLightboxRef?.open(images, Math.max(0, idx));
+    const toRect = (el: HTMLImageElement | undefined) => {
+      if (!el || !el.isConnected) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+    };
+    this.imageLightboxService.open(images, Math.max(0, idx), {
+      owner: this,
+      singleImageHint: '当前笔记仅 1 张图片',
+      sourceRect: toRect(clickedImg),
+      getSourceRect: (i) => toRect(allImgs[i] || (i === 0 ? clickedImg : undefined)),
+      onOpenChange: (open) => this.onLightboxOpenChange(open),
+    });
   }
 
   closeLightbox() {
-    this.imageLightboxRef?.close();
+    this.imageLightboxService.close(this);
   }
 
   onPreviewContextMenu(event: MouseEvent) {

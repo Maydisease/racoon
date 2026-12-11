@@ -391,9 +391,13 @@ export function isPointWithinBlockHoverZone(
   }
 
   let hitTop = vis.top - padTop - 4;
+  // Allow reaching the top-aligned left gutter (+ / ⋮⋮) and top-left block badge (19px above outline top)
+  if (clientX <= vis.left - padLeft + 96) {
+    hitTop = Math.min(hitTop, vis.top - padTop - 22);
+  }
   if (info.nodeType === 'table' && clientX >= vis.left - 16 && clientX <= vis.right + 36) {
     // Allow reaching the top column "..." handle right above the table header
-    hitTop = vis.top - 22;
+    hitTop = Math.min(hitTop, vis.top - 22);
   }
   const hitBottom = vis.bottom + padBottom + 4;
 

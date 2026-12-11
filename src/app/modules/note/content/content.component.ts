@@ -278,10 +278,17 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       })
     );
 
+    let prevLightboxOpen = this.noteService.isImageLightboxOpen;
     this.subs.add(
       this.noteService.immersiveSettingChangeEvent.subscribe(() => {
+        const curLightboxOpen = this.noteService.isImageLightboxOpen;
+        const onlyLightboxChanged = curLightboxOpen !== prevLightboxOpen;
+        prevLightboxOpen = curLightboxOpen;
         this.cdr.markForCheck();
-        this.scheduleEditorLayoutSettle();
+        // 全局灯箱为全屏 fixed 覆盖层，开关不会改变编辑器尺寸，跳过同步 reflow 与 Monaco layout
+        if (!onlyLightboxChanged) {
+          this.scheduleEditorLayoutSettle();
+        }
       })
     );
 

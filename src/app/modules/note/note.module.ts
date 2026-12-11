@@ -10,7 +10,6 @@ import {ShareModule} from "../../share/share.module";
 import {CommonModule} from "@angular/common";
 import {CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger} from "@angular/cdk/menu";
 import {DefaultComponent} from "./default/default.component";
-import {MarkdownComponent} from "./content/markdown/markdown.component";
 import {ClipboardModule} from "@angular/cdk/clipboard";
 import {OverlayModule} from "@angular/cdk/overlay";
 import {ImagePanelMangeComponent} from "./imagePanelManage/imagePanelMange.component";
@@ -22,8 +21,8 @@ import {EditorComponent} from "./content/editor/editor.component";
 import {WysiwygEditorComponent} from "./content/wysiwyg/wysiwyg-editor.component";
 import {EditorToolComponent} from "./editorTools/editorTool.component";
 import {NoteFloatingDockComponent} from "./floatingDock/floatingDock.component";
-import {markdownToolDirective} from "./content/markdown/markdown.directive";
 import {DiffContentPanelComponent} from "./content/diffContentPanel/diffContentPanel.component";
+import {NotePreviewSharedModule} from "./shared/note-preview-shared.module";
 import {OutputComponent} from "./default/output/output.component";
 import {LastWeekComponent} from "./listBar/lastWeek/lastWeek.component";
 import {NoteAuditWorkbenchComponent} from "./audit/note-audit-workbench.component";
@@ -69,13 +68,14 @@ const routers: Routes = [
     ClipboardModule,
     OverlayModule,
     CdkContextMenuTrigger,
+    NotePreviewSharedModule,
   ],
   exports: [
+    NotePreviewSharedModule,
     ListBarComponent,
     NoteComponent,
     ContentComponent,
     DefaultComponent,
-    MarkdownComponent,
     EditorComponent,
     WysiwygEditorComponent,
     ImagePanelMangeComponent,
@@ -92,12 +92,10 @@ const routers: Routes = [
   ],
   declarations: [
     LastWeekComponent,
-    markdownToolDirective,
     ListBarComponent,
     NoteComponent,
     ContentComponent,
     DefaultComponent,
-    MarkdownComponent,
     EditorComponent,
     WysiwygEditorComponent,
     ImagePanelMangeComponent,

@@ -129,6 +129,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   isMdDragOver = false;
   isReaderOverlayOpen = false;
   spotlightOpen = false;
+  unlockSweepActive = false;
+  unlockSweepOriginX = -0.02;
+  unlockSweepOriginY = 0.5;
+  unlockSweepSeq = 0;
+  private unlockSweepTimer: any = null;
+  private wasAppLocked = true;
   readerToast: { text: string; tone: 'success' | 'info' | 'error' } | null = null;
   private activeRoutedComponent: any = null;
   private pendingWhiteboardId: string | null = null;
@@ -515,7 +521,64 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   lockApp(): void {
     if (!this.appGateRequired) return;
+    this.stopUnlockSweep();
     void this.vault.lock();
+  }
+
+  triggerUnlockSweep(delayMs = 0, originX = -0.02, originY = 0.5): void {
+    if (this.unlockSweepTimer) {
+      clearTimeout(this.unlockSweepTimer);
+      this.unlockSweepTimer = null;
+    }
+    if (
+      typeof window === 'undefined' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const launch = () => {
+      this.unlockSweepTimer = null;
+      if (!this.appUnlocked) return;
+      this.unlockSweepOriginX = originX;
+      this.unlockSweepOriginY = originY;
+      this.unlockSweepSeq++;
+      this.unlockSweepActive = true;
+      this.cdr.markForCheck();
+    };
+    if (delayMs > 0) {
+      this.unlockSweepTimer = setTimeout(launch, delayMs);
+    } else {
+      launch();
+    }
+  }
+
+  onModuleNavClick(event: MouseEvent): void {
+    const el = event.currentTarget as HTMLElement | null;
+    if (!el || !el.classList.contains('active')) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const ox = (rect.left + rect.width * 0.5) / vw;
+    const oy = (rect.top + rect.height * 0.5) / vh;
+    this.triggerUnlockSweep(0, ox, oy);
+  }
+
+  onUnlockSweepDone(): void {
+    this.unlockSweepActive = false;
+    this.cdr.markForCheck();
+  }
+
+  private stopUnlockSweep(): void {
+    if (this.unlockSweepTimer) {
+      clearTimeout(this.unlockSweepTimer);
+      this.unlockSweepTimer = null;
+    }
+    if (this.unlockSweepActive) {
+      this.unlockSweepActive = false;
+      this.cdr.markForCheck();
+    }
   }
 
   getNoteUnreadCount() {
@@ -563,11 +626,18 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.appGateRequired) {
       this.vaultUnlockSub = this.vault.unlockedChange.subscribe((unlocked) => {
         if (unlocked) {
+          const unlockedFromLocked = this.wasAppLocked;
+          this.wasAppLocked = false;
           this.getNoteUnreadCount();
           this.refreshCloudStatus();
           this.refreshPresence();
           this.ensureDesktopSyncSignalRoom();
+          if (unlockedFromLocked && !this.vault.unlocking) {
+            this.triggerUnlockSweep(80);
+          }
         } else {
+          this.wasAppLocked = true;
+          this.stopUnlockSweep();
           this.appService.noteUnreadCount = 0;
           this.presencePopoverOpen = false;
           this.spotlightOpen = false;
@@ -577,7 +647,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         this.cdr.markForCheck();
       });
-      this.vaultRevealSub = this.vault.revealChange.subscribe(() => {
+      this.vaultRevealSub = this.vault.revealChange.subscribe((revealing) => {
+        if (revealing) {
+          // Lock frost begins dissolving at ~210ms; start the optical wave right as
+          // the main interface emerges so the reveal feels continuous and effortless.
+          this.triggerUnlockSweep(280);
+        }
         this.cdr.markForCheck();
       });
       void this.vault.refreshStatus(false);
@@ -724,6 +799,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.stopUnlockSweep();
     clearTimeout(this.readerToastTimer);
     clearTimeout(this.presenceCopyTimer);
     clearTimeout(this.pendingWhiteboardTimer);
@@ -847,11 +923,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
         node.tagName === 'EASY-DIALOG' ||
         node.tagName === 'CONTEXT-MENU' ||
         node.tagName === 'APP-SPOTLIGHT' ||
-        node.classList.contains('img-lightbox-backdrop') ||
         node.classList.contains('cdk-overlay-pane') ||
         node.classList.contains('cdk-overlay-backdrop')
       ) {
         return false;
+      }
+      if (node.classList.contains('img-lightbox-backdrop')) {
+        return !!dragRegion;
       }
       if (!dragRegion && node.hasAttribute('data-tauri-drag-region')) {
         dragRegion = node;

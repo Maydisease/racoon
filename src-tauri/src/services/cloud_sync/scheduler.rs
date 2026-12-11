@@ -34,7 +34,7 @@ use super::{
 use crate::services::vault::state::VaultState;
 
 const DEBOUNCE_SECS: u64 = 8;
-const POLL_INTERVAL_SECS: u64 = 60;
+const POLL_INTERVAL_SECS: u64 = 120;
 const STARTUP_DELAY_SECS: u64 = 6;
 const MAX_CONSECUTIVE_TRANSIENT_FAILURES: u32 = 5;
 const BACKOFF_SCHEDULE_SECS: [u64; 5] = [30, 60, 120, 300, 900];
@@ -252,10 +252,10 @@ pub async fn run_sync_with_options(
 
     let _ = app.emit_all(EVENT_SYNC_STATUS_CHANGED, &super::get_public_status());
 
-    let result = engine::sync_now_with_options(app, vault_state, opts).await;
+    let mut result = engine::sync_now_with_options(app, vault_state, opts).await;
 
     // Release single-flight lock and update failure/backoff/pause state
-    match &result {
+    match &mut result {
         Ok(report) if report.ok => {
             let mut cfg = load_stored_config();
             if cfg.auto_sync_paused_reason.is_some()
@@ -275,6 +275,8 @@ pub async fn run_sync_with_options(
             inner.last_remote_probe = Some(Instant::now());
             inner.last_cloud_converged = !inner.pending_local_change;
             drop(inner);
+            // Refresh returned report.status AFTER clearing pause/alert state & releasing in_flight
+            report.status = super::get_public_status();
             if report.pulled > 0 {
                 crate::services::backup::mark_local_data_mutated();
             }
@@ -366,6 +368,7 @@ pub async fn fetch_remote_presence(app: Option<&AppHandle>) -> Result<Option<Clo
         .header("X-Racoon-Client-Kind", "desktop")
         .header("X-Racoon-Client-Name", &ident.encoded_name)
         .header("X-Racoon-Client-Version", BUNDLED_CLOUD_VERSION)
+        .header("X-Racoon-Task", "desktop:presence_poll")
         .send()
         .await
         .map_err(|e| format!("云端探活失败: {e}"))?;

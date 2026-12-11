@@ -39,23 +39,36 @@ import {
             <div class="vs-eng-sub">macOS 26 原生 · 零体积</div>
 
             <div class="vs-eng-actions" (click)="$event.stopPropagation()">
-              <div class="vs-seg">
+              <racoon-glass variant="capsule" class="vs-seg" cardSpotlightGroup>
                 <button
                   type="button"
-                  [class.active]="locale === 'zh-CN'"
+                  racoonGlass
+                  variant="button"
+                  tone="ghost"
+                  size="xs"
+                  spotlightTone="subtle"
+                  [active]="locale === 'zh-CN'"
                   (click)="selectLocale('zh-CN')"
                 >普通话</button>
                 <button
                   type="button"
-                  [class.active]="locale === 'en-US'"
+                  racoonGlass
+                  variant="button"
+                  tone="ghost"
+                  size="xs"
+                  spotlightTone="subtle"
+                  [active]="locale === 'en-US'"
                   (click)="selectLocale('en-US')"
                 >English</button>
-              </div>
+              </racoon-glass>
 
               @if (status?.apple?.speechAnalyzerAvailable && !status?.apple?.installed) {
                 <button
                   type="button"
-                  class="vs-btn"
+                  racoonGlass
+                  variant="button"
+                  tone="default"
+                  size="xs"
                   [disabled]="installingApple"
                   (click)="installAppleAsset()"
                 >{{ installingApple ? '准备中…' : '预装' }}</button>
@@ -94,24 +107,37 @@ import {
                 @if (!status?.sensevoice?.ready) {
                   <button
                     type="button"
-                    class="vs-btn primary"
+                    racoonGlass
+                    variant="button"
+                    tone="primary"
+                    size="xs"
                     [disabled]="downloading"
                     (click)="downloadSensevoice()"
                   >下载 (~228 MB)</button>
                 } @else {
-                  <div class="vs-seg">
+                  <racoon-glass variant="capsule" class="vs-seg" cardSpotlightGroup>
                     <button
                       type="button"
-                      [class.active]="locale === 'zh-CN'"
+                      racoonGlass
+                      variant="button"
+                      tone="ghost"
+                      size="xs"
+                      spotlightTone="subtle"
+                      [active]="locale === 'zh-CN'"
                       (click)="selectLocale('zh-CN')"
                     >中英</button>
                     <button
                       type="button"
-                      [class.active]="locale === 'en-US'"
+                      racoonGlass
+                      variant="button"
+                      tone="ghost"
+                      size="xs"
+                      spotlightTone="subtle"
+                      [active]="locale === 'en-US'"
                       (click)="selectLocale('en-US')"
                     >EN</button>
-                  </div>
-                  <button type="button" class="vs-btn danger" (click)="deleteSensevoice()">删除</button>
+                  </racoon-glass>
+                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" (click)="deleteSensevoice()">删除</button>
                 }
               </div>
             }
@@ -144,17 +170,20 @@ import {
                 </div>
               </div>
             } @else {
-              <div class="vs-eng-actions" (click)="$event.stopPropagation()">
+              <div class="vs-eng-actions" (click)="$event.stopPropagation()" cardSpotlightGroup>
                 @if (!status?.paraformer?.ready) {
                   <button
                     type="button"
-                    class="vs-btn primary"
+                    racoonGlass
+                    variant="button"
+                    tone="primary"
+                    size="xs"
                     [disabled]="downloading"
                     (click)="downloadParaformer()"
                   >下载 (~226 MB)</button>
                 } @else {
-                  <button type="button" class="vs-btn" (click)="openModelDir()">目录</button>
-                  <button type="button" class="vs-btn danger" (click)="deleteParaformer()">删除</button>
+                  <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="openModelDir()">目录</button>
+                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" (click)="deleteParaformer()">删除</button>
                 }
               </div>
             }
@@ -213,8 +242,10 @@ import {
             }
             <button
               type="button"
-              class="vs-mic-btn"
-              [class.recording]="testing"
+              racoonGlass
+              variant="button"
+              [tone]="testing ? 'danger' : 'primary'"
+              size="sm"
               [disabled]="refining"
               (click)="toggleTestRecording()"
             >
@@ -377,65 +408,9 @@ import {
 
     .vs-seg {
       display: inline-flex;
+      align-items: center;
+      gap: 2px;
       padding: 2px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-
-      button {
-        height: 22px;
-        padding: 0 8px;
-        border: none;
-        border-radius: 4px;
-        background: transparent;
-        color: rgba(203, 213, 225, 0.72);
-        font-size: 11px;
-        cursor: pointer;
-
-        &.active {
-          background: rgba(83, 155, 245, 0.28);
-          color: #F0F7FF;
-        }
-      }
-    }
-
-    .vs-btn {
-      height: 26px;
-      padding: 0 9px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.05);
-      color: #DCE6F5;
-      font-size: 11.5px;
-      cursor: pointer;
-      white-space: nowrap;
-
-      &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.11);
-      }
-
-      &:disabled {
-        opacity: .5;
-        cursor: default;
-      }
-
-      &.primary {
-        background: #3B82F6;
-        border-color: transparent;
-        color: #FFFFFF;
-        &:hover:not(:disabled) {
-          background: #2563EB;
-        }
-      }
-
-      &.danger {
-        color: #FCA5A5;
-        border-color: rgba(248, 113, 113, 0.28);
-        background: rgba(239, 68, 68, 0.1);
-        &:hover:not(:disabled) {
-          background: rgba(239, 68, 68, 0.2);
-        }
-      }
     }
 
     .vs-prog {
@@ -588,36 +563,11 @@ import {
       gap: 12px;
     }
 
-    .vs-mic-btn {
-      height: 30px;
-      padding: 0 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(83, 155, 245, 0.45);
-      background: rgba(83, 155, 245, 0.18);
-      color: #F0F7FF;
-      font-size: 12px;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-
-      &:hover:not(:disabled) {
-        background: rgba(83, 155, 245, 0.28);
-      }
-
-      &.recording {
-        border-color: rgba(244, 63, 94, 0.6);
-        background: rgba(244, 63, 94, 0.2);
-        color: #FFE4E8;
-      }
-    }
-
     .vs-mic-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #539BF5;
+      background: #E2E8F0;
 
       &.pulse {
         background: #FB7185;

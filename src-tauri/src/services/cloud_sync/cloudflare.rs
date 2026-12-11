@@ -42,9 +42,9 @@ const WEB_SHELL_ICON_192: &[u8] = include_bytes!("../../../../cloud/web-shell/ic
 const WEB_SHELL_ICON_512: &[u8] = include_bytes!("../../../../cloud/web-shell/icon-512.png");
 
 /// Verified official Cloudflare pre-filled API Token template URL.
-/// Pre-selects the exact minimum scopes required for 1-click deployment.
+/// Pre-selects the exact minimum scopes required for 1-click deployment + official account-wide quota calibration.
 pub fn token_template_url() -> String {
-    let perms = r#"[{"key":"account_settings","type":"read"},{"key":"workers_scripts","type":"edit"},{"key":"d1","type":"edit"},{"key":"workers_r2","type":"edit"},{"key":"zone","type":"read"},{"key":"dns","type":"edit"},{"key":"workers_routes","type":"edit"},{"key":"ssl_and_certificates","type":"edit"}]"#;
+    let perms = r#"[{"key":"account_settings","type":"read"},{"key":"account_analytics","type":"read"},{"key":"workers_scripts","type":"edit"},{"key":"d1","type":"edit"},{"key":"workers_r2","type":"edit"},{"key":"zone","type":"read"},{"key":"dns","type":"edit"},{"key":"workers_routes","type":"edit"},{"key":"ssl_and_certificates","type":"edit"}]"#;
     let encoded: String = form_urlencoded::byte_serialize(perms.as_bytes()).collect();
     format!(
         "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys={encoded}&accountId=*&zoneId=all&name=Racoon+Cloud+Sync"
@@ -102,6 +102,7 @@ pub struct CloudPreflightReport {
     pub r2_ready: bool,
     pub r2_not_enabled: bool,
     pub custom_domain_ready: bool,
+    pub analytics_ready: bool,
     pub can_deploy: bool,
     pub checks: Vec<PreflightCheckItem>,
     pub existing: ExistingDeploymentInfo,
@@ -397,6 +398,7 @@ pub async fn preflight_token(
                 r2_ready: false,
                 r2_not_enabled: false,
                 custom_domain_ready: false,
+                analytics_ready: false,
                 can_deploy: false,
                 checks: vec![check_token, check_account],
                 existing: ExistingDeploymentInfo {
@@ -433,7 +435,7 @@ pub async fn preflight_token(
         .clone();
     let aid = chosen_account.id.clone();
 
-    // Step 3: Run 6 read-only probes in parallel (~500ms total).
+    // Step 3: Run 7 read-only probes in parallel (~500ms total).
     let p_scripts = format!("/accounts/{aid}/workers/scripts");
     let p_subdomain = format!("/accounts/{aid}/workers/subdomain");
     let p_domains = format!("/accounts/{aid}/workers/domains");
@@ -441,13 +443,14 @@ pub async fn preflight_token(
     let p_r2 = format!("/accounts/{aid}/r2/buckets");
     let p_zones = format!("/zones?account.id={aid}&status=active&per_page=50");
 
-    let (scripts_r, subdomain_r, domains_r, d1_r, r2_r, zones_r) = tokio::join!(
+    let (scripts_r, subdomain_r, domains_r, d1_r, r2_r, zones_r, analytics_r) = tokio::join!(
         cf_json_request(&client, token, Method::GET, &p_scripts, None),
         cf_json_request(&client, token, Method::GET, &p_subdomain, None),
         cf_json_request(&client, token, Method::GET, &p_domains, None),
         cf_json_request(&client, token, Method::GET, &p_d1, None),
         cf_json_request(&client, token, Method::GET, &p_r2, None),
         cf_json_request(&client, token, Method::GET, &p_zones, None),
+        probe_analytics_permission(&client, token, &aid),
     );
 
     let scripts_resp = scripts_r?;
@@ -456,6 +459,7 @@ pub async fn preflight_token(
     let d1_resp = d1_r?;
     let r2_resp = r2_r?;
     let zones_resp = zones_r?;
+    let analytics_ready = analytics_r.unwrap_or(false);
 
     let mut checks: Vec<PreflightCheckItem> = Vec::new();
     let tpl_url = token_template_url();
@@ -758,6 +762,31 @@ pub async fn preflight_token(
         }
     }
 
+    // Check 7: Account Analytics Read (official account-wide usage calibration via GraphQL, optional)
+    if analytics_ready {
+        checks.push(PreflightCheckItem {
+            id: "analytics".into(),
+            label: "官方全账号用量统计（GraphQL Analytics）".into(),
+            status: "ok".into(),
+            required: false,
+            detail: "已具备「账户分析 (Account Analytics): 读取」权限，止损保护将自动对齐 Cloudflare 后台全账号真实用量".into(),
+            missing_permission: None,
+            action_url: None,
+            action_label: None,
+        });
+    } else {
+        checks.push(PreflightCheckItem {
+            id: "analytics".into(),
+            label: "官方全账号用量统计（GraphQL Analytics）".into(),
+            status: "warn".into(),
+            required: false,
+            detail: "缺少「账户 → 账户分析 (Account Analytics) → 读取」权限，将退回仅统计本应用自身流量；建议补充以避免同账号其他项目导致 R2 超额".into(),
+            missing_permission: Some("账户 → 账户分析 (Account Analytics) → 读取 (Read)".into()),
+            action_url: Some(tpl_url.clone()),
+            action_label: Some("补充统计权限 ↗".into()),
+        });
+    }
+
     let workers_dev_url = workers_subdomain
         .as_deref()
         .map(|sub| format!("https://{WORKER_SCRIPT_NAME}.{sub}.workers.dev"));
@@ -795,6 +824,7 @@ pub async fn preflight_token(
         r2_ready,
         r2_not_enabled,
         custom_domain_ready,
+        analytics_ready,
         can_deploy,
         checks,
         existing: ExistingDeploymentInfo {
@@ -823,6 +853,7 @@ fn invalid_token_report(msg: &str) -> CloudPreflightReport {
         r2_ready: false,
         r2_not_enabled: false,
         custom_domain_ready: false,
+        analytics_ready: false,
         can_deploy: false,
         checks: vec![PreflightCheckItem {
             id: "token".into(),
@@ -1768,6 +1799,429 @@ pub async fn connect_existing_endpoint(
     Ok(super::get_public_status())
 }
 
+/// Official account-wide Cloudflare Free-Tier usage metrics fetched via GraphQL Analytics API.
+/// Only the macOS desktop holds the Cloudflare API Token; these pure numbers are posted to
+/// the Worker's `/api/quota/calibrate` endpoint so edge stop-loss enforces account-wide totals
+/// without ever storing the Cloudflare Management Token on the Worker.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OfficialAccountUsage {
+    pub workers_daily_requests: Option<u64>,
+    pub d1_daily_rows_written: Option<u64>,
+    pub d1_daily_rows_read: Option<u64>,
+    pub d1_storage_bytes: Option<u64>,
+    pub r2_storage_bytes: Option<u64>,
+    pub r2_monthly_class_a: Option<u64>,
+    pub r2_monthly_class_b: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OfficialUsageError {
+    PermissionDenied(String),
+    Transport(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum R2OpClass {
+    ClassA,
+    ClassB,
+    Free,
+}
+
+fn classify_r2_action_type(action_type: &str) -> R2OpClass {
+    let a = action_type.trim();
+    if a.is_empty() {
+        return R2OpClass::Free;
+    }
+    if a.starts_with("Delete") || a.starts_with("Abort") {
+        return R2OpClass::Free;
+    }
+    if a.starts_with("Get")
+        || a.starts_with("Head")
+        || a == "UsageSummary"
+        || a == "ReportUsageSummary"
+    {
+        return R2OpClass::ClassB;
+    }
+    if a.starts_with("Put")
+        || a.starts_with("List")
+        || a.starts_with("Create")
+        || a.starts_with("Copy")
+        || a.starts_with("Upload")
+        || a.starts_with("Complete")
+        || a.starts_with("Lifecycle")
+    {
+        return R2OpClass::ClassA;
+    }
+    // Conservative fallback for unknown state-mutating actions
+    R2OpClass::ClassA
+}
+
+fn graphql_has_auth_error(val: &Value) -> Option<String> {
+    let errors = val.get("errors").and_then(Value::as_array)?;
+    for err in errors {
+        let msg = err
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let lower = msg.to_ascii_lowercase();
+        let code = err
+            .pointer("/extensions/code")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if code.contains("auth")
+            || code.contains("forbidden")
+            || lower.contains("not authorized")
+            || lower.contains("does not have permission")
+            || lower.contains("unauthorized")
+            || lower.contains("forbidden")
+            || lower.contains("authentication")
+        {
+            return Some(if msg.is_empty() {
+                "缺少 Account Analytics:Read 权限".to_string()
+            } else {
+                msg.to_string()
+            });
+        }
+    }
+    None
+}
+
+async fn probe_analytics_permission(
+    client: &Client,
+    token: &str,
+    account_id: &str,
+) -> Result<bool, String> {
+    let since = (chrono::Utc::now() - chrono::Duration::hours(24))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
+    let query = r#"query ProbeAnalytics($aid: String!, $since: Time!) {
+      viewer {
+        accounts(filter: { accountTag: $aid }) {
+          workersInvocationsAdaptive(limit: 1, filter: { datetime_geq: $since }) {
+            sum { requests }
+          }
+        }
+      }
+    }"#;
+    let resp = client
+        .post(format!("{CF_API_BASE}/graphql"))
+        .bearer_auth(token)
+        .json(&json!({
+            "query": query,
+            "variables": { "aid": account_id, "since": since }
+        }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let st = resp.status();
+    if st == StatusCode::UNAUTHORIZED || st == StatusCode::FORBIDDEN {
+        return Ok(false);
+    }
+    if !st.is_success() {
+        return Ok(false);
+    }
+    let val: Value = resp.json().await.unwrap_or(Value::Null);
+    if graphql_has_auth_error(&val).is_some() {
+        return Ok(false);
+    }
+    let has_accounts = val
+        .pointer("/data/viewer/accounts")
+        .and_then(Value::as_array)
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
+    let has_errors = val
+        .get("errors")
+        .and_then(Value::as_array)
+        .map(|e| !e.is_empty())
+        .unwrap_or(false);
+    Ok(has_accounts && !has_errors)
+}
+
+fn parse_official_account_usage_graphql(
+    val: &Value,
+    preferred_d1_id: Option<&str>,
+) -> Result<OfficialAccountUsage, OfficialUsageError> {
+    if let Some(auth_msg) = graphql_has_auth_error(val) {
+        return Err(OfficialUsageError::PermissionDenied(auth_msg));
+    }
+    let Some(account) = val
+        .pointer("/data/viewer/accounts/0")
+        .filter(|v| v.is_object())
+    else {
+        let err_msg = val
+            .pointer("/errors/0/message")
+            .and_then(Value::as_str)
+            .unwrap_or("Cloudflare GraphQL 未返回账户用量数据");
+        return Err(OfficialUsageError::Transport(err_msg.to_string()));
+    };
+
+    let mut out = OfficialAccountUsage::default();
+
+    // 1. Workers daily requests (sum across all scripts in account for UTC day)
+    if let Some(arr) = account
+        .get("workersInvocationsAdaptive")
+        .and_then(Value::as_array)
+    {
+        let mut total = 0u64;
+        for row in arr {
+            total = total.saturating_add(
+                row.pointer("/sum/requests")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+            );
+        }
+        out.workers_daily_requests = Some(total);
+    }
+
+    // 2. D1 daily rows read & written (sum across all D1 DBs in account for UTC day)
+    if let Some(arr) = account
+        .get("d1AnalyticsAdaptiveGroups")
+        .and_then(Value::as_array)
+    {
+        let mut read_total = 0u64;
+        let mut write_total = 0u64;
+        for row in arr {
+            read_total = read_total.saturating_add(
+                row.pointer("/sum/rowsRead")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+            );
+            write_total = write_total.saturating_add(
+                row.pointer("/sum/rowsWritten")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+            );
+        }
+        out.d1_daily_rows_read = Some(read_total);
+        out.d1_daily_rows_written = Some(write_total);
+    }
+
+    // 3. D1 single-DB storage bytes (LATEST timestamp per DB, prefer Racoon's DB id, else max single DB)
+    if let Some(arr) = account
+        .get("d1StorageAdaptiveGroups")
+        .and_then(Value::as_array)
+    {
+        // Track (latest_datetime, size_bytes) per databaseId so we use CURRENT size, not 48h peak
+        let mut latest_per_db: HashMap<String, (String, u64)> = HashMap::new();
+        for row in arr {
+            let db_id = row
+                .pointer("/dimensions/databaseId")
+                .and_then(Value::as_str)
+                .unwrap_or("_default")
+                .to_string();
+            let dt = row
+                .pointer("/dimensions/datetime")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let sz = row
+                .pointer("/max/databaseSizeBytes")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            match latest_per_db.get(&db_id) {
+                Some((cur_dt, _)) if !dt.is_empty() && dt.as_str() < cur_dt.as_str() => {}
+                Some((cur_dt, cur_sz)) if dt == *cur_dt => {
+                    latest_per_db.insert(db_id, (dt, (*cur_sz).max(sz)));
+                }
+                _ => {
+                    latest_per_db.insert(db_id, (dt, sz));
+                }
+            }
+        }
+        let matched_size = preferred_d1_id
+            .filter(|s| !s.is_empty())
+            .and_then(|want| latest_per_db.get(want).map(|(_, sz)| *sz));
+        let max_size = latest_per_db.values().map(|(_, sz)| *sz).max();
+        out.d1_storage_bytes = matched_size.or(max_size);
+    }
+
+    // 4. R2 storage bytes: take LATEST timestamp per bucket (NOT 48h historical peak!), then sum ALL buckets
+    if let Some(arr) = account
+        .get("r2StorageAdaptiveGroups")
+        .and_then(Value::as_array)
+    {
+        let mut latest_per_bucket: HashMap<String, (String, u64)> = HashMap::new();
+        for row in arr {
+            let bucket = row
+                .pointer("/dimensions/bucketName")
+                .and_then(Value::as_str)
+                .unwrap_or("_default")
+                .to_string();
+            let dt = row
+                .pointer("/dimensions/datetime")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let payload = row
+                .pointer("/max/payloadSize")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let meta = row
+                .pointer("/max/metadataSize")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let total = payload.saturating_add(meta);
+            match latest_per_bucket.get(&bucket) {
+                Some((cur_dt, _)) if !dt.is_empty() && dt.as_str() < cur_dt.as_str() => {}
+                Some((cur_dt, cur_sz)) if dt == *cur_dt => {
+                    latest_per_bucket.insert(bucket, (dt, (*cur_sz).max(total)));
+                }
+                _ => {
+                    latest_per_bucket.insert(bucket, (dt, total));
+                }
+            }
+        }
+        if !latest_per_bucket.is_empty() {
+            let sum_all: u64 = latest_per_bucket
+                .values()
+                .map(|(_, sz)| *sz)
+                .fold(0u64, u64::saturating_add);
+            out.r2_storage_bytes = Some(sum_all);
+        }
+    }
+
+    // 5. R2 monthly Class A & Class B operations across ALL buckets in account
+    if let Some(arr) = account
+        .get("r2OperationsAdaptiveGroups")
+        .and_then(Value::as_array)
+    {
+        let mut class_a = 0u64;
+        let mut class_b = 0u64;
+        for row in arr {
+            let action = row
+                .pointer("/dimensions/actionType")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let reqs = row
+                .pointer("/sum/requests")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            match classify_r2_action_type(action) {
+                R2OpClass::ClassA => class_a = class_a.saturating_add(reqs),
+                R2OpClass::ClassB => class_b = class_b.saturating_add(reqs),
+                R2OpClass::Free => {}
+            }
+        }
+        out.r2_monthly_class_a = Some(class_a);
+        out.r2_monthly_class_b = Some(class_b);
+    }
+
+    Ok(out)
+}
+
+/// Queries all 7 Cloudflare Free-Tier account-wide usage metrics in a SINGLE GraphQL POST request.
+pub async fn fetch_official_account_usage(
+    token: &str,
+    account_id: &str,
+    preferred_d1_id: Option<&str>,
+) -> Result<OfficialAccountUsage, OfficialUsageError> {
+    let tok = token.trim();
+    let aid = account_id.trim();
+    if tok.is_empty() || aid.is_empty() {
+        return Err(OfficialUsageError::Transport(
+            "缺少 Cloudflare 令牌或账户 ID".to_string(),
+        ));
+    }
+
+    let now = chrono::Utc::now();
+    let now_iso = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let day_start = now.format("%Y-%m-%dT00:00:00Z").to_string();
+    let month_start = now.format("%Y-%m-01T00:00:00Z").to_string();
+    let storage_since = (now - chrono::Duration::hours(48))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
+
+    let query = r#"query AccountQuotaCalibration(
+      $aid: String!,
+      $dayStart: Time!,
+      $monthStart: Time!,
+      $storageSince: Time!,
+      $now: Time!
+    ) {
+      viewer {
+        accounts(filter: { accountTag: $aid }) {
+          workersInvocationsAdaptive(
+            limit: 1000
+            filter: { datetime_geq: $dayStart, datetime_leq: $now }
+          ) {
+            sum { requests }
+          }
+          d1AnalyticsAdaptiveGroups(
+            limit: 1000
+            filter: { datetime_geq: $dayStart, datetime_leq: $now }
+          ) {
+            sum { rowsRead rowsWritten }
+          }
+          d1StorageAdaptiveGroups(
+            limit: 100
+            orderBy: [datetime_DESC]
+            filter: { datetime_geq: $storageSince, datetime_leq: $now }
+          ) {
+            dimensions { databaseId datetime }
+            max { databaseSizeBytes }
+          }
+          r2StorageAdaptiveGroups(
+            limit: 200
+            orderBy: [datetime_DESC]
+            filter: { datetime_geq: $storageSince, datetime_leq: $now }
+          ) {
+            dimensions { bucketName datetime }
+            max { payloadSize metadataSize }
+          }
+          r2OperationsAdaptiveGroups(
+            limit: 1000
+            filter: { datetime_geq: $monthStart, datetime_leq: $now }
+          ) {
+            dimensions { actionType }
+            sum { requests }
+          }
+        }
+      }
+    }"#;
+
+    let client = build_client().map_err(OfficialUsageError::Transport)?;
+    let resp = client
+        .post(format!("{CF_API_BASE}/graphql"))
+        .bearer_auth(tok)
+        .json(&json!({
+            "query": query,
+            "variables": {
+                "aid": aid,
+                "dayStart": day_start,
+                "monthStart": month_start,
+                "storageSince": storage_since,
+                "now": now_iso
+            }
+        }))
+        .send()
+        .await
+        .map_err(|e| OfficialUsageError::Transport(format!("请求 Cloudflare GraphQL 失败: {e}")))?;
+
+    let st = resp.status();
+    if st == StatusCode::UNAUTHORIZED || st == StatusCode::FORBIDDEN {
+        return Err(OfficialUsageError::PermissionDenied(
+            "当前令牌缺少 Account Analytics:Read 权限".to_string(),
+        ));
+    }
+    let val: Value = resp
+        .json()
+        .await
+        .map_err(|e| OfficialUsageError::Transport(format!("解析 GraphQL 响应失败: {e}")))?;
+    if !st.is_success() {
+        if let Some(auth_msg) = graphql_has_auth_error(&val) {
+            return Err(OfficialUsageError::PermissionDenied(auth_msg));
+        }
+        return Err(OfficialUsageError::Transport(format!(
+            "Cloudflare GraphQL 返回 HTTP {}",
+            st.as_u16()
+        )));
+    }
+
+    parse_official_account_usage_graphql(&val, preferred_d1_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1798,7 +2252,58 @@ mod tests {
         assert!(u.contains("workers_r2"));
         assert!(u.contains("workers_routes"));
         assert!(u.contains("account_settings"));
+        assert!(u.contains("account_analytics"));
         assert!(u.contains("d1"));
         assert!(u.contains("dns"));
+    }
+
+    #[test]
+    fn parses_official_graphql_account_usage_and_classifies_r2_ops() {
+        assert_eq!(classify_r2_action_type("PutObject"), R2OpClass::ClassA);
+        assert_eq!(classify_r2_action_type("ListObjectsV2"), R2OpClass::ClassA);
+        assert_eq!(classify_r2_action_type("GetObject"), R2OpClass::ClassB);
+        assert_eq!(classify_r2_action_type("HeadObject"), R2OpClass::ClassB);
+        assert_eq!(classify_r2_action_type("DeleteObject"), R2OpClass::Free);
+
+        let sample = json!({
+            "data": {
+                "viewer": {
+                    "accounts": [{
+                        "workersInvocationsAdaptive": [
+                            { "sum": { "requests": 120 } },
+                            { "sum": { "requests": 30 } }
+                        ],
+                        "d1AnalyticsAdaptiveGroups": [
+                            { "sum": { "rowsRead": 4500, "rowsWritten": 320 } }
+                        ],
+                        "d1StorageAdaptiveGroups": [
+                            { "dimensions": { "databaseId": "other-db", "datetime": "2026-12-10T06:00:00Z" }, "max": { "databaseSizeBytes": 9000000 } },
+                            { "dimensions": { "databaseId": "racoon-db", "datetime": "2026-12-09T01:00:00Z" }, "max": { "databaseSizeBytes": 8800000 } },
+                            { "dimensions": { "databaseId": "racoon-db", "datetime": "2026-12-10T06:00:00Z" }, "max": { "databaseSizeBytes": 3300000 } }
+                        ],
+                        "r2StorageAdaptiveGroups": [
+                            { "dimensions": { "bucketName": "racoon-sync-assets", "datetime": "2026-12-09T01:00:00Z" }, "max": { "payloadSize": 540000000, "metadataSize": 5000 } },
+                            { "dimensions": { "bucketName": "racoon-sync-assets", "datetime": "2026-12-10T06:00:00Z" }, "max": { "payloadSize": 100000, "metadataSize": 5000 } },
+                            { "dimensions": { "bucketName": "other-project-bucket", "datetime": "2026-12-10T06:00:00Z" }, "max": { "payloadSize": 2000000, "metadataSize": 1000 } }
+                        ],
+                        "r2OperationsAdaptiveGroups": [
+                            { "dimensions": { "actionType": "PutObject" }, "sum": { "requests": 150 } },
+                            { "dimensions": { "actionType": "ListObjectsV2" }, "sum": { "requests": 50 } },
+                            { "dimensions": { "actionType": "GetObject" }, "sum": { "requests": 800 } },
+                            { "dimensions": { "actionType": "DeleteObject" }, "sum": { "requests": 999 } }
+                        ]
+                    }]
+                }
+            }
+        });
+        let usage = parse_official_account_usage_graphql(&sample, Some("racoon-db")).unwrap();
+        assert_eq!(usage.workers_daily_requests, Some(150));
+        assert_eq!(usage.d1_daily_rows_read, Some(4500));
+        assert_eq!(usage.d1_daily_rows_written, Some(320));
+        assert_eq!(usage.d1_storage_bytes, Some(3_300_000));
+        // Sums across ALL buckets in the account (racoon + other-project)
+        assert_eq!(usage.r2_storage_bytes, Some(2_106_000));
+        assert_eq!(usage.r2_monthly_class_a, Some(200));
+        assert_eq!(usage.r2_monthly_class_b, Some(800));
     }
 }
