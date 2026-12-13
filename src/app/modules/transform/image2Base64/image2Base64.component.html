@@ -1,67 +1,82 @@
-<div class="module-container">
-
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>图片与base64编码的互相转换</p>
+<div class="tf-page is-fill">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Image To Base64</h1>
+      <p class="tf-desc">拖拽或选择本地图片转为 Base64 Data URI，也可直接粘贴 Base64 还原图片预览。</p>
     </div>
-  </div>
-  <div class="actions">
-    <div class="action upload">
-      <easy-button type="primary" [padding]="0">
-        <input class="input-upload-widget" (change)="fileUploadHandle($event)" type="file" accept=".jpg, .jpeg, .png"/>
-        <div class="label-v">选择图片</div>
-      </easy-button>
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <label class="tf-upload-btn" racoonGlass variant="button" tone="primary" size="md">
+        <input (change)="fileUploadHandle($event)" type="file" accept=".jpg, .jpeg, .png, .webp, .gif, .svg"/>
+        <span>选择图片</span>
+      </label>
     </div>
-  </div>
+  </header>
 
-
-  <div class="head">
-    <div class="images">
+  <div class="img-top-grid">
+    <div class="tf-card drop-card">
       <file-drop (uploadFileEvent)="fileUploadHandle($event)">
-        <div class="wrap">
+        <div class="drop-inner">
           @if (imageUrl) {
-            <img [src]="imageUrl" alt=""/>
+            <img [src]="imageUrl" alt="预览图片"/>
           } @else {
-            <easy-icon [disabledAnime]="true" color="RGBA(255,255,255,0.025)" [size]="80" type="image"/>
-            <div class="text">
-              Drag and drop an image here.
-            </div>
+            <svg class="drop-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3"/>
+              <circle cx="8.5" cy="9.5" r="1.5"/>
+              <path d="m5 17 4.5-4.5 3.2 3 2.5-2.3 3.8 3.8" stroke-linecap="round"/>
+            </svg>
+            <div class="drop-title">拖拽图片到此处</div>
+            <div class="drop-sub">支持 PNG / JPG / WebP / GIF</div>
           }
         </div>
       </file-drop>
     </div>
-    <div class="info">
+
+    <div class="tf-card meta-card">
+      <div class="meta-head">图片属性</div>
       @if (imageUrl) {
-        <div class="item">
-          <div class="label">File name</div>
-          <div class="value">{{ imageInfo.fileName }}</div>
+        <div class="meta-grid">
+          <div class="meta-row">
+            <span class="k">文件名</span>
+            <span class="v">{{ imageInfo.fileName || 'Base64 解码图像' }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="k">文件大小</span>
+            <span class="v mono">{{ imageInfo.fileSize || '—' }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="k">分辨率</span>
+            <span class="v mono">{{ imageInfo.dims.width }} × {{ imageInfo.dims.height }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="k">MIME 类型</span>
+            <span class="v mono">{{ imageInfo.fileType || '—' }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="k">Base64 长度</span>
+            <span class="v mono">{{ imageInfo.base64Len }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="k">文件 Hash</span>
+            <span class="v mono">{{ imageInfo.fileHash || '—' }}</span>
+          </div>
         </div>
-        <div class="item">
-          <div class="label">File Size</div>
-          <div class="value">{{ imageInfo.fileSize }}</div>
-        </div>
-        <div class="item">
-          <div class="label">File Dims</div>
-          <div class="value"> {{ imageInfo.dims.width }} <i>x</i> {{ imageInfo.dims.height }}</div>
-        </div>
-        <div class="item">
-          <div class="label">File Type</div>
-          <div class="value"> {{ imageInfo.fileType }}</div>
-        </div>
-        <div class="item">
-          <div class="label">Base64 Len</div>
-          <div class="value">{{ imageInfo.base64Len }}</div>
-        </div>
-        <div class="item">
-          <div class="label">File Hash</div>
-          <div class="value">{{ imageInfo.fileHash }}</div>
-        </div>
+      } @else {
+        <div class="meta-empty">选择图片或粘贴 Base64 后展示元信息</div>
       }
     </div>
   </div>
 
-  <div class="group" style="margin-top: 10px">
-    <easy-editor [height]="570" language="json" #base64StoreRef (change)="resultEditorChange($event)"></easy-editor>
+  <div class="tf-pane is-flex">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">
+        <span>Base64 编码内容</span>
+        @if (imageInfo.base64Len) {
+          <span class="tf-badge">{{ imageInfo.base64Len }} chars</span>
+        }
+      </span>
+    </div>
+    <div class="tf-editor-shell">
+      <easy-editor [autoHeight]="true" language="txt" #base64StoreRef (change)="resultEditorChange($event)"></easy-editor>
+    </div>
   </div>
-
 </div>

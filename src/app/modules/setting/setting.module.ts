@@ -18,6 +18,7 @@ import {VaultGateModule} from "../vault/vault-gate.module";
 import {VaultSettingsComponent} from "../vault/settings/settings.component";
 import {CloudSyncSettingComponent} from "./cloudSync/cloud-sync-setting.component";
 import {AppAboutSettingComponent} from "./about/app-about.component";
+import {NewsSettingComponent} from "./news/news-setting.component";
 
 
 export const routers: Routes = [
@@ -30,7 +31,7 @@ export const routers: Routes = [
 @NgModule({
   imports: [RouterModule.forChild(routers), NgOptimizedImage, ShareModule, DirectivesModule, VaultGateModule, DatePipe, NgIf, NgForOf, CommonModule, FormsModule],
   exports: [OutputComponent],
-  declarations: [SettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppAboutSettingComponent],
+  declarations: [SettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppAboutSettingComponent, NewsSettingComponent],
   providers: [],
 })
 export class SettingModule {

@@ -1307,6 +1307,14 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
             },
             onImageSelect: (pos) => {
               if (!this.editor || this.editor.isDestroyed || pos < 0) return;
+              const scroller = this.getEffectiveScrollerEl();
+              const savedTop = scroller ? scroller.scrollTop : null;
+              const savedLeft = scroller ? scroller.scrollLeft : null;
+              const restoreScroll = () => {
+                if (!scroller || savedTop === null) return;
+                if (scroller.scrollTop !== savedTop) scroller.scrollTop = savedTop;
+                if (savedLeft !== null && scroller.scrollLeft !== savedLeft) scroller.scrollLeft = savedLeft;
+              };
               try {
                 const { state, view } = this.editor;
                 const safePos = Math.max(0, Math.min(pos, state.doc.content.size - 1));
@@ -1316,6 +1324,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
                 const tr = state.tr.setSelection(NodeSelection.create(state.doc, safePos));
                 view.dispatch(tr);
                 view.focus();
+                restoreScroll();
+                Promise.resolve().then(restoreScroll);
+                requestAnimationFrame(restoreScroll);
               } catch {}
             },
           },

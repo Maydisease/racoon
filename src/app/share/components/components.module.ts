@@ -20,6 +20,7 @@ import {ImageLightboxComponent} from "./imageLightbox/image-lightbox.component";
 import {AuditIconComponent} from "./auditIcon/audit-icon.component";
 import {GlassConfirmPopoverComponent} from "./glassConfirmPopover/glass-confirm-popover.component";
 import {GlassViewComponent} from "./glassView/glass-view.component";
+import {SidebarResizeHandleComponent} from "./sidebarResizeHandle/sidebar-resize-handle.component";
 import {CdkDrag, CdkDragHandle} from "@angular/cdk/drag-drop";
 
 @NgModule({
@@ -38,8 +39,9 @@ import {CdkDrag, CdkDragHandle} from "@angular/cdk/drag-drop";
     CdkDrag,
     CdkDragHandle,
     GlassViewComponent,
+    SidebarResizeHandleComponent,
   ],
-  exports: [DialogComponent, ImageLightboxComponent, AuditIconComponent, GlassConfirmPopoverComponent, GlassViewComponent, IconComponent, InputComponent, ContextMenuComponent, FileDropComponent, TooltipComponent, ConfirmTooltipComponent, ButtonComponent, EditorComponent, SmallListComponent, TabsComponent, SelectComponent, BaseListComponent, TabsContentDirective],
+  exports: [DialogComponent, ImageLightboxComponent, AuditIconComponent, GlassConfirmPopoverComponent, GlassViewComponent, SidebarResizeHandleComponent, IconComponent, InputComponent, ContextMenuComponent, FileDropComponent, TooltipComponent, ConfirmTooltipComponent, ButtonComponent, EditorComponent, SmallListComponent, TabsComponent, SelectComponent, BaseListComponent, TabsContentDirective],
   declarations: [DialogComponent, ImageLightboxComponent, AuditIconComponent, GlassConfirmPopoverComponent, IconComponent, InputComponent, ContextMenuComponent, FileDropComponent, TooltipComponent, ConfirmTooltipComponent, ButtonComponent, EditorComponent, SmallListComponent, TabsComponent, SelectComponent, BaseListComponent, TabsContentDirective],
   providers: [],
 })

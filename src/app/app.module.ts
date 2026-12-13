@@ -1,26 +1,31 @@
 import {BrowserModule} from '@angular/platform-browser';
 import {BrowserAnimationsModule} from '@angular/platform-browser/animations';
-import {NgModule} from '@angular/core';
+import {inject, NgModule} from '@angular/core';
 import {AppComponent} from './app.component';
 import {CommonModule, HashLocationStrategy, LocationStrategy} from "@angular/common";
 import {NoteModule} from "./modules/note/note.module";
-import {RouterModule, Routes} from "@angular/router";
+import {Router, RouterModule, Routes} from "@angular/router";
 import {ShareModule} from "./share/share.module";
 import {event} from '@tauri-apps/api';
 import {ClipboardService} from "./share/services/clipboard.service";
 import {WindowShortcutService} from "./share/services/windowShortcut.service";
 import {DirectivesModule} from "./share/directives/directives.module";
 import {MainThreadEventService} from "./share/services/mainThreadEvent.service";
-import {environment} from "../environments/environment";
 import {markStartup} from "./share/utils/startup-trace";
 import {QuickStickyWindowComponent} from "./modules/whiteboard/quick-sticky/quick-sticky-window.component";
 import {VaultGateModule} from "./modules/vault/vault-gate.module";
 import {VaultQuickFillWindowComponent} from "./modules/vault/quick-fill/quick-fill-window.component";
 import {SpotlightComponent} from "./share/components/spotlight/spotlight.component";
 import {UnlockOpticalSweepComponent} from "./share/components/unlock-optical-sweep/unlock-optical-sweep.component";
+import {getDefaultModuleRoute} from "./share/services/module-nav-order.service";
 
 const routers: Routes = [
-  {path: '', pathMatch: 'full', redirectTo: 'note'},
+  {
+    path: '',
+    pathMatch: 'full',
+    canActivate: [() => inject(Router).createUrlTree(['/', getDefaultModuleRoute()])],
+    children: [],
+  },
   {
     path: 'vault-quick-fill',
     component: VaultQuickFillWindowComponent,
@@ -53,12 +58,6 @@ const routers: Routes = [
     path: 'setting',
     loadChildren: () => import('./modules/setting/setting.module').then(m => m.SettingModule),
   },
-  ...(!environment.production
-    ? [{
-        path: 'com',
-        loadChildren: () => import('./modules/com/com.module').then(m => m.ComModule),
-      }]
-    : []),
 ];
 
 @NgModule({

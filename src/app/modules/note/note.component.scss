@@ -43,8 +43,8 @@
     .zen-drag-strip {
       position: fixed;
       top: 0;
-      left: calc(260px + var(--module-bar-width, 84px));
-      width: calc(100% - 260px - var(--module-bar-width, 84px));
+      left: calc(var(--note-sidebar-offset, 260px) + var(--module-bar-width, 84px));
+      width: calc(100% - var(--note-sidebar-offset, 260px) - var(--module-bar-width, 84px));
       height: 36px;
       z-index: 9;
 

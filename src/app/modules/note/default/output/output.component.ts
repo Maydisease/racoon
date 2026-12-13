@@ -40,7 +40,7 @@ export class OutputComponent implements OnInit {
   public actions: SmallList.ActionItem<FileListItem>[] = [
     {
       label: "Use",
-      secTip: "Are you sure you want to use this record? Using it will restore the backup data.",
+      secTip: "确定恢复此备份记录？恢复后将覆盖当前数据。",
       handle: (record) => {
         this.importBackup(record.filename);
       },
@@ -48,7 +48,7 @@ export class OutputComponent implements OnInit {
     {
       label: "Delete",
       icon: "delete",
-      secTip: "Are you sure you want to delete this record?",
+      secTip: "确定删除这条备份记录？",
       handle: (record) => {
         this.deleteBackup(record.filename);
       }

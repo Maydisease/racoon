@@ -1,129 +1,96 @@
+@import "../transform-ui";
+
 :host {
-  font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
+  display: block;
+  width: 100%;
+  height: 100%;
 
-  .module-container {
-    flex: 1;
-    padding: 0 30px 30px 30px;
-    box-sizing: border-box;
+  .tf-page {
+    @include tf-page-base;
+    @include tf-common-blocks;
 
-    .feature-desc {
-      width: 100%;
-      margin-bottom: 20px;
-      padding-bottom: 20px;
-      color: #999;
-      position: relative;
-      border-bottom: 1px solid RGBA(255, 255, 255, .1);
+    .icon-section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
 
-      .wrap {
-        padding-top: 30px;
-        overflow: hidden;
-        transition: all, .3s;
+    .icon-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+
+      .sec-name {
+        font-size: 13px;
+        font-weight: 560;
+        color: rgba(236, 240, 248, .9);
       }
     }
 
-
-    .icon-info {
-      display: flex;
-      margin-bottom: 20px;
-
-      .upload {
-        cursor: pointer;
-        overflow: hidden;
-        position: relative;
-        display: inline-flex;
-
-        &::ng-deep {
-
-          .label-v {
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            pointer-events: none;
-            word-break: keep-all;
-            transform: translate(-50%, -50%);
-          }
-
-          input {
-            width: 80px;
-            cursor: pointer;
-            height: 100%;
-            opacity: 0;
-            background: none;
-            font-size: 0;
-            border: none;
-          }
-        }
-
-
-      }
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(92px, 1fr));
+      gap: 12px;
     }
 
-    .icon-list {
-      width: 100%;
+    .icon-slot {
       display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 10px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .025);
+      border: 1px solid rgba(255, 255, 255, .065);
+      transition: border-color .16s ease, background-color .16s ease;
 
-      .item {
-        width: 100px;
-        margin: 0 20px 20px 0;
+      &.has-img {
+        border-color: rgba(167, 139, 250, .28);
+        background: rgba(167, 139, 250, .06);
 
-        .label {
-          width: 100%;
-          font-size: 12px;
-          padding: 3px 0;
-          transition: all, .3s;
-          color: #666;
+        .slot-meta {
+          color: #E2E8F0;
+        }
+      }
 
-          &.active {
-            color: #FFF;
-          }
+      .slot-preview {
+        width: 68px;
+        height: 68px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background:
+          linear-gradient(45deg, rgba(255, 255, 255, .035) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .035) 75%),
+          linear-gradient(45deg, rgba(255, 255, 255, .035) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .035) 75%),
+          #21242B;
+        background-size: 12px 12px;
+        background-position: 0 0, 6px 6px;
+        border: 1px solid rgba(255, 255, 255, .06);
+
+        img {
+          max-width: 82%;
+          max-height: 82%;
+          object-fit: contain;
+          display: block;
+          border-radius: 6px;
         }
 
-        .image {
-          width: 100px;
-          height: 100px;
-          border-radius: 3px;
-          background: #333;
-          position: relative;
-          overflow: hidden;
-          display: flex;
-          padding: 5px;
-          box-sizing: border-box;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 1px 1px 2px RGBA(0, 0, 0, .5);
-
-          img {
-            max-width: 100%;
-            max-height: 100%;
-            overflow: hidden;
-            animation: imgInAnime .5s forwards;
-            @keyframes imgInAnime {
-              0% {
-                opacity: 0;
-                transform: scale(0);
-              }
-              100% {
-                opacity: 1;
-                transform: scale(1);
-              }
-            }
-          }
-
-          &::before {
-            border-radius: 3px;
-            width: calc(100% - 2px);
-            height: calc(100% - 2px);
-            content: "";
-            position: absolute;
-            left: 1px;
-            top: 1px;
-            pointer-events: none;
-            box-sizing: border-box;
-          }
+        .slot-empty-ico {
+          width: 24px;
+          height: 24px;
+          color: rgba(148, 163, 184, .28);
         }
+      }
+
+      .slot-meta {
+        font-family: $tf-mono;
+        font-size: 11px;
+        color: $tf-text-muted;
+        white-space: nowrap;
       }
     }
   }
-
-
 }

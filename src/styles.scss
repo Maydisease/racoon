@@ -8,6 +8,7 @@
 
 :root {
   --module-bar-width: 84px;
+  --note-sidebar-offset: 260px;
   @include markdownDarkMimmed;
   @include hljsDarkDimmed;
 }
@@ -41,6 +42,13 @@ body.is-quick-fill-window {
   background: transparent !important;
   color-scheme: dark;
   overflow: hidden;
+}
+
+body.racoon-sidebar-resizing,
+body.racoon-sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 button, input, textarea, select {

@@ -1,4 +1,12 @@
 <div
+  #listBarShell
+  class="list-bar-shell"
+  [class.is-collapsed]="sidebarLayout.isCollapsed && !noteService.isZenMode"
+  [class.is-zen-shell]="noteService.isZenMode"
+  [class.is-hidden-shell]="listBarService.isOpenListBar === LIST_BAR_STATUS.CLOSE && !noteService.isZenMode"
+>
+  <div class="list-bar-clip">
+<div
   class="list-bar"
   [class.is-delete-list]="listBarService.activeTab === LIST_DATA_TYPE.DEL"
   [class.hidden]="listBarService.isOpenListBar === LIST_BAR_STATUS.CLOSE && !noteService.isZenMode"
@@ -50,7 +58,9 @@
         <span class="tab-label">{{ item.label }}</span>
         <i
           *ngIf="item.showCount && listBarService.getDataTypeCount(item.value) > 0"
-          [popConfirm]="'Are you sure you want to empty the trash can?'"
+          [popConfirm]="'确定清空回收站？'"
+          popConfirmMessage="回收站中的笔记将被永久删除，无法恢复。"
+          popConfirmOk="清空"
           (confirmHandle)="cleanTrashHandle()"
         >{{ listBarService.getDataTypeCount(item.value) }}</i>
       </button>
@@ -260,6 +270,14 @@
       </div>
     </div>
   </div>
+</div>
+  </div>
+  <sidebar-resize-handle
+    *ngIf="!noteService.isZenMode"
+    [class.is-hidden]="sidebarLayout.isCollapsed"
+    module="note"
+    [targetEl]="listBarShell"
+  ></sidebar-resize-handle>
 </div>
 
 <span

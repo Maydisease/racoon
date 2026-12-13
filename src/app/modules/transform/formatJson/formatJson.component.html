@@ -1,20 +1,18 @@
-<div class="module-container">
+<div class="tf-page is-fill">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Format JSON</h1>
+      <p class="tf-desc">快速校验、美化缩进或一键压缩 JSON 文本。</p>
+    </div>
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runFormatHandle()">格式化 JSON</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runMinifyHandle()">压缩 JSON</button>
+    </div>
+  </header>
 
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>JSON的格式化与压缩</p>
+  <div class="tf-pane is-flex">
+    <div class="tf-editor-shell">
+      <easy-editor [autoHeight]="true" language="json" #runEditorRef (change)="resultEditorChange()"></easy-editor>
     </div>
-  </div>
-
-  <div class="actions">
-    <div class="action">
-      <easy-button type="primary" (click)="runFormatHandle()">格式化JSON</easy-button>
-    </div>
-    <div class="action">
-      <easy-button type="primary" (click)="runMinifyHandle()">压缩JSON</easy-button>
-    </div>
-  </div>
-  <div class="editor">
-    <easy-editor [autoHeight]="true" language="json" #runEditorRef (change)="resultEditorChange()"></easy-editor>
   </div>
 </div>

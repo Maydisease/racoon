@@ -15,6 +15,7 @@ import {hasBlockingOverlay, isEditableKeyboardEvent} from "../../../share/utils/
 import {NoteAuditService} from "../audit/note-audit.service";
 import {NoteIndexCollabService} from "../shared/note-index-collab.service";
 import {NoteActivationScheduler} from "../shared/note-activation.scheduler";
+import {SidebarLayoutService} from "../../../share/services/sidebar-layout.service";
 import {MarkdownService} from "../../../share/services/markdown.service";
 import {advanceOfflineNoteYjsState} from "../../../share/services/collab";
 import {
@@ -397,6 +398,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     private markdownService: MarkdownService,
     private cdr: ChangeDetectorRef,
     private activationScheduler: NoteActivationScheduler,
+    public sidebarLayout: SidebarLayoutService,
   ) {
   }
 
@@ -576,6 +578,18 @@ export class ListBarComponent implements OnInit, OnDestroy {
         }
       })
     );
+    this.sidebarLayout.setModuleAvailable('note', !this.noteService.isZenMode);
+    this.auditSubs.add(
+      this.noteService.zenModeChangeEvent.subscribe((zen) => {
+        this.sidebarLayout.setModuleAvailable('note', !zen);
+        this.cdr.markForCheck();
+      })
+    );
+    this.auditSubs.add(
+      this.sidebarLayout.collapsed$.subscribe(() => {
+        this.cdr.markForCheck();
+      })
+    );
     this.auditInitTimer = setTimeout(() => {
       void this.noteAuditService.ensureInitialized();
     }, 650);
@@ -594,6 +608,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
       clearTimeout(this.auditDockLeaveTimer);
       this.auditDockLeaveTimer = null;
     }
+    this.sidebarLayout.setModuleAvailable('note', false);
     this.auditSubs.unsubscribe();
     this.nodeListChangeEventSubscribe?.unsubscribe();
   }

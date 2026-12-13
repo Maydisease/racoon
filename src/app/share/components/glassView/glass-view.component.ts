@@ -1,4 +1,5 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
@@ -9,6 +10,7 @@ import {
   OnDestroy,
   OnInit,
   SimpleChanges,
+  ViewChild,
   inject,
 } from '@angular/core';
 import {CommonModule} from '@angular/common';
@@ -40,6 +42,9 @@ export type GlassButtonSize = 'xs' | 'sm' | 'md' | 'lg';
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (variant === 'capsule' && segmented) {
+      <span #segSlider class="rg-seg-slider" aria-hidden="true"></span>
+    }
     @if (indicator) {
       <span class="rg-indicator" aria-hidden="true"></span>
     }
@@ -52,7 +57,7 @@ export type GlassButtonSize = 'xs' | 'sm' | 'md' | 'lg';
   `,
   styleUrls: ['./glass-view.component.scss'],
 })
-export class GlassViewComponent implements OnInit, OnChanges, OnDestroy {
+export class GlassViewComponent implements OnInit, AfterViewInit, OnChanges, OnDestroy {
   @Input() variant: GlassViewVariant = 'card';
   @Input() tone: GlassButtonTone = 'default';
   @Input() size: GlassButtonSize = 'md';
@@ -62,9 +67,12 @@ export class GlassViewComponent implements OnInit, OnChanges, OnDestroy {
   @Input() active = false;
   @Input() indicator = false;
   @Input() interactive = false;
+  @Input() segmented = false;
   @Input() radius?: string;
   @Input() borderReach?: number;
   @Input() surfaceReach?: number;
+
+  @ViewChild('segSlider') private segSliderRef?: ElementRef<HTMLElement>;
 
   private readonly hostEl = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly zone = inject(NgZone);
@@ -77,8 +85,14 @@ export class GlassViewComponent implements OnInit, OnChanges, OnDestroy {
   private lastPackedCoord = NaN;
   private rafId = 0;
   private pendingPt: {x: number; y: number} | null = null;
+  private segMutationObserver?: MutationObserver;
+  private segResizeObserver?: ResizeObserver;
+  private segRafId = 0;
+  private segAnimRafId = 0;
+  private segReady = false;
 
   @HostBinding('class.rg-capsule') get isCapsule(): boolean { return this.variant === 'capsule'; }
+  @HostBinding('class.rg-segmented') get isSegmented(): boolean { return this.variant === 'capsule' && this.segmented; }
   @HostBinding('class.rg-orb') get isOrb(): boolean { return this.variant === 'orb'; }
   @HostBinding('class.rg-card') get isCard(): boolean { return this.variant === 'card'; }
   @HostBinding('class.rg-pill') get isPill(): boolean { return this.variant === 'pill'; }
@@ -110,14 +124,107 @@ export class GlassViewComponent implements OnInit, OnChanges, OnDestroy {
     this.syncSpotlightBinding();
   }
 
+  ngAfterViewInit(): void {
+    this.syncSegmentedObserver();
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['spotlight'] && !changes['spotlight'].firstChange) {
       this.syncSpotlightBinding();
+    }
+    if ((changes['segmented'] || changes['variant']) && !(changes['segmented']?.firstChange && changes['variant']?.firstChange)) {
+      this.syncSegmentedObserver();
     }
   }
 
   ngOnDestroy(): void {
     this.teardownSpotlight();
+    this.teardownSegmentedObserver();
+  }
+
+  private syncSegmentedObserver(): void {
+    this.teardownSegmentedObserver();
+    if (this.variant !== 'capsule' || !this.segmented) return;
+
+    this.zone.runOutsideAngular(() => {
+      this.segMutationObserver = new MutationObserver((records) => {
+        const slider = this.segSliderRef?.nativeElement;
+        for (const r of records) {
+          if (slider && r.target === slider) continue;
+          this.scheduleSegMeasure(true);
+          break;
+        }
+      });
+      this.segMutationObserver.observe(this.hostEl, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        this.segResizeObserver = new ResizeObserver(() => {
+          this.scheduleSegMeasure(false);
+        });
+        this.segResizeObserver.observe(this.hostEl);
+      }
+
+      this.scheduleSegMeasure(false);
+    });
+  }
+
+  private teardownSegmentedObserver(): void {
+    this.segMutationObserver?.disconnect();
+    this.segMutationObserver = undefined;
+    this.segResizeObserver?.disconnect();
+    this.segResizeObserver = undefined;
+    if (this.segRafId) {
+      cancelAnimationFrame(this.segRafId);
+      this.segRafId = 0;
+    }
+    if (this.segAnimRafId) {
+      cancelAnimationFrame(this.segAnimRafId);
+      this.segAnimRafId = 0;
+    }
+    this.segReady = false;
+  }
+
+  private scheduleSegMeasure(animate: boolean): void {
+    if (this.segRafId) cancelAnimationFrame(this.segRafId);
+    this.segRafId = requestAnimationFrame(() => {
+      this.segRafId = 0;
+      const slider = this.segSliderRef?.nativeElement;
+      if (!slider) return;
+      const activeBtn = (this.hostEl as HTMLElement).querySelector('.rg-button.rg-active, .active') as HTMLElement | null;
+      if (!activeBtn || activeBtn.offsetWidth <= 0) {
+        slider.classList.remove('is-ready');
+        this.segReady = false;
+        return;
+      }
+
+      const left = activeBtn.offsetLeft;
+      const width = activeBtn.offsetWidth;
+      const top = activeBtn.offsetTop;
+      const height = activeBtn.offsetHeight;
+
+      if (!animate && !this.segReady) {
+        slider.classList.remove('is-animated');
+      }
+      slider.style.top = `${top}px`;
+      slider.style.height = `${height}px`;
+      slider.style.width = `${width}px`;
+      slider.style.transform = `translate3d(${left}px, 0, 0)`;
+
+      if (!this.segReady) {
+        this.segReady = true;
+        slider.classList.add('is-ready');
+        if (this.segAnimRafId) cancelAnimationFrame(this.segAnimRafId);
+        this.segAnimRafId = requestAnimationFrame(() => {
+          this.segAnimRafId = 0;
+          slider.classList.add('is-animated');
+        });
+      }
+    });
   }
 
   private syncSpotlightBinding(): void {

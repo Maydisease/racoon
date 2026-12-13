@@ -1,89 +1,154 @@
-<div class="module-container">
-
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>AES 的加密与解密 | AES在密码学中又称Rijndael加密法，为比利时密码学家Joan Daemen和Vincent Rijmen所设计</p>
+<div class="tf-page">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Text To AES</h1>
+      <p class="tf-desc">支持 AES-128 / 192 / 256 的 CBC 与 GCM 模式加解密，实时随机生成密钥与偏移量。</p>
     </div>
-  </div>
-
-  <div class="actions">
-    <div class="action">
-      <div class="label">加密模式</div>
-      <easy-select
-        [defaultCode]="form.mode"
-        [data]="modeEnums"
-        (change)="modeChangeHandle($event)"
-      />
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">执行加密</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">执行解密</button>
     </div>
-    @if (form.mode === 'cbc') {
-      <div class="action">
-        <div class="label">填充模式</div>
-        <easy-select
-          [defaultCode]="form.paddingMode"
-          [data]="paddingEnums"
-          (change)="paddingChangeHandle($event)"
-        />
+  </header>
+
+  <section class="tf-card">
+    <div class="tf-config-grid">
+      <div class="tf-config-item">
+        <span class="tf-label">模式</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+          @for (item of modeEnums; track item.code) {
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="ghost"
+              size="xs"
+              spotlightTone="subtle"
+              [active]="form.mode === item.code"
+              (click)="modeChangeHandle({code: item.code, record: item, index: $index})"
+            >{{ item.name }}</button>
+          }
+        </racoon-glass>
       </div>
-    }
-    <div class="action">
-      <div class="label">密钥长度</div>
-      <easy-select
-        [defaultCode]="form.keyLength"
-        [data]="keyLengthEnums"
-        (change)="keyLengthChangeHandle($event)"
-      />
+
+      <div class="tf-config-item">
+        <span class="tf-label">密钥长度</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+          @for (item of keyLengthEnums; track item.code) {
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="ghost"
+              size="xs"
+              spotlightTone="subtle"
+              [active]="form.keyLength === item.code"
+              (click)="keyLengthChangeHandle({code: item.code, record: item, index: $index})"
+            >{{ item.name }}</button>
+          }
+        </racoon-glass>
+      </div>
+
+      <div class="tf-config-item">
+        <span class="tf-label">输出格式</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+          @for (item of outputFormatEnums; track item.code) {
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="ghost"
+              size="xs"
+              spotlightTone="subtle"
+              [active]="form.outputFormat === item.code"
+              (click)="outputFormatChangeHandle({code: item.code, record: item, index: $index})"
+            >{{ item.name }}</button>
+          }
+        </racoon-glass>
+      </div>
+
+      @if (form.mode === 'cbc') {
+        <div class="tf-config-item">
+          <span class="tf-label">填充</span>
+          <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+            @for (item of paddingEnums; track item.code) {
+              <button
+                type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
+                [active]="form.paddingMode === item.code"
+                (click)="paddingChangeHandle({code: item.code, record: item, index: $index})"
+              >{{ item.name }}</button>
+            }
+          </racoon-glass>
+        </div>
+      }
     </div>
-    <div class="action">
-      <div class="label">输出类型</div>
-      <easy-select
-        [defaultCode]="form.outputFormat"
-        [data]="outputFormatEnums"
-        (change)="outputFormatChangeHandle($event)"
-      />
+
+    <div class="tf-field-row">
+      <div class="tf-field">
+        <label class="tf-label" for="aes-key">密钥 (Key)</label>
+        <div class="tf-input-box">
+          <input
+            #keyInput
+            id="aes-key"
+            type="text"
+            [value]="form.key"
+            (input)="keyChangeHandle(keyInput.value)"
+            placeholder="请输入密钥"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createKeyRandomHandle()">随机生成</button>
+        </div>
+      </div>
+
+      <div class="tf-field">
+        <label class="tf-label" for="aes-iv">{{ form.mode === 'gcm' ? 'Nonce (12 字节)' : '偏移量 IV (16 字节)' }}</label>
+        <div class="tf-input-box">
+          <input
+            #ivInput
+            id="aes-iv"
+            type="text"
+            [value]="form.iv"
+            (input)="ivChangeHandle(ivInput.value)"
+            [placeholder]="form.mode === 'gcm' ? '请输入 Nonce' : '请输入 IV'"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createIVRandomHandle()">随机生成</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">
+        <span>输入内容</span>
+        @if (contentLen) {
+          <span class="tf-badge">{{ contentLen }} chars</span>
+        }
+      </span>
+    </div>
+    <div class="tf-editor-shell">
+      <easy-editor (change)="contentUpdateChange()" [height]="170" language="txt" #inputContentEditRef></easy-editor>
     </div>
   </div>
-  <div class="actions">
-    <div class="action">
-      <div class="label">秘钥</div>
-      <easy-input
-        [defaultValue]="form.key"
-        (inputChange)="keyChangeHandle($event)"
-        [width]="400"
-        [actionText]="'生成'"
-        (actionEvent)="createKeyRandomHandle()"
-      />
+
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">
+        <span>输出内容</span>
+        @if (resultContentLen) {
+          <span class="tf-badge">{{ resultContentLen }} chars</span>
+        }
+      </span>
     </div>
-    <div class="action">
-      <div class="label">{{ form.mode === 'gcm' ? 'Nonce' : '偏移量' }}</div>
-      <easy-input
-        [defaultValue]="form.iv"
-        (inputChange)="ivChangeHandle($event)"
-        [width]="280"
-        [actionText]="'生成'"
-        (actionEvent)="createIVRandomHandle()"
-      />
+    <div class="tf-editor-shell">
+      <easy-editor [height]="180" language="txt" #outputContentEditRef></easy-editor>
     </div>
-  </div>
-  <div class="actions">
-    <div class="action">
-      <easy-button type="primary" (click)="runEncodeHandle()">执行加密</easy-button>
-    </div>
-    <div class="action">
-      <easy-button (click)="runDecodeHandle()">执行解密</easy-button>
-    </div>
-  </div>
-  <div class="group">
-    <div class="h4">
-      <span>输入内容</span>
-      <div class="len">[{{ contentLen }}]</div>
-    </div>
-    <easy-editor (change)="contentUpdateChange()" [autoHeight]="true" language="txt" #inputContentEditRef></easy-editor>
-  </div>
-  <div class="group">
-    <div class="h4">
-      <span>输出内容</span>
-      <div class="len">[{{ resultContentLen }}]</div>
-    </div>
-    <easy-editor language="txt" #outputContentEditRef></easy-editor>
   </div>
 </div>

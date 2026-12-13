@@ -3103,6 +3103,19 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       }
     }
 
+    if (this.activePdfDrawer || this.activeNoteDrawer) {
+      this.activePdfDrawer = null;
+      this.activeNoteDrawer = null;
+      this.editingNodeId = null;
+      this.editingEdgeId = null;
+      this.selectedEdgeId = null;
+      if (!event.shiftKey) {
+        this.selectedNodeIds = new Set();
+      }
+      this.cdr.markForCheck();
+      return;
+    }
+
     const hadSelectionBounds = Boolean(sb);
     this.editingNodeId = null;
     this.editingEdgeId = null;

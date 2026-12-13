@@ -39,7 +39,7 @@
   /* 胶囊容器：内凹烟熏玻璃槽，衬托内部浮起的水晶滑块/选中项 */
   &.rg-capsule {
     border-radius: 999px;
-    @include lg.lg-substrate(rgba(11, 13, 18, .52), false);
+    @include lg.lg-substrate(rgba(11, 13, 18, .38), false);
     --rg-rim: linear-gradient(
       160deg,
       rgba(255, 255, 255, .22) 0%,
@@ -48,6 +48,19 @@
       rgba(220, 234, 255, .045) 80%,
       rgba(255, 255, 255, .14) 100%
     );
+
+    &.rg-segmented {
+      ::ng-deep > .rg-button {
+        position: relative;
+        z-index: 3;
+
+        &.rg-active {
+          background: transparent !important;
+          box-shadow: none !important;
+          --rg-rim: none !important;
+        }
+      }
+    }
   }
 
   /* 圆形切面玻璃按钮 */
@@ -496,21 +509,70 @@
       );
     }
 
-    .rg-btn-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: inherit;
-  width: 100%;
-  height: 100%;
-  padding: 0 var(--rg-px, 15px);
-  box-sizing: border-box;
-}
-
-.rg-indicator {
+    .rg-indicator {
       opacity: 1;
       transform: none;
     }
+  }
+}
+
+.rg-seg-slider {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, .125) 0%,
+    rgba(255, 255, 255, .055) 56%,
+    rgba(255, 255, 255, .08) 100%
+  );
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, .28),
+    inset 0 -1px 1px rgba(0, 0, 0, .28),
+    0 2px 8px rgba(0, 0, 0, .42),
+    0 1px 1px rgba(0, 0, 0, .50);
+  will-change: transform, width, opacity;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      156deg,
+      rgba(255, 255, 255, .52) 0%,
+      rgba(226, 238, 255, .15) 18%,
+      rgba(255, 255, 255, .02) 45%,
+      rgba(255, 255, 255, .02) 60%,
+      rgba(220, 234, 255, .12) 84%,
+      rgba(255, 255, 255, .34) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+
+  &.is-ready {
+    opacity: 1;
+  }
+
+  &.is-animated {
+    transition:
+      transform .32s cubic-bezier(.22, 1, .36, 1),
+      width .32s cubic-bezier(.22, 1, .36, 1),
+      opacity .18s ease;
   }
 }
 

@@ -20,6 +20,7 @@ export type SettingItemKey =
   | 'note_editor'
   | 'md_reader'
   | 'note_audit'
+  | 'news'
   | 'tags'
   | 'quick_sticky'
   | 'voice'
@@ -75,6 +76,7 @@ export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
         {key: 'note_editor', label: '编辑器模式', desc: 'Block 所见即所得 / 传统 Monaco 编辑器', icon: 'note_editor'},
         {key: 'md_reader', label: 'Markdown 阅读器', desc: '默认 .md 打开方式与沉浸阅读', icon: 'md_reader'},
         {key: 'note_audit', label: 'AI 质量体检', desc: '多维权重滑杆、保护与习惯', icon: 'note_audit'},
+        {key: 'news', label: 'AI 新闻简报', desc: '兴趣画像、多 AI 推送源与阅后即焚接入', icon: 'news'},
         {key: 'tags', label: '智能标签', desc: '笔记向量索引与标签生成', icon: 'tags'},
       ],
     },

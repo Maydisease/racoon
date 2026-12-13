@@ -1,7 +1,6 @@
 import {Component, ElementRef, OnInit, ViewChild} from '@angular/core';
 import {Invoke} from "../../../share/services/invokeInterface.service";
 import {dialog} from "@tauri-apps/api";
-import {ButtonComponent} from "../../../share/components/button/button.component";
 
 interface FilePreviewInfo {
   type: string;
@@ -36,12 +35,12 @@ const defaultDataList2x = [
 
 export class Png2IconComponent implements OnInit {
   @ViewChild('image') imageElement!: ElementRef;
-  @ViewChild('startToIconBtnRef') startToIconBtnRef!: ButtonComponent
 
   public outputAddress = "";
   public outputDate?: number;
   public descShowState = true;
   public isSelectedFile = false;
+  public isConverting = false;
   public transformDone = false;
 
   public dataList: {
@@ -189,11 +188,11 @@ export class Png2IconComponent implements OnInit {
 
   submitHandle() {
 
-    if (!this.isSelectedFile) {
+    if (!this.isSelectedFile || this.isConverting) {
       return;
     }
 
-    this.startToIconBtnRef.isLoading = true;
+    this.isConverting = true;
     let submitList: any[] = [];
     [...this.dataList2x, ...this.dataList].forEach((item) => {
       const label = `${item.size}x${item.size}${item.is2x ? "@2x" : ''}`
@@ -219,14 +218,14 @@ export class Png2IconComponent implements OnInit {
         if (path) {
           this.outputAddress = path;
         }
-        this.startToIconBtnRef.isLoading = false;
+        this.isConverting = false;
         this.outputDate = Date.now();
         this.resetInitState();
         this.transformDone = true;
       });
     } else {
       dialog.message('暂未发现有可转换的图片资源');
-      this.startToIconBtnRef.isLoading = false;
+      this.isConverting = false;
     }
 
 

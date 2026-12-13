@@ -1,0 +1,662 @@
+use std::fs;
+use std::io::Cursor;
+use std::time::Duration;
+
+use base64::Engine as _;
+use image::ImageFormat;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use crate::model::news::{
+    self, CoverDownloadJob, LocalNewsItem, NewsListResponse, PulledNewsItem,
+};
+use crate::services::cloud_sync;
+use crate::utils::date::create_timestamp;
+
+const META_LAST_SEQ: &str = "last_seq";
+const META_LAST_SYNC_AT: &str = "last_sync_at";
+const META_UNRESOLVED_REPORTS: &str = "unresolved_reports_count";
+const META_CUSTOM_ENDPOINT: &str = "custom_endpoint_url";
+const META_CUSTOM_CLIENT_KEY: &str = "custom_client_key";
+const MAX_COVER_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+const MAX_COVER_WIDTH: u32 = 1280;
+
+#[derive(Debug, Clone)]
+struct NewsConnection {
+    endpoint_url: String,
+    bearer_token: String,
+    mode: String, // "cloud_sync" | "custom"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewsConnectionStatus {
+    pub configured: bool,
+    pub mode: String, // "cloud_sync" | "custom" | "none"
+    pub endpoint_url: String,
+    pub custom_endpoint_url: String,
+    pub has_custom_key: bool,
+    pub cloud_sync_enabled: bool,
+    pub cloud_sync_initialized: bool,
+    pub last_seq: i64,
+    pub last_sync_at: i64,
+    pub unresolved_reports_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewsSyncResult {
+    pub ok: bool,
+    pub fetched_count: usize,
+    pub inserted_count: usize,
+    pub covers_cached: usize,
+    pub latest_seq: i64,
+    pub unresolved_reports_count: usize,
+    pub profile_version: i64,
+    pub synced_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewsCoverBase64 {
+    pub mime: String,
+    pub data_b64: String,
+    pub ext: String,
+}
+
+fn resolve_news_connection() -> Result<NewsConnection, String> {
+    let custom_ep = news::get_meta(META_CUSTOM_ENDPOINT)?
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let custom_key = news::get_meta(META_CUSTOM_CLIENT_KEY)?
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+
+    if !custom_ep.is_empty() && !custom_key.is_empty() {
+        return Ok(NewsConnection {
+            endpoint_url: custom_ep,
+            bearer_token: custom_key,
+            mode: "custom".to_string(),
+        });
+    }
+
+    let sync_cfg = cloud_sync::load_stored_config();
+    let ep = sync_cfg.endpoint_url.trim().trim_end_matches('/').to_string();
+    if sync_cfg.enabled && !ep.is_empty() && !sync_cfg.sync_auth_proof_hex.trim().is_empty() {
+        return Ok(NewsConnection {
+            endpoint_url: ep,
+            bearer_token: sync_cfg.sync_auth_proof_hex.trim().to_string(),
+            mode: "cloud_sync".to_string(),
+        });
+    }
+
+    Err("尚未连接云端服务：请先在「通用 → 云同步」中完成部署/解锁，或在本页配置自定义新闻 Worker 地址与密钥。".to_string())
+}
+
+pub fn get_connection_status() -> Result<NewsConnectionStatus, String> {
+    let custom_ep = news::get_meta(META_CUSTOM_ENDPOINT)?
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let custom_key = news::get_meta(META_CUSTOM_CLIENT_KEY)?
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let last_seq = news::get_meta(META_LAST_SEQ)?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    let last_sync_at = news::get_meta(META_LAST_SYNC_AT)?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+    let unresolved_reports_count = news::get_meta(META_UNRESOLVED_REPORTS)?
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+
+    let sync_cfg = cloud_sync::load_stored_config();
+    let sync_ep = sync_cfg.endpoint_url.trim().trim_end_matches('/').to_string();
+    let sync_ready = sync_cfg.enabled && !sync_ep.is_empty() && !sync_cfg.sync_auth_proof_hex.trim().is_empty();
+
+    let (configured, mode, endpoint_url) = if !custom_ep.is_empty() && !custom_key.is_empty() {
+        (true, "custom".to_string(), custom_ep.clone())
+    } else if sync_ready {
+        (true, "cloud_sync".to_string(), sync_ep)
+    } else {
+        (false, "none".to_string(), String::new())
+    };
+
+    Ok(NewsConnectionStatus {
+        configured,
+        mode,
+        endpoint_url,
+        custom_endpoint_url: custom_ep,
+        has_custom_key: !custom_key.is_empty(),
+        cloud_sync_enabled: sync_cfg.enabled,
+        cloud_sync_initialized: sync_cfg.sync_initialized,
+        last_seq,
+        last_sync_at,
+        unresolved_reports_count,
+    })
+}
+
+pub fn save_custom_config(endpoint_url: String, client_key: String) -> Result<NewsConnectionStatus, String> {
+    let ep = endpoint_url.trim().trim_end_matches('/').to_string();
+    let key = client_key.trim().to_string();
+    if !ep.is_empty() && !ep.starts_with("http://") && !ep.starts_with("https://") {
+        return Err("Worker 地址必须以 https:// 或 http:// 开头".to_string());
+    }
+    news::set_meta(META_CUSTOM_ENDPOINT, &ep)?;
+    // Allow keeping existing custom key if user only edited URL and passed empty key while custom ep stays non-empty?
+    // If ep is empty, clear key too.
+    if ep.is_empty() {
+        news::set_meta(META_CUSTOM_CLIENT_KEY, "")?;
+    } else if !key.is_empty() {
+        news::set_meta(META_CUSTOM_CLIENT_KEY, &key)?;
+    }
+    get_connection_status()
+}
+
+fn build_authenticated_client(conn: &NewsConnection) -> Result<Client, String> {
+    if conn.mode == "cloud_sync" {
+        cloud_sync::mtls::build_cloud_http_client(25, "Racoon-News/1.0")
+    } else {
+        Client::builder()
+            .timeout(Duration::from_secs(25))
+            .user_agent("Racoon-News/1.0")
+            .build()
+            .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))
+    }
+}
+
+fn build_external_image_client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(12))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
+        .build()
+        .map_err(|e| format!("创建图片下载客户端失败: {e}"))
+}
+
+async fn worker_json_request(
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+    task_label: &str,
+) -> Result<Value, String> {
+    let conn = resolve_news_connection()?;
+    let client = build_authenticated_client(&conn)?;
+    let url = format!("{}{}", conn.endpoint_url, path);
+
+    let mut req = client
+        .request(method, &url)
+        .header("Authorization", format!("Bearer {}", conn.bearer_token))
+        .header("X-Racoon-Task", task_label);
+    if let Some(payload) = body {
+        req = req.json(&payload);
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("请求云端新闻服务失败: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let val: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
+
+    if !status.is_success() {
+        let msg = val
+            .get("error")
+            .and_then(|e| {
+                e.as_str()
+                    .map(str::to_string)
+                    .or_else(|| e.get("message").and_then(Value::as_str).map(str::to_string))
+            })
+            .or_else(|| val.get("message").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| format!("云端返回 HTTP {}", status.as_u16()));
+        return Err(msg);
+    }
+
+    Ok(val)
+}
+
+fn detect_image_magic(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.len() < 12 {
+        return None;
+    }
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return Some(("image/png", "png"));
+    }
+    if bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return Some(("image/jpeg", "jpg"));
+    }
+    if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some(("image/webp", "webp"));
+    }
+    if &bytes[0..4] == b"GIF8" {
+        return Some(("image/gif", "gif"));
+    }
+    None
+}
+
+fn normalize_and_compress_cover(bytes: Vec<u8>) -> Option<(Vec<u8>, &'static str)> {
+    let (mime, ext) = detect_image_magic(&bytes)?;
+    // Keep GIF untouched (might be animated) or small WebP/JPEG/PNG under 350KB as-is
+    if mime == "image/gif" || bytes.len() <= 350 * 1024 {
+        return Some((bytes, ext));
+    }
+    // Resize oversized covers for crisp, fast newspaper card rendering
+    if let Ok(img) = image::load_from_memory(&bytes) {
+        let resized = if img.width() > MAX_COVER_WIDTH {
+            img.resize(MAX_COVER_WIDTH, MAX_COVER_WIDTH, image::imageops::FilterType::Triangle)
+        } else {
+            img
+        };
+        let mut out = Vec::new();
+        let mut cur = Cursor::new(&mut out);
+        if resized.to_rgb8().write_to(&mut cur, ImageFormat::Jpeg).is_ok() && !out.is_empty() {
+            return Some((out, "jpg"));
+        }
+    }
+    Some((bytes, ext))
+}
+
+async fn download_and_cache_single_cover(
+    conn: &NewsConnection,
+    cloud_client: &Client,
+    ext_client: &Client,
+    job: &CoverDownloadJob,
+) -> bool {
+    let raw_bytes: Option<Vec<u8>> = if !job.cover_media_id.trim().is_empty() {
+        let url = format!("{}/api/news/media/{}", conn.endpoint_url, job.cover_media_id.trim());
+        match cloud_client
+            .get(&url)
+            .header("Authorization", format!("Bearer {}", conn.bearer_token))
+            .header("X-Racoon-Task", "desktop:news_cover_fetch")
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => resp
+                .bytes()
+                .await
+                .ok()
+                .filter(|b| b.len() <= MAX_COVER_DOWNLOAD_BYTES)
+                .map(|b| b.to_vec()),
+            _ => None,
+        }
+    } else if !job.cover_url.trim().is_empty() {
+        let u = job.cover_url.trim();
+        if u.starts_with("http://") || u.starts_with("https://") {
+            match ext_client.get(u).send().await {
+                Ok(resp) if resp.status().is_success() => resp
+                    .bytes()
+                    .await
+                    .ok()
+                    .filter(|b| b.len() <= MAX_COVER_DOWNLOAD_BYTES)
+                    .map(|b| b.to_vec()),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let Some(bytes) = raw_bytes else {
+        let _ = news::update_cover_state(&job.item_id, "", "failed");
+        return false;
+    };
+
+    let Some((final_bytes, ext)) = normalize_and_compress_cover(bytes) else {
+        let _ = news::update_cover_state(&job.item_id, "", "failed");
+        return false;
+    };
+
+    let mut hasher = Sha256::new();
+    hasher.update(&final_bytes);
+    let hash_hex = hex::encode(hasher.finalize());
+    let file_name = format!("{}.{}", &hash_hex[..24], ext);
+
+    let Ok(dir) = news::news_covers_dir() else {
+        let _ = news::update_cover_state(&job.item_id, "", "failed");
+        return false;
+    };
+    let path = dir.join(&file_name);
+    if !path.exists() {
+        if fs::write(&path, &final_bytes).is_err() {
+            let _ = news::update_cover_state(&job.item_id, "", "failed");
+            return false;
+        }
+    }
+
+    let _ = news::update_cover_state(&job.item_id, &file_name, "ready");
+    true
+}
+
+pub async fn sync_news_now() -> Result<NewsSyncResult, String> {
+    let conn = resolve_news_connection()?;
+    let cloud_client = build_authenticated_client(&conn)?;
+    let ext_client = build_external_image_client()?;
+
+    let mut cursor_seq = news::get_meta(META_LAST_SEQ)?
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0);
+
+    let mut total_fetched = 0usize;
+    let mut total_inserted = 0usize;
+    let mut latest_seq = cursor_seq;
+    let mut unresolved_reports_count = 0usize;
+    let mut profile_version = 1i64;
+    let mut cover_jobs: Vec<CoverDownloadJob> = Vec::new();
+
+    for _page in 0..10 {
+        let val = worker_json_request(
+            reqwest::Method::GET,
+            &format!("/api/news/items?after_seq={cursor_seq}&limit=50"),
+            None,
+            "desktop:news_pull",
+        )
+        .await?;
+
+        let raw_items = val
+            .get("items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let parsed_items: Vec<PulledNewsItem> = raw_items
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<PulledNewsItem>(v).ok())
+            .collect();
+
+        total_fetched += parsed_items.len();
+        if let Some(last_item) = parsed_items.last() {
+            if last_item.seq > cursor_seq {
+                cursor_seq = last_item.seq;
+            }
+        }
+        if let Some(ls) = val.get("latest_seq").and_then(Value::as_i64) {
+            if ls > latest_seq {
+                latest_seq = ls;
+            }
+        }
+        unresolved_reports_count = val
+            .get("unresolved_reports_count")
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        profile_version = val
+            .get("profile_version")
+            .and_then(Value::as_i64)
+            .unwrap_or(1);
+
+        if !parsed_items.is_empty() {
+            let mut db_conn = news::open_news_db()?;
+            let (ins, jobs) = news::insert_pulled_items_conn(&mut db_conn, &parsed_items)?;
+            total_inserted += ins;
+            cover_jobs.extend(jobs);
+        }
+
+        let has_more = val
+            .get("has_more")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if !has_more || total_fetched == 0 {
+            break;
+        }
+    }
+
+    let final_seq = latest_seq.max(cursor_seq);
+    let now = create_timestamp() as i64;
+    news::set_meta(META_LAST_SEQ, &final_seq.to_string())?;
+    news::set_meta(META_LAST_SYNC_AT, &now.to_string())?;
+    news::set_meta(META_UNRESOLVED_REPORTS, &unresolved_reports_count.to_string())?;
+
+    // Also pick up any previously pending cover jobs (bounded to 24 per sync)
+    if cover_jobs.len() < 24 {
+        if let Ok(extra) = news::list_pending_cover_jobs(24 - cover_jobs.len()) {
+            for j in extra {
+                if !cover_jobs.iter().any(|x| x.item_id == j.item_id) {
+                    cover_jobs.push(j);
+                }
+            }
+        }
+    }
+
+    let mut covers_cached = 0usize;
+    for job in cover_jobs.iter().take(24) {
+        if download_and_cache_single_cover(&conn, &cloud_client, &ext_client, job).await {
+            covers_cached += 1;
+        }
+    }
+
+    let _ = news::prune_old_items_and_orphan_covers();
+
+    Ok(NewsSyncResult {
+        ok: true,
+        fetched_count: total_fetched,
+        inserted_count: total_inserted,
+        covers_cached,
+        latest_seq: final_seq,
+        unresolved_reports_count,
+        profile_version,
+        synced_at: now,
+    })
+}
+
+pub fn read_news_cover_bytes(raw_key: &str) -> Result<Option<(Vec<u8>, String)>, String> {
+    let key = raw_key.trim();
+    if key.is_empty()
+        || key.len() > 80
+        || key.contains("..")
+        || key.contains('/')
+        || key.contains('\\')
+        || !key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+    {
+        return Ok(None);
+    }
+    let dir = news::news_covers_dir()?;
+    let path = dir.join(key);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取本地新闻封面失败: {e}"))?;
+    let mime = detect_image_magic(&bytes)
+        .map(|(m, _)| m.to_string())
+        .unwrap_or_else(|| "image/jpeg".to_string());
+    Ok(Some((bytes, mime)))
+}
+
+pub fn read_news_cover_base64(raw_key: &str) -> Result<Option<NewsCoverBase64>, String> {
+    let Some((bytes, mime)) = read_news_cover_bytes(raw_key)? else {
+        return Ok(None);
+    };
+    let ext = match mime.as_str() {
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        _ => "jpg",
+    };
+    let data_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(Some(NewsCoverBase64 {
+        mime,
+        data_b64,
+        ext: ext.to_string(),
+    }))
+}
+
+pub fn list_local_news(
+    tag: Option<String>,
+    unread_only: bool,
+    limit: Option<usize>,
+    offset: Option<usize>,
+) -> Result<NewsListResponse, String> {
+    news::list_local_items(
+        tag.as_deref(),
+        unread_only,
+        limit.unwrap_or(80),
+        offset.unwrap_or(0),
+    )
+}
+
+pub fn get_local_news_item(id: &str) -> Result<Option<LocalNewsItem>, String> {
+    news::get_local_item(id)
+}
+
+pub fn mark_news_read(id: &str, is_read: bool) -> Result<(), String> {
+    news::mark_item_read(id, is_read)
+}
+
+pub fn mark_all_news_read() -> Result<(), String> {
+    news::mark_all_read()
+}
+
+pub fn mark_news_saved_note(id: &str) -> Result<(), String> {
+    news::mark_item_saved_note(id)
+}
+
+pub async fn dislike_news_item(id: &str, reason: Option<String>) -> Result<(), String> {
+    let item = news::get_local_item(id)?;
+    news::dismiss_item(id)?;
+
+    // Best-effort push negative feedback to cloud so AI agents learn user taste immediately
+    if let Some(it) = item {
+        let payload = json!({
+            "item_id": it.id,
+            "title": it.title,
+            "tags": it.tags,
+            "reason": reason.unwrap_or_else(|| "不感兴趣".to_string()),
+        });
+        let _ = worker_json_request(
+            reqwest::Method::POST,
+            "/api/news/feedback",
+            Some(payload),
+            "desktop:news_feedback",
+        )
+        .await;
+    }
+    Ok(())
+}
+
+pub async fn get_news_profile() -> Result<Value, String> {
+    worker_json_request(
+        reqwest::Method::GET,
+        "/api/news/profile",
+        None,
+        "desktop:news_profile_get",
+    )
+    .await
+}
+
+pub async fn save_news_profile(
+    interests: Vec<String>,
+    dislikes: Vec<String>,
+    note: String,
+) -> Result<Value, String> {
+    worker_json_request(
+        reqwest::Method::PUT,
+        "/api/news/profile",
+        Some(json!({
+            "interests": interests,
+            "dislikes": dislikes,
+            "note": note,
+        })),
+        "desktop:news_profile_put",
+    )
+    .await
+}
+
+pub async fn list_news_agents() -> Result<Value, String> {
+    worker_json_request(
+        reqwest::Method::GET,
+        "/api/news/agents",
+        None,
+        "desktop:news_agents_list",
+    )
+    .await
+}
+
+pub async fn create_news_agent(name: String) -> Result<Value, String> {
+    worker_json_request(
+        reqwest::Method::POST,
+        "/api/news/agents",
+        Some(json!({ "name": name })),
+        "desktop:news_agent_create",
+    )
+    .await
+}
+
+pub async fn reissue_news_agent(agent_id: String) -> Result<Value, String> {
+    let encoded: String = url::form_urlencoded::byte_serialize(agent_id.as_bytes()).collect();
+    worker_json_request(
+        reqwest::Method::POST,
+        &format!("/api/news/agents/{encoded}/reissue"),
+        Some(json!({})),
+        "desktop:news_agent_reissue",
+    )
+    .await
+}
+
+pub async fn revoke_news_agent(agent_id: String) -> Result<Value, String> {
+    let encoded: String = url::form_urlencoded::byte_serialize(agent_id.as_bytes()).collect();
+    worker_json_request(
+        reqwest::Method::POST,
+        &format!("/api/news/agents/{encoded}/revoke"),
+        Some(json!({})),
+        "desktop:news_agent_revoke",
+    )
+    .await
+}
+
+pub async fn list_news_reports() -> Result<Value, String> {
+    let val = worker_json_request(
+        reqwest::Method::GET,
+        "/api/news/reports",
+        None,
+        "desktop:news_reports_list",
+    )
+    .await?;
+    if let Some(reports) = val.get("reports").and_then(Value::as_array) {
+        let unresolved = reports
+            .iter()
+            .filter(|r| !r.get("resolved").and_then(Value::as_bool).unwrap_or(false))
+            .count();
+        let _ = news::set_meta(META_UNRESOLVED_REPORTS, &unresolved.to_string());
+    }
+    Ok(val)
+}
+
+pub async fn resolve_news_report(report_id: String) -> Result<Value, String> {
+    let encoded: String = url::form_urlencoded::byte_serialize(report_id.as_bytes()).collect();
+    let val = worker_json_request(
+        reqwest::Method::POST,
+        &format!("/api/news/reports/{encoded}/resolve"),
+        Some(json!({})),
+        "desktop:news_report_resolve",
+    )
+    .await?;
+    let _ = list_news_reports().await;
+    Ok(val)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_magic_detection_validates_headers() {
+        let png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        assert_eq!(detect_image_magic(&png), Some(("image/png", "png")));
+
+        let jpg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(detect_image_magic(&jpg), Some(("image/jpeg", "jpg")));
+
+        let webp = [b'R', b'I', b'F', b'F', 0, 0, 0, 0, b'W', b'E', b'B', b'P'];
+        assert_eq!(detect_image_magic(&webp), Some(("image/webp", "webp")));
+
+        let fake = b"<html>not an image</html>";
+        assert_eq!(detect_image_magic(fake), None);
+    }
+}

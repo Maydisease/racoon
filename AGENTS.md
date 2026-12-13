@@ -1,7 +1,7 @@
 # Racoon v3
 
 macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule + webpack custom builder，`src/`）。
-功能模块（`src/app/modules/`）：note 笔记、scraper 文章采集、transform 编解码工具、flowchart 流程图、knowledge 向量检索、vault 密码管理器、setting 设置、com（仅开发环境的组件演示）。
+功能模块（`src/app/modules/`）：note 笔记（含默认主页「浣熊日报」、AI 清理工作台、本地 Markdown 阅读器）、whiteboard 无限白板（含桌面便利贴独立窗）、bookmark 书签、transform 编解码工具、vault 密码管理器（含全局快速填充独立窗）、setting 设置。
 
 ## 命令
 
@@ -9,7 +9,9 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
 - 开发：`yarn tauri-dev`（复制调试图标 → `tauri dev` → 自动起 `ng serve` 于 :4200）。
 - 打包：`yarn tauri-build`。
 - 前端类型检查（含模板，不产出文件）：`./node_modules/.bin/ngc -p tsconfig.app.json --noEmit`。
-- Rust 测试：`cd src-tauri && cargo test --locked vault`（目前只有密码管理器有测试，约 25 秒）。
+- Rust 测试：`cd src-tauri && cargo test --locked vault`（密码管理器完整测试，约 25 秒）。
+- AI 新闻 Worker 测试：`node tests/e2e/test-worker-news.mjs`（真 SQLite 测 `cloud/worker.mjs` 隔离、入职链接、兴趣 diff、`editorial_guide`、`422` 质检、媒体与 7 天清理）。
+- 笔记切换防回归测试：`node tests/e2e/test-note-switch-invariants.mjs`。
 - 后端压测（2 万条）：`cd src-tauri && cargo test --release --locked vault_stress -- --ignored --nocapture`。首次会完整编译 release 依赖，`target/release` 约 2.5 GB。
 - 没有 lint 配置；`ng test` 只有脚手架自带的 `app.component.spec.ts`。
 - Node 22 下 Angular CLI 17 会提示 Unsupported，但可以正常工作。
@@ -94,18 +96,21 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
   - `<img>` 统一带 `decoding="async"` 与 `loading="lazy"`；NodeView `destroy()` 必须清除 `src` 立即中止在途解码。
   - 侧栏缩略图 `thumb_hash` 与摘要 `desc` 由 Rust `note_store.rs` 在写入、更新与摘要查询时自动从正文推导并自愈回填，避免云同步/PWA 同步来的图片笔记缺失缩略图或露出原始 `![...](hash)` 文本。
 
+## 浣熊日报（AI 新闻简报）
+
+- 代码位置：Worker 端 `cloud/worker.mjs`（隔离的 `NEWS_DB` D1 与 `_news/` R2 前缀），Rust 端 `src-tauri/src/{controller,model,services}/news.rs`（本地独立 `news.sqlite3` + `news_covers/`），前端 `src/app/modules/note/news/`。
+- 排版与转场：首页采用 `@chenglou/pretext` 3 栏瀑布流（`templates/times-waterfall/`），每篇栏目标签旁展示不含年份的新闻发生时间（优先 `published_at`，无则回退 `created_at`），悬停右上角浮现无底座双图标（存为笔记 / 不感兴趣，均接 `[popHover]`）；列表按 `ORDER BY seq DESC, created_at DESC` 保证最新推送排最前。
+- 详情页与动效：进入详情时外框由宽版（1408px）平滑收拢为窄版（940px），与纸面内 WebGL2 有机消融转场同步，期间三层统一锁定居中宽幅坐标系以防列表重排与竖直硬接缝；顶部报头采用单一全高滚动容器内的 `position: sticky` 半透明暖白磨砂（`blur(18px)`，无嵌套 `backdrop-filter`），左侧居中悬挂手刻朱红「返回」印章 + 书签翻页器 + 青白玉佩，右侧贴边为自定义朱砂内芯滑块与细丝线轨道滚动条（`NgZone` 外 `rAF` + `translate3d` 60fps 同步）。
+- AI 采编质量闭环：`GET /api/news/agent/context` 实时下发 `editorial_guide v5`（不缩水高保真编译 + 分信源合规 + 去 AI 腔）；`POST /api/news/agent/push` 内置服务端质量校验（剔除文末参考链接与 URL 后，常规稿实质正文 < 900 字或正文 `< 2` 个 `##`/`###` 分节即返回 `422 CONTENT_TOO_SHALLOW` 打回重写，仅极简公告允许传 `is_brief: true`）；客户端 `preprocessNewsMarkdown` 自动剥离正文首行重复标题、复读导语段与双冒号毛刺。
+
 ## 数据存储
 
-- 笔记和图片的唯一真实来源是 WebView 里的 IndexedDB（库 `NOTE_TABLE`，版本 14，表 `note`/`file`/`image_config`/`note_visits`，见 `src/app/share/services/db.service.ts`）。
-- SQLite 的 `note` 表只是镜像：每次启动时 `NoteModule` 构造函数调用 `note_batch_add_ctrl`，先清空再全量写入；两边用 `hash` 关联，`id` 不一致。
-- `flowchart`、`config`、`note_tags` 只存在 SQLite。
+- 笔记、白板、书签、标签、配置均由 Rust 侧 SQLite 持久化（`database.sqlite3`，见 `src-tauri/src/services/app_db.rs` 与 `model/note_store.rs`）；密码库独立存在 `vault.sqlite3`（备份在 `vault_backups/`），浣熊日报独立存在 `news.sqlite3`（封面缓存在 `news_covers/`）。
 - 数据目录：`~/Library/Application Support/com.medivh-racoon.dev/racoon/{debug|release}/`，按 `cfg!(debug_assertions)` 隔离。`release/` 是已安装的 `/Applications/racoon.app` 的真实数据，不要动。
 
 ## 现状与坑
 
-- knowledge 功能后端未接入：`controller/knowledge.rs`、`services/qdrant.rs` 没有在各自 `mod.rs` 声明（不参与编译），`async_note_to_vector_store`/`search_knowledge_ctrl`/`clear_notes_vector_store_ctrl` 未注册，`connection_client()` 没有调用点。
-- `story_wall`/`todo_list`/`holiday`/`window` 的 controller 和 model 是旧项目遗留，未注册。
-- 流程图编辑器是预编译产物（`src/assets/flowchart-exp/`，自定义元素 `flowchart-exp-package`），通过 window 上的 `V2_GUEST_BRIDGE@...` CustomEvent 通信，源码不在本仓库。
+- `services/flowchart_migration.rs` 为旧流程图迁入无限白板的一次性迁移逻辑，仍由 `controller/whiteboard.rs` 暴露迁移命令。
 - 只支持 macOS：`main.rs` 的 Windows 分支引用了未定义变量，`controller/output.rs` 依赖 `std::os::unix`。
 
 ## 官网（website/）

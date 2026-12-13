@@ -153,7 +153,7 @@ import {APP_VERSION} from '../../../share/app-version';
                   {{ mirrorSavedHint ? '已保存' : '保存' }}
                 </button>
               </div>
-              <racoon-glass variant="capsule" class="ab-mirror-chips" cardSpotlightGroup>
+              <racoon-glass variant="capsule" [segmented]="true" class="ab-mirror-chips" cardSpotlightGroup>
                 <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">直连</button>
                 <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://ghfast.top/'" (click)="applyMirrorPreset('https://ghfast.top/')">ghfast.top</button>
                 <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://gh-proxy.com/'" (click)="applyMirrorPreset('https://gh-proxy.com/')">gh-proxy.com</button>

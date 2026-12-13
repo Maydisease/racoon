@@ -3,12 +3,15 @@
 
   .easy-component-editor {
     width: 100%;
-    padding: 20px 20px 20px 0;
+    padding: 0;
     box-sizing: border-box;
-    background: #1B1C1E;
+    background: #21242B;
     position: relative;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+    transition: border-color .18s ease, box-shadow .18s ease;
 
     &.auto-height {
       height: 100%;
@@ -18,84 +21,70 @@
       }
     }
 
-    &:before {
-      content: "";
-      position: absolute;
-      box-sizing: border-box;
-      border: 1px solid RGBA(0, 0, 0, 1);
-      left: 0;
-      top: 0;
-      border-radius: 3px;
-      overflow: hidden;
-      pointer-events: none;
-      width: 100%;
-      height: 100%;
-      transition: all, .3s;
-    }
-
+    &:before,
     &:after {
-      content: "";
-      position: absolute;
-      box-sizing: border-box;
-      border: 1px solid RGBA(255, 255, 255, 0.15);
-      left: 1px;
-      top: 1px;
-      border-radius: 3px;
-      overflow: hidden;
-      pointer-events: none;
-      width: calc(100% - 2px);
-      height: calc(100% - 2px);
-      transition: all, .3s;
+      display: none;
     }
 
-    &.focus:before {
-      border: 1px solid RGBA(83, 155, 245, .6);
+    &.focus {
+      border-color: rgba(110, 174, 255, .48);
+      box-shadow: 0 0 0 2.5px rgba(88, 166, 255, .12), inset 0 1px 2px rgba(0, 0, 0, .28);
     }
 
-    &.fail:before {
-      border: 1px solid #922323;
+    &.fail {
+      border-color: rgba(244, 63, 94, .65);
+      box-shadow: 0 0 0 2.5px rgba(244, 63, 94, .14), inset 0 1px 2px rgba(0, 0, 0, .28);
     }
 
-    &.success:before {
-      border: 1px solid #22863a;
+    &.success {
+      border-color: rgba(52, 211, 153, .55);
+      box-shadow: 0 0 0 2.5px rgba(52, 211, 153, .12), inset 0 1px 2px rgba(0, 0, 0, .28);
     }
 
     .tips {
-      width: 100%;
-      height: 20px;
       position: absolute;
-      top: 1px;
-      left: 1px;
+      top: 8px;
+      right: 12px;
+      z-index: 6;
+      max-width: calc(100% - 24px);
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
       opacity: 0;
-      display: flex;
+      pointer-events: none;
+      display: inline-flex;
       align-items: center;
-      padding: 0 5px;
       box-sizing: border-box;
-      font-size: 14px;
-      font-weight: 300;
-      transform-origin: 0 center;
-      transition: all, .3s;
-      transform: scaleX(0);
+      font-size: 11.5px;
+      font-weight: 520;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transform: translate3d(0, -6px, 0) scale(.96);
+      transition: opacity .2s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
 
       &.fail {
         opacity: 1;
-        color: #FFF;
-        background: #922323;
-        transform: scaleX(1);
+        color: #FFE4E6;
+        background: rgba(159, 18, 57, .92);
+        border: 1px solid rgba(251, 113, 133, .45);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, .42);
+        transform: translate3d(0, 0, 0) scale(1);
       }
 
       &.success {
         opacity: 1;
-        color: #FFF;
-        background: #22863a;
-        transform: scaleX(1);
+        color: #D1FAE5;
+        background: rgba(6, 95, 70, .92);
+        border: 1px solid rgba(52, 211, 153, .42);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, .42);
+        transform: translate3d(0, 0, 0) scale(1);
       }
     }
 
     .container {
-      width: calc(100% - 2px);
+      width: 100%;
       height: 200px;
-      margin-left: 1px;
       overflow: hidden;
     }
 

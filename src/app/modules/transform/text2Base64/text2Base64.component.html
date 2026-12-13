@@ -1,45 +1,48 @@
-<div class="module-container">
+<div class="tf-page">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Text To Base64</h1>
+      <p class="tf-desc">纯文本与 Base64 编码双向转换，支持一键互换输入输出。</p>
+    </div>
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">执行编码</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">执行解码</button>
+      <button type="button" racoonGlass variant="button" tone="subtle" size="md" (click)="reverseHandle()">上下互换</button>
+    </div>
+  </header>
 
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>将纯文本的明文 编码为 base64 格式.</p>
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">
+        <span>输入内容</span>
+        @if (runContentLen) {
+          <span class="tf-badge">{{ runContentLen }} chars</span>
+        }
+      </span>
+    </div>
+    <div class="tf-editor-shell">
+      <easy-editor #runEditorRef (change)="runEditorChange()"></easy-editor>
     </div>
   </div>
 
-  <div class="actions">
-    <div class="action">
-      <easy-button type="primary" (click)="runEncodeHandle()">执行编码</easy-button>
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">
+        <span>输出内容</span>
+        @if (resultContentLen) {
+          <span class="tf-badge">{{ resultContentLen }} chars</span>
+        }
+      </span>
     </div>
-
-    <div class="action">
-      <easy-button (click)="runDecodeHandle()">执行解码</easy-button>
+    <div class="tf-editor-shell">
+      <easy-editor #resultEditorRef (change)="resultEditorChange()"></easy-editor>
     </div>
-
-    <div class="action">
-      <easy-button (click)="reverseHandle()">互相调换</easy-button>
-    </div>
-
-  </div>
-  <div class="group">
-    <div class="h4">
-      <span>输入内容</span>
-      <span class="len" *ngIf="runContentLen">[{{ runContentLen }}]</span>
-    </div>
-    <easy-editor #runEditorRef (change)="runEditorChange()"></easy-editor>
   </div>
 
-  <div class="group">
-    <div class="h4">
-      <span>输出内容</span>
-      <span class="len" *ngIf="resultContentLen">[{{ resultContentLen }}]</span>
+  @if (resultTips) {
+    <div class="tf-status-bar">
+      <span class="tf-status-msg">{{ resultTips }}</span>
+      <span class="tf-status-time">{{ resultTime | date: 'yyyy-MM-dd HH:mm:ss' }}</span>
     </div>
-    <easy-editor #resultEditorRef (change)="resultEditorChange()"></easy-editor>
-  </div>
-
-  <div class="result">
-    @if (resultTips) {
-      <p>结果: <span>{{ resultTips }}</span></p>
-      <p>时间: {{ resultTime | date: "yyyy-MM-dd HH:ss:mm" }}</p>
-    }
-  </div>
+  }
 </div>

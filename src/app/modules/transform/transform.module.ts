@@ -24,6 +24,11 @@ export const routers: Routes = [
     component: TransformComponent,
     children: [
       {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'png2Icon',
+      },
+      {
         path: "png2Icon",
         component: Png2IconComponent,
         data: {

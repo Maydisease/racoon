@@ -1,6 +1,6 @@
 {
   "name": "chrome-for-racoon",
-  "version": "2.41.0",
+  "version": "2.42.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -25,6 +25,7 @@
     "@angular/platform-browser": "^17.0.0",
     "@angular/platform-browser-dynamic": "^17.0.0",
     "@angular/router": "^17.0.0",
+    "@chenglou/pretext": "^1.0.0",
     "@tauri-apps/api": "^1.5.2",
     "@tiptap/core": "^2.11.5",
     "@tiptap/extension-code-block-lowlight": "^2.11.5",

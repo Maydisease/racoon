@@ -1,74 +1,91 @@
-<div class="module-container">
-
-  <div class="feature-desc">
-    <div class="wrap" [class.hide]="!descShowState">
-      <p>该功能支持生成针对 macOS 应用的专用 .icns 图标文件。<br/>.icns 文件包含多种尺寸的图标，确保在不同的显示场景（如
-        Dock
-        栏）下均能呈现最佳效果。<br/>常用的图标尺寸包括：
-        16x16、
-        32x32、
-        64x64、
-        128x128、
-        512x512。<br/>
-        用户可以提供一张 1024x1024 或 512x512 像素的图片（32位 PNG 格式），本功能将自动转换成包含所有必要尺寸的 .icns
-        文件，以便在
-        macOS 系统上使用。 </p>
+<div class="tf-page">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">PNG To Icon</h1>
+      <p class="tf-desc">提供 512×512 或 1024×1024 正方形 PNG，自动生成含 1x / &#64;2x 完整尺寸的 macOS .icns 图标。</p>
     </div>
-  </div>
-
-  <div class="icon-info">
-    <div class="preview">
-
-    </div>
-    <div class="upload">
-      <easy-button [type]="!isSelectedFile && !transformDone ? 'primary' : 'normal'" [padding]="0">
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <label class="tf-upload-btn" racoonGlass variant="button" [tone]="!isSelectedFile && !transformDone ? 'primary' : 'default'" size="md">
         <input (change)="uploadFileHandle($event)" type="file" accept=".jpg, .jpeg, .png"/>
-        <div class="label-v">选择图片</div>
-      </easy-button>
+        <span>选择图片</span>
+      </label>
+      <button
+        type="button"
+        racoonGlass
+        variant="button"
+        [tone]="isSelectedFile && !transformDone ? 'primary' : 'default'"
+        size="md"
+        [disabled]="!isSelectedFile || isConverting"
+        (click)="submitHandle()"
+      >{{ isConverting ? '正在转换…' : '开始转换' }}</button>
+      <button
+        type="button"
+        racoonGlass
+        variant="button"
+        [tone]="transformDone ? 'primary' : 'subtle'"
+        size="md"
+        [disabled]="!outputAddress"
+        (click)="openOutputFolder()"
+      >打开目录</button>
     </div>
-    <div class="submit" [style.margin-left]="'10px'">
-      <easy-button [type]="isSelectedFile &&  !transformDone ? 'primary' : 'normal'" [disable]="!isSelectedFile"
-                   #startToIconBtnRef (click)="submitHandle()">开始转换
-      </easy-button>
-    </div>
-    <div class="output" [style.margin-left]="'10px'">
-      <easy-button [type]="transformDone ? 'primary' : 'normal'" [disable]="!outputAddress"
-                   (click)="openOutputFolder()">打开目录
-      </easy-button>
-    </div>
-  </div>
+  </header>
 
-  <div class="icon-list">
-    @for (item of dataList; track item.size) {
-      <div class="item">
-        <div class="label" [class.active]="item.url">{{ item.size + 'x' + item.size }}</div>
-        <div class="image">
-          @if (item.url) {
-            <img [alt]="item.size + 'x' + item.size + '@2'" [src]="item.url"/>
-          } @else {
-            <div class="empty">
-              <easy-icon [color]="'#555'" [size]="50" type="image"/>
-            </div>
-          }
-        </div>
-      </div>
-    }
-  </div>
-  <div class="icon-list">
-    @for (item of dataList2x; track item.size) {
-      <div class="item">
-        <div class="label" [class.active]="item.url">{{ item.size + 'x' + item.size + '@2' }}</div>
-        <div class="image">
-          @if (item.url) {
-            <img [alt]="item.size + 'x' + item.size + '@2'" [src]="item.url"/>
-          } @else {
-            <div class="empty">
-              <easy-icon [color]="'#555'" [size]="50" type="image"/>
-            </div>
-          }
-        </div>
-      </div>
-    }
-  </div>
+  @if (outputAddress) {
+    <div class="tf-status-bar">
+      <span class="tf-status-msg">已生成 .icns 图标：{{ outputAddress }}</span>
+      @if (outputDate) {
+        <span class="tf-status-time">{{ outputDate | date: 'HH:mm:ss' }}</span>
+      }
+    </div>
+  }
 
+  <section class="tf-card icon-section">
+    <div class="icon-sec-head">
+      <span class="sec-name">标准分辨率</span>
+      <span class="tf-badge">1x · 16px – 512px</span>
+    </div>
+    <div class="icon-grid">
+      @for (item of dataList; track item.size) {
+        <div class="icon-slot" [class.has-img]="!!item.url">
+          <div class="slot-preview">
+            @if (item.url) {
+              <img [alt]="item.size + 'x' + item.size" [src]="item.url"/>
+            } @else {
+              <svg class="slot-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>
+                <circle cx="9" cy="9" r="1.6"/>
+                <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6" stroke-linecap="round"/>
+              </svg>
+            }
+          </div>
+          <div class="slot-meta">{{ item.size }}×{{ item.size }}</div>
+        </div>
+      }
+    </div>
+  </section>
+
+  <section class="tf-card icon-section">
+    <div class="icon-sec-head">
+      <span class="sec-name">Retina 高清分辨率</span>
+      <span class="tf-badge">&#64;2x · 需提供 1024×1024 原图</span>
+    </div>
+    <div class="icon-grid">
+      @for (item of dataList2x; track item.size) {
+        <div class="icon-slot" [class.has-img]="!!item.url">
+          <div class="slot-preview">
+            @if (item.url) {
+              <img [alt]="item.size + 'x' + item.size + '@2x'" [src]="item.url"/>
+            } @else {
+              <svg class="slot-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>
+                <circle cx="9" cy="9" r="1.6"/>
+                <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6" stroke-linecap="round"/>
+              </svg>
+            }
+          </div>
+          <div class="slot-meta">{{ item.size }}×{{ item.size }}&#64;2x</div>
+        </div>
+      }
+    </div>
+  </section>
 </div>

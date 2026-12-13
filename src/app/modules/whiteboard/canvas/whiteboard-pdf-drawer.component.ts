@@ -40,8 +40,9 @@ const STAGE_PAD_X = 24;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside
+      #drawerRef
       class="wb-pdf-drawer"
-      [class.is-open]="!!request"
+      [class.is-open]="isOpen"
       [class.is-resizing]="isResizing"
       [style.width.px]="drawerWidth"
       (pointerdown)="$event.stopPropagation()"
@@ -51,27 +52,33 @@ const STAGE_PAD_X = 24;
       (contextmenu)="$event.stopPropagation()"
       aria-label="PDF 阅读器抽屉"
     >
-      <!-- 左侧拖拽调宽手柄 -->
+      <!-- 左侧拖拽调宽手柄（双击恢复默认宽度） -->
       <div
         class="pdf-resize-handle"
-        title="拖动调节阅读器宽度"
+        [class.is-active]="isResizing"
+        title="拖动调节阅读器宽度（双击恢复默认）"
         (pointerdown)="onResizePointerDown($event)"
+        (dblclick)="resetDrawerWidth()"
       ></div>
 
-      @if (request) {
-        <!-- 顶部紧凑毛玻璃工具栏 -->
+      @if (renderedRequest; as activeReq) {
+        <!-- 顶部紧凑切面玻璃工具栏 -->
         <header class="pdf-drawer-head">
           <div class="pdf-head-left">
             <span class="pdf-pill-tag">PDF</span>
-            <span class="pdf-doc-title" [title]="request.name">{{ request.name }}</span>
+            <span class="pdf-doc-title" [title]="activeReq.name">{{ activeReq.name }}</span>
           </div>
 
-          <div class="pdf-head-controls">
+          <div class="pdf-head-controls" cardSpotlightGroup>
             @if (outline.length > 0) {
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="default"
+                size="xs"
                 class="pdf-icon-btn"
-                [class.active]="outlineOpen"
+                [active]="outlineOpen"
                 title="目录"
                 (click)="outlineOpen = !outlineOpen"
                 aria-label="目录"
@@ -82,9 +89,14 @@ const STAGE_PAD_X = 24;
               </button>
             }
 
-            <div class="pdf-pager" *ngIf="pageCount > 0">
+            <racoon-glass variant="capsule" class="pdf-pager" cardSpotlightGroup *ngIf="pageCount > 0">
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="pdf-mini-btn"
                 [disabled]="currentPage <= 1"
                 title="上一页"
@@ -109,6 +121,11 @@ const STAGE_PAD_X = 24;
               <span class="pdf-page-total">/ {{ pageCount }}</span>
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="pdf-mini-btn"
                 [disabled]="currentPage >= pageCount"
                 title="下一页"
@@ -119,11 +136,16 @@ const STAGE_PAD_X = 24;
                   <path d="M6 3.5 10.5 8 6 12.5"/>
                 </svg>
               </button>
-            </div>
+            </racoon-glass>
 
-            <div class="pdf-zoom-grp">
+            <racoon-glass variant="capsule" class="pdf-zoom-grp" cardSpotlightGroup>
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="pdf-mini-btn"
                 title="缩小"
                 (click)="adjustZoom(-0.15)"
@@ -135,12 +157,22 @@ const STAGE_PAD_X = 24;
               </button>
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="pdf-zoom-val"
                 title="点击恢复适应宽度 (100%)"
                 (click)="resetZoom()"
               >{{ zoomPercent }}%</button>
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="pdf-mini-btn"
                 title="放大"
                 (click)="adjustZoom(0.15)"
@@ -150,10 +182,14 @@ const STAGE_PAD_X = 24;
                   <path d="M8 3.5v9M3.5 8h9"/>
                 </svg>
               </button>
-            </div>
+            </racoon-glass>
 
             <button
               type="button"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="xs"
               class="pdf-icon-btn"
               title="系统 QuickLook 预览"
               (click)="openQuickLook()"
@@ -167,6 +203,10 @@ const STAGE_PAD_X = 24;
 
             <button
               type="button"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="xs"
               class="pdf-icon-btn"
               title="使用外部默认应用打开"
               (click)="openExternal()"
@@ -179,6 +219,10 @@ const STAGE_PAD_X = 24;
 
             <button
               type="button"
+              racoonGlass
+              variant="button"
+              tone="subtle"
+              size="xs"
               class="pdf-icon-btn close"
               title="关闭阅读器 (Esc)"
               (click)="close.emit()"
@@ -225,14 +269,14 @@ const STAGE_PAD_X = 24;
           } @else if (errorMsg) {
             <div class="pdf-state is-error">
               <span>{{ errorMsg }}</span>
-              <button type="button" class="pdf-retry-btn" (click)="reloadCurrent()">重试</button>
+              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">重试</button>
             </div>
           } @else if (pageCount === 0) {
             <div class="pdf-state">
               <span>该 PDF 不包含可显示的页面</span>
             </div>
           } @else {
-            <div class="pdf-canvas-spacer" [style.height.px]="totalHeight" [style.min-width.px]="contentMinWidth">
+            <div #spacerRef class="pdf-canvas-spacer" [style.height.px]="totalHeight" [style.min-width.px]="contentMinWidth">
               @for (slot of visibleSlots; track slot.page) {
                 <div
                   class="pdf-page-slot"
@@ -266,29 +310,38 @@ const STAGE_PAD_X = 24;
         right: 0;
         bottom: 0;
         z-index: 9400;
-        background: #141821;
-        border-left: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: -18px 0 48px rgba(0, 0, 0, 0.56);
+        background: #181B22;
+        border-left: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: -20px 0 52px rgba(0, 0, 0, 0.56);
         display: flex;
         flex-direction: column;
+        contain: layout style;
         transform: translate3d(104%, 0, 0);
         opacity: 0;
         pointer-events: none;
         will-change: transform, opacity;
         transition:
-          transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 180ms ease;
+          transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+          opacity 210ms ease;
 
         &.is-open {
           transform: translate3d(0, 0, 0);
           opacity: 1;
           pointer-events: auto;
+          transition:
+            transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 180ms ease;
         }
 
         &.is-resizing {
           transition: none;
           user-select: none;
           -webkit-user-select: none;
+
+          .pdf-viewport {
+            pointer-events: none;
+            overflow: hidden;
+          }
         }
       }
 
@@ -296,27 +349,54 @@ const STAGE_PAD_X = 24;
         position: absolute;
         top: 0;
         bottom: 0;
-        left: -4px;
-        width: 9px;
+        left: -5px;
+        width: 11px;
         z-index: 8;
         cursor: col-resize;
+        touch-action: none;
+
+        &::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 4.5px;
+          width: 1.5px;
+          opacity: 0;
+          background: linear-gradient(
+            180deg,
+            transparent 0%,
+            rgba(226, 238, 255, 0.42) 30%,
+            rgba(255, 255, 255, 0.65) 50%,
+            rgba(226, 238, 255, 0.42) 70%,
+            transparent 100%
+          );
+          transition: opacity 0.16s ease;
+        }
 
         &::after {
           content: "";
           position: absolute;
           top: 50%;
-          left: 3px;
+          left: 3.5px;
           width: 3px;
           height: 36px;
           border-radius: 999px;
           transform: translateY(-50%);
-          background: rgba(148, 163, 184, 0.25);
-          transition: background-color 0.14s ease, height 0.14s ease;
+          background: rgba(186, 204, 232, 0.28);
+          transition: background-color 0.16s ease, height 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
         }
 
-        &:hover::after {
-          height: 54px;
-          background: rgba(248, 113, 113, 0.85);
+        &:hover::before,
+        &.is-active::before {
+          opacity: 1;
+        }
+
+        &:hover::after,
+        &.is-active::after {
+          height: 58px;
+          background: rgba(240, 246, 255, 0.88);
+          box-shadow: 0 0 12px rgba(186, 214, 255, 0.48);
         }
       }
 
@@ -325,8 +405,8 @@ const STAGE_PAD_X = 24;
         height: 48px;
         padding: 0 12px 0 14px;
         box-sizing: border-box;
-        background: rgba(22, 26, 36, 0.94);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: #1C2028;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.075);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -376,37 +456,23 @@ const STAGE_PAD_X = 24;
       .pdf-zoom-grp {
         display: inline-flex;
         align-items: center;
-        height: 28px;
-        padding: 0 3px;
-        border-radius: 7px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        height: 30px;
+        padding: 3px;
+        box-sizing: border-box;
         gap: 2px;
       }
 
       .pdf-mini-btn {
-        width: 22px;
-        height: 22px;
-        padding: 0;
-        border: none;
-        border-radius: 5px;
-        background: transparent;
+        width: 24px;
+        height: 24px;
+        min-height: 24px;
+        --rg-px: 0px;
         color: #CBD5E1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        outline: none;
-        transition: background-color 0.12s ease, color 0.12s ease;
 
         svg {
           width: 13px;
           height: 13px;
-        }
-
-        &:hover:not(:disabled) {
-          background: rgba(255, 255, 255, 0.1);
-          color: #FFF;
+          display: block;
         }
 
         &:disabled {
@@ -417,20 +483,22 @@ const STAGE_PAD_X = 24;
 
       .pdf-page-input {
         width: 32px;
-        height: 20px;
+        height: 22px;
         padding: 0 2px;
-        border: 1px solid transparent;
-        border-radius: 4px;
-        background: rgba(10, 12, 18, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.05);
         color: #F8FAFC;
         text-align: center;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
         font-variant-numeric: tabular-nums;
         outline: none;
+        transition: border-color 0.14s ease, background-color 0.14s ease;
 
         &:focus {
-          border-color: rgba(248, 113, 113, 0.6);
+          border-color: rgba(110, 174, 255, 0.55);
+          background: rgba(255, 255, 255, 0.08);
         }
       }
 
@@ -444,54 +512,30 @@ const STAGE_PAD_X = 24;
       }
 
       .pdf-zoom-val {
-        min-width: 38px;
-        height: 22px;
-        padding: 0 4px;
-        border: none;
-        border-radius: 5px;
-        background: transparent;
+        min-width: 42px;
+        height: 24px;
+        min-height: 24px;
+        --rg-px: 5px;
         color: #E2E8F0;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
         font-variant-numeric: tabular-nums;
-        cursor: pointer;
-
-        &:hover {
-          background: rgba(255, 255, 255, 0.09);
-          color: #FFF;
-        }
       }
 
       .pdf-icon-btn {
-        width: 28px;
-        height: 28px;
-        padding: 0;
-        border-radius: 7px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.05);
+        width: 30px;
+        height: 30px;
+        min-height: 30px;
+        --rg-px: 0px;
         color: #CBD5E1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        outline: none;
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 
         svg {
           width: 14px;
           height: 14px;
-        }
-
-        &:hover,
-        &.active {
-          background: rgba(255, 255, 255, 0.12);
-          border-color: rgba(255, 255, 255, 0.18);
-          color: #FFF;
+          display: block;
         }
 
         &.close:hover {
-          background: rgba(239, 68, 68, 0.2);
-          border-color: rgba(248, 113, 113, 0.42);
           color: #FCA5A5;
         }
       }
@@ -669,9 +713,13 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
   @Output() close = new EventEmitter<void>();
   @Output() pageChange = new EventEmitter<{nodeId: string; page: number; pageCount: number}>();
 
+  @ViewChild('drawerRef') drawerRef?: ElementRef<HTMLElement>;
   @ViewChild('viewportRef') viewportRef?: ElementRef<HTMLElement>;
+  @ViewChild('spacerRef') spacerRef?: ElementRef<HTMLElement>;
 
   public drawerWidth = DEFAULT_DRAWER_WIDTH;
+  public isOpen = false;
+  public renderedRequest: WhiteboardPdfOpenRequest | null = null;
   public isResizing = false;
   public loading = false;
   public errorMsg = '';
@@ -692,6 +740,7 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
   private loadSeq = 0;
   private scrollRaf = 0;
   private prefetchTimer: any = null;
+  private closeTeardownTimer: any = null;
   private unbindScroll?: () => void;
   private unbindResizeDrag?: () => void;
   private resizeObserver?: ResizeObserver;
@@ -715,9 +764,27 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     if (changes['request']) {
       const req = this.request;
       if (!req) {
-        this.teardownSession();
+        if (!this.isOpen && !this.renderedRequest) {
+          return;
+        }
+        // 先触发收拢滑出动画，保留内容完整直至动画结束后再释放 DOM
+        this.isOpen = false;
+        this.outlineOpen = false;
+        clearTimeout(this.closeTeardownTimer);
+        this.closeTeardownTimer = setTimeout(() => {
+          this.closeTeardownTimer = null;
+          if (!this.isOpen) {
+            this.renderedRequest = null;
+            this.teardownSession();
+            this.cdr.markForCheck();
+          }
+        }, 290);
         return;
       }
+      clearTimeout(this.closeTeardownTimer);
+      this.closeTeardownTimer = null;
+      this.renderedRequest = req;
+      this.isOpen = true;
       const nextKey = `${req.nodeId}::${req.assetId || ''}::${req.path || ''}`;
       if (nextKey !== this.currentSourceKey) {
         this.currentSourceKey = nextKey;
@@ -731,6 +798,8 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.closeTeardownTimer);
+    this.closeTeardownTimer = null;
     this.teardownSession();
     this.unbindResizeDrag?.();
     this.unbindResizeDrag = undefined;
@@ -857,6 +926,7 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
 
       if (typeof ResizeObserver !== 'undefined') {
         this.resizeObserver = new ResizeObserver(() => {
+          if (this.isResizing) return;
           this.recomputeLayout(true);
         });
         this.resizeObserver.observe(el);
@@ -875,7 +945,7 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     return 2360;
   }
 
-  private recomputeLayout(preservePage = false): void {
+  private recomputeLayout(preservePage = false, explicitScrollRatio?: number): void {
     const meta = this.meta;
     const el = this.viewportRef?.nativeElement;
     if (!meta || !meta.pages.length || !el) return;
@@ -909,7 +979,9 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     this.contentMinWidth = maxW + STAGE_PAD_X * 2;
     this.lastSlotKey = '';
 
-    if (preservePage && anchorPage > 1 && anchorPage <= tops.length) {
+    if (typeof explicitScrollRatio === 'number' && Number.isFinite(explicitScrollRatio)) {
+      el.scrollTop = Math.max(0, Math.round(this.totalHeight * explicitScrollRatio));
+    } else if (preservePage && anchorPage > 1 && anchorPage <= tops.length) {
       el.scrollTop = Math.max(0, tops[anchorPage - 1] - STAGE_PAD_TOP);
     }
     this.updateVisibleWindow();
@@ -1110,40 +1182,138 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     } catch {}
   }
 
+  resetDrawerWidth(): void {
+    const nextW = Math.min(Math.round(window.innerWidth * 0.48), DEFAULT_DRAWER_WIDTH);
+    if (nextW === this.drawerWidth) return;
+    this.drawerWidth = nextW;
+    try {
+      localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(nextW));
+    } catch {}
+    this.cdr.markForCheck();
+    requestAnimationFrame(() => this.recomputeLayout(true));
+  }
+
   onResizePointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    this.unbindResizeDrag?.();
+    this.unbindResizeDrag = undefined;
+
+    const handleEl = event.currentTarget as HTMLElement | null;
+    const drawerEl = this.drawerRef?.nativeElement;
+    const vpEl = this.viewportRef?.nativeElement;
+    const spacerEl = this.spacerRef?.nativeElement;
+    const pointerId = event.pointerId;
     const startX = event.clientX;
     const startW = this.drawerWidth;
     const maxW = Math.max(MIN_DRAWER_WIDTH + 80, Math.round(window.innerWidth * 0.78));
+    const startVpW = vpEl ? vpEl.clientWidth : startW;
+    const startScrollTop = vpEl ? vpEl.scrollTop : 0;
+    const scrollRatio = this.totalHeight > 0 ? startScrollTop / this.totalHeight : 0;
+
+    try {
+      handleEl?.setPointerCapture?.(pointerId);
+    } catch {}
+
+    // 拖拽期间彻底锁定内部虚拟画布的布局宽度，用纯 GPU scale 实现 60fps 实时等比预览，
+    // 0 次 ResizeObserver 重算、0 次 Angular CD、0 次 PDFium 重复渲染
+    if (spacerEl && startVpW > 0) {
+      spacerEl.style.width = `${startVpW}px`;
+      spacerEl.style.transformOrigin = '0 0';
+      spacerEl.style.willChange = 'transform';
+    }
+
     this.isResizing = true;
-    this.cdr.markForCheck();
+    drawerEl?.classList.add('is-resizing');
+    handleEl?.classList.add('is-active');
+    clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = null;
+
+    let currentW = startW;
+    let latestClientX = startX;
+    let rafId = 0;
+
+    const applyFrame = () => {
+      rafId = 0;
+      const nextW = Math.max(MIN_DRAWER_WIDTH, Math.min(maxW, Math.round(startW + (startX - latestClientX))));
+      if (nextW === currentW) return;
+      currentW = nextW;
+      if (drawerEl) {
+        drawerEl.style.width = `${nextW}px`;
+      }
+      if (spacerEl && startVpW > 0) {
+        const nextVpW = Math.max(240, startVpW + (nextW - startW));
+        const scale = Math.max(
+          0.45,
+          Math.min(2.2, (nextVpW - STAGE_PAD_X * 2) / Math.max(200, startVpW - STAGE_PAD_X * 2)),
+        );
+        const tx = (nextVpW - startVpW * scale) * 0.5;
+        const ty = startScrollTop * (1 - scale);
+        spacerEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+      }
+    };
 
     this.zone.runOutsideAngular(() => {
       const onMove = (ev: PointerEvent) => {
-        const nextW = Math.max(MIN_DRAWER_WIDTH, Math.min(maxW, Math.round(startW + (startX - ev.clientX))));
-        if (nextW !== this.drawerWidth) {
-          this.drawerWidth = nextW;
-          this.cdr.detectChanges();
+        if (ev.pointerId !== pointerId) return;
+        latestClientX = ev.clientX;
+        if (!rafId) {
+          rafId = requestAnimationFrame(applyFrame);
         }
       };
-      const onUp = () => {
+
+      const onUp = (ev?: PointerEvent) => {
+        if (ev && ev.pointerId !== pointerId) return;
         this.unbindResizeDrag?.();
         this.unbindResizeDrag = undefined;
         try {
-          localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(this.drawerWidth));
+          if (handleEl?.hasPointerCapture?.(pointerId)) {
+            handleEl.releasePointerCapture(pointerId);
+          }
         } catch {}
+
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+          applyFrame();
+        }
+
+        if (spacerEl) {
+          spacerEl.style.width = '';
+          spacerEl.style.transform = '';
+          spacerEl.style.transformOrigin = '';
+          spacerEl.style.willChange = '';
+        }
+        drawerEl?.classList.remove('is-resizing');
+        handleEl?.classList.remove('is-active');
+
+        const widthChanged = currentW !== startW;
+        this.drawerWidth = currentW;
+        try {
+          localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(currentW));
+        } catch {}
+
         this.zone.run(() => {
           this.isResizing = false;
-          this.recomputeLayout(true);
-          this.cdr.markForCheck();
+          if (widthChanged) {
+            this.recomputeLayout(true, scrollRatio);
+          }
+          this.cdr.detectChanges();
         });
       };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp, {once: true});
+
+      window.addEventListener('pointermove', onMove, {passive: true});
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
       this.unbindResizeDrag = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
       };
     });
   }

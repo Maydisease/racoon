@@ -27,7 +27,7 @@
           <vault-icon name="restore" [size]="13"/>
           恢复
         </button>
-        <button class="btn danger" [popConfirm]="'永久删除后无法恢复，确定继续？'" (confirmHandle)="vault.deleteForever(item.id)">
+        <button class="btn danger" [popConfirm]="'永久删除后无法恢复，确定继续？'" popConfirmOk="永久删除" (confirmHandle)="vault.deleteForever(item.id)">
           永久删除
         </button>
       }

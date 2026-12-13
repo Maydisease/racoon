@@ -11,8 +11,8 @@ use tauri::{AppHandle, Manager};
 
 use super::{
     load_stored_config, save_stored_config, CloudSyncPublicStatus,
-    BUNDLED_CLOUD_VERSION, D1_DATABASE_NAME, EVENT_DEPLOY_PROGRESS, R2_BUCKET_NAME,
-    WORKER_SCRIPT_NAME,
+    BUNDLED_CLOUD_VERSION, D1_DATABASE_NAME, EVENT_DEPLOY_PROGRESS, NEWS_D1_DATABASE_NAME,
+    R2_BUCKET_NAME, WORKER_SCRIPT_NAME,
 };
 use crate::services::vault::crypto;
 use crate::utils::date::create_timestamp;
@@ -160,6 +160,7 @@ pub struct CloudHealthReport {
     pub endpoint_url: String,
     pub version: Option<String>,
     pub has_r2: bool,
+    pub news_enabled: bool,
     pub initialized: bool,
     pub latest_rev: u64,
     pub message: String,
@@ -1256,13 +1257,63 @@ pub async fn deploy_one_click(
             .map(str::to_string);
     }
     let d1_id = d1_id.ok_or_else(|| "未能获取 D1 数据库 UUID".to_string())?;
+
+    // Also provision/reuse isolated D1 database for AI News Briefing (`racoon-news` -> `NEWS_DB`).
+    // Completely separate from `racoon-sync`; failures here degrade gracefully without blocking core sync.
+    let mut news_d1_id: Option<String> = None;
+    if let Ok(list_news_d1) = cf_json_request(
+        &client,
+        &token,
+        Method::GET,
+        &format!("/accounts/{aid}/d1/database?name={NEWS_D1_DATABASE_NAME}"),
+        None,
+    )
+    .await
+    {
+        if list_news_d1.success {
+            news_d1_id = list_news_d1
+                .result
+                .as_array()
+                .and_then(|arr| {
+                    arr.iter()
+                        .find(|d| d.get("name").and_then(Value::as_str) == Some(NEWS_D1_DATABASE_NAME))
+                        .and_then(|d| d.get("uuid").and_then(Value::as_str))
+                        .map(str::to_string)
+                });
+        }
+    }
+    if news_d1_id.is_none() {
+        if let Ok(created_news) = cf_json_request(
+            &client,
+            &token,
+            Method::POST,
+            &format!("/accounts/{aid}/d1/database"),
+            Some(json!({ "name": NEWS_D1_DATABASE_NAME })),
+        )
+        .await
+        {
+            if created_news.success {
+                news_d1_id = created_news
+                    .result
+                    .get("uuid")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            }
+        }
+    }
+
+    let d1_step_detail = if news_d1_id.is_some() {
+        format!("D1 同步库「{D1_DATABASE_NAME}」与独立新闻库「{NEWS_D1_DATABASE_NAME}」均已就绪")
+    } else {
+        format!("D1 数据库「{D1_DATABASE_NAME}」已就绪")
+    };
     emit_step(
         app,
         1,
         "d1_create",
         "准备 D1 加密同步库",
         "done",
-        format!("D1 数据库「{D1_DATABASE_NAME}」已就绪"),
+        d1_step_detail,
     );
 
     // ========== Step 2: Initialize idempotent D1 schema ==========
@@ -1380,6 +1431,9 @@ pub async fn deploy_one_click(
         }),
         json!({ "type": "secret_text", "name": "BOOTSTRAP_TOKEN", "text": bootstrap_token }),
     ];
+    if let Some(ref nid) = news_d1_id {
+        bindings.push(json!({ "type": "d1", "name": "NEWS_DB", "id": nid }));
+    }
     if req.use_r2 {
         bindings.push(json!({
             "type": "r2_bucket",
@@ -1633,6 +1687,7 @@ pub async fn deploy_one_click(
     stored.worker_name = WORKER_SCRIPT_NAME.to_string();
     stored.d1_database_id = d1_id.clone();
     stored.d1_database_name = D1_DATABASE_NAME.to_string();
+    stored.news_d1_database_id = news_d1_id.unwrap_or_default();
     stored.r2_enabled = req.use_r2;
     stored.r2_bucket_name = if req.use_r2 {
         R2_BUCKET_NAME.to_string()
@@ -1753,6 +1808,7 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
             endpoint_url: base.to_string(),
             version: None,
             has_r2: false,
+            news_enabled: false,
             initialized: false,
             latest_rev: 0,
             message,
@@ -1763,6 +1819,7 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
         endpoint_url: base.to_string(),
         version: val.get("version").and_then(Value::as_str).map(str::to_string),
         has_r2: val.get("has_r2").and_then(Value::as_bool).unwrap_or(false),
+        news_enabled: val.get("news_enabled").and_then(Value::as_bool).unwrap_or(false),
         initialized: val.get("initialized").and_then(Value::as_bool).unwrap_or(false),
         latest_rev: val.get("latest_rev").and_then(Value::as_u64).unwrap_or(0),
         message: "云端节点连接正常".to_string(),

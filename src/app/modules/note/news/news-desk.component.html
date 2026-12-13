@@ -1,0 +1,536 @@
+<div class="news-desk-shell">
+  <!-- ============ 固定极简顶部液态玻璃控制条（列表与详情统一保持不变） ============ -->
+  <div class="desk-topbar">
+    <div class="topbar-left">
+      <span class="sync-note" *ngIf="lastSyncSummary">{{ lastSyncSummary }}</span>
+    </div>
+
+    <div class="topbar-right" cardSpotlightGroup>
+      <button
+        *ngIf="connection && connection.unresolved_reports_count > 0"
+        type="button"
+        racoonGlass
+        variant="button"
+        tone="subtle"
+        size="xs"
+        class="btn-warn-pill"
+        (click)="openSettings()"
+      >
+        <span class="warn-dot"></span>
+        <span>{{ connection.unresolved_reports_count }} 条 AI 汇报</span>
+      </button>
+
+      <button
+        type="button"
+        racoonGlass
+        variant="button"
+        tone="default"
+        size="xs"
+        [disabled]="syncing"
+        (click)="syncNow()"
+      >
+        <svg class="spin-ico" [class.is-spinning]="syncing" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.45M13.2 3.2v2.4h-2.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>{{ syncing ? '拉取中…' : '刷新' }}</span>
+      </button>
+
+      <button type="button" racoonGlass variant="button" tone="default" size="xs" (click)="openSettings()">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.35" />
+          <path d="M8 2.2v1.5M8 12.3v1.5M2.2 8h1.5M12.3 8h1.5M3.9 3.9l1.05 1.05M11.05 11.05l1.05 1.05M12.1 3.9l-1.05 1.05M4.95 11.05 3.9 12.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <span>订阅与兴趣</span>
+      </button>
+
+      <button
+        type="button"
+        racoonGlass
+        variant="orb"
+        [interactive]="true"
+        class="sc-orb-btn"
+        (click)="showShortcutsModal = true"
+        title="查看笔记快捷键"
+      >
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2" y="3.8" width="12" height="8.4" rx="1.6" stroke="currentColor" stroke-width="1.3" />
+          <path d="M4.5 6.8h1M7.5 6.8h1M10.5 6.8h1M5 9.6h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="desk-alert" *ngIf="lastError">
+    <span>{{ lastError }}</span>
+    <button type="button" racoonGlass variant="button" tone="primary" size="xs" (click)="openSettings()">前往配置</button>
+  </div>
+
+  <!-- ============ 深色桌布上的唯一报纸舞台（所有消融切换严格限定在报纸内部） ============ -->
+  <div class="paper-stage" #paperStageRef>
+    <div class="paper-viewport-frame" #paperFrameRef [class.is-detail-narrow]="isDetailNarrow">
+      <!-- 层 1：瀑布流报面（常驻保留滚动位置） -->
+      <div
+        #listLayerRef
+        class="paper-layer is-list"
+        [class.is-top]="isListResting || transitionPhase === 'to-list'"
+        [class.is-under]="transitionPhase === 'to-detail'"
+        [class.is-hidden]="isDetailResting"
+        [class.is-animating]="transitionPhase !== 'idle'"
+      >
+        <ng-container *ngIf="items.length > 0; else emptyPaperTpl">
+          <racoon-times-waterfall
+            [ctx]="templateContext"
+            [trackPreference]="0"
+            [fullMode]="false"
+            (openArticle)="openArticle($event)"
+            (saveToNote)="saveToNote($event.item, $event.event, false)"
+            (toggleDislike)="toggleDislikeMenu($event.item, $event.event)"
+            (submitDislike)="submitDislike($event.item, $event.reason, $event.event)"
+          ></racoon-times-waterfall>
+        </ng-container>
+
+        <!-- 创刊引导空状态 -->
+        <ng-template #emptyPaperTpl>
+          <div class="empty-paper-inner">
+            <div class="ep-kicker">浣熊日报 · 创刊号待印</div>
+            <h2 class="ep-title">把外部 AI 定时任务接入你的专属日报编辑部</h2>
+            <p class="ep-desc">
+              在「订阅与兴趣」里配置关注标签与屏蔽词，生成一次性阅后即焚接入链接发给 Codex、Muse 或 Antigravity；
+              AI 会自动感知兴趣变化、避开近 7 天重复新闻，并将精选图文报道排进本报版面。
+            </p>
+            <div class="ep-actions">
+              <button type="button" class="ep-btn is-primary" (click)="openSettings()">前往配置兴趣与 AI 推送源</button>
+              <button *ngIf="connection?.configured" type="button" class="ep-btn" [disabled]="syncing" (click)="syncNow()">
+                {{ syncing ? '正在拉取…' : '立即拉取一次' }}
+              </button>
+            </div>
+          </div>
+        </ng-template>
+      </div>
+
+      <!-- 层 2：报道全文详情（统一整页滚动容器，报头 position: sticky 顶部吸附，滚动条贯穿整张纸） -->
+      <div
+        #detailLayerRef
+        *ngIf="renderedArticle as article"
+        class="paper-layer is-detail"
+        [class.is-top]="isDetailResting || transitionPhase === 'to-detail'"
+        [class.is-under]="transitionPhase === 'to-list'"
+        [class.is-animating]="transitionPhase !== 'idle'"
+      >
+        <div class="nr-detail-column">
+          <!-- 左侧居中窄长悬挂件（固定于正文视区左侧垂直正中，不随滚动偏移） -->
+          <aside class="nr-margin-rail" aria-label="报面导航与翻页">
+          <button
+            type="button"
+            class="nr-seal-back"
+            title="返回报面 (Esc)"
+            aria-label="返回报面"
+            (click)="closeArticle($event)"
+          >
+            <svg class="seal-svg" viewBox="0 0 38 82" fill="none" aria-hidden="true">
+              <defs>
+                <filter id="nrSealCarve" x="-14%" y="-8%" width="128%" height="116%" color-interpolation-filters="sRGB">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.14 0.11" numOctaves="3" seed="11" result="noise" />
+                  <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.1" xChannelSelector="R" yChannelSelector="G" result="roughened" />
+                  <feTurbulence type="fractalNoise" baseFrequency="0.30 0.24" numOctaves="2" seed="27" result="grain" />
+                  <feColorMatrix in="grain" type="matrix"
+                    values="0 0 0 0 0
+                            0 0 0 0 0
+                            0 0 0 0 0
+                            0 0 0 1.45 -0.22" result="inkMask" />
+                  <feComposite in="roughened" in2="inkMask" operator="in" result="textured" />
+                  <feMerge>
+                    <feMergeNode in="roughened" />
+                    <feMergeNode in="textured" />
+                  </feMerge>
+                </filter>
+                <filter id="nrSealGlyph" x="-8%" y="-8%" width="116%" height="116%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.17" numOctaves="2" seed="5" result="gn" />
+                  <feDisplacementMap in="SourceGraphic" in2="gn" scale="0.72" xChannelSelector="R" yChannelSelector="G" />
+                </filter>
+                <linearGradient id="nrSealBase" x1="0.15" y1="0" x2="0.85" y2="1">
+                  <stop offset="0%" stop-color="#A73B30" />
+                  <stop offset="48%" stop-color="#9A3126" />
+                  <stop offset="100%" stop-color="#8A271E" />
+                </linearGradient>
+                <radialGradient id="nrSealMottle1" cx="0.75" cy="0.25" r="0.48">
+                  <stop offset="0%" stop-color="#6A1913" stop-opacity="0.46" />
+                  <stop offset="100%" stop-color="#6A1913" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="nrSealMottle2" cx="0.24" cy="0.72" r="0.52">
+                  <stop offset="0%" stop-color="#C55947" stop-opacity="0.38" />
+                  <stop offset="100%" stop-color="#C55947" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="nrSealMottle3" cx="0.62" cy="0.68" r="0.34">
+                  <stop offset="0%" stop-color="#701B14" stop-opacity="0.36" />
+                  <stop offset="100%" stop-color="#701B14" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+
+              <g filter="url(#nrSealCarve)">
+                <!-- 窄长外圈残边朱红石刻框 -->
+                <path
+                  d="M10.0 2.8 C15.8 2.3, 23.2 2.6, 30.2 2.6 C33.8 2.6, 35.1 4.6, 34.9 8.6 C34.8 16.5, 35.2 24.0, 35.0 31.8"
+                  stroke="#9B3227"
+                  stroke-width="2.05"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M35.0 37.8 C35.3 49.5, 34.7 62.5, 34.9 73.2 C34.9 77.2, 32.9 79.1, 29.0 79.0 L24.6 78.8"
+                  stroke="#952C23"
+                  stroke-width="1.95"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M19.4 79.1 C14.4 79.3, 9.6 79.0, 6.8 78.9 C3.8 78.7, 2.8 76.6, 3.0 72.2 C3.1 62.0, 2.7 52.0, 3.1 43.0"
+                  stroke="#9A3026"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M3.1 36.2 C2.9 30.0, 3.2 24.4, 3.0 18.8 M3.3 13.0 C3.4 10.6, 3.6 9.0, 3.9 7.6"
+                  stroke="#A0362B"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  opacity="0.88"
+                />
+
+                <!-- 窄长内块手刻不规则实心朱底 -->
+                <path
+                  d="M7.4 9.8 C7.3 7.6, 8.6 6.8, 10.6 7.0 C15.8 7.4, 22.6 6.7, 28.0 7.0 C30.0 7.1, 31.1 8.4, 30.9 10.6 C30.7 22.8, 31.3 37.6, 30.9 50.6 C30.6 58.2, 31.1 66.2, 30.9 71.8 C30.8 74.0, 29.6 75.1, 27.6 74.9 C21.8 74.4, 15.6 75.2, 9.8 74.9 C7.9 74.8, 7.1 73.6, 7.2 71.4 C7.5 59.0, 7.0 43.4, 7.3 30.4 C7.5 23.2, 7.1 15.6, 7.4 9.8 Z"
+                  fill="url(#nrSealBase)"
+                />
+                <path
+                  d="M7.4 9.8 C7.3 7.6, 8.6 6.8, 10.6 7.0 C15.8 7.4, 22.6 6.7, 28.0 7.0 C30.0 7.1, 31.1 8.4, 30.9 10.6 C30.7 22.8, 31.3 37.6, 30.9 50.6 C30.6 58.2, 31.1 66.2, 30.9 71.8 C30.8 74.0, 29.6 75.1, 27.6 74.9 C21.8 74.4, 15.6 75.2, 9.8 74.9 C7.9 74.8, 7.1 73.6, 7.2 71.4 C7.5 59.0, 7.0 43.4, 7.3 30.4 C7.5 23.2, 7.1 15.6, 7.4 9.8 Z"
+                  fill="url(#nrSealMottle1)"
+                />
+                <path
+                  d="M7.4 9.8 C7.3 7.6, 8.6 6.8, 10.6 7.0 C15.8 7.4, 22.6 6.7, 28.0 7.0 C30.0 7.1, 31.1 8.4, 30.9 10.6 C30.7 22.8, 31.3 37.6, 30.9 50.6 C30.6 58.2, 31.1 66.2, 30.9 71.8 C30.8 74.0, 29.6 75.1, 27.6 74.9 C21.8 74.4, 15.6 75.2, 9.8 74.9 C7.9 74.8, 7.1 73.6, 7.2 71.4 C7.5 59.0, 7.0 43.4, 7.3 30.4 C7.5 23.2, 7.1 15.6, 7.4 9.8 Z"
+                  fill="url(#nrSealMottle2)"
+                />
+                <path
+                  d="M7.4 9.8 C7.3 7.6, 8.6 6.8, 10.6 7.0 C15.8 7.4, 22.6 6.7, 28.0 7.0 C30.0 7.1, 31.1 8.4, 30.9 10.6 C30.7 22.8, 31.3 37.6, 30.9 50.6 C30.6 58.2, 31.1 66.2, 30.9 71.8 C30.8 74.0, 29.6 75.1, 27.6 74.9 C21.8 74.4, 15.6 75.2, 9.8 74.9 C7.9 74.8, 7.1 73.6, 7.2 71.4 C7.5 59.0, 7.0 43.4, 7.3 30.4 C7.5 23.2, 7.1 15.6, 7.4 9.8 Z"
+                  fill="url(#nrSealMottle3)"
+                />
+              </g>
+
+              <g filter="url(#nrSealGlyph)">
+                <text class="seal-char" x="19.1" y="34.2" text-anchor="middle">返</text>
+                <text class="seal-char" x="19.1" y="65.6" text-anchor="middle">回</text>
+              </g>
+            </svg>
+          </button>
+
+          <!-- 窄长灰色书签小吊坠 + 窄长椭圆青白古玉佩 + 轻盈流苏 -->
+          <div class="nr-pendant-wrap">
+            <svg class="pendant-cord-svg" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+              <path d="M13 0 L13 19.5" stroke="#9B968B" stroke-width="1.0" stroke-linecap="round" />
+              <circle cx="13" cy="9.2" r="1.65" fill="#8E897E" />
+            </svg>
+
+            <nav class="nr-pendant-body" aria-label="篇目翻页">
+              <span class="pendant-eyelet" aria-hidden="true"></span>
+
+              <button
+                type="button"
+                class="pendant-btn"
+                [disabled]="activeIndex <= 0"
+                (click)="stepArticle(-1)"
+                title="上一篇"
+                aria-label="上一篇"
+              >
+                <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M3.2 7.2 6 4.4l2.8 2.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+
+              <div class="pendant-folio" [title]="'第 ' + (activeIndex + 1) + ' 篇 / 共 ' + items.length + ' 篇'">
+                <span class="folio-cur">{{ formatFolioNum(activeIndex + 1) }}</span>
+                <span class="folio-rule" aria-hidden="true"></span>
+                <span class="folio-total">{{ formatFolioNum(items.length) }}</span>
+              </div>
+
+              <button
+                type="button"
+                class="pendant-btn"
+                [disabled]="activeIndex < 0 || activeIndex >= items.length - 1"
+                (click)="stepArticle(1)"
+                title="下一篇"
+                aria-label="下一篇"
+              >
+                <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M3.2 4.8 6 7.6l2.8-2.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </nav>
+
+            <!-- 窄长椭圆青白古玉佩 + 三缕纤细渐隐流苏 -->
+            <svg class="pendant-jade-svg" viewBox="0 0 28 72" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="jadeBody" x1="0.18" y1="0.06" x2="0.86" y2="0.94">
+                  <stop offset="0%" stop-color="#E4E9E0" />
+                  <stop offset="46%" stop-color="#CBD4C7" />
+                  <stop offset="100%" stop-color="#B0BCB0" />
+                </linearGradient>
+                <radialGradient id="jadeSheen" cx="0.34" cy="0.26" r="0.54">
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.64" />
+                  <stop offset="55%" stop-color="#F2F5EE" stop-opacity="0.16" />
+                  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="jadeRim" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#F7FAF4" stop-opacity="0.84" />
+                  <stop offset="50%" stop-color="#9BA79A" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#7B877A" stop-opacity="0.58" />
+                </linearGradient>
+                <linearGradient id="tasselFade" gradientUnits="userSpaceOnUse" x1="0" y1="46" x2="0" y2="71">
+                  <stop offset="0%" stop-color="#8A8579" stop-opacity="0.66" />
+                  <stop offset="70%" stop-color="#8A8579" stop-opacity="0.26" />
+                  <stop offset="100%" stop-color="#8A8579" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+
+              <!-- 上联细丝绳与小结珠 -->
+              <path d="M14 0 L14 10.5" stroke="#969186" stroke-width="0.95" />
+              <circle cx="14" cy="5.6" r="1.5" fill="#8C877C" />
+
+              <!-- 窄长椭圆镂空玉佩（宽 18px × 高 28px，温润玉泽 + 阴刻细弦纹） -->
+              <g>
+                <ellipse cx="14" cy="25.8" rx="8.8" ry="13.8" fill="#151611" opacity="0.07" />
+                <path
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  d="M14 11 A9 14 0 1 0 14 39 A9 14 0 1 0 14 11 Z M14 20.4 A3.1 4.6 0 1 1 14 29.6 A3.1 4.6 0 1 1 14 20.4 Z"
+                  fill="url(#jadeBody)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  d="M14 11 A9 14 0 1 0 14 39 A9 14 0 1 0 14 11 Z M14 20.4 A3.1 4.6 0 1 1 14 29.6 A3.1 4.6 0 1 1 14 20.4 Z"
+                  fill="url(#jadeSheen)"
+                />
+                <ellipse cx="14" cy="25" rx="8.7" ry="13.7" stroke="url(#jadeRim)" stroke-width="0.85" />
+                <ellipse cx="14" cy="25" rx="6.0" ry="9.5" stroke="#7E8B7E" stroke-width="0.55" stroke-dasharray="14 3" opacity="0.45" />
+                <ellipse cx="14" cy="25" rx="3.1" ry="4.6" stroke="#859285" stroke-width="0.68" opacity="0.60" />
+                <path d="M13 11.4 C13.6 12.6, 14.4 12.6, 15 11.4" stroke="#8C877C" stroke-width="0.95" stroke-linecap="round" />
+              </g>
+
+              <!-- 玉底小结珠 + 三缕纤细流苏 -->
+              <path d="M14 39 L14 44" stroke="#8E897E" stroke-width="0.95" />
+              <circle cx="14" cy="44.8" r="1.55" fill="#8A8579" />
+              <path d="M14 46.4 L14 70.5" stroke="url(#tasselFade)" stroke-width="1.0" stroke-linecap="round" />
+              <path d="M13.3 46.3 C11.8 52.5, 11.2 59, 11.1 65.5" stroke="url(#tasselFade)" stroke-width="0.88" stroke-linecap="round" />
+              <path d="M14.7 46.3 C16.2 52.5, 16.8 59, 16.9 65.5" stroke="url(#tasselFade)" stroke-width="0.88" stroke-linecap="round" />
+            </svg>
+          </div>
+          </aside>
+
+          <!-- 整张报纸统一滚动视区（滚动条从顶部直通底部，穿过 sticky 报头） -->
+          <div #detailScrollRef class="nr-detail-scroll">
+            <div class="nr-masthead-sticky">
+              <header class="nr-masthead">
+                <div class="nr-brand" title="点击返回报面" (click)="closeArticle($event)">
+                  <div class="nr-brand-title">浣熊日报</div>
+                  <span class="nr-brand-seal" aria-hidden="true">
+                    <svg class="nr-brand-seal-svg" viewBox="0 0 48 86" fill="none">
+                      <defs>
+                        <filter id="nrMastSealCarve" x="-12%" y="-8%" width="124%" height="116%" color-interpolation-filters="sRGB">
+                          <feTurbulence type="fractalNoise" baseFrequency="0.13 0.11" numOctaves="3" seed="19" result="noise" />
+                          <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.3" xChannelSelector="R" yChannelSelector="G" result="roughened" />
+                          <feTurbulence type="fractalNoise" baseFrequency="0.28 0.24" numOctaves="2" seed="31" result="grain" />
+                          <feColorMatrix in="grain" type="matrix"
+                            values="0 0 0 0 0
+                                    0 0 0 0 0
+                                    0 0 0 0 0
+                                    0 0 0 1.45 -0.22" result="inkMask" />
+                          <feComposite in="roughened" in2="inkMask" operator="in" result="textured" />
+                          <feMerge>
+                            <feMergeNode in="roughened" />
+                            <feMergeNode in="textured" />
+                          </feMerge>
+                        </filter>
+                        <filter id="nrMastSealGlyph" x="-8%" y="-8%" width="116%" height="116%">
+                          <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="2" seed="9" result="gn" />
+                          <feDisplacementMap in="SourceGraphic" in2="gn" scale="0.85" xChannelSelector="R" yChannelSelector="G" />
+                        </filter>
+                        <linearGradient id="nrMastSealBase" x1="0.15" y1="0" x2="0.85" y2="1">
+                          <stop offset="0%" stop-color="#A73B30" />
+                          <stop offset="48%" stop-color="#9A3126" />
+                          <stop offset="100%" stop-color="#8A271E" />
+                        </linearGradient>
+                        <radialGradient id="nrMastSealPool1" cx="0.75" cy="0.25" r="0.48">
+                          <stop offset="0%" stop-color="#6A1913" stop-opacity="0.46" />
+                          <stop offset="100%" stop-color="#6A1913" stop-opacity="0" />
+                        </radialGradient>
+                        <radialGradient id="nrMastSealPool2" cx="0.24" cy="0.72" r="0.52">
+                          <stop offset="0%" stop-color="#C55947" stop-opacity="0.38" />
+                          <stop offset="100%" stop-color="#C55947" stop-opacity="0" />
+                        </radialGradient>
+                      </defs>
+                      <g filter="url(#nrMastSealCarve)">
+                        <path
+                          d="M12.2 3.1 C19.4 2.5, 29.5 2.9, 38.6 2.8 C42.8 2.8, 44.5 5.1, 44.3 9.4 C44.1 17.5, 44.6 25.0, 44.4 33.0"
+                          stroke="#9B3227"
+                          stroke-width="2.35"
+                          stroke-linecap="round"
+                        />
+                        <path
+                          d="M44.3 39.2 C44.7 51.0, 44.0 64.5, 44.2 76.2 C44.2 80.5, 41.8 82.8, 37.0 82.6 L32.2 82.4"
+                          stroke="#952C23"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                        />
+                        <path
+                          d="M25.4 82.7 C18.5 83.0, 12.0 82.6, 8.0 82.5 C4.2 82.3, 3.0 80.0, 3.2 75.2 C3.4 64.5, 2.9 54.0, 3.3 44.8"
+                          stroke="#9A3026"
+                          stroke-width="2.45"
+                          stroke-linecap="round"
+                        />
+                        <path
+                          d="M3.4 37.8 C3.1 31.2, 3.5 25.4, 3.3 19.6 M3.7 13.8 C3.8 11.4, 4.0 9.6, 4.3 8.2"
+                          stroke="#A0362B"
+                          stroke-width="2.0"
+                          stroke-linecap="round"
+                          opacity="0.88"
+                        />
+                        <path
+                          d="M8.6 10.6 C8.5 8.1, 10.1 7.2, 12.6 7.4 C19.5 7.8, 28.4 7.0, 35.8 7.3 C38.3 7.4, 39.6 8.8, 39.4 11.2 C39.1 24.0, 39.8 39.2, 39.3 52.5 C39.0 60.4, 39.6 68.8, 39.4 74.8 C39.3 77.2, 37.9 78.4, 35.4 78.2 C27.8 77.7, 19.2 78.6, 11.6 78.3 C9.3 78.2, 8.2 76.9, 8.4 74.4 C8.7 61.5, 8.1 45.2, 8.5 31.8 C8.7 24.4, 8.2 16.6, 8.6 10.6 Z"
+                          fill="url(#nrMastSealBase)"
+                        />
+                        <path
+                          d="M8.6 10.6 C8.5 8.1, 10.1 7.2, 12.6 7.4 C19.5 7.8, 28.4 7.0, 35.8 7.3 C38.3 7.4, 39.6 8.8, 39.4 11.2 C39.1 24.0, 39.8 39.2, 39.3 52.5 C39.0 60.4, 39.6 68.8, 39.4 74.8 C39.3 77.2, 37.9 78.4, 35.4 78.2 C27.8 77.7, 19.2 78.6, 11.6 78.3 C9.3 78.2, 8.2 76.9, 8.4 74.4 C8.7 61.5, 8.1 45.2, 8.5 31.8 C8.7 24.4, 8.2 16.6, 8.6 10.6 Z"
+                          fill="url(#nrMastSealPool1)"
+                        />
+                        <path
+                          d="M8.6 10.6 C8.5 8.1, 10.1 7.2, 12.6 7.4 C19.5 7.8, 28.4 7.0, 35.8 7.3 C38.3 7.4, 39.6 8.8, 39.4 11.2 C39.1 24.0, 39.8 39.2, 39.3 52.5 C39.0 60.4, 39.6 68.8, 39.4 74.8 C39.3 77.2, 37.9 78.4, 35.4 78.2 C27.8 77.7, 19.2 78.6, 11.6 78.3 C9.3 78.2, 8.2 76.9, 8.4 74.4 C8.7 61.5, 8.1 45.2, 8.5 31.8 C8.7 24.4, 8.2 16.6, 8.6 10.6 Z"
+                          fill="url(#nrMastSealPool2)"
+                        />
+                      </g>
+                      <g filter="url(#nrMastSealGlyph)">
+                        <text class="nr-brand-seal-char" x="23.8" y="35.5" text-anchor="middle">浣</text>
+                        <text class="nr-brand-seal-char" x="23.8" y="68.5" text-anchor="middle">熊</text>
+                      </g>
+                    </svg>
+                  </span>
+                </div>
+
+                <div class="nr-masthead-right">
+                  <h1 class="nr-masthead-headline" [title]="article.title">{{ article.title }}</h1>
+                  <div class="nr-masthead-issue">
+                    <span *ngIf="article.tags && article.tags.length > 0" class="demo">{{ article.tags.slice(0, 2).join(' · ') }}</span>
+                    <span>{{ formatFullTime(article.published_at || article.created_at) }}</span>
+                    <span>第 {{ formatFolioNum(activeIndex + 1) }} / {{ formatFolioNum(items.length) }} 篇</span>
+                  </div>
+                </div>
+              </header>
+            </div>
+
+            <div class="nr-sheet-pad" #detailSheetPadRef>
+              <article class="nr-sheet-inner">
+              <p class="nr-deck" *ngIf="article.desc">{{ article.desc }}</p>
+
+              <div class="nr-byline">
+                <div class="nr-byline-meta">
+                  <span *ngIf="article.source">来源：{{ article.source }}</span>
+                  <span class="nr-sep" *ngIf="article.source">·</span>
+                  <span>采编：{{ article.agent_name || 'AI 编辑部' }}</span>
+                  <ng-container *ngIf="article.url">
+                    <span class="nr-sep">·</span>
+                    <button type="button" class="nr-link" (click)="openSourceUrl(article.url)">查看原文出处 ↗</button>
+                  </ng-container>
+                </div>
+
+                <div class="nr-byline-actions">
+                  <button
+                    type="button"
+                    class="nr-ink-action"
+                    [disabled]="savingNoteId === article.id"
+                    (click)="saveToNote(article, $event, true)"
+                  >
+                    {{ article.is_saved_note ? '已存笔记' : (savingNoteId === article.id ? '转存中…' : '存为笔记') }}
+                  </button>
+                  <span class="nr-sep">·</span>
+                  <div class="dislike-anchor">
+                    <button
+                      type="button"
+                      class="nr-ink-action"
+                      (click)="toggleDislikeMenu(article, $event)"
+                    >
+                      不感兴趣
+                    </button>
+                    <div class="dislike-pop is-paper" *ngIf="dislikeMenuId === article.id" (click)="$event.stopPropagation()">
+                      <div class="dislike-pop-head">告诉 AI 为什么不想看</div>
+                      <button
+                        type="button"
+                        class="dislike-opt"
+                        *ngFor="let r of dislikeReasons"
+                        (click)="submitDislike(article, r.value, $event)"
+                      >
+                        {{ r.label }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <figure class="nr-cover" *ngIf="getCoverUrl(article) as coverSrc">
+                <img [src]="coverSrc" [alt]="article.title" decoding="async" />
+                <figcaption>
+                  {{ article.cover_ai ? '本报 AI 编辑插画' : (article.source ? '资料图 · ' + article.source : '本报配图') }}
+                </figcaption>
+              </figure>
+
+              <div
+                class="nr-body"
+                [innerHTML]="activeArticleHtml"
+                (click)="onArticleBodyClick($event)"
+              ></div>
+              </article>
+            </div>
+          </div>
+
+          <!-- 右侧贴边报纸朱砂印泥书签滚动条（呼应左侧朱红印章与丝线吊坠，贯穿整张纸面） -->
+          <div
+            #detailScrollRailRef
+            class="nr-scroll-rail"
+            aria-hidden="true"
+            (pointerdown)="onDetailScrollTrackPointerDown($event)"
+          >
+            <div class="nr-scroll-track"></div>
+            <div
+              #detailScrollThumbRef
+              class="nr-scroll-thumb"
+              (pointerdown)="onDetailScrollThumbPointerDown($event)"
+            >
+              <span class="nr-scroll-thumb-core"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 层 3：纸面内部有机消融着色器（仅覆盖报纸区，绝不溢出到深色桌布） -->
+      <racoon-paper-burn-transition #burnRef></racoon-paper-burn-transition>
+    </div>
+  </div>
+
+  <!-- 原快捷键清单弹窗 -->
+  <div class="sc-backdrop" *ngIf="showShortcutsModal" (click)="showShortcutsModal = false">
+    <div racoonGlass variant="card" [frosted]="true" radius="16px" class="sc-modal" (click)="$event.stopPropagation()">
+      <div class="sc-head">
+        <div>
+          <div class="sc-title">笔记快捷键参考</div>
+          <div class="sc-sub">按 Esc 关闭</div>
+        </div>
+        <button type="button" racoonGlass variant="button" tone="ghost" size="xs" (click)="showShortcutsModal = false">✕</button>
+      </div>
+      <div class="sc-grid">
+        <div class="sc-item" *ngFor="let item of shortcutService.list">
+          <div class="sc-key" *ngIf="item.key">{{ item.key }}</div>
+          <div class="sc-id">{{ item.id }}</div>
+          <div class="sc-desc">{{ item.desc_han || item.desc }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="desk-toast" *ngIf="toastText">{{ toastText }}</div>
+</div>

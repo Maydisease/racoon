@@ -1,4 +1,5 @@
 @use '../../share/directives/card-spotlight' as spotlight;
+@use '../../share/styles/liquid-glass' as lg;
 
 :host {
   display: block;
@@ -98,14 +99,36 @@
   border: 1px solid rgba(255, 255, 255, .08);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .05);
   overflow: hidden;
-  transition: width .18s cubic-bezier(.22, 1, .36, 1), opacity .15s ease, margin .18s ease;
+  transition:
+    width .26s cubic-bezier(.22, 1, .36, 1),
+    margin-right .26s cubic-bezier(.22, 1, .36, 1),
+    border-color .18s ease,
+    box-shadow .18s ease;
+
+  .wb-gal-side-inner {
+    width: 214px;
+    height: 100%;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    transition:
+      transform .26s cubic-bezier(.22, 1, .36, 1),
+      opacity .18s ease;
+  }
 
   &.collapsed {
     width: 0;
     margin-right: -10px;
-    opacity: 0;
     border-color: transparent;
+    box-shadow: none;
     pointer-events: none;
+
+    .wb-gal-side-inner {
+      opacity: 0;
+      transform: translate3d(-100%, 0, 0);
+    }
   }
 }
 
@@ -128,22 +151,19 @@
 .wb-gal-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: rgba(203, 213, 225, .72);
-  display: flex;
+  padding: 0;
+  color: rgba(203, 213, 225, .78);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
 
   svg {
-    width: 15px;
-    height: 15px;
+    width: 14.5px;
+    height: 14.5px;
+    display: block;
   }
 
   &:hover {
-    background: rgba(255, 255, 255, .08);
     color: #F8FAFC;
   }
 }
@@ -242,25 +262,16 @@
 
 .wb-qs-launch-btn {
   width: 100%;
-  height: 32px;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(245, 198, 86, .24);
-  background: rgba(245, 198, 86, .1);
+  height: 34px;
+  min-height: 34px;
+  --rg-px: 11px;
   color: #FCE8B2;
   font-size: 12px;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  cursor: pointer;
-  transition: background .14s ease, border-color .14s ease, color .14s ease;
 
-  &:hover {
-    background: rgba(245, 198, 86, .18);
-    border-color: rgba(245, 198, 86, .42);
-    color: #FFF4D6;
+  ::ng-deep .rg-btn-label {
+    justify-content: space-between;
+    gap: 6px;
   }
 }
 
@@ -327,23 +338,10 @@
 }
 
 .wb-gc-btn {
+  width: 100%;
   height: 28px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  background: rgba(255, 255, 255, .03);
-  color: rgba(186, 200, 220, .74);
+  min-height: 28px;
   font-size: 11.5px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: rgba(255, 255, 255, .08);
-    color: #EDF2FA;
-  }
-
-  &:disabled {
-    opacity: .5;
-    cursor: default;
-  }
 }
 
 /* ==================== Gallery Main Pane ==================== */
@@ -374,24 +372,20 @@
 
 .wb-gal-tb-pill-btn {
   width: 32px;
-  height: 30px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .09);
-  background: rgba(255, 255, 255, .05);
+  height: 32px;
+  padding: 0;
   color: #DCE3EE;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition: background .14s ease, color .14s ease;
 
   svg {
     width: 15.5px;
     height: 15.5px;
+    display: block;
   }
 
   &:hover {
-    background: rgba(255, 255, 255, .12);
     color: #FFFFFF;
   }
 }
@@ -399,36 +393,21 @@
 .wb-view-switch {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .05);
-  border: 1px solid rgba(255, 255, 255, .09);
+  padding: 3px;
+  gap: 2px;
 }
 
 .wb-vs-btn {
-  width: 30px;
-  height: 25px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: rgba(203, 213, 225, .66);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  width: 32px;
+  height: 26px;
+  min-height: 26px;
+  --rg-px: 0px;
+  color: rgba(203, 213, 225, .72);
 
   svg {
     width: 14px;
     height: 14px;
-  }
-
-  &.active {
-    background: rgba(255, 255, 255, .14);
-    color: #FFFFFF;
-  }
-
-  &:hover:not(.active) {
-    color: #EDF2FA;
+    display: block;
   }
 }
 
@@ -1122,13 +1101,22 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px 5px 6px;
-  border-radius: 12px;
-  background: rgba(27, 29, 36, .86);
-  border: 1px solid rgba(255, 255, 255, .11);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, .052) 0%,
+    rgba(16, 18, 24, .64) 56%,
+    rgba(255, 255, 255, .024) 100%
+  );
+  border: none;
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, .16),
+    inset 0 -1px 1.5px rgba(0, 0, 0, .34),
+    0 10px 28px -6px rgba(0, 0, 0, .48),
+    0 1px 1.5px rgba(0, 0, 0, .50);
+  @include lg.lg-frosted-backdrop;
+  @include lg.lg-diagonal-rim(.42, .24, .018);
   z-index: 55;
   transition: opacity .18s ease;
 
@@ -1140,8 +1128,8 @@
 
 .wb-back-btn {
   height: 28px;
-  padding: 0 8px 0 5px;
-  border-radius: 8px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
   border: none;
   background: transparent;
   color: #D7E1F0;
@@ -1151,6 +1139,7 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
 
   svg {
     width: 14px;

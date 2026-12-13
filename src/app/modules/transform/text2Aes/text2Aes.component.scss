@@ -1,61 +1,12 @@
+@import "../transform-ui";
+
 :host {
-  .module-container {
-    padding: 0 20px 20px 20px;
-    box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
 
-    .feature-desc {
-      width: 100%;
-      margin-bottom: 20px;
-      padding-bottom: 20px;
-      color: #999;
-      position: relative;
-      border-bottom: 1px solid RGBA(255, 255, 255, .1);
-
-      .wrap {
-        padding-top: 30px;
-        overflow: hidden;
-        transition: all, .3s;
-      }
-    }
-
-    .actions {
-      display: flex;
-      margin-bottom: 20px;
-
-      .action {
-        margin-right: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-
-        .label {
-          color: #999;
-          padding: 0 6px;
-        }
-      }
-    }
-
-    .group {
-      width: 100%;
-      margin-bottom: 20px;
-
-      .h4 {
-        color: #999;
-        margin-bottom: 5px;
-        font-weight: bold;
-        display: flex;
-        align-items: center;
-
-        .len {
-          color: olivedrab;
-          margin-left: 5px;
-        }
-      }
-    }
-
-
-    .result {
-      color: #999;
-    }
+  .tf-page {
+    @include tf-page-base;
+    @include tf-common-blocks;
   }
 }

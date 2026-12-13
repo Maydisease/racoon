@@ -4,13 +4,17 @@
     <div #galleryLayoutRef class="wb-gallery-layout">
       <!-- Left Floating Rounded Category Sidebar -->
       <aside class="wb-gallery-sidebar" [class.collapsed]="!sidebarOpen">
+        <div class="wb-gal-side-inner">
         <div class="wb-gal-side-top" data-tauri-drag-region>
           <span class="wb-gal-side-label">看板</span>
           <button
             type="button"
+            racoonGlass
+            variant="orb"
+            [interactive]="true"
             class="wb-gal-icon-btn"
             title="收起侧栏"
-            (click)="sidebarOpen = false"
+            (click)="collapseSidebar()"
           >
             <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
               <rect x="2.25" y="3" width="13.5" height="12" rx="2.2"/>
@@ -87,9 +91,13 @@
 
         <div class="wb-gal-side-spacer"></div>
 
-        <div class="wb-gal-side-footer">
+        <div class="wb-gal-side-footer" cardSpotlightGroup>
           <button
             type="button"
+            racoonGlass
+            variant="button"
+            tone="default"
+            size="sm"
             class="wb-qs-launch-btn"
             title="呼出一个无边框原生桌面小便签，输入内容将自动保存到便签白板"
             (click)="spawnQuickSticky()"
@@ -109,6 +117,10 @@
           }
           <button
             type="button"
+            racoonGlass
+            variant="button"
+            tone="subtle"
+            size="xs"
             class="wb-gc-btn"
             [disabled]="migratingFlowcharts"
             title="将旧「流程图」模块中的全部图表按原节点样式与布局迁入白板（不删除原图）"
@@ -118,6 +130,10 @@
           </button>
           <button
             type="button"
+            racoonGlass
+            variant="button"
+            tone="subtle"
+            size="xs"
             class="wb-gc-btn"
             [disabled]="gcRunning"
             title="扫描并清理未被任何看板引用的本地图片缓存"
@@ -126,31 +142,21 @@
             {{ gcRunning ? '正在清理…' : '清理闲置图片' }}
           </button>
         </div>
+        </div>
       </aside>
 
       <!-- Right Gallery Content Pane -->
       <section class="wb-gallery-main">
         <!-- Top macOS-style Toolbar -->
         <header class="wb-gallery-toolbar" data-tauri-drag-region>
-          <div class="wb-gal-tb-left">
-            @if (!sidebarOpen) {
-              <button
-                type="button"
-                class="wb-gal-tb-pill-btn"
-                title="展开侧栏"
-                (click)="sidebarOpen = true"
-              >
-                <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
-                  <rect x="2.25" y="3" width="13.5" height="12" rx="2.2"/>
-                  <path d="M6.75 3v12"/>
-                </svg>
-              </button>
-            }
-          </div>
+          <div class="wb-gal-tb-left"></div>
 
-          <div class="wb-gal-tb-right">
+          <div class="wb-gal-tb-right" cardSpotlightGroup>
             <button
               type="button"
+              racoonGlass
+              variant="orb"
+              [interactive]="true"
               class="wb-gal-tb-pill-btn"
               title="从场景模板新建看板"
               (click)="openTemplatePicker()"
@@ -165,6 +171,9 @@
 
             <button
               type="button"
+              racoonGlass
+              variant="orb"
+              [interactive]="true"
               class="wb-gal-tb-pill-btn"
               title="导入看板备份包 (.racoon-board)"
               (click)="importBoardPackage()"
@@ -177,6 +186,9 @@
 
             <button
               type="button"
+              racoonGlass
+              variant="orb"
+              [interactive]="true"
               class="wb-gal-tb-pill-btn"
               title="新建看板"
               (click)="createNewBoard()"
@@ -187,11 +199,16 @@
               </svg>
             </button>
 
-            <div class="wb-view-switch" role="group" aria-label="视图切换">
+            <racoon-glass variant="capsule" [segmented]="true" cardSpotlightGroup class="wb-view-switch" role="group" aria-label="视图切换">
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="wb-vs-btn"
-                [class.active]="galleryLayout === 'grid'"
+                [active]="galleryLayout === 'grid'"
                 title="网格预览视图"
                 (click)="galleryLayout = 'grid'"
               >
@@ -204,8 +221,13 @@
               </button>
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="ghost"
+                size="xs"
+                spotlightTone="subtle"
                 class="wb-vs-btn"
-                [class.active]="galleryLayout === 'list'"
+                [active]="galleryLayout === 'list'"
                 title="列表视图"
                 (click)="galleryLayout = 'list'"
               >
@@ -213,7 +235,7 @@
                   <path d="M3 4.5h10M3 8h10M3 11.5h10"/>
                 </svg>
               </button>
-            </div>
+            </racoon-glass>
 
             <div
               class="wb-gal-search"

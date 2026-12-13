@@ -206,7 +206,7 @@
             <div class="line glass-block">
               <div class="glass-presets">
                 <span class="glass-sub-label">预设风格</span>
-                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
+                <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
                   @for (p of glassPresets; track p.name) {
                     <button
                       type="button"
@@ -224,7 +224,7 @@
 
               <div class="glass-presets">
                 <span class="glass-sub-label">macOS 原生材质</span>
-                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
+                <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
                   @for (m of glassMaterialOptions; track m.code) {
                     <button
                       type="button"
@@ -242,7 +242,7 @@
 
               <div class="glass-presets">
                 <span class="glass-sub-label">弹出与收起动效</span>
-                <racoon-glass variant="capsule" class="glass-seg" cardSpotlightGroup>
+                <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
                   @for (an of glassAnimationOptions; track an.code) {
                     <button
                       type="button"
@@ -371,7 +371,7 @@
               <div class="actions" cardSpotlightGroup>
                 <input class="count" type="number" min="1" max="100000" [(ngModel)]="seedCount"/>
                 <button type="button" racoonGlass variant="button" tone="default" [disabled]="seedBusy" (click)="seedTestItems()">{{ seedBusy ? '正在处理…' : '生成测试卡片' }}</button>
-                <button type="button" racoonGlass variant="button" tone="danger" [disabled]="seedBusy" [popConfirm]="'永久删除全部测试卡片？你自己建的条目不受影响。'" (confirmHandle)="deleteTestItems()">清除测试卡片</button>
+                <button type="button" racoonGlass variant="button" tone="danger" [disabled]="seedBusy" [popConfirm]="'永久删除全部测试卡片？你自己建的条目不受影响。'" popConfirmOk="清除" (confirmHandle)="deleteTestItems()">清除测试卡片</button>
               </div>
             </div>
           </div>

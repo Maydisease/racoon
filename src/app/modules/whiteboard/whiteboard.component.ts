@@ -6,6 +6,7 @@ import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {confirm as tauriConfirmDialog, open as tauriOpenDialog} from '@tauri-apps/api/dialog';
 import {MenuDataItem} from '../../share/components/contextMenu/contextMenu.component';
 import {WhiteboardApi} from './whiteboard.api';
+import {SidebarLayoutService} from '../../share/services/sidebar-layout.service';
 import {BoardCollabPeerView, WhiteboardCollabService} from './whiteboard-collab.service';
 import {WhiteboardExportService} from './whiteboard-export.service';
 import {WhiteboardCanvasComponent} from './canvas/whiteboard-canvas.component';
@@ -95,11 +96,26 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   conflictDiffRows: WhiteboardConflictNodeRow[] = [];
   private conflictDiffReqSeq = 0;
 
-  viewMode: 'gallery' | 'canvas' = 'gallery';
+  private _viewMode: 'gallery' | 'canvas' = 'gallery';
+  get viewMode(): 'gallery' | 'canvas' {
+    return this._viewMode;
+  }
+  set viewMode(value: 'gallery' | 'canvas') {
+    if (this._viewMode === value) return;
+    this._viewMode = value;
+    this.sidebarLayout.setModuleAvailable('whiteboard', value === 'gallery');
+  }
   transitionPhase: 'idle' | 'entering' | 'exiting' = 'idle';
   galleryCategory: GalleryCategory = 'recent';
   galleryLayout: GalleryLayout = 'grid';
-  sidebarOpen = true;
+  get sidebarOpen(): boolean {
+    return !this.sidebarLayout.isCollapsed;
+  }
+  private sidebarSub?: Subscription;
+
+  collapseSidebar(): void {
+    this.sidebarLayout.collapse();
+  }
 
   boards: WhiteboardSummary[] = [];
   searchQuery = '';
@@ -162,9 +178,14 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     private router: Router,
     private route: ActivatedRoute,
     private zone: NgZone,
+    public sidebarLayout: SidebarLayoutService,
   ) {}
 
   async ngOnInit(): Promise<void> {
+    this.sidebarLayout.setModuleAvailable('whiteboard', this.viewMode === 'gallery');
+    this.sidebarSub = this.sidebarLayout.collapsed$.subscribe(() => {
+      this.cdr.markForCheck();
+    });
     this.zone.runOutsideAngular(() => {
       void this.api.setDisplayRefresh(true).catch(() => {});
     });
@@ -209,6 +230,8 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       void this.api.setDisplayRefresh(false).catch(() => {});
     });
     this.cancelHeroMorph();
+    this.sidebarSub?.unsubscribe();
+    this.sidebarLayout.setModuleAvailable('whiteboard', false);
     this.querySub?.unsubscribe();
     this.unlistenQuickSticky?.();
     this.unlistenCloudWhiteboards?.();

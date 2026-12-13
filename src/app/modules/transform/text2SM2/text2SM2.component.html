@@ -1,64 +1,71 @@
-<div class="module-container">
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>
-        SM2，全称“椭圆曲线公钥密码算法”，是中国国家密码管理局（简称国密）发布的一种非对称加密算法。它在设计上借鉴了国际上广泛使用的椭圆曲线密码学（ECC），并根据中国的具体需求进行了定制化。
-      </p>
+<div class="tf-page">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Text To SM2 (RSA)</h1>
+      <p class="tf-desc">国密 SM2 椭圆曲线非对称密钥生成与公私钥加解密。</p>
     </div>
-  </div>
-  <div class="actions">
-    <div class="action">
-      <easy-button type="primary" (click)="generateKeyHandle()">生成SK、PK</easy-button>
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+        @for (item of outputFormatEnums; track item.code) {
+          <button
+            type="button"
+            racoonGlass
+            variant="button"
+            tone="ghost"
+            size="xs"
+            spotlightTone="subtle"
+            [active]="currentFormatType === item.code"
+            (click)="outputFormatChangeHandle(item)"
+          >{{ item.name }}</button>
+        }
+      </racoon-glass>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="generateKeyHandle()">生成密钥对</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="encrypt()">执行加密</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="decrypt()">执行解密</button>
     </div>
-    <div class="action">
-      <easy-button (click)="encrypt()">执行加密</easy-button>
+  </header>
+
+  <div class="tf-split-2">
+    <div class="tf-pane">
+      <div class="tf-pane-head">
+        <span class="tf-pane-title">
+          <span>SK（私钥）</span>
+          <span class="tf-badge">Private</span>
+        </span>
+      </div>
+      <div class="tf-editor-shell">
+        <easy-editor [height]="104" language="txt" #skOutputContentEditRef></easy-editor>
+      </div>
     </div>
-    <div class="action">
-      <easy-button (click)="decrypt()">执行解密</easy-button>
-    </div>
-    <div class="action">
-      <easy-select
-        [defaultCode]="currentFormatType"
-        [data]="outputFormatEnums"
-        (change)="outputFormatChangeHandle($event)"
-      />
+
+    <div class="tf-pane">
+      <div class="tf-pane-head">
+        <span class="tf-pane-title">
+          <span>PK（公钥）</span>
+          <span class="tf-badge">Public</span>
+        </span>
+      </div>
+      <div class="tf-editor-shell">
+        <easy-editor [height]="104" language="txt" #pkOutputContentEditRef></easy-editor>
+      </div>
     </div>
   </div>
 
-  <div class="groups">
-    <div class="group">
-      <div class="h4">
-        <span>SK（私钥）</span>
-      </div>
-      <div class="edit-container">
-        <easy-editor [height]="100" language="txt" #skOutputContentEditRef></easy-editor>
-      </div>
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">输入内容</span>
     </div>
-    <div class="group" style="padding-left: 10px;">
-      <div class="h4">
-        <span>PK（公钥）</span>
-      </div>
-      <div class="edit-container">
-        <easy-editor [height]="100" language="txt" #pkOutputContentEditRef></easy-editor>
-      </div>
+    <div class="tf-editor-shell">
+      <easy-editor [height]="130" language="txt" #inputContentEditRef></easy-editor>
     </div>
   </div>
 
-  <div class="group">
-    <div class="h4">
-      <span>输入内容</span>
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">输出内容</span>
     </div>
-    <div class="edit-container">
-      <easy-editor [height]="120" language="txt" #inputContentEditRef></easy-editor>
-    </div>
-  </div>
-
-  <div class="group">
-    <div class="h4">
-      <span>输出内容</span>
-    </div>
-    <div class="edit-container">
-      <easy-editor [height]="140" language="txt" #outputContentEditRef></easy-editor>
+    <div class="tf-editor-shell">
+      <easy-editor [height]="150" language="txt" #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

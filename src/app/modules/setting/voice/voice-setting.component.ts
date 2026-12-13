@@ -39,7 +39,7 @@ import {
             <div class="vs-eng-sub">macOS 26 原生 · 零体积</div>
 
             <div class="vs-eng-actions" (click)="$event.stopPropagation()">
-              <racoon-glass variant="capsule" class="vs-seg" cardSpotlightGroup>
+              <racoon-glass variant="capsule" [segmented]="true" class="vs-seg" cardSpotlightGroup>
                 <button
                   type="button"
                   racoonGlass
@@ -115,7 +115,7 @@ import {
                     (click)="downloadSensevoice()"
                   >下载 (~228 MB)</button>
                 } @else {
-                  <racoon-glass variant="capsule" class="vs-seg" cardSpotlightGroup>
+                  <racoon-glass variant="capsule" [segmented]="true" class="vs-seg" cardSpotlightGroup>
                     <button
                       type="button"
                       racoonGlass

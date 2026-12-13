@@ -26,8 +26,9 @@ pub const EVENT_VAULT_CHANGED: &str = "CLOUD_SYNC_VAULT_CHANGED";
 pub const EVENT_SYNC_SIGNAL_PUSH: &str = "CLOUD_SYNC_SIGNAL_PUSH";
 pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
+pub const NEWS_D1_DATABASE_NAME: &str = "racoon-news";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.41.0";
+pub const BUNDLED_CLOUD_VERSION: &str = "2.42.0";
 
 fn default_warn_pct() -> u8 {
     20
@@ -76,6 +77,8 @@ pub struct CloudSyncStoredConfig {
     pub worker_name: String,
     pub d1_database_id: String,
     pub d1_database_name: String,
+    #[serde(default)]
+    pub news_d1_database_id: String,
     pub r2_enabled: bool,
     pub r2_bucket_name: String,
     pub custom_domain: Option<String>,

@@ -152,6 +152,7 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
         img.className = 'rc-pm-img';
         img.decoding = 'async';
         img.loading = 'lazy';
+        img.draggable = false;
         img.crossOrigin = 'anonymous';
 
         const fallback = document.createElement('span');
@@ -420,6 +421,17 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           runResolve(src, alt, title, 0);
         };
 
+        // 阻止点击图片或外框时原生 contenteditable mousedown 聚焦与 ProseMirror mightDrag 导致的 WKWebView 滚动跳动
+        const preventImageMouseDownScroll = (ev: MouseEvent) => {
+          if (ev.button !== 0) return;
+          if (wrap.classList.contains('resizable')) return;
+          if (ev.currentTarget === wrap && ev.target !== wrap) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+        };
+        img.addEventListener('mousedown', preventImageMouseDownScroll);
+        wrap.addEventListener('mousedown', preventImageMouseDownScroll);
+
         img.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
@@ -456,9 +468,16 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           stopEvent(event) {
             const target = event.target as HTMLElement | null;
             if (!target) return false;
-            return Boolean(
-              target.closest('.rc-pm-img-actions, .rc-pm-img-zoom, .rc-pm-img-resize, .rc-pic-resizer'),
-            );
+            if (target.closest('.rc-pm-img-actions, .rc-pm-img-zoom, .rc-pm-img-resize, .rc-pic-resizer')) {
+              return true;
+            }
+            if (
+              (target === img || target === wrap) &&
+              (event.type === 'mousedown' || event.type === 'mouseup' || event.type === 'click' || event.type === 'dblclick')
+            ) {
+              return (event as MouseEvent).button === 0;
+            }
+            return false;
           },
           ignoreMutation() {
             return true;

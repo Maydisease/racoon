@@ -2,7 +2,7 @@
 // Runs on the user's own Cloudflare Workers + D1 + (optional) R2 + Static Assets.
 // Zero external dependencies. Server stores ONLY encrypted ciphertext and hashed auth_proof.
 
-const API_VERSION = "2.41.0";
+const API_VERSION = "2.42.0";
 const R2_SNAPSHOT_INDEX_KEY = "_snapshots/index.json";
 const R2_SNAPSHOT_RETENTION_DAYS = 30;
 const R2_SNAPSHOT_MIN_AUTO_KEEP = 10;
@@ -91,9 +91,16 @@ export const DB_ACTORS = Object.freeze({
   MTLS_ADMIN:       Object.freeze({ id: "mtls_admin",       label: "设备证书管理",         group: "auth" }),
   MTLS_CLAIM:       Object.freeze({ id: "mtls_claim",       label: "扫码领取设备证书",     group: "auth" }),
   PASSKEY_AUTH:     Object.freeze({ id: "passkey_auth",     label: "生物识别通行密钥",     group: "auth" }),
-  CRON_MAINTENANCE: Object.freeze({ id: "cron_maintenance", label: "每日定时巡检与维护",   group: "cron" }),
-  SCHEMA_INIT:      Object.freeze({ id: "schema_init",      label: "建表与迁移检查",       group: "system" }),
-  USAGE_ACCOUNTING: Object.freeze({ id: "usage_accounting", label: "用量统计落盘",         group: "system" }),
+  CRON_MAINTENANCE:   Object.freeze({ id: "cron_maintenance",   label: "每日定时巡检与维护",   group: "cron" }),
+  SCHEMA_INIT:        Object.freeze({ id: "schema_init",        label: "建表与迁移检查",       group: "system" }),
+  USAGE_ACCOUNTING:   Object.freeze({ id: "usage_accounting",   label: "用量统计落盘",         group: "system" }),
+  NEWS_ONBOARD:       Object.freeze({ id: "news_onboard",       label: "AI 新闻入职说明领取",  group: "news" }),
+  NEWS_AGENT_CONTEXT: Object.freeze({ id: "news_agent_context", label: "AI 拉取兴趣与防重列表", group: "news" }),
+  NEWS_AGENT_PUSH:    Object.freeze({ id: "news_agent_push",    label: "AI 投递新闻条目",      group: "news" }),
+  NEWS_AGENT_MEDIA:   Object.freeze({ id: "news_agent_media",   label: "AI 上传新闻封面图",    group: "news" }),
+  NEWS_AGENT_REPORT:  Object.freeze({ id: "news_agent_report",  label: "AI 故障与异常汇报",    group: "news" }),
+  NEWS_CLIENT_SYNC:   Object.freeze({ id: "news_client_sync",   label: "桌面端增量拉取新闻",   group: "news" }),
+  NEWS_ADMIN:         Object.freeze({ id: "news_admin",         label: "新闻兴趣与订阅源管理", group: "news" }),
 });
 
 const DB_ACTOR_BY_ID = new Map(Object.values(DB_ACTORS).map((a) => [a.id, a]));
@@ -306,14 +313,17 @@ export function withActor(env, actor, clientTask = undefined) {
   const validActor = resolveValidActor(actor);
   const task = clientTask !== undefined ? sanitizeClientTask(clientTask) : (env?.__clientTask || "");
   const baseDb = env?.__rawDb || env?.DB?.__rawDb || env?.DB || null;
+  const baseNewsDb = env?.__rawNewsDb || env?.NEWS_DB?.__rawDb || env?.NEWS_DB || null;
   const baseR2 = env?.__rawR2 || env?.ASSETS_BUCKET?.__rawR2 || env?.ASSETS_BUCKET || null;
   return {
     ...env,
     __rawDb: baseDb,
+    __rawNewsDb: baseNewsDb,
     __rawR2: baseR2,
     __actor: validActor,
     __clientTask: task,
     DB: baseDb ? wrapMeteredDb(baseDb, validActor, task) : env?.DB,
+    NEWS_DB: baseNewsDb ? wrapMeteredDb(baseNewsDb, validActor, task) : env?.NEWS_DB,
     ASSETS_BUCKET: baseR2 ? wrapMeteredR2(baseR2, validActor, task) : env?.ASSETS_BUCKET,
   };
 }
@@ -2331,7 +2341,13 @@ async function enforceMtlsGate(request, rawEnv, pathname) {
   }
 
   // Allow one-time certificate claim flow (public PIN-protected download for newly issued devices)
-  if (pathname.startsWith("/mtls/claim/") || pathname.startsWith("/api/mtls/claim/")) {
+  // and isolated AI news onboarding / agent push endpoints (protected by high-entropy token / per-agent Push Key)
+  if (
+    pathname.startsWith("/mtls/claim/") ||
+    pathname.startsWith("/api/mtls/claim/") ||
+    pathname.startsWith("/api/news/onboard/") ||
+    pathname.startsWith("/api/news/agent/")
+  ) {
     return { blocked: null, certRow };
   }
 
@@ -2893,6 +2909,7 @@ async function handleHealth(request, env) {
     version: API_VERSION,
     has_db: hasDb,
     has_r2: hasR2,
+    news_enabled: Boolean(env.NEWS_DB),
     collab_enabled: Boolean(env.COLLAB_ROOM),
     initialized,
     latest_rev: latestRev,
@@ -5000,8 +5017,1937 @@ export class CollabRoom {
   }
 }
 
+// ==================== AI NEWS BRIEFING MODULE (ISOLATED NEWS_DB + _news/ R2) ====================
+const NEWS_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const NEWS_ONBOARD_TTL_MS = 15 * 60 * 1000;
+const NEWS_ONBOARD_GRACE_MS = 60 * 1000;
+const NEWS_MAX_PUSH_BATCH = 10;
+const NEWS_MAX_TITLE_CHARS = 120;
+const NEWS_MAX_DESC_CHARS = 240;
+const NEWS_MAX_CONTENT_BYTES = 64 * 1024;
+const NEWS_MAX_MEDIA_R2_BYTES = 2 * 1024 * 1024;
+const NEWS_MAX_MEDIA_D1_BYTES = 300 * 1024;
+const NEWS_AGENT_HOURLY_PUSH_LIMIT = 30;
+const NEWS_AGENT_DAILY_PUSH_LIMIT = 100;
+const NEWS_AGENT_HOURLY_MEDIA_LIMIT = 30;
+const NEWS_AGENT_HOURLY_REPORT_LIMIT = 5;
+const NEWS_RECENT_CONTEXT_LIMIT = 150;
+const NEWS_CHANGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+const NEWS_REPEAT_REPORT_THRESHOLD = 3;
+
+const NEWS_PREVIEW_BOT_RE =
+  /(Slackbot|TelegramBot|Twitterbot|facebookexternalhit|Discordbot|WhatsApp|LinkedInBot|MicroMessenger|WeChat|DingTalk|Lark|Feishu|Applebot|Google-InspectionTool|Bytespider)/i;
+
+const initializedNewsDbs = new WeakSet();
+
+function getRawNewsDb(env) {
+  return env?.__rawNewsDb || env?.NEWS_DB?.__rawDb || env?.NEWS_DB || null;
+}
+
+function newsRandomHex(byteLen = 24) {
+  const arr = new Uint8Array(byteLen);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function safeJsonParseArray(raw) {
+  if (!raw || typeof raw !== "string") return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeNewsTagList(arr, maxItems = 50, maxLen = 40) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim().replace(/\s+/g, " ").slice(0, maxLen);
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(clean);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function normalizeNewsUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    u.hash = "";
+    const dropParams = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid", "spm", "ref", "from", "share_token"];
+    for (const p of dropParams) u.searchParams.delete(p);
+    u.hostname = u.hostname.toLowerCase();
+    let s = u.toString();
+    if (s.endsWith("/") && u.pathname.length > 1) s = s.slice(0, -1);
+    return s.slice(0, 1024);
+  } catch {
+    return "";
+  }
+}
+
+function normalizeNewsTitleForDedupe(title) {
+  return String(title || "")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "")
+    .slice(0, 120);
+}
+
+function detectImageMagic(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 12) return null;
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { mime: "image/png", ext: "png" };
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { mime: "image/webp", ext: "webp" };
+  }
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return { mime: "image/gif", ext: "gif" };
+  }
+  return null;
+}
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function ensureNewsTables(rawEnv) {
+  const rawDb = getRawNewsDb(rawEnv);
+  if (!rawDb || initializedNewsDbs.has(rawDb)) return;
+  const env = withActor(rawEnv, DB_ACTORS.SCHEMA_INIT);
+  await env.NEWS_DB.batch([
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL DEFAULT 1,
+        interests_json TEXT NOT NULL DEFAULT '[]',
+        dislikes_json TEXT NOT NULL DEFAULT '[]',
+        style_note TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_profile_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_version INTEGER NOT NULL,
+        to_version INTEGER NOT NULL,
+        added_json TEXT NOT NULL DEFAULT '[]',
+        removed_json TEXT NOT NULL DEFAULT '[]',
+        dislikes_added_json TEXT NOT NULL DEFAULT '[]',
+        dislikes_removed_json TEXT NOT NULL DEFAULT '[]',
+        note_changed INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_changes_ver ON news_profile_changes (to_version)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_changes_at ON news_profile_changes (created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        key_prefix TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        revoked INTEGER NOT NULL DEFAULT 0,
+        last_seen_profile_version INTEGER NOT NULL DEFAULT 0,
+        push_count INTEGER NOT NULL DEFAULT 0,
+        consecutive_errors INTEGER NOT NULL DEFAULT 0,
+        last_error_code TEXT NOT NULL DEFAULT '',
+        last_error_at INTEGER NOT NULL DEFAULT 0,
+        last_push_at INTEGER NOT NULL DEFAULT 0,
+        last_context_at INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_onboard_tokens (
+        token_hash TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        push_key_plain TEXT NOT NULL DEFAULT '',
+        consumed_at INTEGER NOT NULL DEFAULT 0,
+        first_ip TEXT NOT NULL DEFAULT '',
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_onboard_exp ON news_onboard_tokens (expires_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_items (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        agent_id TEXT NOT NULL,
+        agent_name TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        desc TEXT NOT NULL,
+        content_md TEXT NOT NULL,
+        url TEXT NOT NULL DEFAULT '',
+        url_hash TEXT NOT NULL DEFAULT '',
+        title_hash TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        cover_url TEXT NOT NULL DEFAULT '',
+        cover_media_id TEXT NOT NULL DEFAULT '',
+        cover_ai INTEGER NOT NULL DEFAULT 0,
+        published_at INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_items_exp ON news_items (expires_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_items_url ON news_items (url_hash, expires_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_items_title ON news_items (title_hash, expires_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_items_agent_time ON news_items (agent_id, created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_media (
+        media_id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage TEXT NOT NULL,
+        r2_key TEXT NOT NULL DEFAULT '',
+        data_b64 TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_media_exp ON news_media (expires_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_media_agent_time ON news_media (agent_id, created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_feedback (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        reason TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_feedback_at ON news_feedback (created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_agent_errors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_id TEXT NOT NULL,
+        agent_name TEXT NOT NULL DEFAULT '',
+        endpoint TEXT NOT NULL,
+        code TEXT NOT NULL,
+        field TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_errors_agent_time ON news_agent_errors (agent_id, created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE TABLE IF NOT EXISTS news_agent_reports (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        agent_name TEXT NOT NULL DEFAULT '',
+        level TEXT NOT NULL DEFAULT 'warn',
+        code TEXT NOT NULL DEFAULT 'GENERAL',
+        summary TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        resolved INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_reports_agent_time ON news_agent_reports (agent_id, created_at)`
+    ),
+    env.NEWS_DB.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_news_reports_exp ON news_agent_reports (expires_at)`
+    ),
+  ]);
+  initializedNewsDbs.add(rawDb);
+}
+
+async function getOrInitNewsProfile(env) {
+  const row = await env.NEWS_DB.prepare(
+    "SELECT version, interests_json, dislikes_json, style_note, updated_at FROM news_profile WHERE id = 1 LIMIT 1"
+  ).first();
+  if (row) {
+    return {
+      version: Number(row.version || 1),
+      interests: safeJsonParseArray(row.interests_json),
+      dislikes: safeJsonParseArray(row.dislikes_json),
+      note: String(row.style_note || ""),
+      updated_at: Number(row.updated_at || 0),
+    };
+  }
+  const now = Date.now();
+  await env.NEWS_DB.prepare(
+    "INSERT OR IGNORE INTO news_profile (id, version, interests_json, dislikes_json, style_note, updated_at) VALUES (1, 1, '[]', '[]', '', ?1)"
+  ).bind(now).run();
+  return { version: 1, interests: [], dislikes: [], note: "", updated_at: now };
+}
+
+async function requireNewsClientAuth(request, env) {
+  const bearer = extractBearer(request);
+  const standaloneKey = String(env.NEWS_CLIENT_KEY || "").trim();
+  if (standaloneKey && bearer && constantTimeEqual(standaloneKey, bearer)) {
+    return { ok: true };
+  }
+  if (!env.DB) {
+    return { ok: false, resp: errorResp("News client authentication requires Cloud Sync DB or NEWS_CLIENT_KEY", 401) };
+  }
+  return await requireAuth(request, env);
+}
+
+async function requireNewsAgentAuth(request, env) {
+  const bearer = extractBearer(request) || String(request.headers.get("X-News-Key") || "").trim();
+  if (!bearer) {
+    return {
+      ok: false,
+      resp: jsonResp(
+        {
+          ok: false,
+          error: {
+            code: "MISSING_API_KEY",
+            field: "Authorization",
+            message: "Missing agent Push Key.",
+            hint: "Send header 'Authorization: Bearer <push_key>' (or 'X-News-Key: <push_key>').",
+            repeat_count: 0,
+            should_report: false,
+          },
+        },
+        401
+      ),
+    };
+  }
+  const keyHash = await sha256Hex(bearer);
+  const agent = await env.NEWS_DB.prepare(
+    "SELECT id, name, key_prefix, enabled, revoked, last_seen_profile_version, push_count, consecutive_errors FROM news_agents WHERE key_hash = ?1 LIMIT 1"
+  ).bind(keyHash).first();
+  if (!agent) {
+    return {
+      ok: false,
+      resp: jsonResp(
+        {
+          ok: false,
+          error: {
+            code: "INVALID_API_KEY",
+            field: "Authorization",
+            message: "Push Key is invalid or does not exist.",
+            hint: "Check the Push Key from your onboarding README or ask the user to issue a new onboarding link in Racoon.",
+            repeat_count: 0,
+            should_report: false,
+          },
+        },
+        401
+      ),
+    };
+  }
+  if (Number(agent.revoked) === 1 || Number(agent.enabled) === 0) {
+    return {
+      ok: false,
+      resp: jsonResp(
+        {
+          ok: false,
+          error: {
+            code: "AGENT_REVOKED",
+            field: "Authorization",
+            message: `Agent '${agent.name}' has been revoked or disabled by the user.`,
+            hint: "Stop this scheduled task and ask the user if they want to re-authorize a new Push Key.",
+            repeat_count: Number(agent.consecutive_errors || 0),
+            should_report: false,
+          },
+        },
+        403
+      ),
+    };
+  }
+  return { ok: true, agent };
+}
+
+async function recordAndBuildNewsAgentError(env, agent, endpoint, status, code, field, message, hint) {
+  const now = Date.now();
+  const nextCount = Number(agent.consecutive_errors || 0) + 1;
+  try {
+    await env.NEWS_DB.batch([
+      env.NEWS_DB.prepare(
+        `INSERT INTO news_agent_errors (agent_id, agent_name, endpoint, code, field, message, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+      ).bind(agent.id, agent.name, endpoint, code, field || "", String(message || "").slice(0, 500), now),
+      env.NEWS_DB.prepare(
+        `UPDATE news_agents SET consecutive_errors = ?1, last_error_code = ?2, last_error_at = ?3 WHERE id = ?4`
+      ).bind(nextCount, code, now, agent.id),
+    ]);
+  } catch {}
+  const shouldReport = nextCount >= NEWS_REPEAT_REPORT_THRESHOLD;
+  const finalHint = shouldReport
+    ? `${hint} You have failed ${nextCount} times in a row — stop retrying and call POST /api/news/agent/report to notify the user.`
+    : hint;
+  return jsonResp(
+    {
+      ok: false,
+      error: {
+        code,
+        field: field || null,
+        message,
+        hint: finalHint,
+        repeat_count: nextCount,
+        should_report: shouldReport,
+        report_endpoint: "/api/news/agent/report",
+      },
+    },
+    status
+  );
+}
+
+const NEWS_MIN_SUBSTANTIVE_CHARS = 900;
+const NEWS_MIN_BODY_SECTIONS = 2;
+
+const NEWS_EDITORIAL_GUIDE = Object.freeze({
+  version: 5,
+  mode: "comprehensive_high_fidelity_edition",
+  language: "zh-CN",
+  max_content_bytes: NEWS_MAX_CONTENT_BYTES,
+  quality_gate: {
+    min_substantive_chars: NEWS_MIN_SUBSTANTIVE_CHARS,
+    min_body_sections: NEWS_MIN_BODY_SECTIONS,
+    brief_escape_field: "is_brief",
+    enforcement: "POST /api/news/agent/push 会对正文实质字数（不含文末参考信源与 URL）和正文 ## 分节数做服务端校验，不达标会返回 422 CONTENT_TOO_SHALLOW 要求补全；仅当原文自身确实是极简短公告时才允许传 is_brief: true 放行。",
+  },
+  precedence: "profile.note > disliked_samples > editorial_guide",
+  editorial_role:
+    "忠实、详尽、克制的报社深度编译与编辑（不做敷衍摘要机，也不做爱说教的评论员）。目标是让读者在详情页里就能一次读透原文的全部实质信息，而不必被迫跳回原网页补课。",
+  field_roles: {
+    title: "18–32 字新闻主标，直给核心事实或主题，禁止标题党或空泛概括。",
+    desc: "60–100 字精炼导语（严控 ≤100 字以防首页两行截断），只概括「核心事件/主题 + 为什么值得读」，把详尽内容留给正文。",
+    content:
+      "不缩水的详尽编译正文（Markdown，接口上限 64 KB，不设人为字数上限，服务端要求常规稿件实质内容 ≥900 字且至少包含 2 个正文 ## 小节）。严禁以 # 一级标题重复 title，严禁首段复述 desc；原文是更新日志、技术文档、深度报道、长文或专访时，必须先完整读完原网页再按原文脉络详尽展开（1,500–6,000+ 字完全欢迎），绝不为了省事或靠搜索片段拼成几百字短稿。",
+  },
+  source_handling: {
+    official_docs_and_announcements:
+      "官方公告、开发者文档、Changelog / Deprecations、开源发布、论文、财报、政策文件：属于公开事实与技术规范，必须完整读取原文页面后用清晰中文高完整度保留全部核心章节：工作机制与完整调用流程、参数/型号/替代对照表、关键 API/JSON/代码示例、兼容范围、定价或配额、错误处理与迁移注意事项、以及边界限制与例外规则，不做无谓删减。",
+    editorial_and_media_articles:
+      "商业媒体报道、人物专访、专栏长文：严禁逐段照搬原文或绕过付费墙抓取付费全文（付费稿仅基于公开可见部分梳理并注明）；但请先完整通读原文，再逐节详尽还原完整事实链、具体案例、时间线、数据与论据，并按适当引用原则保留 2–5 处最具代表性的当事人原话或核心观点（> 引用块，注明说话人与出处），切忌把 5000 字长文压成 500 字梗概。",
+  },
+  principles: [
+    "先完整读原网页再动笔：禁止仅凭搜索引擎返回的两三段摘要拼稿；若目标页面被封锁无法读到完整正文，应换一个能完整读取的一手/权威来源，或调用 /report 汇报。",
+    "逐篇写透、逐篇推送：每次任务宁可精选 1–3 篇真正写透并逐条调用 /push，避免在单次输出里硬塞多篇互相挤压篇幅。",
+    "信息零缩水优先：凡是原文中有实质价值的清单、对比、规则、协议/接口示例、时间线、案例、反面意见或边界限制，都应尽量完整保留。",
+    "克制去 AI 味：除非原文自身在讨论影响或展望，否则不要硬加「背景与实际影响」「短期/中期建议」等 AI 腔点评；小标题顺着原文逻辑自然拟定，不套千篇一律的固定八股小标题。",
+    "一手溯源：遇到二手周报或聚合转述时，尽量顺手查证并补齐一手原始出处；文末用可点击 Markdown 链接列表列出全部参考信源并标明（一手原文 / 媒体报道）。",
+  ],
+  avoid: [
+    "严禁只靠搜索摘要拼凑几百字无分节短稿（会被服务端 422 CONTENT_TOO_SHALLOW 拒收）",
+    "严禁为了控制篇幅而把技术文档/更新日志里的协议示例、代码块、完整清单、限制与注意事项删掉",
+    "严禁逐段照搬商业媒体原文或绕过付费墙搬运付费全文",
+    "严禁在 content 首行重复 # title，或首段复述 desc，或把 desc 写超 100 字导致截断",
+    "严禁套用千篇一律的八股小标题或硬凑无意义表格",
+    "严禁出现重复标点（如：：）或未清理的 HTML/抓取残留",
+    "严禁把网页小图标、黑底代码/终端截屏、模糊二维码填进 cover_url（无高质量横图时留空，或用 AI 生成横版报纸编辑插画）",
+  ],
+});
+
+function buildNewsOnboardingMarkdown(origin, agentName, pushKey) {
+  const base = origin.replace(/\/+$/, "");
+  return `# Racoon AI 新闻简报 · Agent 接入说明书
+
+> 推送源名称：**${agentName}**
+> 本链接为一次性阅后即焚文档，请妥善将下方 **Push Key** 与 **接口地址** 保存到你的定时任务配置中。
+
+## 1. 认证凭据（仅本次展示）
+
+- **Base URL**: \`${base}\`
+- **Push Key**: \`${pushKey}\`
+- **认证头**: \`Authorization: Bearer ${pushKey}\`
+
+---
+
+## 2. 核心定时任务铁律（务必遵守）
+
+1. **严禁把用户当前兴趣标签硬编码进定时任务！** 用户的兴趣会随时增删变化。每次定时执行必须先调用 \`GET /api/news/agent/context\` 获取最新画像与 \`editorial_guide\`。
+2. **敏锐响应兴趣变化与反馈**：重点检查返回体中的 \`changes\` 与 \`disliked_samples\`：
+   - \`changes.added\`：用户刚新增的兴趣 → **优先搜索并补齐近期重要动态**；
+   - \`changes.removed\` 与 \`profile.dislikes\`：用户已取消或明确讨厌的主题 → **立即停止采集**；
+   - \`disliked_samples\`：用户最近在桌面点掉的“不感兴趣 / 反馈”样本 → **主动避开同类题材、水文风格、过度精简或 AI 腔套话**。
+   - **规则优先级**：\`profile.note\`（用户自定义偏好） > \`disliked_samples\` > \`editorial_guide\`。
+3. **跨 AI 防重**：采集与筛选前先对照 \`recent\`（近 7 天所有 AI 已推送的文章列表）。不仅比对 \`url\`，也要按**同一新闻事件语义去重**，不要把同一件事换个标题重复推送。
+4. **不缩水的高保真详尽编译规范（同样随 \`/context\` 的 \`editorial_guide\` 实时下发，通吃任意题材）**：
+   - **目标与篇幅（服务端硬校验）**：先完整读取原网页再动笔（禁止仅靠搜索片段拼稿），逐篇写透、逐篇调用 \`/push\`。接口支持最高 **64 KB**，**服务端会对常规稿件校验实质正文 ≥ 900 字且至少包含 2 个正文 \`##\` 小节**（不含文末参考链接），过短或无分节会返回 \`422 CONTENT_TOO_SHALLOW\` 要求补全；只有当原文自身确实是极简短公告时才允许传 \`"is_brief": true\` 放行。原文是技术文档、更新日志、深度报道或长文时，请完整展开（1,500–6,000+ 字完全欢迎），绝不删减协议示例、代码块、清单、时间线、案例或边界限制。
+   - **分信源把握合规尺度**：
+     - **官方公告 / 开发者文档 / Changelog / 开源发布 / 论文 / 财报 / 政策文件**：属于公开事实与技术规范，用清晰中文高完整度保留全部重要条目、完整时间表、对照表、接口字段与迁移注意事项，不做无谓删减；
+     - **商业媒体报道 / 专访 / 专栏长文**：严禁逐段照搬原文或绕过付费墙搬运付费全文（付费稿仅基于公开可见信息梳理并注明）；但应逐节详尽还原完整事实链、案例、数据与论据，并按适当引用原则保留 **2–5 处**当事人原话或核心观点（\`>\` 引用块注明说话人与出处）。
+   - **三段分工与去 AI 味**：\`title\`（18–32 字直给核心）→ \`desc\`（**60–100 字精炼导语**，防首页两行截断）→ \`content\`（**严禁以 \`# 标题\` 开头，严禁首段复述 \`desc\`**）。小标题随原文逻辑自然拟定，不套固定八股小标题、不硬凑表格、不硬加原文没有的 AI 腔点评；遇到二手周报尽量补查一手链接，文末用可点击 Markdown 链接列出参考信源并注明（一手原文 / 媒体报道），避免 \`：：\` 等毛刺。
+5. **封面图策略**：
+   - 优先使用原文真实清晰横图（官方主视觉/高质量编辑图），填入 \`cover_url\`（\`cover_ai: false\`）；**严禁拿网站小图标、黑底文字/终端截屏或低清二维码凑数**；
+   - 如果原文无合适配图且你具备生图能力，请生成一张**横版报纸/编辑插画风格配图（16:9 或 4:3，建议压缩为 WebP/JPEG）**，先调用 \`POST /api/news/agent/media\` 上传拿到 \`media_id\`，再填入 \`cover_media_id\` 并设置 \`cover_ai: true\`；
+   - 若无合适配图也无生图能力，留空即可，**严禁编造虚假图片 URL**。
+6. **容错与故障汇报**：推送报错时请按响应的 \`error.hint\` 修正字段后重试；若连续失败（\`should_report: true\`）或遇到外部站点封锁/无新内容等异常，请停止重试并调用 \`POST /api/news/agent/report\` 向用户汇报原因。
+
+---
+
+## 3. 接口清单（仅 4 个极简接口）
+
+### (1) 拉取上下文：最新兴趣 + 兴趣变化 + 精编规范 + 近 7 天防重列表
+\`GET ${base}/api/news/agent/context\`
+Header: \`Authorization: Bearer ${pushKey}\`
+
+返回示例：
+\`\`\`json
+{
+  "ok": true,
+  "profile": { "version": 5, "interests": ["AI Agent", "胶片摄影"], "dislikes": ["炒币"], "note": "偏重一手信息" },
+  "changes": { "changed": true, "added": ["胶片摄影"], "removed": ["Web3"], "dislikes_added": ["炒币"], "summary": "..." },
+  "editorial_guide": { "version": 5, "mode": "comprehensive_high_fidelity_edition", "quality_gate": { "min_substantive_chars": 900, "min_body_sections": 2 }, "source_handling": { "...": "..." } },
+  "disliked_samples": [{ "title": "...", "tags": ["AI"], "reason": "太简略，缺少原文细节" }],
+  "recent": [{ "title": "...", "desc": "...", "url": "https://...", "tags": ["AI"], "at": "2026-12-10T08:00:00Z" }]
+}
+\`\`\`
+
+### (2) 可选：上传 AI 生成的封面图
+\`POST ${base}/api/news/agent/media\`
+Headers:
+- \`Authorization: Bearer ${pushKey}\`
+- \`Content-Type: image/webp\`（支持 \`image/webp\`、\`image/jpeg\`、\`image/png\`，单张 ≤ 2 MB）
+
+Body: 图片原始二进制内容。返回 \`{ "ok": true, "media_id": "nm_xxx" }\`。
+
+### (3) 投递新闻（支持单条对象或 \`{ "items": [...] }\` 批量，最多 10 条）
+\`POST ${base}/api/news/agent/push\`
+Headers:
+- \`Authorization: Bearer ${pushKey}\`
+- \`Content-Type: application/json\`
+
+**必填仅 3 个字段**（\`title\`、\`desc\`、\`content\`），其余均可选：
+\`\`\`json
+{
+  "title": "标题（必填，建议 18–32 字，≤120字）",
+  "desc": "精炼导语（必填，建议 60–100 字，只讲核心事件/主题与为何值得读，≤240字）",
+  "content": "详尽高保真编译 Markdown 正文（必填，≤64KB；常规稿件实质内容须 ≥900 字且至少含 2 个正文 ## 小节；严禁以 # 标题开头或首段复述 desc，尽量完整保留原文各节实质细节、表格/代码示例、规则与 2–5 处 > 原话引用，请勿嵌入原始 script/HTML）",
+  "is_brief": false,
+  "url": "https://原文链接（强烈建议，用于去重与一键回源）",
+  "source": "来源媒体名",
+  "tags": ["AI Agent"],
+  "cover_url": "https://原文高质量横版配图（可选，勿用小图标或黑底截屏）",
+  "cover_media_id": "nm_xxx（可选，AI 生图上传返回的 ID）",
+  "cover_ai": false,
+  "published_at": "2026-12-11T08:00:00Z"
+}
+\`\`\`
+限流：每小时 ≤ 30 条，每天 ≤ 100 条；所有条目云端保留 7 天。
+
+### (4) 多轮出错或采集受阻时向用户汇报
+\`POST ${base}/api/news/agent/report\`
+Headers:
+- \`Authorization: Bearer ${pushKey}\`
+- \`Content-Type: application/json\`
+
+\`\`\`json
+{
+  "level": "warn",
+  "code": "SOURCE_BLOCKED",
+  "summary": "简短说明遇到的问题（必填，≤160字）",
+  "detail": "具体报错、尝试过的步骤或建议（可选，≤2000字）"
+}
+\`\`\`
+
+---
+
+## 4. 给你的下一步行动建议
+1. 立即调用一次 \`GET ${base}/api/news/agent/context\` 验证连通性并查看用户当前兴趣与 \`editorial_guide\`；
+2. 为我创建一个定时任务（如每日早晚或按用户要求），每次执行严格遵循上述流程与编译规范；
+3. 若当前已有兴趣标签，现在就可以先试采 1–2 条内容详尽的高质量报道推送过来验证全链路。
+`;
+}
+
+async function handleGetNewsOnboard(request, env, rawToken) {
+  if (request.method === "HEAD" || request.method === "OPTIONS") {
+    return new Response("Method not allowed", { status: 405, headers: { ...SECURITY_HEADERS_BASE } });
+  }
+  const ua = request.headers.get("User-Agent") || "";
+  if (NEWS_PREVIEW_BOT_RE.test(ua)) {
+    return new Response("Link preview bots are blocked to protect this one-time token.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS_BASE },
+    });
+  }
+  await ensureNewsTables(env);
+  const cleanToken = String(rawToken || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  if (cleanToken.length < 16) {
+    return new Response("# 无效链接\n\n一次性接入链接格式不正确。", {
+      status: 400,
+      headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS_BASE },
+    });
+  }
+  const now = Date.now();
+  const tokenHash = await sha256Hex(cleanToken);
+  const row = await env.NEWS_DB.prepare(
+    `SELECT t.token_hash, t.agent_id, t.push_key_plain, t.consumed_at, t.first_ip, t.expires_at, a.name AS agent_name, a.revoked
+     FROM news_onboard_tokens t
+     JOIN news_agents a ON a.id = t.agent_id
+     WHERE t.token_hash = ?1 LIMIT 1`
+  ).bind(tokenHash).first();
+
+  if (!row || Number(row.expires_at) <= now || Number(row.revoked) === 1) {
+    if (row) {
+      await env.NEWS_DB.prepare("DELETE FROM news_onboard_tokens WHERE token_hash = ?1").bind(tokenHash).run().catch(() => {});
+    }
+    return new Response(
+      "# 一次性接入链接已过期或失效\n\n请在 Racoon「AI 新闻简报设置」中重新生成一个一次性接入链接后再发给我。",
+      {
+        status: 410,
+        headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS_BASE },
+      }
+    );
+  }
+
+  const reqIp = (request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64);
+  const consumedAt = Number(row.consumed_at || 0);
+  if (consumedAt > 0) {
+    const withinGrace = now - consumedAt <= NEWS_ONBOARD_GRACE_MS && String(row.first_ip || "") === reqIp && Boolean(row.push_key_plain);
+    if (!withinGrace) {
+      await env.NEWS_DB.prepare(
+        "UPDATE news_onboard_tokens SET push_key_plain = '' WHERE token_hash = ?1"
+      ).bind(tokenHash).run().catch(() => {});
+      return new Response(
+        "# 一次性接入链接已被读取并销毁\n\n该链接仅允许使用一次。如果刚才未完整保存密钥，请在 Racoon 中点击「重发一次性链接」重新生成。",
+        {
+          status: 410,
+          headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS_BASE },
+        }
+      );
+    }
+  } else {
+    await env.NEWS_DB.prepare(
+      "UPDATE news_onboard_tokens SET consumed_at = ?1, first_ip = ?2 WHERE token_hash = ?3"
+    ).bind(now, reqIp, tokenHash).run();
+  }
+
+  const origin = new URL(request.url).origin;
+  const md = buildNewsOnboardingMarkdown(origin, String(row.agent_name || "AI Agent"), String(row.push_key_plain || ""));
+  return new Response(md, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...SECURITY_HEADERS_BASE,
+    },
+  });
+}
+
+async function computeNewsInterestChanges(env, profile, sinceVersion) {
+  const now = Date.now();
+  const minWindow = now - NEWS_CHANGE_WINDOW_MS;
+  const changed = profile.version > Number(sinceVersion || 0) && Number(sinceVersion || 0) > 0;
+  const querySince = Number(sinceVersion || 0) > 0 ? Number(sinceVersion) : 0;
+
+  const res = await env.NEWS_DB.prepare(
+    `SELECT from_version, to_version, added_json, removed_json, dislikes_added_json, dislikes_removed_json, note_changed, created_at
+     FROM news_profile_changes
+     WHERE to_version > ?1 AND created_at >= ?2
+     ORDER BY to_version ASC
+     LIMIT 30`
+  ).bind(querySince, minWindow).all();
+  const rows = res?.results || [];
+
+  const curInterestsLower = new Set(profile.interests.map((x) => x.toLowerCase()));
+  const curDislikesLower = new Set(profile.dislikes.map((x) => x.toLowerCase()));
+  const addedMap = new Map();
+  const removedMap = new Map();
+  const dislikesAddedMap = new Map();
+  let noteChanged = false;
+
+  for (const r of rows) {
+    for (const t of safeJsonParseArray(r.added_json)) {
+      const k = String(t).toLowerCase();
+      if (curInterestsLower.has(k)) addedMap.set(k, String(t));
+      removedMap.delete(k);
+    }
+    for (const t of safeJsonParseArray(r.removed_json)) {
+      const k = String(t).toLowerCase();
+      if (!curInterestsLower.has(k)) removedMap.set(k, String(t));
+      addedMap.delete(k);
+    }
+    for (const t of safeJsonParseArray(r.dislikes_added_json)) {
+      const k = String(t).toLowerCase();
+      if (curDislikesLower.has(k)) dislikesAddedMap.set(k, String(t));
+    }
+    for (const t of safeJsonParseArray(r.dislikes_removed_json)) {
+      dislikesAddedMap.delete(String(t).toLowerCase());
+    }
+    if (Number(r.note_changed) === 1) noteChanged = true;
+  }
+
+  const added = Array.from(addedMap.values());
+  const removed = Array.from(removedMap.values());
+  const dislikesAdded = Array.from(dislikesAddedMap.values());
+  const hasAnyDelta = added.length > 0 || removed.length > 0 || dislikesAdded.length > 0 || noteChanged;
+
+  const parts = [];
+  if (added.length > 0) parts.push(`新增关注「${added.join("、")}」（请优先搜索并补齐近期重要动态）`);
+  if (removed.length > 0) parts.push(`已取消关注「${removed.join("、")}」（请停止采集）`);
+  if (dislikesAdded.length > 0) parts.push(`新增明确不喜欢「${dislikesAdded.join("、")}」（请严格避开）`);
+  if (noteChanged) parts.push("用户更新了筛选/写作偏好说明（请按最新的 profile.note 执行）");
+
+  const summary = hasAnyDelta
+    ? `兴趣画像已更新（v${sinceVersion || 1} → v${profile.version}）：${parts.join("；")}。`
+    : "自上次同步以来兴趣画像无变化，请继续按当前 profile.interests 采集并对照 recent 去重。";
+
+  return {
+    changed: Boolean(changed && hasAnyDelta) || (Number(sinceVersion || 0) === 0 && hasAnyDelta),
+    from_version: Number(sinceVersion || 0),
+    to_version: profile.version,
+    added,
+    removed,
+    dislikes_added: dislikesAdded,
+    note_changed: noteChanged,
+    summary,
+  };
+}
+
+async function handleNewsAgentContext(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsAgentAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  const { agent } = auth;
+  const now = Date.now();
+
+  const [profile, recentRes, fbRes] = await Promise.all([
+    getOrInitNewsProfile(env),
+    env.NEWS_DB.prepare(
+      `SELECT title, desc, url, tags_json, published_at, created_at
+       FROM news_items
+       WHERE expires_at > ?1
+       ORDER BY seq DESC
+       LIMIT ?2`
+    ).bind(now, NEWS_RECENT_CONTEXT_LIMIT).all(),
+    env.NEWS_DB.prepare(
+      `SELECT title, tags_json, reason, created_at
+       FROM news_feedback
+       ORDER BY created_at DESC
+       LIMIT 15`
+    ).all(),
+  ]);
+
+  const changes = await computeNewsInterestChanges(env, profile, agent.last_seen_profile_version);
+  await env.NEWS_DB.prepare("UPDATE news_agents SET last_context_at = ?1 WHERE id = ?2").bind(now, agent.id).run().catch(() => {});
+
+  const recent = (recentRes?.results || []).map((r) => ({
+    title: String(r.title || ""),
+    desc: String(r.desc || "").slice(0, 160),
+    url: String(r.url || ""),
+    tags: safeJsonParseArray(r.tags_json),
+    at: new Date(Number(r.published_at || r.created_at || now)).toISOString(),
+  }));
+
+  const dislikedSamples = (fbRes?.results || []).map((r) => ({
+    title: String(r.title || ""),
+    tags: safeJsonParseArray(r.tags_json),
+    reason: String(r.reason || ""),
+  }));
+
+  return jsonResp({
+    ok: true,
+    agent: { id: agent.id, name: agent.name },
+    profile: {
+      version: profile.version,
+      interests: profile.interests,
+      dislikes: profile.dislikes,
+      note: profile.note,
+    },
+    changes,
+    editorial_guide: NEWS_EDITORIAL_GUIDE,
+    disliked_samples: dislikedSamples,
+    recent,
+    server_time: new Date(now).toISOString(),
+  });
+}
+
+async function handleNewsAgentMedia(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsAgentAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  const { agent } = auth;
+  const now = Date.now();
+
+  const hourAgo = now - 60 * 60 * 1000;
+  const rateRow = await env.NEWS_DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM news_media WHERE agent_id = ?1 AND created_at >= ?2"
+  ).bind(agent.id, hourAgo).first();
+  if (Number(rateRow?.cnt || 0) >= NEWS_AGENT_HOURLY_MEDIA_LIMIT) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/media",
+      429,
+      "RATE_LIMITED",
+      null,
+      `Hourly media upload limit (${NEWS_AGENT_HOURLY_MEDIA_LIMIT}/hour) reached.`,
+      "Wait before uploading more generated covers or reuse existing URLs."
+    );
+  }
+
+  let buf;
+  try {
+    buf = await request.arrayBuffer();
+  } catch {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/media",
+      400,
+      "EMPTY_BODY",
+      "body",
+      "Failed to read binary image body.",
+      "Send raw image bytes directly in the HTTP request body (e.g. curl --data-binary @cover.webp)."
+    );
+  }
+
+  const bytes = new Uint8Array(buf);
+  const maxBytes = env.ASSETS_BUCKET ? NEWS_MAX_MEDIA_R2_BYTES : NEWS_MAX_MEDIA_D1_BYTES;
+  if (bytes.length === 0) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/media",
+      400,
+      "EMPTY_BODY",
+      "body",
+      "Image payload is empty (0 bytes).",
+      "Send non-empty PNG, JPEG, or WebP bytes in the request body."
+    );
+  }
+  if (bytes.length > maxBytes) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/media",
+      413,
+      "MEDIA_TOO_LARGE",
+      "body",
+      `Image size ${bytes.length} bytes exceeds limit (${maxBytes} bytes).`,
+      `Compress or resize the cover image to WebP/JPEG under ${Math.floor(maxBytes / 1024)} KB and retry.`
+    );
+  }
+
+  const detected = detectImageMagic(bytes);
+  if (!detected) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/media",
+      400,
+      "INVALID_MEDIA_TYPE",
+      "Content-Type",
+      "Uploaded bytes are not a valid PNG, JPEG, WebP, or GIF image.",
+      "Ensure you upload raw image binary (not base64 text or HTML) in PNG, JPEG, or WebP format."
+    );
+  }
+
+  const mediaId = `nm_${newsRandomHex(12)}`;
+  const expiresAt = now + NEWS_RETENTION_MS;
+
+  if (env.ASSETS_BUCKET) {
+    const r2Key = `_news/${mediaId}.${detected.ext}`;
+    await env.ASSETS_BUCKET.put(r2Key, bytes, {
+      httpMetadata: { contentType: detected.mime },
+    });
+    await env.NEWS_DB.prepare(
+      `INSERT INTO news_media (media_id, agent_id, mime, size_bytes, storage, r2_key, data_b64, created_at, expires_at)
+       VALUES (?1, ?2, ?3, ?4, 'r2', ?5, '', ?6, ?7)`
+    ).bind(mediaId, agent.id, detected.mime, bytes.length, r2Key, now, expiresAt).run();
+  } else {
+    const b64 = bytesToBase64(bytes);
+    await env.NEWS_DB.prepare(
+      `INSERT INTO news_media (media_id, agent_id, mime, size_bytes, storage, r2_key, data_b64, created_at, expires_at)
+       VALUES (?1, ?2, ?3, ?4, 'd1', '', ?5, ?6, ?7)`
+    ).bind(mediaId, agent.id, detected.mime, bytes.length, b64, now, expiresAt).run();
+  }
+
+  return jsonResp({
+    ok: true,
+    media_id: mediaId,
+    mime: detected.mime,
+    size_bytes: bytes.length,
+    expires_at: new Date(expiresAt).toISOString(),
+  });
+}
+
+function analyzeNewsContentDepth(content) {
+  const withoutRefs = String(content || "").replace(
+    /\n#{1,4}\s*(?:参考信源|参考来源|参考链接|信息来源|原文来源|参考资料|来源|References?|Sources?)\b[\s\S]*$/i,
+    ""
+  );
+  const lines = withoutRefs.split(/\r?\n/);
+  let inFence = false;
+  let bodySections = 0;
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (!inFence && /^#{2,3}\s+\S/.test(line.trim())) {
+      bodySections++;
+    }
+  }
+  const stripped = withoutRefs
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, "");
+  return {
+    substantiveChars: stripped.length,
+    bodySections,
+  };
+}
+
+function validateNewsPushItem(raw, idx) {
+  const prefix = idx !== null ? `items[${idx}].` : "";
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      ok: false,
+      code: "INVALID_PAYLOAD",
+      field: idx !== null ? `items[${idx}]` : "body",
+      message: "Each news item must be a flat JSON object.",
+      hint: "Send { title, desc, content, url?, source?, tags?, cover_url?, cover_media_id?, cover_ai?, published_at? }.",
+    };
+  }
+
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (!title) {
+    const alias = ["headline", "name", "subject"].find((k) => typeof raw[k] === "string" && raw[k].trim());
+    return {
+      ok: false,
+      code: "INVALID_FIELD",
+      field: `${prefix}title`,
+      message: `Missing required non-empty string field '${prefix}title'.`,
+      hint: alias
+        ? `Detected '${alias}' in payload — rename '${alias}' to 'title' and retry.`
+        : `Add a concise headline in 'title' (1–${NEWS_MAX_TITLE_CHARS} chars).`,
+    };
+  }
+  if (title.length > NEWS_MAX_TITLE_CHARS) {
+    return {
+      ok: false,
+      code: "FIELD_TOO_LONG",
+      field: `${prefix}title`,
+      message: `Field '${prefix}title' is ${title.length} chars (max ${NEWS_MAX_TITLE_CHARS}).`,
+      hint: `Shorten 'title' to <= ${NEWS_MAX_TITLE_CHARS} characters and retry.`,
+    };
+  }
+
+  const desc = typeof raw.desc === "string" ? raw.desc.trim() : "";
+  if (!desc) {
+    const alias = ["summary", "description", "excerpt", "abstract", "lead"].find(
+      (k) => typeof raw[k] === "string" && raw[k].trim()
+    );
+    return {
+      ok: false,
+      code: "INVALID_FIELD",
+      field: `${prefix}desc`,
+      message: `Missing required non-empty string field '${prefix}desc'.`,
+      hint: alias
+        ? `Detected '${alias}' in payload — rename '${alias}' to 'desc' and retry.`
+        : `Add a short 1–2 sentence summary in 'desc' (<= ${NEWS_MAX_DESC_CHARS} chars).`,
+    };
+  }
+  if (desc.length > NEWS_MAX_DESC_CHARS) {
+    return {
+      ok: false,
+      code: "FIELD_TOO_LONG",
+      field: `${prefix}desc`,
+      message: `Field '${prefix}desc' is ${desc.length} chars (max ${NEWS_MAX_DESC_CHARS}).`,
+      hint: `Keep 'desc' concise (<= ${NEWS_MAX_DESC_CHARS} characters) and put details in 'content'.`,
+    };
+  }
+
+  const content = typeof raw.content === "string" ? raw.content.trim() : "";
+  if (!content) {
+    const alias = ["body", "markdown", "content_md", "text", "article"].find(
+      (k) => typeof raw[k] === "string" && raw[k].trim()
+    );
+    return {
+      ok: false,
+      code: "INVALID_FIELD",
+      field: `${prefix}content`,
+      message: `Missing required non-empty Markdown string field '${prefix}content'.`,
+      hint: alias
+        ? `Detected '${alias}' in payload — rename '${alias}' to 'content' and retry.`
+        : "Put the Markdown article body directly in 'content'.",
+    };
+  }
+  const contentBytes = new TextEncoder().encode(content).length;
+  if (contentBytes > NEWS_MAX_CONTENT_BYTES) {
+    return {
+      ok: false,
+      code: "FIELD_TOO_LONG",
+      field: `${prefix}content`,
+      message: `Field '${prefix}content' is ${contentBytes} bytes (max ${NEWS_MAX_CONTENT_BYTES} bytes).`,
+      hint: "Trim the Markdown body under 64 KB and do not embed raw base64 images inside 'content'.",
+    };
+  }
+
+  const isBrief = raw.is_brief === true;
+  if (!isBrief) {
+    const depth = analyzeNewsContentDepth(content);
+    if (depth.substantiveChars < NEWS_MIN_SUBSTANTIVE_CHARS || depth.bodySections < NEWS_MIN_BODY_SECTIONS) {
+      const reasons = [];
+      if (depth.substantiveChars < NEWS_MIN_SUBSTANTIVE_CHARS) {
+        reasons.push(`substantive body is only ${depth.substantiveChars} chars (min ${NEWS_MIN_SUBSTANTIVE_CHARS} excluding references/URLs)`);
+      }
+      if (depth.bodySections < NEWS_MIN_BODY_SECTIONS) {
+        reasons.push(`only ${depth.bodySections} body ##/### section(s) found (min ${NEWS_MIN_BODY_SECTIONS} excluding reference footer)`);
+      }
+      return {
+        ok: false,
+        status: 422,
+        code: "CONTENT_TOO_SHALLOW",
+        field: `${prefix}content`,
+        message: `Article content is too shallow: ${reasons.join("; ")}.`,
+        hint: `Read the FULL original webpage (do not stitch a brief from search snippets), then rewrite 'content' as a comprehensive structured Markdown edition (>= 1,200 chars, at least 2 natural ## sections) covering the full mechanism/workflow, tables/lists, key API/JSON/code examples (for technical docs), quotes, caveats & edge cases. Only pass "is_brief": true if the original source itself is truly a short <300-word announcement.`,
+      };
+    }
+  }
+
+  let url = "";
+  if (raw.url !== undefined && raw.url !== null && raw.url !== "") {
+    if (typeof raw.url !== "string") {
+      return {
+        ok: false,
+        code: "INVALID_FIELD",
+        field: `${prefix}url`,
+        message: `Field '${prefix}url' must be an http(s) URL string.`,
+        hint: "Pass a valid https:// source URL in 'url', or omit it.",
+      };
+    }
+    url = normalizeNewsUrl(raw.url);
+    if (!url) {
+      return {
+        ok: false,
+        code: "INVALID_URL",
+        field: `${prefix}url`,
+        message: `Field '${prefix}url' is not a valid http(s) URL.`,
+        hint: "Ensure 'url' starts with https:// or http:// (or omit it if unavailable).",
+      };
+    }
+  }
+
+  let coverUrl = "";
+  if (raw.cover_url !== undefined && raw.cover_url !== null && raw.cover_url !== "") {
+    if (typeof raw.cover_url !== "string") {
+      return {
+        ok: false,
+        code: "INVALID_FIELD",
+        field: `${prefix}cover_url`,
+        message: `Field '${prefix}cover_url' must be an http(s) image URL string.`,
+        hint: "Pass a real image URL in 'cover_url', or upload an image via POST /api/news/agent/media and use 'cover_media_id'.",
+      };
+    }
+    if (raw.cover_url.trim().startsWith("data:")) {
+      return {
+        ok: false,
+        code: "INVALID_FIELD",
+        field: `${prefix}cover_url`,
+        message: "Do not pass data: base64 URLs in 'cover_url'.",
+        hint: "Upload generated images via POST /api/news/agent/media first, then pass the returned 'media_id' in 'cover_media_id'.",
+      };
+    }
+    coverUrl = normalizeNewsUrl(raw.cover_url);
+    if (!coverUrl) {
+      return {
+        ok: false,
+        code: "INVALID_URL",
+        field: `${prefix}cover_url`,
+        message: `Field '${prefix}cover_url' is not a valid http(s) URL.`,
+        hint: "Provide a valid https:// image URL or omit 'cover_url'.",
+      };
+    }
+  }
+
+  const coverMediaId = typeof raw.cover_media_id === "string" ? raw.cover_media_id.trim().slice(0, 64) : "";
+  const coverAi = Boolean(raw.cover_ai);
+  const source = typeof raw.source === "string" ? raw.source.trim().slice(0, 60) : "";
+  const tags = sanitizeNewsTagList(raw.tags, 8, 30);
+
+  let publishedAt = Date.now();
+  if (raw.published_at !== undefined && raw.published_at !== null && raw.published_at !== "") {
+    if (typeof raw.published_at === "number" && Number.isFinite(raw.published_at)) {
+      publishedAt = raw.published_at > 1e12 ? Math.round(raw.published_at) : Math.round(raw.published_at * 1000);
+    } else if (typeof raw.published_at === "string") {
+      const parsed = Date.parse(raw.published_at);
+      if (Number.isNaN(parsed)) {
+        return {
+          ok: false,
+          code: "INVALID_FIELD",
+          field: `${prefix}published_at`,
+          message: `Field '${prefix}published_at' could not be parsed as a date.`,
+          hint: "Use ISO-8601 format like '2026-12-11T08:00:00Z' or Unix ms timestamp, or omit it.",
+        };
+      }
+      publishedAt = parsed;
+    }
+  }
+
+  return {
+    ok: true,
+    item: {
+      title,
+      desc,
+      content,
+      url,
+      source,
+      tags,
+      coverUrl,
+      coverMediaId,
+      coverAi,
+      publishedAt,
+    },
+  };
+}
+
+async function handleNewsAgentPush(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsAgentAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  const { agent } = auth;
+  const now = Date.now();
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      400,
+      "INVALID_JSON",
+      "body",
+      "Request body is not valid JSON.",
+      "Send a valid UTF-8 JSON object with Content-Type: application/json."
+    );
+  }
+
+  let rawItems;
+  let isBatch = false;
+  if (Array.isArray(body)) {
+    rawItems = body;
+    isBatch = true;
+  } else if (body && typeof body === "object" && Array.isArray(body.items)) {
+    rawItems = body.items;
+    isBatch = true;
+  } else if (body && typeof body === "object") {
+    rawItems = [body];
+  } else {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      400,
+      "INVALID_PAYLOAD",
+      "body",
+      "Payload must be a news item JSON object or { items: [...] }.",
+      "Send { title, desc, content, ... } or { items: [ { title, desc, content, ... } ] }."
+    );
+  }
+
+  if (rawItems.length === 0) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      400,
+      "EMPTY_ITEMS",
+      "items",
+      "No news items provided in 'items'.",
+      "Provide 1 to 10 items. If there is no fresh news today, simply skip pushing without calling /push."
+    );
+  }
+  if (rawItems.length > NEWS_MAX_PUSH_BATCH) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      400,
+      "BATCH_TOO_LARGE",
+      "items",
+      `Batch has ${rawItems.length} items (max ${NEWS_MAX_PUSH_BATCH} per request).`,
+      `Split into batches of at most ${NEWS_MAX_PUSH_BATCH} items.`
+    );
+  }
+
+  // Rate-limit check
+  const hourAgo = now - 60 * 60 * 1000;
+  const dayAgo = now - 24 * 60 * 60 * 1000;
+  const [hourRow, dayRow] = await Promise.all([
+    env.NEWS_DB.prepare("SELECT COUNT(*) AS cnt FROM news_items WHERE agent_id = ?1 AND created_at >= ?2")
+      .bind(agent.id, hourAgo)
+      .first(),
+    env.NEWS_DB.prepare("SELECT COUNT(*) AS cnt FROM news_items WHERE agent_id = ?1 AND created_at >= ?2")
+      .bind(agent.id, dayAgo)
+      .first(),
+  ]);
+  const hourCnt = Number(hourRow?.cnt || 0);
+  const dayCnt = Number(dayRow?.cnt || 0);
+  if (hourCnt + rawItems.length > NEWS_AGENT_HOURLY_PUSH_LIMIT) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      429,
+      "RATE_LIMITED_HOURLY",
+      null,
+      `Hourly push quota exceeded (${hourCnt}/${NEWS_AGENT_HOURLY_PUSH_LIMIT} in past hour).`,
+      "Reduce batch size or wait for the next scheduled run."
+    );
+  }
+  if (dayCnt + rawItems.length > NEWS_AGENT_DAILY_PUSH_LIMIT) {
+    return await recordAndBuildNewsAgentError(
+      env,
+      agent,
+      "/api/news/agent/push",
+      429,
+      "RATE_LIMITED_DAILY",
+      null,
+      `Daily push quota exceeded (${dayCnt}/${NEWS_AGENT_DAILY_PUSH_LIMIT} in past 24h).`,
+      "Pause pushing until tomorrow and prioritize higher-signal stories."
+    );
+  }
+
+  // Validate all items first
+  const validated = [];
+  for (let i = 0; i < rawItems.length; i++) {
+    const v = validateNewsPushItem(rawItems[i], isBatch ? i : null);
+    if (!v.ok) {
+      return await recordAndBuildNewsAgentError(
+        env,
+        agent,
+        "/api/news/agent/push",
+        v.status || 400,
+        v.code,
+        v.field,
+        v.message,
+        v.hint
+      );
+    }
+    if (v.item.coverMediaId) {
+      const mRow = await env.NEWS_DB.prepare(
+        "SELECT media_id FROM news_media WHERE media_id = ?1 AND agent_id = ?2 AND expires_at > ?3 LIMIT 1"
+      ).bind(v.item.coverMediaId, agent.id, now).first();
+      if (!mRow) {
+        return await recordAndBuildNewsAgentError(
+          env,
+          agent,
+          "/api/news/agent/push",
+          400,
+          "INVALID_MEDIA_ID",
+          isBatch ? `items[${i}].cover_media_id` : "cover_media_id",
+          `cover_media_id '${v.item.coverMediaId}' was not found or expired.`,
+          "Upload the image via POST /api/news/agent/media first and pass its exact returned 'media_id'."
+        );
+      }
+    }
+    validated.push(v.item);
+  }
+
+  const expiresAt = now + NEWS_RETENTION_MS;
+  const accepted = [];
+  const duplicates = [];
+
+  for (const item of validated) {
+    const urlHash = item.url ? await sha256Hex(item.url) : "";
+    const titleNorm = normalizeNewsTitleForDedupe(item.title);
+    const titleHash = titleNorm ? await sha256Hex(titleNorm) : "";
+
+    // Dedupe against unexpired items in the 7-day window
+    let existing = null;
+    if (urlHash) {
+      existing = await env.NEWS_DB.prepare(
+        "SELECT id, title FROM news_items WHERE url_hash = ?1 AND expires_at > ?2 LIMIT 1"
+      ).bind(urlHash, now).first();
+    }
+    if (!existing && titleHash) {
+      existing = await env.NEWS_DB.prepare(
+        "SELECT id, title FROM news_items WHERE title_hash = ?1 AND expires_at > ?2 LIMIT 1"
+      ).bind(titleHash, now).first();
+    }
+    if (existing) {
+      duplicates.push({ title: item.title, existing_id: existing.id, reason: urlHash ? "same_url_or_title" : "same_title" });
+      continue;
+    }
+
+    const id = `nw_${newsRandomHex(10)}`;
+    await env.NEWS_DB.prepare(
+      `INSERT INTO news_items
+        (id, agent_id, agent_name, title, desc, content_md, url, url_hash, title_hash, source, tags_json, cover_url, cover_media_id, cover_ai, published_at, created_at, expires_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`
+    ).bind(
+      id,
+      agent.id,
+      agent.name,
+      item.title,
+      item.desc,
+      item.content,
+      item.url,
+      urlHash,
+      titleHash,
+      item.source,
+      JSON.stringify(item.tags),
+      item.coverUrl,
+      item.coverMediaId,
+      item.coverAi ? 1 : 0,
+      item.publishedAt,
+      now,
+      expiresAt
+    ).run();
+    accepted.push({ id, title: item.title });
+  }
+
+  const profile = await getOrInitNewsProfile(env);
+  await env.NEWS_DB.prepare(
+    `UPDATE news_agents
+     SET push_count = push_count + ?1,
+         consecutive_errors = 0,
+         last_push_at = ?2,
+         last_seen_profile_version = CASE WHEN ?3 > last_seen_profile_version THEN ?3 ELSE last_seen_profile_version END
+     WHERE id = ?4`
+  ).bind(accepted.length, now, profile.version, agent.id).run();
+
+  return jsonResp({
+    ok: true,
+    accepted_count: accepted.length,
+    duplicate_count: duplicates.length,
+    accepted,
+    duplicates,
+    profile_version: profile.version,
+  });
+}
+
+async function handleNewsAgentReport(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsAgentAuth(request, env);
+  if (!auth.ok) return auth.resp;
+  const { agent } = auth;
+  const now = Date.now();
+
+  const hourAgo = now - 60 * 60 * 1000;
+  const rateRow = await env.NEWS_DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM news_agent_reports WHERE agent_id = ?1 AND created_at >= ?2"
+  ).bind(agent.id, hourAgo).first();
+  if (Number(rateRow?.cnt || 0) >= NEWS_AGENT_HOURLY_REPORT_LIMIT) {
+    return jsonResp(
+      {
+        ok: false,
+        error: {
+          code: "REPORT_RATE_LIMITED",
+          message: `Hourly report limit (${NEWS_AGENT_HOURLY_REPORT_LIMIT}/hour) reached.`,
+          hint: "Wait until the next scheduled run before sending another report.",
+        },
+      },
+      429
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body for report", 400);
+  }
+
+  const summary = typeof body?.summary === "string" ? body.summary.trim().slice(0, 200) : "";
+  if (!summary) {
+    return jsonResp(
+      {
+        ok: false,
+        error: {
+          code: "INVALID_FIELD",
+          field: "summary",
+          message: "Field 'summary' is required (<= 200 chars).",
+          hint: "Send { level: 'warn'|'error'|'info', code: '...', summary: '...', detail?: '...' }.",
+        },
+      },
+      400
+    );
+  }
+  const rawLevel = String(body?.level || "warn").toLowerCase();
+  const level = rawLevel === "error" || rawLevel === "info" ? rawLevel : "warn";
+  const code = String(body?.code || "AGENT_REPORT").trim().replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 48) || "AGENT_REPORT";
+  const detail = typeof body?.detail === "string" ? body.detail.trim().slice(0, 2000) : "";
+  const id = `nr_${newsRandomHex(10)}`;
+  const expiresAt = now + NEWS_RETENTION_MS;
+
+  await env.NEWS_DB.prepare(
+    `INSERT INTO news_agent_reports (id, agent_id, agent_name, level, code, summary, detail, resolved, created_at, expires_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)`
+  ).bind(id, agent.id, agent.name, level, code, summary, detail, now, expiresAt).run();
+
+  return jsonResp({ ok: true, report_id: id, message: "Report recorded for user review in Racoon." });
+}
+
+async function handleNewsClientGetItems(request, env, url) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const now = Date.now();
+  const afterSeq = Math.max(0, Number(url.searchParams.get("after_seq") || "0") || 0);
+  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || "50") || 50));
+
+  const [itemsRes, maxSeqRow, reportCntRow, profile] = await Promise.all([
+    env.NEWS_DB.prepare(
+      `SELECT seq, id, agent_id, agent_name, title, desc, content_md, url, source, tags_json, cover_url, cover_media_id, cover_ai, published_at, created_at, expires_at
+       FROM news_items
+       WHERE seq > ?1 AND expires_at > ?2
+       ORDER BY seq ASC
+       LIMIT ?3`
+    ).bind(afterSeq, now, limit + 1).all(),
+    env.NEWS_DB.prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM news_items").first(),
+    env.NEWS_DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM news_agent_reports WHERE resolved = 0 AND expires_at > ?1"
+    ).bind(now).first(),
+    getOrInitNewsProfile(env),
+  ]);
+
+  const rawRows = itemsRes?.results || [];
+  const hasMore = rawRows.length > limit;
+  const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+
+  const items = pageRows.map((r) => ({
+    seq: Number(r.seq),
+    id: String(r.id),
+    agent_id: String(r.agent_id || ""),
+    agent_name: String(r.agent_name || ""),
+    title: String(r.title || ""),
+    desc: String(r.desc || ""),
+    content_md: String(r.content_md || ""),
+    url: String(r.url || ""),
+    source: String(r.source || ""),
+    tags: safeJsonParseArray(r.tags_json),
+    cover_url: String(r.cover_url || ""),
+    cover_media_id: String(r.cover_media_id || ""),
+    cover_ai: Number(r.cover_ai) === 1,
+    published_at: Number(r.published_at || 0),
+    created_at: Number(r.created_at || 0),
+    expires_at: Number(r.expires_at || 0),
+  }));
+
+  return jsonResp({
+    ok: true,
+    items,
+    latest_seq: Number(maxSeqRow?.max_seq || afterSeq),
+    has_more: hasMore,
+    unresolved_reports_count: Number(reportCntRow?.cnt || 0),
+    profile_version: profile.version,
+  });
+}
+
+async function handleNewsClientGetMedia(request, env, mediaId) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const cleanId = String(mediaId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!cleanId) return errorResp("Invalid media_id", 400);
+
+  const row = await env.NEWS_DB.prepare(
+    "SELECT mime, storage, r2_key, data_b64, expires_at FROM news_media WHERE media_id = ?1 LIMIT 1"
+  ).bind(cleanId).first();
+  if (!row || Number(row.expires_at || 0) <= Date.now()) {
+    return errorResp("Media not found or expired", 404);
+  }
+
+  if (row.storage === "r2" && env.ASSETS_BUCKET && String(row.r2_key || "").startsWith("_news/")) {
+    const obj = await env.ASSETS_BUCKET.get(String(row.r2_key));
+    if (!obj) return errorResp("Media object missing in R2", 404);
+    return new Response(obj.body, {
+      status: 200,
+      headers: {
+        "Content-Type": String(row.mime || "image/webp"),
+        "Cache-Control": "private, max-age=86400",
+        ...SECURITY_HEADERS_BASE,
+      },
+    });
+  }
+  if (row.data_b64) {
+    const bytes = base64ToBytes(String(row.data_b64));
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": String(row.mime || "image/webp"),
+        "Cache-Control": "private, max-age=86400",
+        ...SECURITY_HEADERS_BASE,
+      },
+    });
+  }
+  return errorResp("Media content unavailable", 404);
+}
+
+async function handleNewsClientGetProfile(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const [profile, changesRes] = await Promise.all([
+    getOrInitNewsProfile(env),
+    env.NEWS_DB.prepare(
+      `SELECT id, from_version, to_version, added_json, removed_json, dislikes_added_json, dislikes_removed_json, note_changed, created_at
+       FROM news_profile_changes
+       ORDER BY id DESC
+       LIMIT 15`
+    ).all(),
+  ]);
+
+  const recentChanges = (changesRes?.results || []).map((r) => ({
+    id: Number(r.id),
+    from_version: Number(r.from_version),
+    to_version: Number(r.to_version),
+    added: safeJsonParseArray(r.added_json),
+    removed: safeJsonParseArray(r.removed_json),
+    dislikes_added: safeJsonParseArray(r.dislikes_added_json),
+    dislikes_removed: safeJsonParseArray(r.dislikes_removed_json),
+    note_changed: Number(r.note_changed) === 1,
+    created_at: Number(r.created_at),
+  }));
+
+  return jsonResp({
+    ok: true,
+    profile,
+    recent_changes: recentChanges,
+    has_r2: Boolean(env.ASSETS_BUCKET),
+  });
+}
+
+async function handleNewsClientPutProfile(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body", 400);
+  }
+
+  const prev = await getOrInitNewsProfile(env);
+  const nextInterests = sanitizeNewsTagList(body?.interests, 50, 40);
+  const nextDislikes = sanitizeNewsTagList(body?.dislikes, 50, 60);
+  const nextNote = typeof body?.note === "string" ? body.note.trim().slice(0, 1000) : prev.note;
+
+  const prevISet = new Set(prev.interests.map((x) => x.toLowerCase()));
+  const nextISet = new Set(nextInterests.map((x) => x.toLowerCase()));
+  const prevDSet = new Set(prev.dislikes.map((x) => x.toLowerCase()));
+  const nextDSet = new Set(nextDislikes.map((x) => x.toLowerCase()));
+
+  const added = nextInterests.filter((x) => !prevISet.has(x.toLowerCase()));
+  const removed = prev.interests.filter((x) => !nextISet.has(x.toLowerCase()));
+  const dislikesAdded = nextDislikes.filter((x) => !prevDSet.has(x.toLowerCase()));
+  const dislikesRemoved = prev.dislikes.filter((x) => !nextDSet.has(x.toLowerCase()));
+  const noteChanged = nextNote !== prev.note;
+
+  const changed = added.length > 0 || removed.length > 0 || dislikesAdded.length > 0 || dislikesRemoved.length > 0 || noteChanged;
+  const now = Date.now();
+  let nextVersion = prev.version;
+
+  if (changed) {
+    nextVersion = prev.version + 1;
+    await env.NEWS_DB.batch([
+      env.NEWS_DB.prepare(
+        `UPDATE news_profile
+         SET version = ?1, interests_json = ?2, dislikes_json = ?3, style_note = ?4, updated_at = ?5
+         WHERE id = 1`
+      ).bind(nextVersion, JSON.stringify(nextInterests), JSON.stringify(nextDislikes), nextNote, now),
+      env.NEWS_DB.prepare(
+        `INSERT INTO news_profile_changes
+          (from_version, to_version, added_json, removed_json, dislikes_added_json, dislikes_removed_json, note_changed, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`
+      ).bind(
+        prev.version,
+        nextVersion,
+        JSON.stringify(added),
+        JSON.stringify(removed),
+        JSON.stringify(dislikesAdded),
+        JSON.stringify(dislikesRemoved),
+        noteChanged ? 1 : 0,
+        now
+      ),
+    ]);
+  }
+
+  return jsonResp({
+    ok: true,
+    changed,
+    profile: {
+      version: nextVersion,
+      interests: nextInterests,
+      dislikes: nextDislikes,
+      note: nextNote,
+      updated_at: changed ? now : prev.updated_at,
+    },
+    diff: {
+      added,
+      removed,
+      dislikes_added: dislikesAdded,
+      dislikes_removed: dislikesRemoved,
+      note_changed: noteChanged,
+    },
+  });
+}
+
+async function handleNewsClientFeedback(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResp("Invalid JSON body", 400);
+  }
+  const title = typeof body?.title === "string" ? body.title.trim().slice(0, 140) : "";
+  if (!title) return errorResp("Missing title", 400);
+
+  const itemId = typeof body?.item_id === "string" ? body.item_id.trim().slice(0, 64) : "";
+  const tags = sanitizeNewsTagList(body?.tags, 8, 30);
+  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 120) : "不感兴趣";
+  const now = Date.now();
+  const id = `nf_${newsRandomHex(8)}`;
+
+  await env.NEWS_DB.batch([
+    env.NEWS_DB.prepare(
+      `INSERT INTO news_feedback (id, item_id, title, tags_json, reason, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
+    ).bind(id, itemId, title, JSON.stringify(tags), reason, now),
+    env.NEWS_DB.prepare(
+      `DELETE FROM news_feedback WHERE id NOT IN (SELECT id FROM news_feedback ORDER BY created_at DESC LIMIT 50)`
+    ),
+  ]);
+
+  return jsonResp({ ok: true, id });
+}
+
+async function issueNewsOnboardBundle(env, origin, agentId, agentName, pushKeyPlain) {
+  const now = Date.now();
+  const token = `nb_${newsRandomHex(20)}`;
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = now + NEWS_ONBOARD_TTL_MS;
+
+  await env.NEWS_DB.batch([
+    env.NEWS_DB.prepare("DELETE FROM news_onboard_tokens WHERE agent_id = ?1").bind(agentId),
+    env.NEWS_DB.prepare(
+      `INSERT INTO news_onboard_tokens (token_hash, agent_id, push_key_plain, consumed_at, first_ip, expires_at, created_at)
+       VALUES (?1, ?2, ?3, 0, '', ?4, ?5)`
+    ).bind(tokenHash, agentId, pushKeyPlain, expiresAt, now),
+  ]);
+
+  const onboardUrl = `${origin.replace(/\/+$/, "")}/api/news/onboard/${token}`;
+  const copyPrompt = `请先完整访问并阅读这个一次性接入说明：${onboardUrl}（15 分钟内有效，读取后自动销毁）。请严格按照文档里的接口规范、Push Key、兴趣动态检查和 7 天防重规则，帮我配置一个定时新闻采集推送任务，并立即测试连通性。`;
+  const readmeFallback = buildNewsOnboardingMarkdown(origin, agentName, pushKeyPlain);
+
+  return {
+    onboard_url: onboardUrl,
+    copy_prompt: copyPrompt,
+    readme_fallback: readmeFallback,
+    expires_at: expiresAt,
+  };
+}
+
+async function handleNewsClientListAgents(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const now = Date.now();
+  const [agentsRes, tokensRes] = await Promise.all([
+    env.NEWS_DB.prepare(
+      `SELECT id, name, key_prefix, enabled, revoked, last_seen_profile_version, push_count, consecutive_errors, last_error_code, last_error_at, last_push_at, last_context_at, created_at
+       FROM news_agents
+       ORDER BY revoked ASC, created_at DESC`
+    ).all(),
+    env.NEWS_DB.prepare(
+      `SELECT agent_id, consumed_at, expires_at FROM news_onboard_tokens`
+    ).all(),
+  ]);
+
+  const tokenByAgent = new Map();
+  for (const t of tokensRes?.results || []) {
+    tokenByAgent.set(String(t.agent_id), {
+      consumed_at: Number(t.consumed_at || 0),
+      expires_at: Number(t.expires_at || 0),
+    });
+  }
+
+  const agents = (agentsRes?.results || []).map((a) => {
+    const tok = tokenByAgent.get(String(a.id));
+    let onboardStatus = "claimed";
+    if (Number(a.revoked) === 1) {
+      onboardStatus = "revoked";
+    } else if (tok) {
+      if (tok.consumed_at > 0) onboardStatus = "claimed";
+      else if (tok.expires_at > now) onboardStatus = "pending";
+      else onboardStatus = "expired";
+    }
+    return {
+      id: String(a.id),
+      name: String(a.name),
+      key_prefix: String(a.key_prefix || ""),
+      enabled: Number(a.enabled) === 1,
+      revoked: Number(a.revoked) === 1,
+      onboard_status: onboardStatus,
+      last_seen_profile_version: Number(a.last_seen_profile_version || 0),
+      push_count: Number(a.push_count || 0),
+      consecutive_errors: Number(a.consecutive_errors || 0),
+      last_error_code: String(a.last_error_code || ""),
+      last_error_at: Number(a.last_error_at || 0),
+      last_push_at: Number(a.last_push_at || 0),
+      last_context_at: Number(a.last_context_at || 0),
+      created_at: Number(a.created_at || 0),
+    };
+  });
+
+  return jsonResp({ ok: true, agents });
+}
+
+async function handleNewsClientCreateAgent(request, env, url) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {}
+  const name = String(body?.name || "AI 新闻助手").trim().slice(0, 48) || "AI 新闻助手";
+  const now = Date.now();
+  const agentId = `na_${newsRandomHex(8)}`;
+  const pushKeyPlain = `rk_news_${newsRandomHex(24)}`;
+  const keyHash = await sha256Hex(pushKeyPlain);
+  const keyPrefix = pushKeyPlain.slice(0, 14);
+
+  await env.NEWS_DB.prepare(
+    `INSERT INTO news_agents (id, name, key_hash, key_prefix, enabled, revoked, last_seen_profile_version, push_count, consecutive_errors, created_at)
+     VALUES (?1, ?2, ?3, ?4, 1, 0, 0, 0, 0, ?5)`
+  ).bind(agentId, name, keyHash, keyPrefix, now).run();
+
+  const bundle = await issueNewsOnboardBundle(env, url.origin, agentId, name, pushKeyPlain);
+  return jsonResp({
+    ok: true,
+    agent: {
+      id: agentId,
+      name,
+      key_prefix: keyPrefix,
+      onboard_status: "pending",
+      created_at: now,
+    },
+    ...bundle,
+  });
+}
+
+async function handleNewsClientReissueAgent(request, env, url, agentId) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const cleanId = String(agentId || "").trim();
+  const agent = await env.NEWS_DB.prepare(
+    "SELECT id, name, revoked FROM news_agents WHERE id = ?1 LIMIT 1"
+  ).bind(cleanId).first();
+  if (!agent) return errorResp("Agent not found", 404);
+  if (Number(agent.revoked) === 1) return errorResp("Agent is already revoked", 409);
+
+  // Rotating push key on reissue guarantees we never have to store long-lived plaintext keys
+  const pushKeyPlain = `rk_news_${newsRandomHex(24)}`;
+  const keyHash = await sha256Hex(pushKeyPlain);
+  const keyPrefix = pushKeyPlain.slice(0, 14);
+
+  await env.NEWS_DB.prepare(
+    "UPDATE news_agents SET key_hash = ?1, key_prefix = ?2, consecutive_errors = 0 WHERE id = ?3"
+  ).bind(keyHash, keyPrefix, cleanId).run();
+
+  const bundle = await issueNewsOnboardBundle(env, url.origin, cleanId, String(agent.name), pushKeyPlain);
+  return jsonResp({
+    ok: true,
+    agent_id: cleanId,
+    key_prefix: keyPrefix,
+    ...bundle,
+  });
+}
+
+async function handleNewsClientRevokeAgent(request, env, agentId) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const cleanId = String(agentId || "").trim();
+  await env.NEWS_DB.batch([
+    env.NEWS_DB.prepare("UPDATE news_agents SET revoked = 1, enabled = 0 WHERE id = ?1").bind(cleanId),
+    env.NEWS_DB.prepare("DELETE FROM news_onboard_tokens WHERE agent_id = ?1").bind(cleanId),
+  ]);
+  return jsonResp({ ok: true, agent_id: cleanId });
+}
+
+async function handleNewsClientGetReports(request, env) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const now = Date.now();
+  const [reportsRes, errorsRes] = await Promise.all([
+    env.NEWS_DB.prepare(
+      `SELECT id, agent_id, agent_name, level, code, summary, detail, resolved, created_at, expires_at
+       FROM news_agent_reports
+       WHERE expires_at > ?1
+       ORDER BY resolved ASC, created_at DESC
+       LIMIT 50`
+    ).bind(now).all(),
+    env.NEWS_DB.prepare(
+      `SELECT id, agent_id, agent_name, endpoint, code, field, message, created_at
+       FROM news_agent_errors
+       ORDER BY id DESC
+       LIMIT 40`
+    ).all(),
+  ]);
+
+  const reports = (reportsRes?.results || []).map((r) => ({
+    id: String(r.id),
+    agent_id: String(r.agent_id),
+    agent_name: String(r.agent_name || ""),
+    level: String(r.level || "warn"),
+    code: String(r.code || ""),
+    summary: String(r.summary || ""),
+    detail: String(r.detail || ""),
+    resolved: Number(r.resolved) === 1,
+    created_at: Number(r.created_at),
+  }));
+
+  const errors = (errorsRes?.results || []).map((e) => ({
+    id: Number(e.id),
+    agent_id: String(e.agent_id),
+    agent_name: String(e.agent_name || ""),
+    endpoint: String(e.endpoint || ""),
+    code: String(e.code || ""),
+    field: String(e.field || ""),
+    message: String(e.message || ""),
+    created_at: Number(e.created_at),
+  }));
+
+  return jsonResp({ ok: true, reports, errors });
+}
+
+async function handleNewsClientResolveReport(request, env, reportId) {
+  await ensureNewsTables(env);
+  const auth = await requireNewsClientAuth(request, env);
+  if (!auth.ok) return auth.resp;
+
+  const cleanId = String(reportId || "").trim();
+  await env.NEWS_DB.prepare("UPDATE news_agent_reports SET resolved = 1 WHERE id = ?1").bind(cleanId).run();
+  return jsonResp({ ok: true, id: cleanId });
+}
+
+export async function runNewsMaintenanceCleanup(rawEnv) {
+  if (!getRawNewsDb(rawEnv)) return { ok: true, skipped: true };
+  const env = withActor(rawEnv, DB_ACTORS.CRON_MAINTENANCE, "cron:news_cleanup");
+  await ensureNewsTables(env);
+  const now = Date.now();
+  const errCutoff = now - NEWS_RETENTION_MS;
+
+  // Clean expired R2 _news/ objects first (strict prefix guard: NEVER touch assets/ or _snapshots/)
+  let r2Deleted = 0;
+  try {
+    const expMedia = await env.NEWS_DB.prepare(
+      "SELECT media_id, r2_key FROM news_media WHERE expires_at <= ?1 LIMIT 200"
+    ).bind(now).all();
+    const rows = expMedia?.results || [];
+    if (rows.length > 0 && env.ASSETS_BUCKET) {
+      const keys = rows
+        .map((r) => String(r.r2_key || ""))
+        .filter((k) => k.startsWith("_news/"));
+      for (const k of keys) {
+        await env.ASSETS_BUCKET.delete(k).catch(() => {});
+        r2Deleted += 1;
+      }
+    }
+  } catch {}
+
+  await env.NEWS_DB.batch([
+    env.NEWS_DB.prepare("DELETE FROM news_items WHERE expires_at <= ?1").bind(now),
+    env.NEWS_DB.prepare("DELETE FROM news_media WHERE expires_at <= ?1").bind(now),
+    env.NEWS_DB.prepare("DELETE FROM news_onboard_tokens WHERE expires_at <= ?1 OR (consumed_at > 0 AND consumed_at <= ?2)").bind(now, now - NEWS_ONBOARD_GRACE_MS),
+    env.NEWS_DB.prepare("DELETE FROM news_agent_reports WHERE expires_at <= ?1").bind(now),
+    env.NEWS_DB.prepare("DELETE FROM news_agent_errors WHERE created_at <= ?1").bind(errCutoff),
+  ]);
+
+  return { ok: true, r2_deleted: r2Deleted };
+}
+
 function resolveApiRouteActor(pathname, method) {
   if (pathname.startsWith("/mtls/claim/") || pathname.startsWith("/api/mtls/claim/")) return DB_ACTORS.MTLS_CLAIM;
+  if (pathname.startsWith("/api/news/onboard/")) return DB_ACTORS.NEWS_ONBOARD;
+  if (pathname === "/api/news/agent/context") return DB_ACTORS.NEWS_AGENT_CONTEXT;
+  if (pathname === "/api/news/agent/push") return DB_ACTORS.NEWS_AGENT_PUSH;
+  if (pathname === "/api/news/agent/media") return DB_ACTORS.NEWS_AGENT_MEDIA;
+  if (pathname === "/api/news/agent/report") return DB_ACTORS.NEWS_AGENT_REPORT;
+  if (pathname === "/api/news/items" || pathname.startsWith("/api/news/media/")) return DB_ACTORS.NEWS_CLIENT_SYNC;
+  if (pathname.startsWith("/api/news/")) return DB_ACTORS.NEWS_ADMIN;
   if (pathname === "/api/health") return DB_ACTORS.HEALTH_PROBE;
   if (pathname.startsWith("/api/mtls/")) return DB_ACTORS.MTLS_ADMIN;
   if (pathname === "/api/quota/calibrate") return DB_ACTORS.QUOTA_CALIBRATE;
@@ -5042,9 +6988,14 @@ export default {
             await runCloudAutoR2Gc(cronEnv);
           }
           await refreshQuotaStorageSummaryCache(cronEnv).catch(() => {});
+          if (rawEnv.NEWS_DB) {
+            await runNewsMaintenanceCleanup(rawEnv).catch(() => {});
+          }
           await flushActorUsageBuffer(cronEnv).catch(() => {});
         })()
       );
+    } else if (rawEnv.NEWS_DB) {
+      ctx.waitUntil(runNewsMaintenanceCleanup(rawEnv).catch(() => {}));
     }
   },
 
@@ -5090,6 +7041,77 @@ export default {
           if (rawTok === null) return errorResp("Invalid claim token", 400);
           const token = rawTok.replace(/[^a-zA-Z0-9_-]/g, "");
           resp = await handlePostMtlsClaimDownload(request, env, token);
+        } else if (pathname.startsWith("/api/news/")) {
+          if (!env.NEWS_DB) {
+            resp = errorResp("云端新闻库（NEWS_DB）尚未绑定，请先在「云同步设置」中点击一键升级部署以自动创建独立新闻数据库。", 503);
+          } else if (pathname.startsWith("/api/news/onboard/")) {
+            const rawTok = safeDecodeUriParam(pathname.slice("/api/news/onboard/".length));
+            resp = rawTok === null
+              ? errorResp("Malformed onboard token", 400)
+              : await handleGetNewsOnboard(request, env, rawTok);
+          } else if (pathname === "/api/news/agent/context" && request.method === "GET") {
+            resp = await handleNewsAgentContext(request, env);
+          } else if (pathname === "/api/news/agent/media" && request.method === "POST") {
+            resp = await handleNewsAgentMedia(request, env);
+          } else if (pathname === "/api/news/agent/push" && request.method === "POST") {
+            resp = await handleNewsAgentPush(request, env);
+          } else if (pathname === "/api/news/agent/report" && request.method === "POST") {
+            resp = await handleNewsAgentReport(request, env);
+          } else if (pathname === "/api/news/items" && request.method === "GET") {
+            resp = await handleNewsClientGetItems(request, env, url);
+          } else if (pathname.startsWith("/api/news/media/") && request.method === "GET") {
+            const mediaId = safeDecodeUriParam(pathname.slice("/api/news/media/".length));
+            resp = mediaId === null
+              ? errorResp("Malformed media_id", 400)
+              : await handleNewsClientGetMedia(request, env, mediaId);
+          } else if (pathname === "/api/news/profile" && request.method === "GET") {
+            resp = await handleNewsClientGetProfile(request, env);
+          } else if (pathname === "/api/news/profile" && request.method === "PUT") {
+            resp = await handleNewsClientPutProfile(request, env);
+          } else if (pathname === "/api/news/feedback" && request.method === "POST") {
+            resp = await handleNewsClientFeedback(request, env);
+          } else if (pathname === "/api/news/agents" && request.method === "GET") {
+            resp = await handleNewsClientListAgents(request, env);
+          } else if (pathname === "/api/news/agents" && request.method === "POST") {
+            resp = await handleNewsClientCreateAgent(request, env, url);
+          } else if (
+            pathname.startsWith("/api/news/agents/") &&
+            pathname.endsWith("/reissue") &&
+            request.method === "POST"
+          ) {
+            const agentId = safeDecodeUriParam(
+              pathname.slice("/api/news/agents/".length, -"/reissue".length)
+            );
+            resp = agentId === null
+              ? errorResp("Malformed agent_id", 400)
+              : await handleNewsClientReissueAgent(request, env, url, agentId);
+          } else if (
+            pathname.startsWith("/api/news/agents/") &&
+            pathname.endsWith("/revoke") &&
+            request.method === "POST"
+          ) {
+            const agentId = safeDecodeUriParam(
+              pathname.slice("/api/news/agents/".length, -"/revoke".length)
+            );
+            resp = agentId === null
+              ? errorResp("Malformed agent_id", 400)
+              : await handleNewsClientRevokeAgent(request, env, agentId);
+          } else if (pathname === "/api/news/reports" && request.method === "GET") {
+            resp = await handleNewsClientGetReports(request, env);
+          } else if (
+            pathname.startsWith("/api/news/reports/") &&
+            pathname.endsWith("/resolve") &&
+            request.method === "POST"
+          ) {
+            const reportId = safeDecodeUriParam(
+              pathname.slice("/api/news/reports/".length, -"/resolve".length)
+            );
+            resp = reportId === null
+              ? errorResp("Malformed report_id", 400)
+              : await handleNewsClientResolveReport(request, env, reportId);
+          } else {
+            resp = errorResp("Not found", 404);
+          }
         } else if (pathname === "/api/health" && request.method === "GET") {
           resp = await handleHealth(request, env);
         } else if (!env.DB) {

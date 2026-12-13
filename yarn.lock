@@ -1188,6 +1188,11 @@
     "@babel/helper-validator-identifier" "^7.22.20"
     to-fast-properties "^2.0.0"
 
+"@chenglou/pretext@^1.0.0":
+  version "1.0.0"
+  resolved "https://registry.npmjs.org/@chenglou/pretext/-/pretext-1.0.0.tgz#631111669669a4dead2431594268fad69a8b0a80"
+  integrity sha512-BxKiDMxWJhyzL8asvcgg3T9YnUU7OUFsKO8oRaR2SYAPX4Sh2wM9gqTBjrBaZ4fnl84cEQ8czC0Q1M83z3chsA==
+
 "@colors/colors@1.5.0":
   version "1.5.0"
   resolved "https://registry.npmjs.org/@colors/colors/-/colors-1.5.0.tgz#bb504579c1cae923e6576a4f5da43d25f97bdbd9"

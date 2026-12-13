@@ -9,11 +9,15 @@
   position: fixed;
   top: 10px;
   bottom: 14px;
-  left: calc(260px + var(--module-bar-width, 84px) + 14px);
+  left: calc(var(--note-sidebar-offset, 260px) + var(--module-bar-width, 84px) + 14px);
   right: 14px;
   pointer-events: none;
   z-index: 36;
-  transition: left .24s cubic-bezier(.22, 1, .36, 1), right .24s cubic-bezier(.22, 1, .36, 1);
+  transition: left .26s cubic-bezier(.22, 1, .36, 1), right .24s cubic-bezier(.22, 1, .36, 1);
+
+  :host-context(.is-note-sidebar-resizing) & {
+    transition: none;
+  }
 
   &.clear-offset {
     left: 82px;

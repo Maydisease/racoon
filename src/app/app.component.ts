@@ -21,6 +21,8 @@ import {
 } from "./modules/setting/cloudSync/cloud-sync.api";
 import {SpotlightWhiteboardTarget} from "./share/components/spotlight/spotlight.component";
 import {AppUpdaterService} from "./modules/setting/updater/app-updater.service";
+import {SidebarLayoutService} from "./share/services/sidebar-layout.service";
+import {MainModuleId, MainModuleNavItem, ModuleNavOrderService} from "./share/services/module-nav-order.service";
 
 const INTERACTIVE_TAGS = new Set([
   'BUTTON',
@@ -36,6 +38,7 @@ const INTERACTIVE_TAGS = new Set([
   'EASY-SELECT',
   'VAULT-SECRET-INPUT',
   'FILE-DROP',
+  'SIDEBAR-RESIZE-HANDLE',
 ]);
 
 const INTERACTIVE_ROLES = new Set([
@@ -99,6 +102,8 @@ const INTERACTIVE_CLASSES = [
   'wb-cat-item',
   'wb-card',
   'presence-popover',
+  'sidebar-expand-btn',
+  'srh-line',
 ];
 
 @Component({
@@ -110,6 +115,15 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   title = 'chrome_for_racoon';
 
   @ViewChild('editorContainer') editorContainer?: ElementRef;
+  @ViewChild('moduleNavItems') moduleNavItemsRef?: ElementRef<HTMLElement>;
+
+  navModules: MainModuleNavItem[] = [];
+  navDragActive = false;
+  navDragId: MainModuleId | null = null;
+  navSettlingId: MainModuleId | null = null;
+  private navDragCleanup: (() => void) | null = null;
+  private navSettleTimer: any = null;
+  private navClickSuppressCleanup: (() => void) | null = null;
 
   name = "";
   age = 5;
@@ -154,6 +168,9 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   private readerOpenSub?: Subscription;
   private vaultUnlockSub?: Subscription;
   private vaultRevealSub?: Subscription;
+  private sidebarLayoutSub?: Subscription;
+  showSidebarExpand = false;
+  sidebarCollapsePreview = false;
   private pendingToggleMaximize: { x: number; y: number } | null = null;
 
   isBrowserOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -490,12 +507,15 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     public appService: AppService,
     public vault: VaultService,
     public appUpdater: AppUpdaterService,
+    public sidebarLayout: SidebarLayoutService,
+    private moduleNavOrder: ModuleNavOrderService,
     private readerService: NoteReaderService,
     private noteYjsMerge: NoteYjsMergeService,
     private collabManager: CollabManagerService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
   ) {
+    this.navModules = this.moduleNavOrder.getModules();
   }
 
   private ensureDesktopSyncSignalRoom(): void {
@@ -517,6 +537,11 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       !this.vault.pendingRecoveryKey &&
       this.vault.status.unlocked
     );
+  }
+
+  expandActiveSidebar(event: MouseEvent): void {
+    event.stopPropagation();
+    this.sidebarLayout.expand();
   }
 
   lockApp(): void {
@@ -550,6 +575,225 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     } else {
       launch();
     }
+  }
+
+  onModuleNavPointerDown(event: PointerEvent, fromIndex: number): void {
+    if (event.button !== 0 || this.navSettlingId) return;
+    const container = this.moduleNavItemsRef?.nativeElement;
+    const draggedEl = event.currentTarget as HTMLElement | null;
+    const mod = this.navModules[fromIndex];
+    if (!container || !draggedEl || !mod) return;
+
+    this.navDragCleanup?.();
+
+    const items = Array.from(container.children).filter(
+      (node): node is HTMLElement => node instanceof HTMLElement && node.classList.contains('item'),
+    );
+    if (items.length <= 1 || fromIndex >= items.length) return;
+
+    const rects = items.map((el) => el.getBoundingClientRect());
+    const pitch = rects.length >= 2 ? Math.max(40, Math.round(rects[1].top - rects[0].top)) : 48;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    const minDy = -fromIndex * pitch - 10;
+    const maxDy = (items.length - 1 - fromIndex) * pitch + 10;
+
+    let dragging = false;
+    let targetIndex = fromIndex;
+    let lastDy = 0;
+    let rafId = 0;
+    let pendingDy = 0;
+
+    const applySiblingShifts = (nextTarget: number) => {
+      for (let idx = 0; idx < items.length; idx++) {
+        if (idx === fromIndex) continue;
+        let shift = 0;
+        if (fromIndex < nextTarget && idx > fromIndex && idx <= nextTarget) {
+          shift = -pitch;
+        } else if (fromIndex > nextTarget && idx >= nextTarget && idx < fromIndex) {
+          shift = pitch;
+        }
+        items[idx].style.transform = shift === 0 ? '' : `translate3d(0, ${shift}px, 0)`;
+      }
+    };
+
+    const flushFrame = () => {
+      rafId = 0;
+      const clamped = Math.max(minDy, Math.min(maxDy, pendingDy));
+      lastDy = clamped;
+      draggedEl.style.transform = `translate3d(0, ${clamped}px, 0) scale(1.08)`;
+      const computedTarget = Math.max(
+        0,
+        Math.min(items.length - 1, Math.round((fromIndex * pitch + clamped) / pitch)),
+      );
+      if (computedTarget !== targetIndex) {
+        targetIndex = computedTarget;
+        applySiblingShifts(targetIndex);
+      }
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onCancel);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      this.navDragCleanup = null;
+    };
+
+    const installOneShotClickSuppressor = () => {
+      this.navClickSuppressCleanup?.();
+      let timer: any = null;
+      const onClickCapture = (clickEv: MouseEvent) => {
+        clickEv.preventDefault();
+        clickEv.stopImmediatePropagation();
+        clickEv.stopPropagation();
+        clear();
+      };
+      const clear = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        window.removeEventListener('click', onClickCapture, true);
+        if (this.navClickSuppressCleanup === clear) {
+          this.navClickSuppressCleanup = null;
+        }
+      };
+      window.addEventListener('click', onClickCapture, true);
+      timer = setTimeout(clear, 260);
+      this.navClickSuppressCleanup = clear;
+    };
+
+    const finishDrag = (cancelled: boolean) => {
+      cleanupListeners();
+      try {
+        if (draggedEl.hasPointerCapture?.(pointerId)) {
+          draggedEl.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // ignore
+      }
+
+      if (!dragging) return;
+
+      installOneShotClickSuppressor();
+
+      const finalTarget = cancelled ? fromIndex : targetIndex;
+      if (cancelled) {
+        applySiblingShifts(fromIndex);
+      }
+
+      const settleDy = (finalTarget - fromIndex) * pitch;
+      this.zone.run(() => {
+        this.navDragId = null;
+        this.navSettlingId = mod.id;
+        this.cdr.markForCheck();
+      });
+
+      // Ensure transition starts cleanly from current lastDy to final slot
+      draggedEl.style.transform = `translate3d(0, ${lastDy}px, 0) scale(1.06)`;
+      void draggedEl.offsetHeight;
+      draggedEl.style.transform = `translate3d(0, ${settleDy}px, 0) scale(1)`;
+
+      clearTimeout(this.navSettleTimer);
+      this.navSettleTimer = setTimeout(() => {
+        this.navSettleTimer = null;
+        for (const el of items) {
+          el.style.transition = 'none';
+          el.style.transform = '';
+        }
+        this.zone.run(() => {
+          this.navDragActive = false;
+          this.navDragId = null;
+          this.navSettlingId = null;
+          if (finalTarget !== fromIndex) {
+            const res = this.moduleNavOrder.reorder(fromIndex, finalTarget);
+            this.navModules = res.modules;
+            if (res.defaultChanged) {
+              this.showAppToast(`已将「${res.defaultModule.label}」设为默认启动模块`, 'success');
+            }
+          }
+          this.cdr.detectChanges();
+        });
+        requestAnimationFrame(() => {
+          for (const el of items) {
+            el.style.transition = '';
+          }
+        });
+      }, 175);
+    };
+
+    const onMove = (moveEv: PointerEvent) => {
+      if (moveEv.pointerId !== pointerId) return;
+      const dy = moveEv.clientY - startY;
+      if (!dragging) {
+        if (Math.abs(dy) < 5) return;
+        dragging = true;
+        try {
+          draggedEl.setPointerCapture?.(pointerId);
+        } catch {
+          // ignore
+        }
+        this.zone.run(() => {
+          this.navDragActive = true;
+          this.navDragId = mod.id;
+          this.cdr.markForCheck();
+        });
+      }
+      moveEv.preventDefault();
+      pendingDy = dy;
+      if (!rafId) {
+        rafId = requestAnimationFrame(flushFrame);
+      }
+    };
+
+    const onUp = (upEv: PointerEvent) => {
+      if (upEv.pointerId !== pointerId) return;
+      finishDrag(false);
+    };
+
+    const onCancel = () => {
+      finishDrag(true);
+    };
+
+    const onKeyDown = (keyEv: KeyboardEvent) => {
+      if (keyEv.key === 'Escape' && dragging) {
+        keyEv.preventDefault();
+        keyEv.stopPropagation();
+        finishDrag(true);
+      }
+    };
+
+    this.navDragCleanup = () => {
+      cleanupListeners();
+      for (const el of items) {
+        el.style.transform = '';
+        el.style.transition = '';
+      }
+    };
+
+    this.zone.runOutsideAngular(() => {
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onCancel, true);
+      window.addEventListener('keydown', onKeyDown, true);
+      window.addEventListener('blur', onCancel);
+    });
+  }
+
+  private showAppToast(text: string, tone: 'success' | 'info' | 'error' = 'info'): void {
+    clearTimeout(this.readerToastTimer);
+    this.readerToast = {text, tone};
+    this.cdr.markForCheck();
+    this.readerToastTimer = setTimeout(() => {
+      this.readerToast = null;
+      this.cdr.markForCheck();
+    }, 2200);
   }
 
   onModuleNavClick(event: MouseEvent): void {
@@ -618,6 +862,21 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     markStartup('fe.app_ng_on_init');
     this.appUpdater.scheduleStartupSilentCheck();
     void this.noteYjsMerge.ensureStarted();
+    this.showSidebarExpand = this.sidebarLayout.showExpandButton;
+    this.sidebarCollapsePreview = this.sidebarLayout.isCollapsePreview;
+    this.sidebarLayoutSub = new Subscription();
+    this.sidebarLayoutSub.add(
+      this.sidebarLayout.showExpandButton$.subscribe((visible) => {
+        this.showSidebarExpand = visible;
+        this.cdr.markForCheck();
+      })
+    );
+    this.sidebarLayoutSub.add(
+      this.sidebarLayout.collapsePreview$.subscribe((armed) => {
+        this.sidebarCollapsePreview = armed;
+        this.cdr.markForCheck();
+      })
+    );
     this.unreadEventSubscription = this.appService.unreadEvent.subscribe(() => {
       if (this.appUnlocked) {
         this.getNoteUnreadCount();
@@ -800,6 +1059,9 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy() {
     this.stopUnlockSweep();
+    this.navDragCleanup?.();
+    this.navClickSuppressCleanup?.();
+    clearTimeout(this.navSettleTimer);
     clearTimeout(this.readerToastTimer);
     clearTimeout(this.presenceCopyTimer);
     clearTimeout(this.pendingWhiteboardTimer);
@@ -808,6 +1070,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     this.readerToastSub?.unsubscribe();
     this.vaultUnlockSub?.unsubscribe();
     this.vaultRevealSub?.unsubscribe();
+    this.sidebarLayoutSub?.unsubscribe();
     this.unlistenResize?.();
     this.unlistenOpenStickyBoard?.();
     this.unlistenReaderOpenFiles?.();

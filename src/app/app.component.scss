@@ -44,6 +44,140 @@
         display: none;
       }
 
+      /* 顶部模块图标组：侧栏收起时纯 GPU translate3d 下推 5 个图标，顶部淡入切面玻璃向右展开箭头 */
+      .module-nav-group {
+        position: relative;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .sidebar-expand-btn {
+        position: absolute;
+        top: 2px;
+        left: 50%;
+        width: 34px;
+        height: 34px;
+        margin-left: -17px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(226, 236, 250, .82);
+        z-index: 3;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate3d(0, -10px, 0) scale(.76);
+        will-change: transform, opacity;
+        transition:
+          transform .28s cubic-bezier(.22, 1, .36, 1),
+          opacity .2s ease,
+          color .16s ease;
+
+        .expand-arrow-svg {
+          width: 16px;
+          height: 16px;
+          display: block;
+          pointer-events: none;
+          transition: transform .18s cubic-bezier(.22, 1, .36, 1);
+        }
+
+        &:hover {
+          color: #FFFFFF;
+
+          .expand-arrow-svg {
+            transform: translate3d(1.5px, 0, 0);
+          }
+        }
+
+        &.is-visible {
+          opacity: 1;
+          pointer-events: auto;
+          transform: translate3d(0, 0, 0) scale(1);
+
+          &:active {
+            transform: translate3d(0, 0, 0) scale(.93);
+          }
+        }
+      }
+
+      .module-nav-items {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        transform: translate3d(0, 0, 0);
+        will-change: transform;
+        transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+
+        .item {
+          touch-action: none;
+        }
+
+        &.is-reordering {
+          .item {
+            transition:
+              transform .22s cubic-bezier(.22, 1, .36, 1),
+              background .16s ease,
+              box-shadow .16s ease,
+              opacity .16s ease;
+            opacity: .84;
+
+            &[data-label]::after {
+              opacity: 0 !important;
+              visibility: hidden !important;
+            }
+          }
+
+          .item.is-nav-dragging {
+            z-index: 20;
+            opacity: 1;
+            cursor: grabbing;
+            will-change: transform;
+            transition: background .14s ease, box-shadow .14s ease !important;
+            background: radial-gradient(120% 120% at 50% 0%, var(--c-glow), rgba(255, 255, 255, .11));
+            box-shadow:
+              inset 0 .5px 0 rgba(255, 255, 255, .28),
+              inset 0 0 0 .5px rgba(255, 255, 255, .14),
+              0 10px 24px rgba(0, 0, 0, .52),
+              0 0 14px var(--c-glow);
+
+            .rail-svg {
+              opacity: 1;
+              transform: none;
+              filter: drop-shadow(0 1px 8px var(--c-glow));
+            }
+          }
+
+          .item.is-nav-settling {
+            z-index: 15;
+            opacity: 1;
+            will-change: transform;
+            transition:
+              transform .17s cubic-bezier(.22, 1, .36, 1),
+              box-shadow .17s ease !important;
+          }
+        }
+      }
+
+      &.is-collapse-preview {
+        .module-nav-items {
+          transform: translate3d(0, 44px, 0);
+        }
+
+        .sidebar-expand-btn {
+          opacity: .52;
+          transform: translate3d(0, 0, 0) scale(.92);
+        }
+      }
+
+      &.has-sidebar-expand {
+        .module-nav-items {
+          transform: translate3d(0, 44px, 0);
+        }
+      }
+
       .item {
         --c-main: #A5B4C8;
         --c-sub: #DAE4F2;

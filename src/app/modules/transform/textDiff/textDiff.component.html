@@ -1,17 +1,20 @@
-<div class="module-container">
-
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>对比两个文本，并展示差异化内容</p>
+<div class="tf-page is-fill">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Text Diff</h1>
+      <p class="tf-desc">左右双栏实时对比两段文本，高亮展示新增、删除与变更行。</p>
     </div>
-  </div>
+  </header>
 
-  <div class="horizontal-layout">
-    <easy-editor
-      [isDiffMode]="true"
-      [language]="'markdown'"
-      [autoHeight]="true" #originalRef
-      (change)="originalChangeHandle()"
-    />
+  <div class="tf-pane is-flex">
+    <div class="tf-editor-shell">
+      <easy-editor
+        [isDiffMode]="true"
+        [language]="'markdown'"
+        [autoHeight]="true"
+        #originalRef
+        (change)="originalChangeHandle()"
+      />
+    </div>
   </div>
 </div>

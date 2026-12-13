@@ -1,3 +1,9 @@
+<div
+  #vaultSidebarShell
+  class="vault-sidebar-shell"
+  [class.is-collapsed]="sidebarLayout.isCollapsed"
+>
+  <div class="vault-sidebar-clip">
 <div class="vault-sidebar">
   <div class="brand" data-tauri-drag-region>
     <span class="mark"><vault-icon name="shield" [size]="15"/></span>
@@ -42,4 +48,11 @@
       </button>
     }
   </div>
+</div>
+  </div>
+  <sidebar-resize-handle
+    [class.is-hidden]="sidebarLayout.isCollapsed"
+    module="vault"
+    [targetEl]="vaultSidebarShell"
+  ></sidebar-resize-handle>
 </div>

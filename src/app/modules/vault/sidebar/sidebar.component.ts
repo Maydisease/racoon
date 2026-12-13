@@ -1,5 +1,7 @@
-import {Component} from '@angular/core';
+import {ChangeDetectorRef, Component, OnDestroy, OnInit} from '@angular/core';
+import {Subscription} from 'rxjs';
 import {VaultCategory, VaultService} from "../vault.service";
+import {SidebarLayoutService} from "../../../share/services/sidebar-layout.service";
 
 interface CategoryEntry {
   kind: VaultCategory;
@@ -12,7 +14,7 @@ interface CategoryEntry {
   templateUrl: 'sidebar.component.html',
   styleUrls: ['./sidebar.component.scss']
 })
-export class VaultSidebarComponent {
+export class VaultSidebarComponent implements OnInit, OnDestroy {
 
   public readonly categories: CategoryEntry[] = [
     {kind: 'all', label: '全部条目', icon: 'grid'},
@@ -21,7 +23,25 @@ export class VaultSidebarComponent {
     {kind: 'trash', label: '回收站', icon: 'trash'},
   ];
 
-  constructor(public vault: VaultService) {
+  private sidebarSub?: Subscription;
+
+  constructor(
+    public vault: VaultService,
+    public sidebarLayout: SidebarLayoutService,
+    private cdr: ChangeDetectorRef,
+  ) {
+  }
+
+  ngOnInit(): void {
+    this.sidebarLayout.setModuleAvailable('vault', true);
+    this.sidebarSub = this.sidebarLayout.collapsed$.subscribe(() => {
+      this.cdr.markForCheck();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sidebarSub?.unsubscribe();
+    this.sidebarLayout.setModuleAvailable('vault', false);
   }
 
   isCategoryActive(kind: VaultCategory): boolean {

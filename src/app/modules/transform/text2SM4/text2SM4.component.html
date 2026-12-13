@@ -1,80 +1,108 @@
-<div class="module-container">
-  <div class="feature-desc">
-    <div class="wrap">
-      <p>
-        SM4，全称“分组密码算法”，是中国国家密码管理局（简称国密）发布的一种对称加密算法。它在设计上借鉴了国际上广泛使用的分组密码算法，并根据中国的具体需求进行了定制化。
-      </p>
+<div class="tf-page">
+  <header class="tf-header">
+    <div class="tf-head-copy">
+      <h1 class="tf-title">Text To SM4 (AES)</h1>
+      <p class="tf-desc">国密 SM4 分组对称加密算法，支持 ECB / CBC 模式与 Hex / Base64 输出。</p>
     </div>
-  </div>
-  <div class="actions">
-    <div class="action">
-      <div class="label">加密模式</div>
-      <easy-select
-        [defaultCode]="currentMode"
-        [data]="modeEnums"
-        (change)="modeHandle($event)"
-      />
+    <div class="tf-head-actions" cardSpotlightGroup>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="encrypt()">执行加密</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="decrypt()">执行解密</button>
     </div>
+  </header>
 
-    <div class="action">
-      <div class="label">输出格式</div>
-      <easy-select
-        [defaultCode]="currentOutputFormat"
-        [data]="outputFormatEnums"
-        (change)="outputFormatHandle($event)"
-      />
-    </div>
-  </div>
-
-  <div class="actions">
-    <div class="action">
-      <div class="label">秘钥</div>
-      <easy-input
-        [defaultValue]="key"
-        (inputChange)="keyChangeHandle($event)"
-        [width]="240"
-        [actionText]="'生成'"
-        (actionEvent)="createKeyRandomHandle()"
-      />
-    </div>
-    @if (currentMode === 'CBC') {
-      <div class="action">
-        <div class="label">偏移量</div>
-        <easy-input
-          [defaultValue]="iv"
-          (inputChange)="ivChangeHandle($event)"
-          [width]="240"
-          [actionText]="'生成'"
-          (actionEvent)="createIVRandomHandle()"
-        />
+  <section class="tf-card">
+    <div class="tf-config-grid">
+      <div class="tf-config-item">
+        <span class="tf-label">加密模式</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+          @for (item of modeEnums; track item.code) {
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="ghost"
+              size="xs"
+              spotlightTone="subtle"
+              [active]="currentMode === item.code"
+              (click)="modeHandle(item)"
+            >{{ item.name }}</button>
+          }
+        </racoon-glass>
       </div>
-    }
+
+      <div class="tf-config-item">
+        <span class="tf-label">输出格式</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+          @for (item of outputFormatEnums; track item.code) {
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="ghost"
+              size="xs"
+              spotlightTone="subtle"
+              [active]="currentOutputFormat === item.code"
+              (click)="outputFormatHandle(item)"
+            >{{ item.name }}</button>
+          }
+        </racoon-glass>
+      </div>
+    </div>
+
+    <div class="tf-field-row">
+      <div class="tf-field">
+        <label class="tf-label" for="sm4-key">密钥 (16 字节)</label>
+        <div class="tf-input-box">
+          <input
+            #sm4KeyInput
+            id="sm4-key"
+            type="text"
+            [value]="key || ''"
+            (input)="keyChangeHandle(sm4KeyInput.value)"
+            placeholder="请输入 16 字节密钥"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createKeyRandomHandle()">随机生成</button>
+        </div>
+      </div>
+
+      @if (currentMode === 'CBC') {
+        <div class="tf-field">
+          <label class="tf-label" for="sm4-iv">偏移量 IV (16 字节)</label>
+          <div class="tf-input-box">
+            <input
+              #sm4IvInput
+              id="sm4-iv"
+              type="text"
+              [value]="iv || ''"
+              (input)="ivChangeHandle(sm4IvInput.value)"
+              placeholder="请输入 16 字节 IV"
+              spellcheck="false"
+              autocomplete="off"
+            />
+            <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createIVRandomHandle()">随机生成</button>
+          </div>
+        </div>
+      }
+    </div>
+  </section>
+
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">输入内容</span>
+    </div>
+    <div class="tf-editor-shell">
+      <easy-editor [height]="140" language="txt" #inputContentEditRef></easy-editor>
+    </div>
   </div>
 
-  <div class="actions">
-    <div class="action">
-      <easy-button type="primary" (click)="encrypt()">执行加密</easy-button>
+  <div class="tf-pane">
+    <div class="tf-pane-head">
+      <span class="tf-pane-title">输出内容</span>
     </div>
-    <div class="action">
-      <easy-button (click)="decrypt()">执行解密</easy-button>
-    </div>
-  </div>
-
-  <div class="group">
-    <div class="h4">
-      <span>输入内容</span>
-    </div>
-    <div class="edit-container">
-      <easy-editor [height]="120" language="txt" #inputContentEditRef></easy-editor>
-    </div>
-  </div>
-
-  <div class="group">
-    <div class="h4">
-      <span>输出内容</span>
-    </div>
-    <div class="edit-container">
-      <easy-editor [height]="140" language="txt" #outputContentEditRef></easy-editor>
+    <div class="tf-editor-shell">
+      <easy-editor [height]="160" language="txt" #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

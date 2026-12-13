@@ -5,9 +5,9 @@
 /* 外层容器严禁设置 filter / opacity<1 / isolation，确保 .gcp-glass 在 WKWebView 中正常采样背景 30px 模糊 */
 .glass-confirm-popover {
   position: fixed;
-  z-index: 80;
-  min-width: 212px;
-  max-width: 268px;
+  z-index: 1200;
+  min-width: 216px;
+  max-width: 280px;
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -111,17 +111,17 @@
 }
 
 .gcp-btn {
-  height: 24px;
-  padding: 0 11px;
-  border-radius: 7px;
+  height: 25px;
+  padding: 0 12px;
+  border-radius: 999px;
   border: none;
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 520;
   line-height: 1;
   cursor: pointer;
   outline: none;
-  transition: background-color .12s ease, color .12s ease, transform .1s ease;
+  transition: background-color .14s ease, color .14s ease, box-shadow .14s ease, transform .1s ease;
 
   &:active {
     transform: scale(.96);
@@ -129,28 +129,31 @@
 }
 
 .gcp-btn-cancel {
-  background: rgba(255, 255, 255, .09);
-  color: rgba(255, 255, 255, .82);
+  background: rgba(255, 255, 255, .08);
+  color: rgba(235, 240, 248, .82);
+  box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .08);
 
   &:hover {
-    background: rgba(255, 255, 255, .15);
+    background: rgba(255, 255, 255, .14);
     color: #FFFFFF;
   }
 }
 
 .gcp-btn-confirm {
-  background: rgba(46, 140, 226, .92);
+  background: linear-gradient(180deg, rgba(64, 156, 255, .94) 0%, rgba(36, 126, 224, .96) 100%);
   color: #FFFFFF;
+  box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .32), 0 2px 8px rgba(10, 132, 255, .28);
 
   &:hover {
-    background: rgba(66, 156, 240, .98);
+    background: linear-gradient(180deg, rgba(84, 168, 255, .98) 0%, rgba(46, 138, 236, .98) 100%);
   }
 
   &.is-danger {
-    background: rgba(224, 62, 56, .92);
+    background: linear-gradient(180deg, rgba(238, 72, 68, .94) 0%, rgba(208, 48, 44, .96) 100%);
+    box-shadow: inset 0 .5px 0 rgba(255, 210, 210, .30), 0 2px 8px rgba(224, 62, 56, .28);
 
     &:hover {
-      background: rgba(238, 76, 70, .98);
+      background: linear-gradient(180deg, rgba(248, 86, 82, .98) 0%, rgba(222, 58, 54, .98) 100%);
     }
   }
 }

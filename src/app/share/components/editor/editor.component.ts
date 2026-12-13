@@ -120,7 +120,22 @@ export class EditorComponent implements OnInit, OnDestroy {
       inherit: true,
       rules: [],
       colors: {
-        'editor.background': '#1B1C1E',
+        'editor.background': '#21242B',
+        'editorGutter.background': '#21242B',
+        'editor.lineHighlightBackground': '#2B303B66',
+        'editor.lineHighlightBorder': '#00000000',
+        'editorLineNumber.foreground': '#5B677D',
+        'editorLineNumber.activeForeground': '#A5B6D2',
+        'editor.selectionBackground': '#3B82F644',
+        'editor.inactiveSelectionBackground': '#3B82F626',
+        'scrollbarSlider.background': '#94A3B826',
+        'scrollbarSlider.hoverBackground': '#94A3B848',
+        'scrollbarSlider.activeBackground': '#94A3B86B',
+        'scrollbar.shadow': '#00000000',
+        'editorWidget.background': '#262A33',
+        'editorWidget.border': '#FFFFFF18',
+        'diffEditor.insertedTextBackground': '#22C55E22',
+        'diffEditor.removedTextBackground': '#F43F5E24',
       }
     });
 
@@ -131,13 +146,23 @@ export class EditorComponent implements OnInit, OnDestroy {
       automaticLayout: true,
       wordWrap: "on",
       minimap: {enabled: false},
+      overviewRulerLanes: 0,
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      renderLineHighlight: 'line',
+      scrollbar: {
+        verticalScrollbarSize: 8,
+        horizontalScrollbarSize: 8,
+        useShadows: false,
+      },
       dropIntoEditor: {
         enabled: true
       },
       padding: {
         top: 10,
+        bottom: 10,
       },
-      fontSize: 14,
+      fontSize: 13.5,
       unicodeHighlight: {
         ambiguousCharacters: false,
       },

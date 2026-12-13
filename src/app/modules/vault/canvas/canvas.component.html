@@ -45,7 +45,7 @@
               @if (row.source; as source) {
                 <span class="lift-actions">
                   @if (source.url) {
-                    <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
+                    <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" [popConfirmDanger]="false" popConfirmOk="打开" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
                       <vault-icon class="fluid" name="external"/>
                     </button>
                   }
@@ -101,7 +101,7 @@
     </div>
     <span class="scope">{{ title }}<b>{{ vault.loading ? '…' : vault.visibleItems.length }}</b></span>
     @if (isTrash && vault.counts.trash) {
-      <button class="tool danger" [popConfirm]="'永久删除回收站中的全部条目？此操作无法撤销。'" (confirmHandle)="vault.emptyTrash()">清空</button>
+      <button class="tool danger" [popConfirm]="'永久删除回收站中的全部条目？此操作无法撤销。'" popConfirmOk="清空" (confirmHandle)="vault.emptyTrash()">清空</button>
     }
     <button class="tool" [disabled]="!vault.visibleItems.length" (click)="arrange()">
       <vault-icon name="grid" [size]="13"/>

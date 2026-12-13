@@ -1,0 +1,182 @@
+<div class="ts-viewport" #viewportEl>
+  <div class="ts-pages">
+    <section
+      class="ts-stage"
+      *ngFor="let page of pages; let pageIdx = index"
+      [style.width.px]="stageWidth"
+      [style.height.px]="stageHeight"
+    >
+      <main
+        class="newspaper"
+        [style.zoom]="paperScale"
+        [attr.aria-label]="'浣熊日报 第 ' + (pageIdx + 1) + ' 版'"
+      >
+        <!-- ==================== 报头（155px，4px 朱红底线 + 1px 细线） ==================== -->
+        <header class="masthead">
+          <div class="brand">
+            <h1 class="brand-title">浣熊日报</h1>
+            <span class="brand-seal" aria-hidden="true">浣熊</span>
+          </div>
+          <div class="issue">
+            <span>{{ ctx.dateLine }}</span>
+            <span>{{ ctx.issueNumber }}</span>
+            <span class="demo">本期收录 {{ ctx.totalCount }} 篇</span>
+            <span>未读 {{ ctx.unreadCount }} 篇</span>
+            <span>第 {{ pageIdx + 1 }} 版 / 共 {{ pages.length }} 版</span>
+          </div>
+        </header>
+
+        <!-- ==================== 动态计算栏间竖线与行间横线 ==================== -->
+        <div
+          class="vrule"
+          *ngFor="let r of page.vrules"
+          [style.left.px]="r.x"
+          [style.top.px]="r.y"
+          [style.width.px]="r.w"
+          [style.height.px]="r.h"
+        ></div>
+        <div
+          class="hrule"
+          *ngFor="let r of page.hrules"
+          [style.left.px]="r.x"
+          [style.top.px]="r.y"
+          [style.width.px]="r.w"
+          [style.height.px]="r.h"
+        ></div>
+
+        <!-- ==================== 动态排版文章区块 ==================== -->
+        <article
+          *ngFor="let plan of page.plans"
+          class="article"
+          [class.lead]="plan.role === 'lead'"
+          [class.side]="plan.role === 'side'"
+          [class.lower]="plan.role === 'lower'"
+          [class.menu-open]="getSourceItem(plan) && ctx.dislikeMenuId === getSourceItem(plan)?.id"
+          [style.left.px]="plan.x"
+          [style.top.px]="plan.y"
+          [style.width.px]="plan.w"
+          [style.height.px]="plan.h"
+          (click)="onOpenPlan(plan)"
+        >
+          <!-- 悬停浮现操作条（静止态完全隐藏） -->
+          <div
+            class="ts-hover-bar"
+            *ngIf="getSourceItem(plan) as item"
+            (click)="$event.stopPropagation()"
+          >
+            <button type="button" class="ts-hb-btn" (click)="onSaveClick(item, $event)">
+              {{ item.is_saved_note ? '已存笔记' : '存为笔记' }}
+            </button>
+            <div class="ts-hb-dislike">
+              <button type="button" class="ts-hb-btn" (click)="onToggleDislikeClick(item, $event)">
+                不感兴趣
+              </button>
+              <div class="ts-hb-pop" *ngIf="ctx.dislikeMenuId === item.id">
+                <div class="ts-hb-pop-head">告诉 AI 减少此类内容</div>
+                <button
+                  type="button"
+                  class="ts-hb-opt"
+                  *ngFor="let r of ctx.dislikeReasons"
+                  (click)="onSubmitDislikeClick(item, r.value, $event)"
+                >
+                  {{ r.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 栏目标签（非头版或续篇） -->
+          <div
+            class="category"
+            *ngIf="plan.hd.catH > 0"
+            [style.top.px]="0"
+            [style.width.px]="plan.w"
+            [style.height.px]="plan.hd.catH"
+          >
+            <span [style.fontSize.px]="plan.hd.catFontSize">{{ plan.hd.category }}</span>
+          </div>
+
+          <!-- 主标题 -->
+          <h2
+            class="headline"
+            [style.left.px]="plan.hd.headX || 0"
+            [style.top.px]="plan.hd.titleY"
+            [style.width.px]="plan.hd.headW || plan.w"
+            [style.height.px]="plan.hd.th"
+            [style.fontSize.px]="plan.hd.ts"
+            [style.fontFamily]="plan.hd.family"
+            [style.lineHeight.px]="plan.hd.ts * 1.14"
+          >
+            <span
+              *ngFor="let tl of plan.hd.titleLines"
+              [style.transform]="getLineTransform(tl.width, plan.hd.headW || plan.w)"
+            >{{ tl.text }}</span>
+          </h2>
+
+          <!-- 副标题 / 来源信息 -->
+          <p
+            class="subtitle"
+            *ngIf="plan.hd.subtitleLines.length > 0"
+            [style.left.px]="plan.hd.headX || 0"
+            [style.top.px]="plan.hd.subY"
+            [style.width.px]="plan.hd.headW || plan.w"
+            [style.fontSize.px]="plan.hd.ss"
+            [style.lineHeight.px]="plan.hd.ss * 1.25"
+          >
+            <span
+              *ngFor="let sl of plan.hd.subtitleLines"
+              [style.transform]="getLineTransform(sl.width, plan.hd.headW || plan.w)"
+            >{{ sl.text }}</span>
+          </p>
+
+          <!-- 动态配图与图注 -->
+          <figure
+            class="article-photo"
+            *ngIf="plan.photo as ph"
+            [style.left.px]="ph.x"
+            [style.top.px]="ph.y"
+            [style.width.px]="ph.w"
+          >
+            <img [src]="ph.src" [alt]="plan.a.caption || plan.a.title" [style.height.px]="ph.h" decoding="async" />
+            <figcaption class="caption" *ngIf="ph.capLines.length > 0">
+              <div *ngFor="let cl of ph.capLines">{{ cl.text }}</div>
+            </figcaption>
+          </figure>
+
+          <!-- Pretext 精准定位正文行 -->
+          <ng-container *ngFor="let l of plan.lines">
+            <span
+              *ngIf="l.brief && l.first"
+              class="line brief-dot"
+              [style.left.px]="l.x - l.size"
+              [style.top.px]="l.y"
+              [style.width.px]="l.size"
+              [style.height.px]="l.lineHeight"
+              [style.fontSize.px]="l.size"
+              [style.lineHeight.px]="l.lineHeight"
+            >•</span>
+            <span
+              class="line"
+              [class.is-heading]="l.isHeading"
+              [style.left.px]="l.x"
+              [style.top.px]="l.y"
+              [style.width.px]="l.w"
+              [style.height.px]="l.lineHeight"
+              [style.fontSize.px]="l.size"
+              [style.lineHeight.px]="l.lineHeight"
+              [style.letterSpacing.px]="l.letterSpacingPx"
+              [style.wordSpacing.px]="l.wordSpacingPx"
+              [style.transform]="l.scaleX < 1 ? 'scaleX(' + l.scaleX + ')' : null"
+            >{{ l.text }}</span>
+          </ng-container>
+        </article>
+
+        <!-- ==================== 页脚 ==================== -->
+        <footer class="footer">
+          <span>浣熊日报 · Pretext 动态排版</span>
+          <span>第 {{ formatPageNo(pageIdx) }} 版</span>
+        </footer>
+      </main>
+    </section>
+  </div>
+</div>

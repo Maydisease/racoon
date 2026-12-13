@@ -6,3 +6,4 @@ pub mod whiteboard;
 pub mod note_audit;
 pub mod bookmark;
 pub mod note_store;
+pub mod news;

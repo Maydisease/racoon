@@ -17,3 +17,4 @@ pub mod note_store;
 pub mod cloud_sync;
 pub mod backup;
 pub mod updater;
+pub mod news;

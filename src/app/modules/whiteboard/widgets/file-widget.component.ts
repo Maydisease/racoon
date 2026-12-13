@@ -554,16 +554,47 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         opacity: 1;
       }
       .pdf-stage-bar {
+        position: relative;
         pointer-events: auto;
-        height: 28px;
-        padding: 0 4px;
+        height: 30px;
+        padding: 0 5px;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, .16);
-        background: rgba(20, 23, 31, .94);
+        border: none;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, .06) 0%,
+          rgba(16, 18, 24, .82) 56%,
+          rgba(255, 255, 255, .026) 100%
+        );
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 22px rgba(0, 0, 0, .48);
+        box-shadow:
+          inset 0 0.5px 0 rgba(255, 255, 255, .20),
+          inset 0 -1px 1.5px rgba(0, 0, 0, .36),
+          0 10px 24px rgba(0, 0, 0, .52),
+          0 1px 1.5px rgba(0, 0, 0, .50);
+      }
+      .pdf-stage-bar::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        padding: 1px;
+        pointer-events: none;
+        background: linear-gradient(
+          156deg,
+          rgba(255, 255, 255, .44) 0%,
+          rgba(224, 236, 255, .14) 18%,
+          rgba(255, 255, 255, .02) 45%,
+          rgba(255, 255, 255, .02) 60%,
+          rgba(220, 234, 255, .10) 84%,
+          rgba(255, 255, 255, .28) 100%
+        );
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
       }
       .pdf-bar-sep {
         width: 1px;

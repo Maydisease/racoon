@@ -10,6 +10,11 @@ import {ShareModule} from "../../share/share.module";
 import {CommonModule} from "@angular/common";
 import {CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger} from "@angular/cdk/menu";
 import {DefaultComponent} from "./default/default.component";
+import {NewsDeskComponent} from "./news/news-desk.component";
+import {PretextFlowComponent} from "./news/engine/pretext-flow.component";
+import {TimesBroadsheetTemplateComponent} from "./news/templates/times-broadsheet/times-broadsheet.component";
+import {TimesWaterfallTemplateComponent} from "./news/templates/times-waterfall/times-waterfall.component";
+import {PaperBurnTransitionComponent} from "./news/transition/paper-burn-transition.component";
 import {ClipboardModule} from "@angular/cdk/clipboard";
 import {OverlayModule} from "@angular/cdk/overlay";
 import {ImagePanelMangeComponent} from "./imagePanelManage/imagePanelMange.component";
@@ -69,6 +74,7 @@ const routers: Routes = [
     OverlayModule,
     CdkContextMenuTrigger,
     NotePreviewSharedModule,
+    PaperBurnTransitionComponent,
   ],
   exports: [
     NotePreviewSharedModule,
@@ -76,6 +82,10 @@ const routers: Routes = [
     NoteComponent,
     ContentComponent,
     DefaultComponent,
+    NewsDeskComponent,
+    PretextFlowComponent,
+    TimesBroadsheetTemplateComponent,
+    TimesWaterfallTemplateComponent,
     EditorComponent,
     WysiwygEditorComponent,
     ImagePanelMangeComponent,
@@ -96,6 +106,10 @@ const routers: Routes = [
     NoteComponent,
     ContentComponent,
     DefaultComponent,
+    NewsDeskComponent,
+    PretextFlowComponent,
+    TimesBroadsheetTemplateComponent,
+    TimesWaterfallTemplateComponent,
     EditorComponent,
     WysiwygEditorComponent,
     ImagePanelMangeComponent,

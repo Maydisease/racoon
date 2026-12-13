@@ -25,8 +25,9 @@ const MIN_DRAWER_WIDTH = 380;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside
+      #drawerRef
       class="wb-note-drawer"
-      [class.is-open]="!!request"
+      [class.is-open]="isOpen"
       [class.is-resizing]="isResizing"
       [style.width.px]="drawerWidth"
       (pointerdown)="$event.stopPropagation()"
@@ -36,25 +37,31 @@ const MIN_DRAWER_WIDTH = 380;
       (contextmenu)="$event.stopPropagation()"
       aria-label="笔记预览抽屉"
     >
-      <!-- 左侧拖拽调宽手柄 -->
+      <!-- 左侧拖拽调宽手柄（双击恢复默认宽度） -->
       <div
         class="note-resize-handle"
-        title="拖动调节预览抽屉宽度"
+        [class.is-active]="isResizing"
+        title="拖动调节预览抽屉宽度（双击恢复默认）"
         (pointerdown)="onResizePointerDown($event)"
+        (dblclick)="resetDrawerWidth()"
       ></div>
 
-      @if (request) {
-        <!-- 顶部紧凑毛玻璃工具栏 -->
+      @if (renderedRequest) {
+        <!-- 顶部紧凑切面玻璃工具栏 -->
         <header class="note-drawer-head">
           <div class="note-head-left">
             <span class="note-pill-tag">NOTE</span>
             <span class="note-doc-title" [title]="displayTitle">{{ displayTitle }}</span>
           </div>
 
-          <div class="note-head-controls">
+          <div class="note-head-controls" cardSpotlightGroup>
             @if (note) {
               <button
                 type="button"
+                racoonGlass
+                variant="button"
+                tone="default"
+                size="xs"
                 class="note-act-pill"
                 [class.is-copied]="copied"
                 title="复制整篇 Markdown 原文"
@@ -77,6 +84,10 @@ const MIN_DRAWER_WIDTH = 380;
 
             <button
               type="button"
+              racoonGlass
+              variant="button"
+              tone="default"
+              size="xs"
               class="note-icon-btn"
               title="刷新笔记最新内容"
               (click)="reloadCurrent()"
@@ -89,7 +100,11 @@ const MIN_DRAWER_WIDTH = 380;
 
             <button
               type="button"
-              class="note-act-pill primary"
+              racoonGlass
+              variant="button"
+              tone="primary"
+              size="xs"
+              class="note-act-pill"
               title="前往笔记模块打开并编辑"
               (click)="openInNoteModule()"
             >
@@ -102,6 +117,10 @@ const MIN_DRAWER_WIDTH = 380;
 
             <button
               type="button"
+              racoonGlass
+              variant="button"
+              tone="subtle"
+              size="xs"
               class="note-icon-btn close"
               title="关闭预览 (Esc)"
               (click)="close.emit()"
@@ -124,7 +143,7 @@ const MIN_DRAWER_WIDTH = 380;
           } @else if (errorMsg) {
             <div class="note-state is-error">
               <span>{{ errorMsg }}</span>
-              <button type="button" class="note-retry-btn" (click)="reloadCurrent()">重试</button>
+              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">重试</button>
             </div>
           } @else if (note) {
             <article class="note-drawer-article">
@@ -170,29 +189,37 @@ const MIN_DRAWER_WIDTH = 380;
         right: 0;
         bottom: 0;
         z-index: 9400;
-        background: #20232B;
-        border-left: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: -18px 0 48px rgba(0, 0, 0, 0.56);
+        background: #1C1F27;
+        border-left: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: -20px 0 52px rgba(0, 0, 0, 0.56);
         display: flex;
         flex-direction: column;
+        contain: layout style;
         transform: translate3d(104%, 0, 0);
         opacity: 0;
         pointer-events: none;
         will-change: transform, opacity;
         transition:
-          transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 180ms ease;
+          transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+          opacity 210ms ease;
 
         &.is-open {
           transform: translate3d(0, 0, 0);
           opacity: 1;
           pointer-events: auto;
+          transition:
+            transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 180ms ease;
         }
 
         &.is-resizing {
           transition: none;
           user-select: none;
           -webkit-user-select: none;
+
+          .note-drawer-viewport {
+            pointer-events: none;
+          }
         }
       }
 
@@ -200,27 +227,54 @@ const MIN_DRAWER_WIDTH = 380;
         position: absolute;
         top: 0;
         bottom: 0;
-        left: -4px;
-        width: 9px;
+        left: -5px;
+        width: 11px;
         z-index: 8;
         cursor: col-resize;
+        touch-action: none;
+
+        &::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 4.5px;
+          width: 1.5px;
+          opacity: 0;
+          background: linear-gradient(
+            180deg,
+            transparent 0%,
+            rgba(226, 238, 255, 0.42) 30%,
+            rgba(255, 255, 255, 0.65) 50%,
+            rgba(226, 238, 255, 0.42) 70%,
+            transparent 100%
+          );
+          transition: opacity 0.16s ease;
+        }
 
         &::after {
           content: "";
           position: absolute;
           top: 50%;
-          left: 3px;
+          left: 3.5px;
           width: 3px;
           height: 36px;
           border-radius: 999px;
           transform: translateY(-50%);
-          background: rgba(148, 163, 184, 0.25);
-          transition: background-color 0.14s ease, height 0.14s ease;
+          background: rgba(186, 204, 232, 0.28);
+          transition: background-color 0.16s ease, height 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
         }
 
-        &:hover::after {
-          height: 54px;
-          background: rgba(243, 154, 86, 0.85);
+        &:hover::before,
+        &.is-active::before {
+          opacity: 1;
+        }
+
+        &:hover::after,
+        &.is-active::after {
+          height: 58px;
+          background: rgba(240, 246, 255, 0.88);
+          box-shadow: 0 0 12px rgba(186, 214, 255, 0.48);
         }
       }
 
@@ -232,8 +286,8 @@ const MIN_DRAWER_WIDTH = 380;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        background: rgba(22, 25, 33, 0.94);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: #1C2028;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.075);
         user-select: none;
         -webkit-user-select: none;
       }
@@ -277,74 +331,37 @@ const MIN_DRAWER_WIDTH = 380;
       }
 
       .note-act-pill {
-        height: 26px;
-        padding: 0 9px;
-        border-radius: 7px;
-        border: 1px solid rgba(255, 255, 255, 0.11);
-        background: rgba(255, 255, 255, 0.06);
-        color: #DCE5F2;
+        height: 30px;
+        min-height: 30px;
+        --rg-px: 10px;
         font-size: 11.5px;
-        font-weight: 500;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        cursor: pointer;
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        gap: 5px;
 
         svg {
           width: 13px;
           height: 13px;
-        }
-
-        &:hover {
-          background: rgba(255, 255, 255, 0.13);
-          color: #FFFFFF;
+          display: block;
         }
 
         &.is-copied {
-          border-color: rgba(52, 211, 153, 0.45);
-          background: rgba(52, 211, 153, 0.16);
           color: #6EE7B7;
-        }
-
-        &.primary {
-          border-color: rgba(243, 154, 86, 0.42);
-          background: rgba(243, 154, 86, 0.16);
-          color: #FDD8B8;
-
-          &:hover {
-            background: rgba(243, 154, 86, 0.28);
-            color: #FFF4EA;
-          }
         }
       }
 
       .note-icon-btn {
-        width: 26px;
-        height: 26px;
-        padding: 0;
-        border-radius: 7px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: #9AA8BE;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background-color 0.14s ease, color 0.14s ease;
+        width: 30px;
+        height: 30px;
+        min-height: 30px;
+        --rg-px: 0px;
+        color: #CBD5E1;
 
         svg {
           width: 14px;
           height: 14px;
-        }
-
-        &:hover {
-          background: rgba(255, 255, 255, 0.09);
-          color: #F4F7FC;
+          display: block;
         }
 
         &.close:hover {
-          background: rgba(248, 113, 113, 0.18);
           color: #FCA5A5;
         }
       }
@@ -461,9 +478,12 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
   @Output() close = new EventEmitter<void>();
   @Output() openFullNote = new EventEmitter<{noteId: number; noteHash: string}>();
 
+  @ViewChild('drawerRef') drawerRef?: ElementRef<HTMLElement>;
   @ViewChild('viewportRef') viewportRef?: ElementRef<HTMLElement>;
 
   drawerWidth = DEFAULT_DRAWER_WIDTH;
+  isOpen = false;
+  renderedRequest: WhiteboardNotePreviewRequest | null = null;
   isResizing = false;
   loading = false;
   errorMsg = '';
@@ -472,6 +492,7 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
 
   private loadSeq = 0;
   private copiedTimer: any = null;
+  private closeTeardownTimer: any = null;
   private resizeCleanup: (() => void) | null = null;
 
   constructor(
@@ -489,7 +510,7 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
   }
 
   get displayTitle(): string {
-    return this.note?.title || this.request?.title || '笔记预览';
+    return this.note?.title || this.renderedRequest?.title || this.request?.title || '笔记预览';
   }
 
   get charCountLabel(): string {
@@ -502,19 +523,38 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['request']) {
       if (!this.request) {
-        this.loadSeq++;
-        this.loading = false;
-        this.errorMsg = '';
-        this.note = null;
-        this.copied = false;
+        if (!this.isOpen && !this.renderedRequest) {
+          return;
+        }
+        // 先触发收拢滑出动画，保留内容完整直至动画结束后再释放 DOM
+        this.isOpen = false;
+        clearTimeout(this.closeTeardownTimer);
+        this.closeTeardownTimer = setTimeout(() => {
+          this.closeTeardownTimer = null;
+          if (!this.isOpen) {
+            this.loadSeq++;
+            this.renderedRequest = null;
+            this.loading = false;
+            this.errorMsg = '';
+            this.note = null;
+            this.copied = false;
+            this.cdr.markForCheck();
+          }
+        }, 290);
         return;
       }
+      clearTimeout(this.closeTeardownTimer);
+      this.closeTeardownTimer = null;
+      this.renderedRequest = this.request;
+      this.isOpen = true;
       void this.loadNote(this.request);
     }
   }
 
   ngOnDestroy(): void {
     clearTimeout(this.copiedTimer);
+    clearTimeout(this.closeTeardownTimer);
+    this.closeTeardownTimer = null;
     this.resizeCleanup?.();
   }
 
@@ -584,28 +624,77 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
     this.openFullNote.emit({noteId, noteHash});
   }
 
+  resetDrawerWidth(): void {
+    const nextW = Math.min(Math.round(window.innerWidth * 0.48), DEFAULT_DRAWER_WIDTH);
+    if (nextW === this.drawerWidth) return;
+    this.drawerWidth = nextW;
+    try {
+      localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(nextW));
+    } catch {}
+    this.cdr.markForCheck();
+  }
+
   onResizePointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    this.resizeCleanup?.();
+
+    const handleEl = event.currentTarget as HTMLElement | null;
+    const drawerEl = this.drawerRef?.nativeElement;
+    const pointerId = event.pointerId;
     const startX = event.clientX;
     const startWidth = this.drawerWidth;
     const maxW = Math.max(MIN_DRAWER_WIDTH, Math.round(window.innerWidth * 0.78));
-    this.isResizing = true;
-    this.cdr.markForCheck();
 
-    this.resizeCleanup?.();
+    try {
+      handleEl?.setPointerCapture?.(pointerId);
+    } catch {}
+
+    this.isResizing = true;
+    drawerEl?.classList.add('is-resizing');
+    handleEl?.classList.add('is-active');
+
+    let currentW = startWidth;
+    let latestClientX = startX;
+    let rafId = 0;
+
+    const applyFrame = () => {
+      rafId = 0;
+      const next = Math.max(MIN_DRAWER_WIDTH, Math.min(maxW, Math.round(startWidth + (startX - latestClientX))));
+      if (next === currentW) return;
+      currentW = next;
+      if (drawerEl) {
+        drawerEl.style.width = `${next}px`;
+      }
+    };
+
     this.zone.runOutsideAngular(() => {
       const onMove = (ev: PointerEvent) => {
-        const next = Math.max(MIN_DRAWER_WIDTH, Math.min(maxW, Math.round(startWidth + (startX - ev.clientX))));
-        if (next !== this.drawerWidth) {
-          this.drawerWidth = next;
-          this.zone.run(() => this.cdr.markForCheck());
+        if (ev.pointerId !== pointerId) return;
+        latestClientX = ev.clientX;
+        if (!rafId) {
+          rafId = requestAnimationFrame(applyFrame);
         }
       };
-      const onUp = () => {
+      const onUp = (ev?: PointerEvent) => {
+        if (ev && ev.pointerId !== pointerId) return;
         cleanup();
         try {
-          localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(this.drawerWidth));
+          if (handleEl?.hasPointerCapture?.(pointerId)) {
+            handleEl.releasePointerCapture(pointerId);
+          }
+        } catch {}
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+          applyFrame();
+        }
+        drawerEl?.classList.remove('is-resizing');
+        handleEl?.classList.remove('is-active');
+        this.drawerWidth = currentW;
+        try {
+          localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(currentW));
         } catch {
           // ignore
         }
@@ -615,6 +704,10 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
         });
       };
       const cleanup = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);

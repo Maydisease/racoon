@@ -678,6 +678,7 @@ fn main() {
             let lookup = match kind {
                 "note" => model::note_store::read_file_bytes_by_hash(&hash),
                 "note-thumb" => model::note_store::read_note_thumb_bytes_by_hash(&hash),
+                "news-cover" => services::news::read_news_cover_bytes(&hash),
                 "wb-pdf" => {
                     // Path format: /wb-pdf/<asset_id_or___local__>/<page>?w=<width>&path=<optional>
                     let mut segs = raw_hash.splitn(2, '/');
@@ -988,6 +989,24 @@ fn main() {
             controller::note_store::note_store_delete_file,
             controller::note_store::note_store_get_all_image_configs,
             controller::note_store::note_store_get_image_config,
+            controller::news::news_get_connection_status,
+            controller::news::news_save_custom_config,
+            controller::news::news_sync_now,
+            controller::news::news_list_local,
+            controller::news::news_get_item,
+            controller::news::news_mark_read,
+            controller::news::news_mark_all_read,
+            controller::news::news_mark_saved_note,
+            controller::news::news_read_cover_base64,
+            controller::news::news_dislike_item,
+            controller::news::news_get_profile,
+            controller::news::news_save_profile,
+            controller::news::news_list_agents,
+            controller::news::news_create_agent,
+            controller::news::news_reissue_agent,
+            controller::news::news_revoke_agent,
+            controller::news::news_list_reports,
+            controller::news::news_resolve_report,
             controller::note_store::note_store_add_image_config,
             controller::note_store::note_store_update_image_config,
             controller::note_store::note_store_delete_image_config,
