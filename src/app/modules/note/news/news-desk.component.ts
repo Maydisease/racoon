@@ -3,7 +3,6 @@ import {
   Component,
   ElementRef,
   HostListener,
-  NgZone,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -28,6 +27,7 @@ import {
 } from './templates/news-template.types';
 import { WaterfallOpenArticleEvent } from './templates/times-waterfall/times-waterfall.component';
 import { PaperBurnTransitionComponent } from './transition/paper-burn-transition.component';
+import { NewsScrollbarComponent } from './news-scrollbar.component';
 
 export type NewsTransitionPhase = 'idle' | 'to-detail' | 'to-list';
 
@@ -43,11 +43,10 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   @ViewChild('paperStageRef', { static: true }) paperStageRef!: ElementRef<HTMLElement>;
   @ViewChild('paperFrameRef', { static: true }) paperFrameRef!: ElementRef<HTMLElement>;
   @ViewChild('listLayerRef', { static: true }) listLayerRef!: ElementRef<HTMLElement>;
+  @ViewChild('listScrollbarRef') listScrollbarRef?: NewsScrollbarComponent;
   @ViewChild('detailLayerRef') detailLayerRef?: ElementRef<HTMLElement>;
   @ViewChild('detailScrollRef') detailScrollRef?: ElementRef<HTMLElement>;
-  @ViewChild('detailSheetPadRef') detailSheetPadRef?: ElementRef<HTMLElement>;
-  @ViewChild('detailScrollRailRef') detailScrollRailRef?: ElementRef<HTMLElement>;
-  @ViewChild('detailScrollThumbRef') detailScrollThumbRef?: ElementRef<HTMLElement>;
+  @ViewChild('detailScrollbarRef') detailScrollbarRef?: NewsScrollbarComponent;
   @ViewChild('burnRef', { static: true }) burnRef!: PaperBurnTransitionComponent;
   @ViewChild('burnRef', { static: true, read: ElementRef }) burnHostRef!: ElementRef<HTMLElement>;
 
@@ -86,23 +85,12 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   private blockCache = new Map<string, NewsprintBlock[]>();
   private transitionSeq = 0;
 
-  private scrollRailRaf = 0;
-  private scrollIdleTimer: any = null;
-  private detailScrollUnlisten: (() => void) | null = null;
-  private detailResizeObserver: ResizeObserver | null = null;
-  private isDraggingScroll = false;
-  private dragStartY = 0;
-  private dragStartScrollTop = 0;
-  private dragMaxScroll = 0;
-  private dragMaxThumbTop = 0;
-
   constructor(
     public newsService: NewsService,
     public shortcutService: ShortcutService,
     private sanitizer: DomSanitizer,
     private router: Router,
     private cdr: ChangeDetectorRef,
-    private zone: NgZone,
   ) {}
 
   ngOnInit(): void {
@@ -123,48 +111,56 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
           }
         }
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.allTags$.subscribe((tags) => {
         this.allTags = tags;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.totalCount$.subscribe((n) => {
         this.totalCount = n;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.unreadCount$.subscribe((n) => {
         this.unreadCount = n;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.connection$.subscribe((st) => {
         this.connection = st;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.syncing$.subscribe((v) => {
         this.syncing = v;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.lastError$.subscribe((err) => {
         this.lastError = err;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
     this.subs.add(
       this.newsService.lastSyncSummary$.subscribe((msg) => {
         this.lastSyncSummary = msg;
         this.cdr.markForCheck();
+        this.listScrollbarRef?.scheduleSync();
       }),
     );
 
@@ -174,7 +170,6 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.subs.unsubscribe();
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.unbindDetailScrollRail();
     this.burnRef?.stop();
   }
 
@@ -353,170 +348,6 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     this.clearCenteredWidth(this.burnHostRef?.nativeElement);
   }
 
-  private bindDetailScrollRail(): void {
-    this.unbindDetailScrollRail();
-    const scrollEl = this.detailScrollRef?.nativeElement;
-    const sheetEl = this.detailSheetPadRef?.nativeElement;
-    if (!scrollEl) return;
-
-    this.zone.runOutsideAngular(() => {
-      const onScroll = () => {
-        const railEl = this.detailScrollRailRef?.nativeElement;
-        if (railEl) {
-          railEl.classList.add('is-scrolling');
-          if (this.scrollIdleTimer) clearTimeout(this.scrollIdleTimer);
-          this.scrollIdleTimer = setTimeout(() => {
-            railEl.classList.remove('is-scrolling');
-          }, 720);
-        }
-        this.scheduleDetailScrollSync();
-      };
-      scrollEl.addEventListener('scroll', onScroll, { passive: true });
-      this.detailScrollUnlisten = () => {
-        scrollEl.removeEventListener('scroll', onScroll);
-      };
-
-      if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => this.scheduleDetailScrollSync());
-        ro.observe(scrollEl);
-        if (sheetEl) ro.observe(sheetEl);
-        this.detailResizeObserver = ro;
-      }
-      this.scheduleDetailScrollSync();
-    });
-  }
-
-  private unbindDetailScrollRail(): void {
-    if (this.scrollRailRaf) {
-      cancelAnimationFrame(this.scrollRailRaf);
-      this.scrollRailRaf = 0;
-    }
-    if (this.scrollIdleTimer) {
-      clearTimeout(this.scrollIdleTimer);
-      this.scrollIdleTimer = null;
-    }
-    if (this.detailScrollUnlisten) {
-      this.detailScrollUnlisten();
-      this.detailScrollUnlisten = null;
-    }
-    if (this.detailResizeObserver) {
-      this.detailResizeObserver.disconnect();
-      this.detailResizeObserver = null;
-    }
-    this.isDraggingScroll = false;
-  }
-
-  private scheduleDetailScrollSync(): void {
-    if (this.scrollRailRaf) return;
-    this.scrollRailRaf = requestAnimationFrame(() => {
-      this.scrollRailRaf = 0;
-      this.syncDetailScrollThumb();
-    });
-  }
-
-  syncDetailScrollThumb(): void {
-    const scrollEl = this.detailScrollRef?.nativeElement;
-    const railEl = this.detailScrollRailRef?.nativeElement;
-    const thumbEl = this.detailScrollThumbRef?.nativeElement;
-    if (!scrollEl || !railEl || !thumbEl) return;
-
-    const clientH = scrollEl.clientHeight;
-    const scrollH = scrollEl.scrollHeight;
-    const maxScroll = scrollH - clientH;
-    if (clientH <= 0 || maxScroll <= 2) {
-      railEl.classList.remove('is-overflowing');
-      return;
-    }
-
-    railEl.classList.add('is-overflowing');
-    const padY = 12;
-    const usableH = Math.max(48, railEl.clientHeight - padY * 2);
-    const thumbH = Math.round(
-      Math.max(52, Math.min(144, usableH * 0.24, (clientH / scrollH) * usableH)),
-    );
-    const maxThumbTop = Math.max(1, usableH - thumbH);
-    const ratio = Math.max(0, Math.min(1, scrollEl.scrollTop / maxScroll));
-    const thumbTop = Math.round(padY + ratio * maxThumbTop);
-
-    thumbEl.style.height = `${thumbH}px`;
-    thumbEl.style.transform = `translate3d(0, ${thumbTop}px, 0)`;
-  }
-
-  onDetailScrollTrackPointerDown(ev: PointerEvent): void {
-    if (ev.button !== 0) return;
-    const scrollEl = this.detailScrollRef?.nativeElement;
-    const railEl = this.detailScrollRailRef?.nativeElement;
-    const thumbEl = this.detailScrollThumbRef?.nativeElement;
-    if (!scrollEl || !railEl || !thumbEl) return;
-    if (ev.target === thumbEl || thumbEl.contains(ev.target as Node)) return;
-
-    ev.preventDefault();
-    ev.stopPropagation();
-    const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
-    if (maxScroll <= 0) return;
-
-    const railRect = railEl.getBoundingClientRect();
-    const padY = 12;
-    const thumbH = thumbEl.getBoundingClientRect().height || 56;
-    const usableH = Math.max(1, railRect.height - padY * 2 - thumbH);
-    const clickY = ev.clientY - railRect.top - padY - thumbH * 0.5;
-    const ratio = Math.max(0, Math.min(1, clickY / usableH));
-    scrollEl.scrollTo({ top: Math.round(ratio * maxScroll), behavior: 'smooth' });
-  }
-
-  onDetailScrollThumbPointerDown(ev: PointerEvent): void {
-    if (ev.button !== 0) return;
-    const scrollEl = this.detailScrollRef?.nativeElement;
-    const railEl = this.detailScrollRailRef?.nativeElement;
-    const thumbEl = this.detailScrollThumbRef?.nativeElement;
-    if (!scrollEl || !railEl || !thumbEl) return;
-
-    const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
-    if (maxScroll <= 0) return;
-
-    ev.preventDefault();
-    ev.stopPropagation();
-
-    const padY = 12;
-    const thumbH = thumbEl.getBoundingClientRect().height || 56;
-    this.isDraggingScroll = true;
-    this.dragStartY = ev.clientY;
-    this.dragStartScrollTop = scrollEl.scrollTop;
-    this.dragMaxScroll = maxScroll;
-    this.dragMaxThumbTop = Math.max(1, railEl.clientHeight - padY * 2 - thumbH);
-
-    railEl.classList.add('is-dragging');
-    try {
-      thumbEl.setPointerCapture(ev.pointerId);
-    } catch {
-      // ignore
-    }
-
-    this.zone.runOutsideAngular(() => {
-      const onMove = (moveEv: PointerEvent) => {
-        if (!this.isDraggingScroll) return;
-        const dy = moveEv.clientY - this.dragStartY;
-        const nextTop = this.dragStartScrollTop + (dy / this.dragMaxThumbTop) * this.dragMaxScroll;
-        scrollEl.scrollTop = Math.max(0, Math.min(this.dragMaxScroll, nextTop));
-      };
-      const onUp = (upEv: PointerEvent) => {
-        this.isDraggingScroll = false;
-        railEl.classList.remove('is-dragging');
-        try {
-          thumbEl.releasePointerCapture(upEv.pointerId);
-        } catch {
-          // ignore
-        }
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
-    });
-  }
-
   private clearLayerClips(): void {
     const listEl = this.listLayerRef?.nativeElement;
     if (listEl) listEl.style.clipPath = '';
@@ -547,7 +378,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
         if (this.detailScrollRef?.nativeElement) {
           this.detailScrollRef.nativeElement.scrollTop = 0;
         }
-        this.syncDetailScrollThumb();
+        this.detailScrollbarRef?.sync();
       });
       return;
     }
@@ -580,7 +411,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (this.detailScrollRef?.nativeElement) {
       this.detailScrollRef.nativeElement.scrollTop = 0;
     }
-    this.bindDetailScrollRail();
+    this.detailScrollbarRef?.scheduleSync();
     const detailEl = this.detailLayerRef?.nativeElement;
     if (!detailEl || !this.burnRef) {
       this.clearTransitionInlineLayout();
@@ -614,7 +445,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
         this.transitionPhase = 'idle';
         this.cdr.detectChanges();
         this.clearTransitionInlineLayout();
-        this.syncDetailScrollThumb();
+        this.detailScrollbarRef?.sync();
       },
     });
   }
@@ -677,13 +508,13 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       onComplete: () => {
         if (seq !== this.transitionSeq) return;
         listEl.style.clipPath = '';
-        this.unbindDetailScrollRail();
         this.transitionPhase = 'idle';
         this.activeItem = null;
         this.renderedArticle = null;
         this.activeArticleHtml = '';
         this.cdr.detectChanges();
         this.clearTransitionInlineLayout();
+        this.listScrollbarRef?.sync();
       },
     });
   }

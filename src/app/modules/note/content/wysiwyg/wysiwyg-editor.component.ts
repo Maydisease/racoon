@@ -1834,12 +1834,17 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (!files || !files.length) return false;
     const images: File[] = [];
     for (let i = 0; i < files.length; i++) {
-      if (files[i].type.startsWith('image/')) {
-        images.push(files[i]);
+      const f = files[i];
+      if (
+        f.type.startsWith('image/') ||
+        /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(f.name || '')
+      ) {
+        images.push(f);
       }
     }
     if (images.length === 0) return false;
     event.preventDefault();
+    event.stopPropagation();
     this.uploadAndInsertImages(images);
     return true;
   }

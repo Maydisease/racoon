@@ -93,7 +93,7 @@
       <span class="tf-pane-title">输入内容</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="140" language="txt" #inputContentEditRef></easy-editor>
+      <easy-editor [height]="140" language="txt" placeholder="输入待加密的明文，或粘贴待解密的 SM4 密文..." #inputContentEditRef></easy-editor>
     </div>
   </div>
 
@@ -102,7 +102,7 @@
       <span class="tf-pane-title">输出内容</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="160" language="txt" #outputContentEditRef></easy-editor>
+      <easy-editor [height]="160" language="txt" placeholder="点击右上角「执行加密」或「执行解密」后，在此查看结果..." #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

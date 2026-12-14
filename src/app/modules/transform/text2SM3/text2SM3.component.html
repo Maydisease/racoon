@@ -14,7 +14,7 @@
       <span class="tf-pane-title">输入内容</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="150" language="txt" #inputContentEditRef></easy-editor>
+      <easy-editor [height]="150" language="txt" placeholder="输入或粘贴待计算 SM3 杂凑的原始文本..." #inputContentEditRef></easy-editor>
     </div>
   </div>
 
@@ -23,7 +23,7 @@
       <span class="tf-pane-title">SM3 摘要</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="150" language="txt" #outputContentEditRef></easy-editor>
+      <easy-editor [height]="150" language="txt" placeholder="点击右上角「计算摘要」后，在此查看 256 位 SM3 十六进制结果..." #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

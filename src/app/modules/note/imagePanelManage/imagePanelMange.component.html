@@ -5,7 +5,7 @@
       <span class="total" [hidden]="fileList.length === 0">Total <i>{{ fileList.length }}</i></span>
       <span class="upload">
         <b>Upload</b>
-        <input type="file" (change)="manualUploadHandle($event)"/>
+        <input type="file" accept="image/*" multiple (change)="manualUploadHandle($event)"/>
       </span>
       <span class="spacer"></span>
       <span>

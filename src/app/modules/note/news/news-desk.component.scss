@@ -38,18 +38,20 @@
 /* ==================== 固定顶部深色桌面液态玻璃控制条 ==================== */
 .desk-topbar {
   flex-shrink: 0;
+  height: 56px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 24px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, .07);
+  padding: 0 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
   background: rgba(35, 39, 50, .94);
   z-index: 50;
 
   svg {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     flex-shrink: 0;
   }
 }
@@ -80,10 +82,22 @@
   color: #6EE7B7;
 }
 
+.desk-top-btn {
+  height: 34px !important;
+  --rg-px: 14px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+
 .sc-orb-btn {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   color: #CBD5E1;
+
+  svg {
+    width: 15px;
+    height: 15px;
+  }
 }
 
 .btn-warn-pill {
@@ -157,33 +171,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   background: var(--paper-grad);
   box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 42, 43, 0.36) transparent;
-
-  &::-webkit-scrollbar {
-    width: 5px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: rgba(148, 42, 43, 0.34);
-    border-radius: 1px;
-
-    &:hover {
-      background: rgba(148, 42, 43, 0.62);
-    }
-  }
-
-  &.is-detail {
-    overflow: hidden;
-  }
 
   &.is-top {
     z-index: 20;
@@ -284,7 +274,7 @@
   box-sizing: border-box;
 }
 
-.nr-detail-scroll {
+.nr-paper-scroll {
   width: 100%;
   height: 100%;
   overflow-y: auto;
@@ -300,132 +290,9 @@
   }
 }
 
-/* 右侧贴边报纸朱砂印泥书签滚动条（呼应左侧朱红印章与丝线，贯穿整张纸面） */
-.nr-scroll-rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 16px;
-  z-index: 18;
-  opacity: 0;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  transition: opacity 0.22s ease;
-
-  &.is-overflowing {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  &:hover,
-  &.is-scrolling,
-  &.is-dragging {
-    .nr-scroll-track {
-      opacity: 0.95;
-    }
-
-    .nr-scroll-thumb {
-      opacity: 1;
-    }
-
-    .nr-scroll-thumb-core {
-      background: linear-gradient(180deg, #B23E32 0%, #982B2B 52%, #7A1E1B 100%);
-    }
-  }
-}
-
-.nr-scroll-track {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  right: 5px;
-  width: 1px;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(130, 118, 102, 0.26) 4%,
-    rgba(130, 118, 102, 0.26) 96%,
-    transparent 100%
-  );
-  opacity: 0.7;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    left: -1px;
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: rgba(148, 42, 43, 0.42);
-  }
-
-  &::before {
-    top: 2px;
-  }
-
-  &::after {
-    bottom: 2px;
-  }
-}
-
-.nr-scroll-thumb {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 11px;
-  height: 64px;
-  padding: 0 3px;
-  box-sizing: border-box;
-  border: none;
-  background: transparent;
-  mix-blend-mode: multiply;
-  opacity: 0.78;
-  cursor: grab;
-  will-change: transform;
-  transition: opacity 0.18s ease;
-
-  &:active {
-    cursor: grabbing;
-  }
-}
-
-.nr-scroll-thumb-core {
-  position: relative;
-  display: block;
+.nr-list-content {
   width: 100%;
-  height: 100%;
-  border-radius: 1.5px;
-  background: linear-gradient(180deg, #A73B30 0%, #942A2B 55%, #81211D 100%);
-
-  /* 呼应左侧书签吊坠的微小穿线孔眼 */
-  &::before {
-    content: "";
-    position: absolute;
-    top: 4px;
-    left: 50%;
-    width: 2.2px;
-    height: 2.2px;
-    margin-left: -1.1px;
-    border-radius: 50%;
-    background: #F7F5ED;
-    opacity: 0.88;
-  }
-
-  /* 呼应传统印章底边细线刻痕 */
-  &::after {
-    content: "";
-    position: absolute;
-    bottom: 4px;
-    left: 1px;
-    right: 1px;
-    height: 1px;
-    background: rgba(247, 245, 237, 0.45);
-  }
+  min-width: 0;
 }
 
 .nr-masthead-sticky {

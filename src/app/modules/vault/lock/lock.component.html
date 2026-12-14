@@ -1,147 +1,203 @@
-<div class="lock-screen" [class.unlocked]="unlocked" [class.dissolving]="dissolving">
+<div class="lock-screen" [style.--glass-blur.px]="glassParams.blur" [style.--glass-bend]="glassParams.bend"
+     [class.unlocked]="unlocked" [class.dissolving]="dissolving">
   <div class="titlebar-drag" data-tauri-drag-region></div>
   <div class="lock-frost" aria-hidden="true"></div>
-  <div class="lock-opaque" aria-hidden="true"></div>
+  <div class="lock-opaque" aria-hidden="true">
+    @for (side of ['top', 'bottom']; track side) {
+      <div class="lock-arc" [class.bottom]="side === 'bottom'">
+        @if (!unlocked && !dissolving && !vault.status?.unlocked) {
+          <svg class="star-trails" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
+            <defs>
+              <linearGradient [attr.id]="'trail-' + side">
+                <stop stop-color="#f3f7ff" stop-opacity=".6"/>
+                <stop offset="1" stop-color="#f3f7ff" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            @for (orbit of orbits; track $index) {
+              <g class="orbit" [style.animation-duration.s]="orbit.period"
+                 [style.animation-delay.s]="side === 'top' ? -orbit.phase : -orbit.phase - 13">
+                @for (trail of orbit.trails; track $index) {
+                  <g [attr.transform]="trail.transform" [attr.opacity]="trail.light">
+                    <path [attr.d]="trail.long ? 'M0 400 A400 400 0 0 0 103.53 386.37' : 'M0 400 A400 400 0 0 0 48.75 397.02'"
+                          [attr.stroke]="'url(#trail-' + side + ')'" fill="none" stroke-width=".8" vector-effect="non-scaling-stroke"/>
+                    <circle cy="400" r="2.6" opacity=".14"/>
+                    <circle cy="400" r="1"/>
+                  </g>
+                }
+              </g>
+            }
+          </svg>
+        }
+      </div>
+    }
+  </div>
   <div class="lock-bloom" aria-hidden="true"></div>
 
-  <div class="panel" [class.wide]="mode === 'recover'" [class.shaking]="shaking">
-    <div class="lock-emblem" [class.busy]="busy && !unlocked" [class.open]="unlocked" aria-hidden="true">
-      <svg class="padlock" width="38" height="46" viewBox="0 0 34 42">
-        <defs>
-          <linearGradient id="padlock-body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#F8D886"/>
-            <stop offset="1" stop-color="#D5952C"/>
-          </linearGradient>
-          <linearGradient id="padlock-shackle" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#F6E5B8"/>
-            <stop offset="1" stop-color="#BA8B3B"/>
-          </linearGradient>
-        </defs>
-        <g class="shackle">
-          <path d="M9.5 18.5V12a7.5 7.5 0 0 1 15 0v12.5" fill="none" stroke="url(#padlock-shackle)" stroke-width="3.8" stroke-linecap="round"/>
-        </g>
-        <rect x="2" y="17" width="30" height="23" rx="5.5" fill="url(#padlock-body)"/>
-        <rect x="2.5" y="17.5" width="29" height="4" rx="2" fill="#FFF5D6" opacity=".38"/>
-        <circle cx="17" cy="27" r="3.1" fill="#FFF7DF"/>
-        <path d="M15.6 28.4h2.8l.8 5.4h-4.4z" fill="#FFF7DF"/>
-      </svg>
+  <div class="lock-content">
+    <div class="panel" [class.wide]="mode === 'recover'" [class.shaking]="shaking">
+      <div class="lock-emblem" [class.busy]="busy && !unlocked" [class.open]="unlocked" aria-hidden="true">
+        <img src="assets/app-icon.png" alt="" draggable="false"/>
+        <span class="lock-badge">
+          <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+          <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+            <path class="shackle" d="M4.5 8V5.4a3.5 3.5 0 0 1 7 0V8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <rect x="1.8" y="7" width="12.4" height="9.6" rx="2.5" fill="currentColor"/>
+            <path d="M8 11v1.8" stroke="#393a3c" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>
+      </div>
+      <h1 class="lock-title">{{ unlocked ? '已解锁' : mode === 'recover' ? '恢复密码库' : '解锁 Racoon' }}</h1>
+
+      @switch (mode === 'touch' && !touchIdReady ? 'password' : mode) {
+        @case ('touch') {
+          <button
+            type="button"
+            class="glass-slider"
+            [class.dragging]="dragging"
+            [class.open]="sliderOpen"
+            [class.verified]="unlocked"
+            [style.--p]="slideProgress"
+            [disabled]="busy || unlocked || dissolving"
+            [attr.aria-label]="touchLabel"
+            (pointerdown)="onSliderPointerDown($event)"
+            (pointermove)="onSliderPointerMove($event)"
+            (pointerup)="onSliderPointerUp($event)"
+            (pointercancel)="onSliderPointerUp($event)"
+            (keydown.space)="onSliderSpace($event)"
+          >
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            <span class="slider-fill" aria-hidden="true"></span>
+            <span class="slider-track-label" aria-hidden="true">
+              <span class="label-idle">{{ touchLabel }}</span>
+              <span class="label-active">{{ unlocked ? '已验证指纹' : '等待 Touch ID…' }}</span>
+            </span>
+            <span class="slider-chevron" aria-hidden="true">
+              <vault-icon name="chevron-right" [size]="14"/>
+            </span>
+            <span class="slider-thumb" aria-hidden="true">
+              <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+              @if (dragging) {
+                <span class="thumb-lens"><span>{{ touchLabel }}</span></span>
+              }
+              <span class="thumb-icon fingerprint">
+                <vault-icon name="fingerprint" [size]="20"/>
+              </span>
+              <span class="thumb-icon check">
+                <vault-icon name="check" [size]="19"/>
+              </span>
+            </span>
+          </button>
+
+          <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('password')">使用主密码解锁</button>
+        }
+        @case ('password') {
+          <div class="field main-field">
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            <vault-secret-input
+              placeholder="输入主密码"
+              [plain]="true"
+              [autofocus]="true"
+              [disabled]="busy || unlocked"
+              [(value)]="password"
+              (enter)="unlock()"
+            />
+            <button type="button" class="submit" [disabled]="busy || unlocked || retryIn > 0 || !password"
+                    (click)="unlock()" aria-label="解锁" title="解锁（回车）">
+              <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+              @if (unlocked) {
+                <vault-icon name="check" [size]="18"/>
+              } @else if (busy) {
+                <span class="spinner" aria-hidden="true"></span>
+              } @else {
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M3 9h11.5m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              }
+            </button>
+          </div>
+          @if (touchIdOffer) {
+            <label class="touch-offer">
+              <vault-icon name="fingerprint" [size]="16"/>
+              解锁后开启 Touch ID
+              <input type="checkbox" role="switch" [checked]="enableTouchIdAfter" (change)="setEnableAfter($any($event.target).checked)"/>
+            </label>
+          }
+          @if (touchIdReady || vault.status?.has_recovery) {
+            <div class="alternatives">
+              @if (touchIdReady) {
+                <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('touch')">
+                  <vault-icon name="fingerprint" [size]="15"/>使用 Touch ID
+                </button>
+              }
+              @if (vault.status?.has_recovery) {
+                <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('recover')">使用恢复密钥</button>
+              }
+            </div>
+          }
+        }
+        @case ('recover') {
+          <p class="lead">输入恢复密钥，为密码库设置新主密码。</p>
+          <div class="field">
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            <input
+              class="text-input mono"
+              placeholder="恢复密钥 XXXX-XXXX-…"
+              [(ngModel)]="recoveryKey"
+              [disabled]="busy || unlocked"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="field">
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            <vault-secret-input [plain]="true" placeholder="新主密码" [disabled]="busy || unlocked" [value]="newPassword" (valueChange)="setNewPassword($event)"/>
+          </div>
+          <vault-strength class="strength" [strength]="strength.value"/>
+          <div class="field">
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            <vault-secret-input [plain]="true" placeholder="确认新主密码" [disabled]="busy || unlocked" [(value)]="confirmPassword" (enter)="recover()"/>
+          </div>
+          <button type="button" class="pill" [disabled]="!canRecover" (click)="recover()">
+            <racoon-liquid-glass kind="bar" aria-hidden="true"/>
+            @if (unlocked) {
+              已解锁
+            } @else if (busy) {
+              正在验证…
+            } @else if (retryIn > 0) {
+              {{ retryIn }} 秒后可重试
+            } @else {
+              重置主密码并解锁
+            }
+          </button>
+          <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode(touchIdReady ? 'touch' : 'password')">返回</button>
+        }
+      }
+
+      <div class="feedback">
+        <div class="message" role="alert">{{ error || (mode === 'recover' ? recoverHint : '') }}</div>
+        @if (mode === 'password' || (mode === 'touch' && !touchIdReady)) {
+          <div class="status" role="status">
+            @if (retryIn > 0) {
+              {{ retryIn }} 秒后可重试
+            } @else if (busy && !unlocked) {
+              正在解锁…
+            }
+          </div>
+        }
+      </div>
     </div>
 
-    @switch (mode === 'touch' && !touchIdReady ? 'password' : mode) {
-      @case ('touch') {
-        <h1 class="lock-title">{{ unlocked ? '已解锁' : 'Racoon 已锁定' }}</h1>
-        <p class="lead">轻点玻璃滑块或按回车键，通过 Touch ID 解锁</p>
-
-        <button
-          type="button"
-          class="glass-slider"
-          [class.dragging]="dragging"
-          [class.open]="sliderOpen"
-          [class.verified]="unlocked"
-          [style.--p]="slideProgress"
-          [disabled]="busy || unlocked || dissolving"
-          aria-label="使用 Touch ID 解锁"
-          (pointerdown)="onSliderPointerDown($event)"
-          (pointermove)="onSliderPointerMove($event)"
-          (pointerup)="onSliderPointerUp($event)"
-          (pointercancel)="onSliderPointerUp($event)"
-          (keydown.space)="onSliderSpace($event)"
-        >
-          <span class="slider-fill" aria-hidden="true"></span>
-          <span class="slider-track-label" aria-hidden="true">
-            <span class="label-idle">使用 Touch ID 解锁</span>
-            <span class="label-active">{{ unlocked ? '已验证指纹' : '等待 Touch ID…' }}</span>
-          </span>
-          <span class="slider-chevron" aria-hidden="true">
-            <vault-icon name="chevron-right" [size]="14"/>
-          </span>
-          <span class="slider-thumb" aria-hidden="true">
-            <span class="thumb-shine"></span>
-            <span class="thumb-icon fingerprint">
-              <vault-icon name="fingerprint" [size]="20"/>
-            </span>
-            <span class="thumb-icon check">
-              <vault-icon name="check" [size]="19"/>
-            </span>
-          </span>
-        </button>
-
-        <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('password')">使用主密码…</button>
-      }
-      @case ('password') {
-        <h1 class="lock-title">{{ unlocked ? '已解锁' : 'Racoon 已锁定' }}</h1>
-        <p class="lead">输入主密码以解锁加密数据</p>
-        <div class="field">
-          <vault-secret-input
-            placeholder="主密码"
-            [autofocus]="true"
-            [disabled]="busy || unlocked"
-            [(value)]="password"
-            (enter)="unlock()"
-          />
-        </div>
-        @if (touchIdOffer) {
-          <label class="check">
-            <input type="checkbox" [checked]="enableTouchIdAfter" (change)="setEnableAfter($any($event.target).checked)"/>
-            解锁后开启 Touch ID
-          </label>
-        }
-        <button type="button" class="pill" [disabled]="busy || unlocked || retryIn > 0 || !password" (click)="unlock()">
-          @if (unlocked) {
-            已解锁
-          } @else if (busy) {
-            正在解锁…
-          } @else if (retryIn > 0) {
-            {{ retryIn }} 秒后可重试
-          } @else {
-            解锁
-          }
-        </button>
-        @if (touchIdReady) {
-          <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('touch')">使用 Touch ID…</button>
-        }
-        @if (vault.status?.has_recovery) {
-          <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode('recover')">忘记主密码？使用恢复密钥</button>
-        } @else {
-          <span class="note">忘记主密码且未创建恢复密钥时，数据无法找回</span>
-        }
-      }
-      @case ('recover') {
-        <h1 class="lock-title">恢复密码库</h1>
-        <p class="lead">输入创建密码库时保存的恢复密钥，并设置新的主密码</p>
-        <div class="field">
-          <input
-            class="text-input mono"
-            placeholder="恢复密钥 XXXX-XXXX-…"
-            [(ngModel)]="recoveryKey"
-            [disabled]="busy || unlocked"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-        </div>
-        <div class="field">
-          <vault-secret-input placeholder="新主密码" [disabled]="busy || unlocked" [value]="newPassword" (valueChange)="setNewPassword($event)"/>
-          <vault-strength class="strength" [strength]="strength.value"/>
-        </div>
-        <div class="field">
-          <vault-secret-input placeholder="确认新主密码" [disabled]="busy || unlocked" [(value)]="confirmPassword" (enter)="recover()"/>
-        </div>
-        <button type="button" class="pill" [disabled]="!canRecover" (click)="recover()">
-          @if (unlocked) {
-            已解锁
-          } @else if (busy) {
-            正在验证…
-          } @else if (retryIn > 0) {
-            {{ retryIn }} 秒后可重试
-          } @else {
-            重置主密码并解锁
-          }
-        </button>
-        <button type="button" class="link" [disabled]="busy || unlocked" (click)="switchMode(touchIdReady ? 'touch' : 'password')">返回</button>
-      }
+    @if ((mode === 'password' || (mode === 'touch' && !touchIdReady)) && !vault.status?.has_recovery) {
+      <div class="note">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.4"/><path d="M8 7v4M8 4.6v1"/>
+        </svg>
+        未设置恢复密钥，忘记主密码后将无法找回数据
+      </div>
     }
-
-    <div class="message" role="alert">{{ error || (mode === 'recover' ? recoverHint : '') }}</div>
   </div>
+  @if (debugGlass && !unlocked && !dissolving && !vault.status?.unlocked) {
+    <vault-glass-debug (adjusted)="glassParams = $event"/>
+  }
 </div>

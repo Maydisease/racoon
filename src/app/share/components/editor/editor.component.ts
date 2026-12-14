@@ -25,6 +25,8 @@ export class EditorComponent implements OnInit, OnDestroy {
 
   @Input('content') content = '';
   @Input('language') language = '';
+  @Input('placeholder') placeholder = '';
+  @Input('lineNumbers') lineNumbers = false;
   @Input('height') height = 0;
   @Input('autoHeight') autoHeight = false;
   @Input('isDiffMode') isDiffMode = false;
@@ -38,6 +40,8 @@ export class EditorComponent implements OnInit, OnDestroy {
 
   public tips = "";
   public isFocus = false;
+  public isEmpty = true;
+  public placeholderLeft = 14;
   public useState = EASY_EDITOR_USE_STATE.INIT
 
   constructor() {
@@ -56,14 +60,12 @@ export class EditorComponent implements OnInit, OnDestroy {
   }
 
   update(content: string) {
-    console.log('this.editor:', this);
+    this.isEmpty = !content;
     if (this.editor && !this.isDiffMode) {
       const model = (this.editor as EditorInst).getModel();
-      if(model){
-        console.log('update model: ', content)
+      if (model) {
         model.setValue(content);
       }
-
     }
   }
 
@@ -84,6 +86,8 @@ export class EditorComponent implements OnInit, OnDestroy {
 
 
   ngOnInit() {
+    this.isEmpty = !this.content;
+    this.placeholderLeft = (this.lineNumbers || this.isDiffMode) ? 62 : 14;
     this.readyPromise = this.initMonacoEditor();
   }
 
@@ -122,7 +126,7 @@ export class EditorComponent implements OnInit, OnDestroy {
       colors: {
         'editor.background': '#21242B',
         'editorGutter.background': '#21242B',
-        'editor.lineHighlightBackground': '#2B303B66',
+        'editor.lineHighlightBackground': '#00000000',
         'editor.lineHighlightBorder': '#00000000',
         'editorLineNumber.foreground': '#5B677D',
         'editorLineNumber.activeForeground': '#A5B6D2',
@@ -139,6 +143,7 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
     });
 
+    const showLineNumbers = this.lineNumbers || this.isDiffMode;
     const options: IStandaloneEditorConstructionOptions = {
       value: this.content,
       theme: 'easyEditorTheme',
@@ -149,7 +154,12 @@ export class EditorComponent implements OnInit, OnDestroy {
       overviewRulerLanes: 0,
       overviewRulerBorder: false,
       hideCursorInOverviewRuler: true,
-      renderLineHighlight: 'line',
+      renderLineHighlight: 'none',
+      lineNumbers: showLineNumbers ? 'on' : 'off',
+      glyphMargin: false,
+      folding: showLineNumbers,
+      lineDecorationsWidth: showLineNumbers ? 10 : 14,
+      lineNumbersMinChars: showLineNumbers ? 3 : 0,
       scrollbar: {
         verticalScrollbarSize: 8,
         horizontalScrollbarSize: 8,
@@ -177,7 +187,18 @@ export class EditorComponent implements OnInit, OnDestroy {
     if (!this.isDiffMode) {
       editor = monaco.editor.create(this.editorContainer.nativeElement, options);
       this.editor = editor;
+      this.isEmpty = !(editor.getValue() || '');
+      const layoutInfo = editor.getLayoutInfo();
+      if (layoutInfo && layoutInfo.contentLeft > 0) {
+        this.placeholderLeft = layoutInfo.contentLeft;
+      }
+      editor.onDidLayoutChange((info) => {
+        if (info && info.contentLeft > 0) {
+          this.placeholderLeft = info.contentLeft;
+        }
+      });
       this.editor.onDidChangeModelContent((mode) => {
+        this.isEmpty = !((this.editor as EditorInst).getValue() || '');
         this.change.emit(mode);
       });
 

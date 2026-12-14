@@ -17,17 +17,28 @@
 >
 
   <div class="add-name-wrap" [class.active]="addNameMode">
-    <div
-      class="flag"
-      [class.active]="addNameMode"
-      [class.edit]="renameTempNoteId">{{ renameTempNoteId ? 'edit' : 'add' }}
+    <div class="title-field" racoonGlass variant="capsule" [spotlight]="addNameMode">
+      <svg class="title-icon" viewBox="0 0 20 20" aria-hidden="true">
+        @if (renameTempNoteId) {
+          <path d="M13 4.5 15 2.5a1.8 1.8 0 0 1 2.5 2.5l-10 10L3 16.5 4.5 13 13 4.5Zm0 0L15.5 7"/>
+        } @else {
+          <rect x="3.5" y="2.5" width="13" height="15" rx="3"/>
+          <path d="M3.5 6.5h13M10 9.5v5M7.5 12h5"/>
+        }
+      </svg>
+      <input
+        [placeholder]="renameTempNoteId ? '输入新标题' : '新笔记标题'"
+        [attr.aria-label]="renameTempNoteId ? '重命名笔记' : '新笔记标题'"
+        [attr.tabindex]="addNameMode ? 0 : -1"
+        autocomplete="off"
+        (keyup.enter)="addNameSubmitHandle()"
+        #addNameWrapInputRef
+        (blur)="addNameUpdateHandle($event)"
+      />
+      <kbd aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="M13.5 3.5v4a2 2 0 0 1-2 2H3m3-3-3 3 3 3"/></svg>
+      </kbd>
     </div>
-    <input
-      placeholder="请输入标题"
-      (keyup.enter)="addNameSubmitHandle()"
-      #addNameWrapInputRef
-      (blur)="addNameUpdateHandle($event)"
-    />
   </div>
 
   <div class="tabs" data-tauri-drag-region cardSpotlightGroup>

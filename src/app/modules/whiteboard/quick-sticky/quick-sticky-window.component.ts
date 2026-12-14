@@ -339,6 +339,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
       [style.--qs-fold-shadow]="paper.colors.foldShadow"
       [style.--qs-lh.px]="displayedLineHeight"
       (pointerdown)="onFramePointerDown($event)"
+      (dragenter)="onDragOver($event)"
       (dragover)="onDragOver($event)"
       (dragleave)="onDragLeave($event)"
       (drop)="onDrop($event)"
@@ -1860,6 +1861,15 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
     this.cdr.markForCheck();
   }
 
+  @HostListener('window:dragend')
+  @HostListener('window:blur')
+  onWindowDragReset(): void {
+    if (this.isDragOver) {
+      this.isDragOver = false;
+      this.cdr.markForCheck();
+    }
+  }
+
   onDrop(event: DragEvent): void {
     this.isDragOver = false;
     this.cdr.markForCheck();
@@ -1873,18 +1883,21 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
 
   private extractImageFiles(dt: DataTransfer | null | undefined): File[] {
     if (!dt) return [];
+    const isImageFile = (f: File) =>
+      f.type.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|heic)$/i.test(f.name || '');
     const out: File[] = [];
     if (dt.items && dt.items.length > 0) {
       for (const item of Array.from(dt.items)) {
-        if (item.kind === 'file' && item.type.startsWith('image/')) {
+        if (item.kind === 'file') {
           const f = item.getAsFile();
-          if (f) out.push(f);
+          if (f && isImageFile(f)) out.push(f);
         }
       }
     }
     if (!out.length && dt.files && dt.files.length > 0) {
       for (const f of Array.from(dt.files)) {
-        if (f.type.startsWith('image/')) {
+        if (isImageFile(f)) {
           out.push(f);
         }
       }

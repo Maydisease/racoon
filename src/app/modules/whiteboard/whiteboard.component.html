@@ -92,42 +92,9 @@
         <div class="wb-gal-side-spacer"></div>
 
         <div class="wb-gal-side-footer" cardSpotlightGroup>
-          <button
-            type="button"
-            racoonGlass
-            variant="button"
-            tone="default"
-            size="sm"
-            class="wb-qs-launch-btn"
-            title="呼出一个无边框原生桌面小便签，输入内容将自动保存到便签白板"
-            (click)="spawnQuickSticky()"
-          >
-            <span class="wb-qs-launch-left">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                <path d="M8 3.2v9.6M3.2 8h9.6"/>
-              </svg>
-              <span>呼出桌面便签</span>
-            </span>
-            @if (quickStickyShortcutBadge) {
-              <kbd class="wb-qs-kbd">{{ quickStickyShortcutBadge }}</kbd>
-            }
-          </button>
           @if (gcMessage) {
             <div class="wb-gc-msg">{{ gcMessage }}</div>
           }
-          <button
-            type="button"
-            racoonGlass
-            variant="button"
-            tone="subtle"
-            size="xs"
-            class="wb-gc-btn"
-            [disabled]="migratingFlowcharts"
-            title="将旧「流程图」模块中的全部图表按原节点样式与布局迁入白板（不删除原图）"
-            (click)="syncLegacyFlowcharts()"
-          >
-            {{ migratingFlowcharts ? '正在同步流程图…' : '同步旧流程图' }}
-          </button>
           <button
             type="button"
             racoonGlass
@@ -701,6 +668,7 @@
       <div #canvasStageWrapRef class="wb-canvas-stage-wrap">
         <wb-canvas
           [boardId]="activeBoardId"
+          [isActiveBoard]="viewMode === 'canvas' && !!activeBoardId"
           [boardTitle]="activeTitle"
           [doc]="activeDoc"
           [viewport]="activeViewport"

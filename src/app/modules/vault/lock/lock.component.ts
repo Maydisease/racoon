@@ -1,18 +1,47 @@
-import {ChangeDetectorRef, Component, OnDestroy, OnInit} from '@angular/core';
+import {ChangeDetectorRef, Component, OnDestroy, OnInit, isDevMode} from '@angular/core';
+import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
+import {GlassParams} from '../../../share/components/liquidGlass/liquid-glass-renderer';
 import {toVaultError} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {MIN_MASTER_PASSWORD_LENGTH, StrengthProbe} from "../vault.util";
 
 const ENABLE_AFTER_KEY = 'vault.enableTouchIdAfterUnlock';
 const SLIDER_TRAVEL_PX = 198;
+const TRAILS_PER_ORBIT = 12;
 
 @Component({
   selector: 'vault-lock',
+  providers: [LiquidGlassScene],
   templateUrl: 'lock.component.html',
   styleUrls: ['./lock.component.scss']
 })
 export class VaultLockComponent implements OnInit, OnDestroy {
 
+  // Each group shares a CSS rotation. Interleave radii so the arcs stay filled as groups move.
+  readonly orbits = [
+    {period: 52, phase: 27}, {period: 48, phase: 7}, {period: 59, phase: 38},
+    {period: 46, phase: 18}, {period: 55, phase: 25}, {period: 64, phase: 48},
+    {period: 50, phase: 9}, {period: 62, phase: 33}, {period: 53, phase: 14},
+    {period: 58, phase: 40}, {period: 67, phase: 29},
+  ].map((orbit, group, groups) => ({
+    ...orbit,
+    trails: Array.from({length: TRAILS_PER_ORBIT}, (_, band) => {
+      const index = band * groups.length + (group + band * 7) % groups.length;
+      const radius = 269 + 225 * index / (groups.length * TRAILS_PER_ORBIT);
+      // Golden-ratio spacing avoids lining up the heads of adjacent trails.
+      const angle = (index * .618034 % 1 - .5) * 90;
+      const light = .16 + .28 * ((index * 17 % 31) / 30) ** 2;
+      return {
+        transform: `translate(500 500) rotate(${angle}) scale(${radius / 400})`,
+        light,
+        long: index % 5 < 2,
+      };
+    }),
+  }));
+
+  readonly debugGlass = isDevMode();
+  glassParams: GlassParams;
+  readonly touchLabel = '使用 Touch ID 解锁';
   public mode: 'touch' | 'password' | 'recover' = 'password';
   public password = '';
   public recoveryKey = '';
@@ -66,7 +95,12 @@ export class VaultLockComponent implements OnInit, OnDestroy {
   constructor(
     public vault: VaultService,
     private changes: ChangeDetectorRef,
+    glass: LiquidGlassScene,
   ) {
+    glass.color('#1c1d20');
+    glass.set({tint: 3, rim: 27, width: 8, angle: 326});
+    glass.setRenderer('webgl');
+    this.glassParams = glass.get();
   }
 
   get canRecover(): boolean {
@@ -183,6 +217,12 @@ export class VaultLockComponent implements OnInit, OnDestroy {
   }
 
   onSliderPointerMove(event: PointerEvent) {
+    // Pointer capture keeps the light attached to the track during a drag.
+    const track = event.currentTarget as HTMLElement;
+    const rect = track.getBoundingClientRect();
+    track.style.setProperty('--light-x', (event.clientX - rect.left) + 'px');
+    track.style.setProperty('--light-y', (event.clientY - rect.top) + 'px');
+
     if (this.dragPointerId !== event.pointerId || this.busy || this.unlocked || this.dissolving) {
       return;
     }

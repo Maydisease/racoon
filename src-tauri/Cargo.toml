@@ -1,6 +1,6 @@
 [package]
 name = "raccon_v3"
-version = "2.42.0"
+version = "2.43.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -16,7 +16,7 @@ tauri-build = { version = "1.5", features = [] }
 rusqlite = { version = "0.29.0", features = ["bundled-sqlcipher"] }
 window-vibrancy = "0.4.3"
 tokio = { version = "1.35.1", features = ["full"] }
-tauri = { version = "1.5", features = ["fs-write-file", "dialog-open", "dialog-save", "dialog-confirm", "window-hide", "window-unminimize", "window-close", "window-show", "window-minimize", "window-maximize", "window-unmaximize", "window-start-dragging", "global-shortcut-all", "macos-private-api", "shell-open"] }
+tauri = { version = "1.5", features = [ "dialog-message", "fs-write-file", "dialog-open", "dialog-save", "dialog-confirm", "window-hide", "window-unminimize", "window-close", "window-show", "window-minimize", "window-maximize", "window-unmaximize", "window-start-dragging", "global-shortcut-all", "macos-private-api", "shell-open"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_derive = "1.0.197"

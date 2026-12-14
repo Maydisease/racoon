@@ -12,7 +12,7 @@
 
   <div class="tf-pane is-flex">
     <div class="tf-editor-shell">
-      <easy-editor [autoHeight]="true" language="json" #runEditorRef (change)="resultEditorChange()"></easy-editor>
+      <easy-editor [autoHeight]="true" [lineNumbers]="true" language="json" placeholder='粘贴或输入待格式化的 JSON 文本，例如 {"name": "Racoon"}' #runEditorRef (change)="resultEditorChange()"></easy-editor>
     </div>
   </div>
 </div>

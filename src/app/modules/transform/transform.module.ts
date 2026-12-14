@@ -1,5 +1,6 @@
 import {NgModule} from '@angular/core';
 
+import {TransformEditorShellComponent} from './transform-editor-shell.component';
 import {TransformComponent} from "./transform.component";
 import {RouterModule, Routes} from "@angular/router";
 import {CdkDrag} from "@angular/cdk/drag-drop";
@@ -119,6 +120,7 @@ export const routers: Routes = [
 @NgModule({
   imports: [
     RouterModule.forChild(routers),
+    TransformEditorShellComponent,
     CdkDrag,
     NgOptimizedImage,
     ShareModule,

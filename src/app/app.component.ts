@@ -344,12 +344,14 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onRouterActivate(component: any): void {
     this.activeRoutedComponent = component;
+    this.clearMdDragOver();
     if (this.pendingWhiteboardId) {
       this.tryOpenPendingWhiteboard(0);
     }
   }
 
   onRouterDeactivate(component: any): void {
+    this.clearMdDragOver();
     if (this.activeRoutedComponent === component) {
       this.activeRoutedComponent = null;
     }
@@ -1349,14 +1351,29 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  private canAcceptGlobalMarkdownDrop(): boolean {
+    if (this.isReaderOverlayOpen) {
+      return true;
+    }
+    return this.router.url.startsWith('/note');
+  }
+
   private isPotentialMarkdownDrag(evt: DragEvent): boolean {
-    // Whiteboard and dedicated file-drop widgets handle their own file drags;
-    // never hijack them with the global Markdown reader overlay.
-    if (this.router.url.startsWith('/whiteboard')) {
+    // Only the Note module (or an already-open Markdown reader overlay) should show
+    // the global Markdown reader drop overlay; never hijack Whiteboard, Transform,
+    // Vault, Bookmark, Setting, or dedicated file-drop widgets.
+    if (!this.canAcceptGlobalMarkdownDrop()) {
       return false;
     }
     const targetEl = evt.target instanceof Element ? evt.target : null;
-    if (targetEl?.closest('.wb-stage, file-drop, .easy-component-file-drop')) {
+    if (
+      targetEl?.closest(
+        '.wb-stage, file-drop, .easy-component-file-drop, [data-local-file-drop], image-panel-mange-component, easy-dialog, .img-lightbox-backdrop, note-conflict-merge',
+      )
+    ) {
+      return false;
+    }
+    if (document.querySelector('easy-dialog, .img-lightbox-backdrop')) {
       return false;
     }
     const dt = evt.dataTransfer;
@@ -1422,6 +1439,9 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onDrop(evt: DragEvent) {
     evt.preventDefault();
     this.clearMdDragOver();
+    if (!this.canAcceptGlobalMarkdownDrop()) {
+      return;
+    }
     const files = evt.dataTransfer?.files;
     if (files && files.length > 0 && this.readerService.hasMarkdownFile(files)) {
       evt.stopPropagation();

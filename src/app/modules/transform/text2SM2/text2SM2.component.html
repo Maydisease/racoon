@@ -34,7 +34,7 @@
         </span>
       </div>
       <div class="tf-editor-shell">
-        <easy-editor [height]="104" language="txt" #skOutputContentEditRef></easy-editor>
+        <easy-editor [height]="104" language="txt" placeholder="点击「生成密钥对」自动填充私钥，或粘贴已有 Hex 私钥..." #skOutputContentEditRef></easy-editor>
       </div>
     </div>
 
@@ -46,7 +46,7 @@
         </span>
       </div>
       <div class="tf-editor-shell">
-        <easy-editor [height]="104" language="txt" #pkOutputContentEditRef></easy-editor>
+        <easy-editor [height]="104" language="txt" placeholder="点击「生成密钥对」自动填充公钥，或粘贴已有 Hex 公钥..." #pkOutputContentEditRef></easy-editor>
       </div>
     </div>
   </div>
@@ -56,7 +56,7 @@
       <span class="tf-pane-title">输入内容</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="130" language="txt" #inputContentEditRef></easy-editor>
+      <easy-editor [height]="130" language="txt" placeholder="输入待公钥加密的明文，或粘贴待私钥解密的 SM2 密文..." #inputContentEditRef></easy-editor>
     </div>
   </div>
 
@@ -65,7 +65,7 @@
       <span class="tf-pane-title">输出内容</span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="150" language="txt" #outputContentEditRef></easy-editor>
+      <easy-editor [height]="150" language="txt" placeholder="点击右上角「执行加密」或「执行解密」后，在此查看结果..." #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

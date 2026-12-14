@@ -1,13 +1,21 @@
-<div class="tf-page">
+<div
+  class="tf-page png-icon-page"
+  data-local-file-drop
+  [class.is-drag-over]="isDragOver"
+  (dragenter)="onDragEnter($event)"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
   <header class="tf-header">
     <div class="tf-head-copy">
       <h1 class="tf-title">PNG To Icon</h1>
-      <p class="tf-desc">提供 512×512 或 1024×1024 正方形 PNG，自动生成含 1x / &#64;2x 完整尺寸的 macOS .icns 图标。</p>
+      <p class="tf-desc">拖拽或选择 PNG / JPG / WebP 原图，按真实尺寸与 macOS 26 Liquid Glass 桌面实景预览并生成完整 .icns 图标。</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
       <label class="tf-upload-btn" racoonGlass variant="button" [tone]="!isSelectedFile && !transformDone ? 'primary' : 'default'" size="md">
-        <input (change)="uploadFileHandle($event)" type="file" accept=".jpg, .jpeg, .png"/>
-        <span>选择图片</span>
+        <input #fileInputRef (change)="uploadFileHandle($event)" type="file" accept=".jpg, .jpeg, .png, .webp"/>
+        <span>{{ isSelectedFile ? '更换图片' : '选择图片' }}</span>
       </label>
       <button
         type="button"
@@ -30,62 +38,423 @@
     </div>
   </header>
 
-  @if (outputAddress) {
+  @if (errorMessage) {
+    <div class="tf-status-bar is-error">
+      <span class="tf-status-msg">{{ errorMessage }}</span>
+    </div>
+  } @else if (outputAddress) {
     <div class="tf-status-bar">
       <span class="tf-status-msg">已生成 .icns 图标：{{ outputAddress }}</span>
       @if (outputDate) {
         <span class="tf-status-time">{{ outputDate | date: 'HH:mm:ss' }}</span>
       }
     </div>
+  } @else if (sourceNotice) {
+    <div class="tf-status-bar">
+      <span class="tf-status-msg">{{ sourceNotice }}</span>
+    </div>
   }
 
-  <section class="tf-card icon-section">
-    <div class="icon-sec-head">
-      <span class="sec-name">标准分辨率</span>
-      <span class="tf-badge">1x · 16px – 512px</span>
-    </div>
-    <div class="icon-grid">
-      @for (item of dataList; track item.size) {
-        <div class="icon-slot" [class.has-img]="!!item.url">
-          <div class="slot-preview">
-            @if (item.url) {
-              <img [alt]="item.size + 'x' + item.size" [src]="item.url"/>
-            } @else {
-              <svg class="slot-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>
-                <circle cx="9" cy="9" r="1.6"/>
-                <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6" stroke-linecap="round"/>
-              </svg>
-            }
-          </div>
-          <div class="slot-meta">{{ item.size }}×{{ item.size }}</div>
-        </div>
-      }
-    </div>
-  </section>
+  <!-- Left Vertical Specimen Rail + Right Live Preview & macOS 26 Context Scenes -->
+  <div class="icon-workbench">
+    <!-- Left Column: Vertical Proportional Specimen List (No nested boxes) -->
+    <aside class="workbench-rail" aria-label="尺寸梯队">
+      <div class="rail-head">
+        <span class="rail-title">尺寸梯队</span>
+        <racoon-glass variant="capsule" [segmented]="true" class="tf-seg rail-seg" cardSpotlightGroup>
+          <button
+            type="button"
+            racoonGlass
+            variant="button"
+            tone="ghost"
+            size="xs"
+            [active]="activeScale === '1x'"
+            (click)="setScaleTab('1x')"
+          >1x</button>
+          <button
+            type="button"
+            racoonGlass
+            variant="button"
+            tone="ghost"
+            size="xs"
+            [active]="activeScale === '2x'"
+            [disabled]="isSelectedFile && !has2xAssets"
+            [attr.title]="isSelectedFile && !has2xAssets ? '需提供 ≥ 1024px 原图以生成 @2x' : null"
+            (click)="setScaleTab('2x')"
+          >&#64;2x</button>
+        </racoon-glass>
+      </div>
 
-  <section class="tf-card icon-section">
-    <div class="icon-sec-head">
-      <span class="sec-name">Retina 高清分辨率</span>
-      <span class="tf-badge">&#64;2x · 需提供 1024×1024 原图</span>
-    </div>
-    <div class="icon-grid">
-      @for (item of dataList2x; track item.size) {
-        <div class="icon-slot" [class.has-img]="!!item.url">
-          <div class="slot-preview">
-            @if (item.url) {
-              <img [alt]="item.size + 'x' + item.size + '@2x'" [src]="item.url"/>
-            } @else {
-              <svg class="slot-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>
-                <circle cx="9" cy="9" r="1.6"/>
-                <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6" stroke-linecap="round"/>
-              </svg>
+      <div class="rail-list">
+        @for (item of activeList; track item.size) {
+          <button
+            type="button"
+            class="rail-item"
+            [class.is-active]="isSelectedFile && selectedSize === item.size"
+            [class.is-empty]="!item.url"
+            (click)="selectSlot(item)"
+            (dblclick)="item.url && getActualPx(item) > 180 && openActualSizeLightbox()"
+          >
+            <span
+              class="specimen-frame"
+              [class.is-checker]="!!item.url"
+              [class.is-placeholder]="!item.url"
+              [style.width.px]="getRailDisplaySize(item)"
+              [style.height.px]="getRailDisplaySize(item)"
+              [style.--tile.px]="getCheckerTilePx(getRailDisplaySize(item))"
+            >
+              @if (item.url) {
+                <img [src]="item.url" [alt]="getSlotLabel(item)" draggable="false"/>
+              }
+            </span>
+
+            <span class="specimen-meta">
+              <span class="meta-dim">{{ getSlotLabel(item) }}</span>
+              <span class="meta-scale" [class.is-exact]="getRailScalePercent(item) === 100">
+                @if (getRailScalePercent(item) === 100) {
+                  1:1
+                } @else {
+                  {{ getRailScalePercent(item) }}% · {{ getActualPx(item) }}px
+                }
+              </span>
+            </span>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <!-- Right Column: Selected Size Inspector + Authentic macOS 26 Liquid Glass Desktop & Scenes -->
+    <section class="workbench-main">
+      @if (isSelectedFile) {
+        <!-- Top Bar: Active Spec + Surface / Zoom Controls -->
+        <div class="stage-bar">
+          <div class="stage-spec">
+            <span class="spec-label">{{ getSlotLabel(activeSlot) }}</span>
+            <span class="spec-dot">·</span>
+            <span class="spec-px">{{ stageActualPx }}×{{ stageActualPx }} px</span>
+            <span class="spec-scale" [class.is-actual]="stageScalePercent === 100">
+              {{ stageScalePercent === 100 ? '1:1 实际尺寸' : '画布适配 ' + stageScalePercent + '%' }}
+            </span>
+          </div>
+
+          <div class="stage-controls">
+            @if (stageCanMicroZoom) {
+              <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+                @for (z of [1, 2, 4]; track z) {
+                  <button
+                    type="button"
+                    racoonGlass
+                    variant="button"
+                    tone="ghost"
+                    size="xs"
+                    [active]="microZoom === z"
+                    (click)="setMicroZoom($any(z))"
+                  >{{ z === 1 ? '1:1' : z + '×' }}</button>
+                }
+              </racoon-glass>
+            }
+
+            @if (stageIsOversized) {
+              <button
+                type="button"
+                racoonGlass
+                variant="button"
+                tone="subtle"
+                size="xs"
+                (click)="openActualSizeLightbox()"
+              >1:1 原大检视</button>
+            }
+
+            <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">透明</button>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">深色</button>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">浅色</button>
+            </racoon-glass>
+          </div>
+        </div>
+
+        <!-- Single Selected Slot Preview -->
+        <div
+          class="stage-canvas"
+          [class.surface-dark]="surfaceTheme === 'dark'"
+          [class.surface-light]="surfaceTheme === 'light'"
+        >
+          <div
+            class="icon-frame"
+            [class.is-checker]="surfaceTheme === 'checker'"
+            [class.is-pixelated]="stageCanMicroZoom && microZoom > 1"
+            [class.is-clickable]="stageIsOversized"
+            [style.width.px]="stageRenderPx"
+            [style.height.px]="stageRenderPx"
+            [style.--tile.px]="getCheckerTilePx(stageRenderPx)"
+            [attr.title]="stageIsOversized ? '双击查看 1:1 原尺寸（' + stageActualPx + '×' + stageActualPx + ' px）' : null"
+            (dblclick)="stageIsOversized && openActualSizeLightbox()"
+          >
+            @if (activeSlot.url) {
+              <img [src]="activeSlot.url" [alt]="getSlotLabel(activeSlot)" draggable="false"/>
             }
           </div>
-          <div class="slot-meta">{{ item.size }}×{{ item.size }}&#64;2x</div>
         </div>
+
+        <!-- Unified macOS 26 Liquid Glass Desktop Stage (All Scenes on Live Wallpaper via Liquid-Glass.html Engine) -->
+        <div class="macos-scenes">
+          <div class="scenes-head">
+            <span class="scenes-title">macOS 26 实景预览</span>
+            <span class="scenes-hint">所见即所得 · 程序坞、访达、聚焦搜索、⌘Tab 切换器与通知中心</span>
+          </div>
+
+          <div #lgDesktopRef class="lg-desktop-stage">
+            <div
+              #lgSkyRef
+              class="lg-sky"
+              [style.backgroundImage]="'url(' + activeWallpaper.src + ')'"
+              [style.backgroundPosition]="'50% ' + activeWallpaper.posY + '%'"
+              [style.backgroundBlendMode]="'multiply'"
+              [style.backgroundColor]="activeWallpaper.blendColor"
+            ></div>
+
+            <!-- macOS 26 Top Menu Bar -->
+            <div class="lg-menubar">
+              <div class="lg-menus">
+                <span class="lg-apple" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M17.06 12.54c-.03-2.95 2.41-4.38 2.52-4.45-1.38-2.01-3.51-2.29-4.26-2.31-1.79-.19-3.53 1.08-4.44 1.08-.93 0-2.34-1.06-3.85-1.03A5.65 5.65 0 0 0 2.19 8.8c-2.09 3.62-.53 8.94 1.47 11.87 1.01 1.43 2.17 3.03 3.7 2.97 1.5-.06 2.06-.96 3.86-.96 1.78 0 2.3.96 3.86.92 1.61-.02 2.61-1.44 3.58-2.88 1.16-1.65 1.62-3.27 1.64-3.35-.04-.01-3.21-1.22-3.24-4.83ZM14.13 3.88C14.94 2.87 15.49 1.5 15.34.1c-1.17.06-2.65.81-3.49 1.8-.75.87-1.41 2.3-1.24 3.64 1.32.1 2.67-.67 3.52-1.66Z" transform="translate(1)"/></svg>
+                </span>
+                <span class="lg-menu-bold">{{ sourceAppName }}</span>
+                <span>文件</span>
+                <span>编辑</span>
+                <span>显示</span>
+                <span>窗口</span>
+              </div>
+              <div class="lg-status">
+                <span class="lg-clock">{{ menuClockText }}</span>
+              </div>
+            </div>
+
+            <!-- Middle Desktop Area: Liquid Glass System Widgets + Wallpaper Switcher -->
+            <div class="lg-desktop-body">
+              <div class="lg-widgets-grid">
+                <!-- Liquid Glass Finder Applications (56px Icon + 16px List) -->
+                <article
+                  class="lg-glass lg-card lg-finder"
+                  [class.is-matched]="isSceneMatched('finder-grid') || isSceneMatched('finder-list')"
+                  (pointermove)="onGlassPointerMove($event)"
+                  (pointerleave)="onGlassPointerLeave($event)"
+                >
+                  <canvas aria-hidden="true"></canvas>
+                  <div class="lg-finder-head">
+                    <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="lg-finder-title">应用程序</span>
+                    <span class="lg-finder-badge">Finder</span>
+                  </div>
+                  <div class="lg-finder-body">
+                    <div class="lg-finder-icon-cell">
+                      <span class="lg-finder-plate">
+                        <img [src]="getSceneIconUrl(56)" [alt]="sourceAppName" draggable="false"/>
+                      </span>
+                      <span class="lg-finder-name">{{ sourceAppName }}.app</span>
+                    </div>
+                    <div class="lg-finder-list">
+                      <div class="lg-fl-row is-active">
+                        <img class="fl-ico" [src]="getSceneIconUrl(16)" [alt]="sourceAppName" draggable="false"/>
+                        <span class="fl-name">{{ sourceAppName }}.app</span>
+                        <span class="fl-kind">应用程序</span>
+                      </div>
+                      <div class="lg-fl-row">
+                        <img class="fl-ico" src="assets/macos-preview/dock/safari.png" alt="" draggable="false"/>
+                        <span class="fl-name">Safari.app</span>
+                        <span class="fl-kind">应用程序</span>
+                      </div>
+                      <div class="lg-fl-row">
+                        <img class="fl-ico" src="assets/macos-preview/dock/notes.png" alt="" draggable="false"/>
+                        <span class="fl-name">Notes.app</span>
+                        <span class="fl-kind">应用程序</span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Right Stack: Spotlight + Cmd+Tab + Notification (All Liquid Glass) -->
+                <div class="lg-right-stack">
+                  <article
+                    class="lg-glass lg-card lg-spotlight"
+                    [class.is-matched]="isSceneMatched('spotlight')"
+                    (pointermove)="onGlassPointerMove($event)"
+                    (pointerleave)="onGlassPointerLeave($event)"
+                  >
+                    <canvas aria-hidden="true"></canvas>
+                    <div class="lg-sp-input">
+                      <svg class="sp-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                        <circle cx="7.2" cy="7.2" r="4.6"/>
+                        <path d="m10.7 10.7 3.2 3.2"/>
+                      </svg>
+                      <span class="sp-query">{{ sourceAppName }}</span>
+                      <span class="sp-tag">聚焦搜索</span>
+                    </div>
+                    <div class="lg-sp-result">
+                      <img class="sp-app-ico" [src]="getSceneIconUrl(32)" [alt]="sourceAppName" draggable="false"/>
+                      <div class="sp-res-copy">
+                        <span class="sp-res-name">{{ sourceAppName }}</span>
+                        <span class="sp-res-sub">最佳匹配 · 应用程序</span>
+                      </div>
+                      <span class="sp-enter">↵</span>
+                    </div>
+                  </article>
+
+                  <div class="lg-bottom-pair">
+                    <article
+                      class="lg-glass lg-card lg-switcher"
+                      [class.is-matched]="isSceneMatched('switcher')"
+                      (pointermove)="onGlassPointerMove($event)"
+                      (pointerleave)="onGlassPointerLeave($event)"
+                    >
+                      <canvas aria-hidden="true"></canvas>
+                      <span class="lg-card-label">⌘Tab</span>
+                      <div class="lg-sw-row">
+                        <img class="sw-neighbor" src="assets/macos-preview/dock/finder.png" alt="" draggable="false"/>
+                        <span class="sw-active">
+                          <img [src]="getSceneIconUrl(44)" [alt]="sourceAppName" draggable="false"/>
+                        </span>
+                        <img class="sw-neighbor" src="assets/macos-preview/dock/safari.png" alt="" draggable="false"/>
+                      </div>
+                    </article>
+
+                    <article
+                      class="lg-glass lg-card lg-notify"
+                      [class.is-matched]="isSceneMatched('notify')"
+                      (pointermove)="onGlassPointerMove($event)"
+                      (pointerleave)="onGlassPointerLeave($event)"
+                    >
+                      <canvas aria-hidden="true"></canvas>
+                      <img class="nt-ico" [src]="getSceneIconUrl(32)" [alt]="sourceAppName" draggable="false"/>
+                      <div class="nt-copy">
+                        <div class="nt-head">
+                          <span class="nt-app">{{ sourceAppName }}</span>
+                          <span class="nt-time">现在</span>
+                        </div>
+                        <div class="nt-msg">图标导出已完成</div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Liquid Glass Wallpaper Switcher Capsule (Exact Liquid-Glass.html #palette) -->
+              <div class="lg-center-bar">
+                <div
+                  class="lg-glass lg-palette"
+                  role="group"
+                  aria-label="切换壁纸"
+                  (pointermove)="onGlassPointerMove($event)"
+                  (pointerleave)="onGlassPointerLeave($event)"
+                >
+                  <canvas aria-hidden="true"></canvas>
+                  @for (wp of wallpapers; track wp.id; let idx = $index) {
+                    <button
+                      type="button"
+                      class="lg-swatch"
+                      [title]="wp.label"
+                      [attr.aria-label]="wp.label"
+                      [attr.aria-pressed]="activeWallpaperIndex === idx"
+                      [style.backgroundImage]="'url(' + wp.thumb + ')'"
+                      (click)="selectWallpaper(idx)"
+                    ></button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Authentic macOS 26 Liquid Glass Dock (Exact Liquid-Glass.html #dock) -->
+            <div class="lg-footer">
+              <nav
+                #lgDockRef
+                class="lg-glass lg-dock"
+                [class.is-matched]="isSceneMatched('dock')"
+                aria-label="程序坞"
+                (pointermove)="onDockPointerMove($event)"
+                (pointerleave)="onDockPointerLeave($event)"
+              >
+                <canvas aria-hidden="true"></canvas>
+
+                <button type="button" class="active" aria-label="访达">
+                  <img draggable="false" alt="访达" src="assets/macos-preview/dock/finder.png"/>
+                </button>
+                <button type="button" aria-label="Safari 浏览器">
+                  <img draggable="false" alt="Safari" src="assets/macos-preview/dock/safari.png"/>
+                </button>
+                <button type="button" aria-label="信息">
+                  <img draggable="false" alt="信息" src="assets/macos-preview/dock/messages.png"/>
+                </button>
+
+                <!-- User's live icon in Dock -->
+                <button type="button" class="active is-user-app" [attr.aria-label]="sourceAppName">
+                  <img draggable="false" [alt]="sourceAppName" [src]="getSceneIconUrl(64)"/>
+                </button>
+
+                <button type="button" aria-label="照片">
+                  <img draggable="false" alt="照片" src="assets/macos-preview/dock/photos.png"/>
+                </button>
+                <button type="button" aria-label="备忘录">
+                  <img draggable="false" alt="备忘录" src="assets/macos-preview/dock/notes.png"/>
+                </button>
+                <button type="button" aria-label="系统设置">
+                  <img draggable="false" alt="系统设置" src="assets/macos-preview/dock/settings.png"/>
+                </button>
+
+                <span class="lg-divider" aria-hidden="true"></span>
+
+                <button type="button" aria-label="废纸篓">
+                  <img draggable="false" alt="废纸篓" src="assets/macos-preview/dock/trash.png"/>
+                </button>
+              </nav>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <!-- Empty Drop Prompt -->
+        <button type="button" class="stage-drop-prompt" (click)="triggerFilePick()">
+          <svg class="prompt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="17" height="17" rx="4"/>
+            <circle cx="9.2" cy="9.2" r="1.5"/>
+            <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6"/>
+          </svg>
+          <div class="prompt-title">拖入图片到此处，或点击选择原图</div>
+          <div class="prompt-sub">最短边 ≥ 512px · 推荐 1024×1024 生成完整 &#64;2x Retina 图标 · 载入后自动预览 macOS 26 Liquid Glass 程序坞与系统实景</div>
+        </button>
       }
+    </section>
+  </div>
+
+  <!-- 1:1 Actual Pixel Inspection Overlay for 256 / 512 / 1024 -->
+  @if (actualSizeLightboxOpen && activeSlot.url) {
+    <div class="actual-lightbox-backdrop" (click)="closeActualSizeLightbox()">
+      <div class="actual-lightbox-bar" (click)="$event.stopPropagation()">
+        <span class="lb-title">{{ getSlotLabel(activeSlot) }} · 1:1 原尺寸（{{ stageActualPx }}×{{ stageActualPx }} px）</span>
+        <div class="lb-actions">
+          <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">透明</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">深色</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">浅色</button>
+          </racoon-glass>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="closeActualSizeLightbox()">关闭 (Esc)</button>
+        </div>
+      </div>
+
+      <div
+        class="actual-lightbox-scroll"
+        [class.surface-dark]="surfaceTheme === 'dark'"
+        [class.surface-light]="surfaceTheme === 'light'"
+      >
+        <div
+          class="icon-frame actual-frame"
+          [class.is-checker]="surfaceTheme === 'checker'"
+          [style.width.px]="stageActualPx"
+          [style.height.px]="stageActualPx"
+          [style.--tile.px]="12"
+          (click)="$event.stopPropagation()"
+        >
+          <img [src]="activeSlot.url" [alt]="getSlotLabel(activeSlot)" draggable="false"/>
+        </div>
+      </div>
     </div>
-  </section>
+  }
 </div>

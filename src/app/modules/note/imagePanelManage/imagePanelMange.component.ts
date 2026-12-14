@@ -113,10 +113,12 @@ export class ImagePanelMangeComponent implements OnInit {
   }
 
   manualUploadHandle($event: Event) {
-    const files = ($event.target as HTMLInputElement).files;
+    const input = $event.target as HTMLInputElement;
+    const files = input.files;
     if (files?.length) {
       this.uploadFileHandle(files);
     }
+    input.value = '';
   }
 
   dragstartHandle(item: FileItem, ev: DragEvent,) {

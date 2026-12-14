@@ -12,37 +12,59 @@ export class FileDropComponent implements OnInit {
 
   @Output('uploadFileEvent') uploadFileEvent = new EventEmitter<FileList>();
 
+  private dragDepth = 0;
+
   constructor(public elementRef: ElementRef, public r2: Renderer2) {
   }
 
   ngOnInit() {
   }
 
-  @HostListener('dragover', ['$event']) onDragOver(evt: Event) {
-    evt.preventDefault();
-    evt.stopPropagation();
-    const element = evt.target as HTMLElement;
-    if (this.fileDropElementRef?.nativeElement) {
-      const isDropSelf = !!element.closest('.easy-component-file-drop');
-      if (isDropSelf) {
-        this.r2.addClass(this.fileDropElementRef?.nativeElement, 'active');
-      }
+  private setActive(active: boolean) {
+    const el = this.fileDropElementRef?.nativeElement;
+    if (!el) return;
+    if (active) {
+      this.r2.addClass(el, 'active');
+    } else {
+      this.r2.removeClass(el, 'active');
     }
-    return;
   }
 
-  @HostListener('dragleave', ['$event']) onDragLeave(evt: Event) {
+  @HostListener('dragenter', ['$event']) onDragEnter(evt: DragEvent) {
+    if (!evt.dataTransfer?.types?.includes('Files')) return;
     evt.preventDefault();
     evt.stopPropagation();
-    // 可以移除拖入时添加的样式变化
-    const element = evt.target as HTMLElement;
-    if (this.fileDropElementRef?.nativeElement) {
-      const isDropSelf = !!element.closest('.easy-component-file-drop');
-      if (isDropSelf) {
-        this.r2.removeClass(this.fileDropElementRef?.nativeElement, 'active');
-      }
+    this.dragDepth++;
+    this.setActive(true);
+  }
+
+  @HostListener('dragover', ['$event']) onDragOver(evt: DragEvent) {
+    if (!evt.dataTransfer?.types?.includes('Files')) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (evt.dataTransfer) {
+      evt.dataTransfer.dropEffect = 'copy';
     }
-    return;
+    this.setActive(true);
+  }
+
+  @HostListener('dragleave', ['$event']) onDragLeave(evt: DragEvent) {
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (this.dragDepth > 0) this.dragDepth--;
+    const host = this.elementRef.nativeElement as HTMLElement | null;
+    const related = evt.relatedTarget as Node | null;
+    if (this.dragDepth <= 0 || !related || (host && !host.contains(related))) {
+      this.dragDepth = 0;
+      this.setActive(false);
+    }
+  }
+
+  @HostListener('window:dragend')
+  @HostListener('window:blur')
+  onWindowDragReset() {
+    this.dragDepth = 0;
+    this.setActive(false);
   }
 
   handleFiles(files: FileList) {
@@ -52,10 +74,11 @@ export class FileDropComponent implements OnInit {
   @HostListener('drop', ['$event']) onDrop(evt: DragEvent) {
     evt.preventDefault();
     evt.stopPropagation();
-    this.r2.removeClass(this.fileDropElementRef?.nativeElement, 'active');
+    this.dragDepth = 0;
+    this.setActive(false);
 
-    const files = evt.dataTransfer!.files;
-    if (files.length > 0) {
+    const files = evt.dataTransfer?.files;
+    if (files && files.length > 0) {
       this.handleFiles(files);
     }
   }

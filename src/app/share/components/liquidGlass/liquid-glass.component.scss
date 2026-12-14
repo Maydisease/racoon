@@ -1,0 +1,48 @@
+:host {
+  display: block;
+  position: relative;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: var(--lg-radius, 34px);
+  box-shadow: 0 12px 32px #031b4926, 0 2px 5px #001e5314;
+  color: #fff;
+}
+
+:host([data-lg-kind="bar"]) { border-radius: var(--lg-radius, 55px); }
+:host([data-lg-light]) { color: #16243c; }
+
+.glass-content { position: relative; z-index: 2; height: 100%; }
+
+// Keep the optical layers out of hit testing and Monaco's text compositing layer.
+canvas, :host::before, :host::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+:host::before {
+  content: '';
+  z-index: 1;
+  background:
+    radial-gradient(220px circle at var(--lg-x, -300px) var(--lg-y, -300px), #ffffff2b, transparent 100%),
+    linear-gradient(140deg, #ffffff26, transparent 52%, #c7e8ff0a);
+}
+
+:host::after {
+  content: '';
+  z-index: 4;
+  opacity: var(--lg-rim-opacity, 1);
+  padding: var(--lg-rim-line, 1.2px);
+  background: linear-gradient(var(--lg-rim-angle, 150deg), #ffffffec, #ffffff75 32%, #ffffff35 58%, #ffffff20 78%, #ffffff85);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}

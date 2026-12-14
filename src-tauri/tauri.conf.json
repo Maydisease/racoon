@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "racoon",
-    "version": "2.42.0"
+    "version": "2.43.0"
   },
   "tauri": {
     "allowlist": {
@@ -19,7 +19,8 @@
         "all": false,
         "open": true,
         "save": true,
-        "confirm": true
+        "confirm": true,
+        "message": true
       },
       "all": false,
       "globalShortcut": {

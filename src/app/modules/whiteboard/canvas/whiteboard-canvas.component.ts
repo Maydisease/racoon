@@ -14,6 +14,7 @@ import {
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
+import {Router} from '@angular/router';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {shell} from '@tauri-apps/api';
 import {open as tauriOpenDialog, save as tauriSaveDialog} from '@tauri-apps/api/dialog';
@@ -184,6 +185,7 @@ function distToSegment(
 })
 export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() boardId = '';
+  @Input() isActiveBoard = false;
   @Input() boardTitle = '';
   @Input() doc: WhiteboardDoc = createEmptyDoc();
   @Input() viewport: WhiteboardViewport = {x: 0, y: 0, zoom: 1};
@@ -537,9 +539,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     this.watchDevicePixelRatio();
   };
 
+  private isDestroyed = false;
+
   constructor(
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private router: Router,
     private api: WhiteboardApi,
     private assetService: WhiteboardAssetService,
     private exportService: WhiteboardExportService,
@@ -547,7 +552,19 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     private imageLightboxService: ImageLightboxService,
   ) {}
 
+  private canAcceptFileDrop(): boolean {
+    if (this.isDestroyed || !this.isActiveBoard || !this.boardId) return false;
+    if (!this.router.url.startsWith('/whiteboard')) return false;
+    const stage = this.stageRef?.nativeElement;
+    if (!stage || !stage.isConnected || !stage.offsetParent) return false;
+    const rect = stage.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['isActiveBoard'] && !this.isActiveBoard && this.isDragOverFile) {
+      this.isDragOverFile = false;
+    }
     if (changes['boardId'] && this.boardId !== this.lastBoardId) {
       this.lastBoardId = this.boardId;
       this.selectedNodeIds = new Set();
@@ -635,7 +652,15 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
     appWindow
       .onFileDropEvent((event) => {
-        if (!this.boardId || !this.stageRef?.nativeElement?.offsetParent) return;
+        if (!this.canAcceptFileDrop()) {
+          if (this.isDragOverFile) {
+            this.zone.run(() => {
+              this.isDragOverFile = false;
+              this.cdr.markForCheck();
+            });
+          }
+          return;
+        }
         this.zone.run(() => {
           if (event.payload.type === 'hover') {
             if (!this.isDragOverFile) {
@@ -659,6 +684,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         });
       })
       .then((unlisten) => {
+        if (this.isDestroyed) {
+          unlisten();
+          return;
+        }
         this.unlistenFileDrop = unlisten;
       })
       .catch(() => {
@@ -667,9 +696,14 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
     this.voice
       .onLiveUpdate((ev) => {
+        if (this.isDestroyed) return;
         this.zone.run(() => this.handleCanvasVoiceUpdate(ev));
       })
       .then((unlisten) => {
+        if (this.isDestroyed) {
+          unlisten();
+          return;
+        }
         this.unlistenVoice = unlisten;
       })
       .catch(() => {});
@@ -704,6 +738,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   ngOnDestroy(): void {
+    this.isDestroyed = true;
+    this.isDragOverFile = false;
     this.imageLightboxService.close(this);
     this.cancelCameraAnimation();
     this.clearLaserTrail();
@@ -6004,6 +6040,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   // ==================== Drag & Drop Finder Images ====================
 
   onDragEnter(event: DragEvent): void {
+    if (!this.canAcceptFileDrop()) return;
     if (event.dataTransfer?.types?.includes('Files')) {
       event.preventDefault();
       event.stopPropagation();
@@ -6015,6 +6052,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   onDragOver(event: DragEvent): void {
+    if (!this.canAcceptFileDrop()) return;
     if (event.dataTransfer?.types?.includes('Files')) {
       event.preventDefault();
       event.stopPropagation();
@@ -6047,6 +6085,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   async onDrop(event: DragEvent): Promise<void> {
     this.isDragOverFile = false;
     this.cdr.markForCheck();
+    if (!this.canAcceptFileDrop()) return;
     if (Date.now() - this.lastNativeDropTs < 450) return;
     const dt = event.dataTransfer;
     const rawFiles = Array.from(dt?.files || []);

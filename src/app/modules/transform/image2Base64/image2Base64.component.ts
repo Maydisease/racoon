@@ -3,7 +3,6 @@ import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/
 import {FileUtil} from "../../../share/utils/file.util";
 import {ImageUtil} from "../../../share/utils/image.util";
 import {prettyBytes} from "../../../share/utils/prettyBytes";
-import * as dns from "node:dns";
 import {format} from "date-fns";
 import {HashUtil} from "../../../share/utils/hash.util";
 import type {editor} from "monaco-editor";
@@ -91,13 +90,20 @@ export class Image2Base64Component implements OnInit {
     if (event instanceof FileList) {
       file = event[0];
     } else {
-      const files = (event.target as HTMLInputElement).files;
+      const input = event.target as HTMLInputElement;
+      const files = input.files;
       if (files && files.length) {
         file = files[0];
       }
+      input.value = '';
     }
 
-    if (file && file.type.indexOf('image/') === 0) {
+    const isImage = !!file && (
+      file.type.indexOf('image/') === 0 ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(file.name || '')
+    );
+
+    if (file && isImage) {
       const base64 = await ImageUtil.fileToBase64(file);
       this.imageUrl = base64;
       this.base64StoreRef?.update(base64);

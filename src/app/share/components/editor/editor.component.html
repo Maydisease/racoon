@@ -9,6 +9,12 @@
 
   </div>
   <div
+    class="editor-placeholder"
+    *ngIf="!isDiffMode && placeholder && isEmpty"
+    [style.left.px]="placeholderLeft"
+    aria-hidden="true"
+  >{{ placeholder }}</div>
+  <div
     class="tips"
     [class.fail]="useState === EASY_EDITOR_USE_STATE.FAIL"
     [class.success]="useState === EASY_EDITOR_USE_STATE.SUCCESS"

@@ -1,6 +1,7 @@
 import {ChangeDetectorRef, Component, OnDestroy, OnInit} from '@angular/core';
 import {NavigationEnd, Router} from '@angular/router';
 import {Subscription, filter} from 'rxjs';
+import {LiquidGlassScene} from '../../share/components/liquidGlass/liquid-glass.component';
 import {SidebarLayoutService} from '../../share/services/sidebar-layout.service';
 
 export interface TransformNavItem {
@@ -16,6 +17,7 @@ export interface TransformNavGroup {
 
 @Component({
   selector: '',
+  providers: [LiquidGlassScene],
   templateUrl: 'transform.component.html',
   styleUrls: ['./transform.component.scss'],
 })
@@ -57,7 +59,13 @@ export class TransformComponent implements OnInit, OnDestroy {
     public sidebarLayout: SidebarLayoutService,
     private router: Router,
     private cdr: ChangeDetectorRef,
-  ) {}
+    glass: LiquidGlassScene,
+  ) {
+    glass.color('#1B1D22');
+    // The solid workspace needs a much lighter touch than the wallpaper preset.
+    glass.set({tint: 7, rim: 9, width: 4, angle: 325});
+    glass.setRenderer('webgl');
+  }
 
   ngOnInit(): void {
     this.syncActivePath();
