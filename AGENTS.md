@@ -66,7 +66,7 @@ macOS 桌面应用：Tauri 1.x（Rust，`src-tauri/`）+ Angular 17（NgModule +
 - 新建、编辑、详情都用通用弹窗 `easy-dialog`（`src/app/share/components/dialog/`），右键菜单用通用的 `context-menu`。
 - 前后端字段和参数名靠 `controller/vault.rs` 里的 `frontend_payloads_round_trip_through_tauri_ipc` 测试守住，改 DTO 时要同步改 `vault.api.ts` 和这个测试。
 - 文本导入（`services/vault/import_text.rs`、`deepseek.rs`、前端 `vault/import/`）：完全靠提示词让 LLM 适应任意格式文本（不写标签/分隔符正则），输入带行号 `[line, text]`，按约 1.6 KB 切窗口、最多 6 个窗口并发流式请求（SSE，45 秒无数据或总计 240 秒超时；生成中途超时就对半切窗口重试）。防幻觉只做与格式无关的原文子串与词边界校验：密码、TOTP、隐藏字段、用户名必须在对应行附近原样出现且未被截断，已通过的条目立即展示，未通过的只针对该几行单独复核一次，仍不行标"待核对"。进度事件 `VAULT_IMPORT_PROGRESS` 只带已生成字数。
-- reqwest 会走 macOS 系统代理（若开启了本地代理），连 127.0.0.1 的请求也会被代理并返回 502；本地模拟服务器的测试要用 `.no_proxy()` 的客户端。
+- reqwest 会走 macOS 系统代理（若开启了本地代理，连 127.0.0.1 的请求也可能被代理并返回 502）；本地模拟服务器的测试要用 `.no_proxy()` 的客户端。
 
 ## 液态玻璃基础视图规范（`<racoon-glass>` / `[racoonGlass]`）
 
