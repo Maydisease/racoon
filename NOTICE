@@ -1,0 +1,12 @@
+Racoon
+Copyright 2026 Maydisease
+
+This product includes software licensed under the Apache License, Version 2.0.
+
+Third-Party Preview Assets Notice:
+The desktop wallpaper and system icon preview assets located under
+`src/assets/macos-preview/` are used solely for local macOS icon appearance
+preview inside the PNG To Icon utility. Those visual assets remain the
+property of their respective copyright and trademark owners (including Apple
+Inc.) and are not covered by the Apache License 2.0 grant for Racoon's source
+code.

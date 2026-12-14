@@ -69,4 +69,4 @@ Please read [SECURITY.md](./SECURITY.md) for our encryption architecture, self-c
 
 ## License
 
-[MIT](./LICENSE)
+[Apache-2.0](./LICENSE) — see [NOTICE](./NOTICE) for copyright and third-party preview asset attribution.
