@@ -2405,6 +2405,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }
         }
 
+        let local_purged_trash_hashes = note_store::list_trashed_purge_hashes().unwrap_or_default();
+
         // Guard passed -> commit staged pull records with fine-grained 3-way reconciliation
         for entry in staged {
             let rec = entry.rec;
@@ -2443,15 +2445,24 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 cfg.sync_fingerprints.remove(&rec_key);
                             } else {
                                 if let Some(id) = existing.id {
-                                    let _ = note_store::delete_note(id, false);
+                                    // Cloud tombstone (`rec.deleted == true`) means permanent purge,
+                                    // NOT move-to-trash! Soft-deleting here left an `is_delete = 1` row
+                                    // with no fingerprint, causing Phase 2 to immediately resurrect it
+                                    // back into cloud Trash on the very same sync cycle.
+                                    let _ = note_store::delete_note(id, true);
+                                    let _ = note_store::clear_trashed_purge_hashes(&[rec.entity_id.clone()]);
+                                    local_note_by_hash.remove(&rec.entity_id);
                                     trashed_note_ids.push(id);
                                     notes_changed = true;
                                     pulled_count += 1;
                                 }
                                 cfg.sync_fingerprints.remove(&rec_key);
+                                cfg.overflow_hashes.remove(&rec_key);
                             }
                         } else {
+                            let _ = note_store::clear_trashed_purge_hashes(&[rec.entity_id.clone()]);
                             cfg.sync_fingerprints.remove(&rec_key);
+                            cfg.overflow_hashes.remove(&rec_key);
                         }
                     } else if let Ok(p) = serde_json::from_slice::<SyncedNotePayload>(&plaintext) {
                         let fp = canonical_note_fingerprint(&p.hash, &p.title, &p.content, p.is_delete);
@@ -2616,8 +2627,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     }
                                 }
                             }
-                        } else if !p.is_delete
-                            || (opts.force_pull_cloud_authority && cfg.sync_fingerprints.contains_key(&rec_key))
+                        } else if (!p.is_delete
+                            || (opts.force_pull_cloud_authority && cfg.sync_fingerprints.contains_key(&rec_key)))
+                            && !(p.is_delete && local_purged_trash_hashes.contains(&p.hash))
                         {
                             let added = note_store::add_note(NoteDto {
                                 id: None,
@@ -4137,6 +4149,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let mut push_del_vault = 0usize;
     let mut push_del_whiteboards = 0usize;
     let mut push_del_samples: Vec<String> = Vec::new();
+    let purged_trash_hashes = note_store::list_trashed_purge_hashes().unwrap_or_default();
 
     if opts.force_push_local_authority {
         for key in &remote_live_keys_for_override {
@@ -4214,15 +4227,19 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 continue;
             }
             if cfg.sync_fingerprints.contains_key(&key) {
-                match etype {
-                    "note" => push_del_notes += 1,
-                    "whiteboard" => push_del_whiteboards += 1,
-                    "bookmark_item" => push_del_bookmarks += 1,
-                    "vault_item" => push_del_vault += 1,
-                    _ => {}
-                }
-                if !matches!(etype, "whiteboard_snapshot" | "note_tags" | "vault_layout") {
-                    push_sample(&mut push_del_samples, format!("云端删除 {etype}:{eid}"));
+                let is_intentional_trash_purge =
+                    etype == "note" && purged_trash_hashes.contains(eid);
+                if !is_intentional_trash_purge {
+                    match etype {
+                        "note" => push_del_notes += 1,
+                        "whiteboard" => push_del_whiteboards += 1,
+                        "bookmark_item" => push_del_bookmarks += 1,
+                        "vault_item" => push_del_vault += 1,
+                        _ => {}
+                    }
+                    if !matches!(etype, "whiteboard_snapshot" | "note_tags" | "vault_layout") {
+                        push_sample(&mut push_del_samples, format!("云端删除 {etype}:{eid}"));
+                    }
                 }
                 pending.push(PendingMutation {
                     key: key.clone(),
@@ -4441,6 +4458,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }
         }
         if let Some(applied) = val.get("applied").and_then(Value::as_array) {
+            let mut cleared_purged_note_hashes: Vec<String> = Vec::new();
             for item in applied {
                 let et = item.get("entity_type").and_then(Value::as_str).unwrap_or("");
                 let eid = item.get("entity_id").and_then(Value::as_str).unwrap_or("");
@@ -4451,6 +4469,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                     if pm.deleted {
                         cfg.sync_fingerprints.remove(&k);
                         cfg.overflow_hashes.remove(&k);
+                        if et == "note" && !eid.is_empty() {
+                            cleared_purged_note_hashes.push(eid.to_string());
+                        }
                     } else {
                         cfg.sync_fingerprints.insert(k.clone(), pm.fingerprint.clone());
                         if let Some(ref new_ov) = pm.new_overflow_hash {
@@ -4469,6 +4490,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                     pushed_signal_domains.insert("vault");
                 }
                 pushed_count += 1;
+            }
+            if !cleared_purged_note_hashes.is_empty() {
+                let _ = note_store::clear_trashed_purge_hashes(&cleared_purged_note_hashes);
             }
         }
         processed_so_far = next_done;

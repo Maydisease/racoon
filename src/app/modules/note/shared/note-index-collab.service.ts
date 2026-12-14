@@ -10,7 +10,7 @@ import { ListBarService } from '../listBar/listBar.service';
 
 export interface NoteIndexEvent {
   hash: string;
-  op: 'upsert' | 'trash' | 'restore' | 'purge';
+  op: 'upsert' | 'trash' | 'restore' | 'purge' | 'delete';
   title?: string;
   content?: string;
   desc?: string;
@@ -248,7 +248,7 @@ export class NoteIndexCollabService implements OnDestroy {
           trashedIds.push(existing.id);
           listDirty = true;
         }
-      } else if (ev.op === 'purge') {
+      } else if (ev.op === 'purge' || ev.op === 'delete') {
         if (existing?.id && (!isInitialReplay || evTs > localUpd)) {
           await db.delete('note', existing.id, true);
           byHash.delete(hash);

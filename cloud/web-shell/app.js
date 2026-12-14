@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.41.0',
+    serverVersion: '2.43.1',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -5641,7 +5641,8 @@
       }
       await pushMutation('note', conflictHash, null, true);
       state.notes.delete(conflictHash);
-      publishWebNoteIndex({ hash: conflictHash, op: 'delete', is_delete: true, update_date: now, ts: now });
+      state.trashedNotes.delete(conflictHash);
+      publishWebNoteIndex({ hash: conflictHash, op: 'purge', is_delete: true, update_date: now, ts: now });
       if (state.activeNoteHash === conflictHash) {
         state.activeNoteHash = (origHash && state.notes.has(origHash)) ? origHash : null;
       }
@@ -6047,10 +6048,13 @@
       const evTs = Number(ev.update_date || ev.ts || Date.now());
       const localUpd = Number(existing?.update_date || 0);
 
-      if (ev.op === 'trash' || ev.op === 'purge' || ev.is_delete) {
-        if (existing && (!isInitialReplay || evTs >= localUpd)) {
-          const oldTitle = existing.title || ev.title || '无标题笔记';
+      if (ev.op === 'purge' || ev.op === 'delete') {
+        const trashedExisting = state.trashedNotes.get(hash);
+        const refUpd = Math.max(localUpd, Number(trashedExisting?.update_date || 0));
+        if ((existing || trashedExisting) && (!isInitialReplay || evTs >= refUpd)) {
+          const oldTitle = existing?.title || trashedExisting?.title || ev.title || '无标题笔记';
           state.notes.delete(hash);
+          state.trashedNotes.delete(hash);
           changed = true;
           if (state.activeNoteHash === hash) {
             stopWebNoteCollab();
@@ -6059,7 +6063,23 @@
             $('appView')?.classList.remove('in-note-detail');
             $('noteArticleInner')?.classList.add('hidden');
             $('noteEmptyState')?.classList.remove('hidden');
-            showToast(ev.op === 'purge' ? `「${oldTitle}」已在其他设备永久删除` : `「${oldTitle}」已在其他设备移入回收站`);
+            showToast(`「${oldTitle}」已在其他设备永久删除`);
+          }
+        }
+      } else if (ev.op === 'trash' || ev.is_delete) {
+        if (existing && (!isInitialReplay || evTs >= localUpd)) {
+          const oldTitle = existing.title || ev.title || '无标题笔记';
+          state.notes.delete(hash);
+          state.trashedNotes.set(hash, { ...existing, is_delete: true, update_date: evTs });
+          changed = true;
+          if (state.activeNoteHash === hash) {
+            stopWebNoteCollab();
+            state.activeNoteHash = null;
+            $('notesGrid').classList.remove('editing');
+            $('appView')?.classList.remove('in-note-detail');
+            $('noteArticleInner')?.classList.add('hidden');
+            $('noteEmptyState')?.classList.remove('hidden');
+            showToast(`「${oldTitle}」已在其他设备移入回收站`);
           }
         }
       } else if (ev.op === 'upsert' || ev.op === 'restore') {
@@ -7144,13 +7164,36 @@
         }
       });
     }
-    startWebNoteCollab(n);
+    if (n.__draftUnsynced) {
+      stopWebNoteCollab();
+    } else {
+      startWebNoteCollab(n);
+    }
+  }
+
+  function discardUntouchedDraftNote(targetHash) {
+    if (!targetHash) return false;
+    const draft = state.notes.get(targetHash);
+    if (!draft || !draft.__draftUnsynced) return false;
+    const rawTitle = String(draft.title || '').trim();
+    const rawContent = String(draft.content || '').trim();
+    if ((!rawTitle || rawTitle === '无标题笔记' || rawTitle === '未命名笔记') && !rawContent) {
+      state.notes.delete(targetHash);
+      if (state.activeNoteHash === targetHash) {
+        state.activeNoteHash = null;
+      }
+      updateCounts();
+      renderNotes();
+      return true;
+    }
+    return false;
   }
 
   window.selectNote = function selectNote(hash) {
     const prevHash = state.activeNoteHash;
     if (prevHash && prevHash !== hash) {
       flushWebAutoSave();
+      discardUntouchedDraftNote(prevHash);
       webWysiwyg.loadedHash = null;
       webMonaco.loadedHash = null;
     }
@@ -7201,7 +7244,9 @@
   }
 
   window.closeMobileNote = function closeMobileNote() {
+    const closingHash = state.activeNoteHash;
     flushWebAutoSave();
+    discardUntouchedDraftNote(closingHash);
     webWysiwyg.loadedHash = null;
     webMonaco.loadedHash = null;
     if (webWysiwyg.ctrl) {
@@ -7224,16 +7269,17 @@
   };
 
   window.createNewNote = function createNewNote() {
+    const prevHash = state.activeNoteHash;
     flushWebAutoSave();
+    discardUntouchedDraftNote(prevHash);
     const hash = crypto.randomUUID();
     const now = Date.now();
     const note = {
       hash, title: '无标题笔记', content: '', desc: '',
       thumb_url: null, thumb_hash: null, unread: 0, is_delete: false,
       create_date: now, update_date: now, last_visit_date: now,
-      __syncedContent: '', __syncedTitle: '无标题笔记',
+      __syncedContent: '', __syncedTitle: '无标题笔记', __draftUnsynced: true,
     };
-    const { __syncedContent: _c0, __syncedTitle: _t0, ...initialPayload } = note;
     state.notes.set(hash, note);
     state.activeNoteHash = hash;
     $('notesGrid').classList.add('editing');
@@ -7244,12 +7290,8 @@
     void loadActiveNoteIntoEditor();
     $('noteTitleInp').value = '';
     $('noteTitleInp').focus();
-    // Broadcast immediately to Desktop & persist to D1 so other devices see the new note in ~100ms
-    publishWebNoteIndex({
-      hash, op: 'upsert', title: '无标题笔记', content: '', desc: '',
-      create_date: now, update_date: now, is_delete: false, ts: now,
-    });
-    void pushMutation('note', hash, initialPayload, false).catch(() => {});
+    // Defer D1 push & note:_index broadcast until user actually types a title or content
+    // so backing out of an empty draft never pollutes Desktop or Trash with blank untitled notes.
   };
 
   window.saveActiveNote = async function saveActiveNote(silent = false) {
@@ -7269,9 +7311,13 @@
     const now = Date.now();
     const title = $('noteTitleInp').value.trim() || '无标题笔记';
     const content = getActiveNoteContent();
+    const wasUnsyncedDraft = Boolean(old.__draftUnsynced);
+    if (wasUnsyncedDraft && silent && title === '无标题笔记' && !content.trim()) {
+      return;
+    }
     const prevSyncedTitle = old.__syncedTitle !== undefined ? old.__syncedTitle : (old.title || '无标题笔记');
     const prevSyncedContent = old.__syncedContent !== undefined ? old.__syncedContent : (old.content || '');
-    if (silent && title === prevSyncedTitle && content === prevSyncedContent) {
+    if (!wasUnsyncedDraft && silent && title === prevSyncedTitle && content === prevSyncedContent) {
       return;
     }
     const desc = content.slice(0, 600).replace(/\s+/g, ' ').slice(0, 120);
@@ -7290,7 +7336,7 @@
           ) || '')
     );
     const nextThumbHash = extractFirstNoteImageHash(content);
-    const { __syncedContent: _dropSC, __syncedTitle: _dropST, ...cleanOld } = old;
+    const { __syncedContent: _dropSC, __syncedTitle: _dropST, __draftUnsynced: _dropDraft, ...cleanOld } = old;
     const updated = {
       ...cleanOld,
       title,
@@ -7313,6 +7359,7 @@
         // NEVER overwrite liveNote.content/title with the older pushed snapshot!
         liveNote.__syncedContent = updated.content;
         liveNote.__syncedTitle = updated.title;
+        delete liveNote.__draftUnsynced;
         liveNote.update_date = updated.update_date;
         liveNote.thumb_hash = updated.thumb_hash;
         if (updated.yjs_state_b64 && liveNote.yjs_state_b64 === prePushYjs) {
@@ -7320,6 +7367,9 @@
         }
       } else {
         state.notes.set(updated.hash, updated);
+      }
+      if (wasUnsyncedDraft && state.activeNoteHash === targetHash) {
+        startWebNoteCollab(state.notes.get(targetHash) || updated);
       }
       publishWebNoteIndex({
         hash: updated.hash, op: 'upsert', title: updated.title, desc: updated.desc,
@@ -7382,8 +7432,22 @@
     closeModal();
     try {
       stopWebNoteCollab();
+      if (old?.__draftUnsynced) {
+        state.notes.delete(h);
+        state.activeNoteHash = null;
+        $('notesGrid').classList.remove('editing');
+        $('appView')?.classList.remove('in-note-detail');
+        $('noteArticleInner')?.classList.add('hidden');
+        $('noteEmptyState')?.classList.remove('hidden');
+        updateCounts();
+        renderNotes();
+        showToast('已丢弃空白草稿');
+        return;
+      }
+      const { __syncedContent: _ds1, __syncedTitle: _ds2, __draftUnsynced: _ds3, ...cleanTrashOld } =
+        old || { hash: h, title: '无标题笔记', content: '', desc: '', create_date: now };
       const trashed = {
-        ...(old || { hash: h, title: '无标题笔记', content: '', desc: '', create_date: now }),
+        ...cleanTrashOld,
         is_delete: true,
         update_date: now,
       };

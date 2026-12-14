@@ -1,6 +1,7 @@
 use crate::model::note_store::{
     self, ImageConfigDto, ImageConfigPatchDto, NoteDto, NoteFileDto, NoteFilePatchDto,
     NotePatchDto, NoteSearchResponse, NoteStoreStatus, NoteVisitDto, NoteVisitPatchDto,
+    TrashDedupResult,
 };
 use crate::services::cloud_sync::scheduler::notify_local_change;
 
@@ -83,6 +84,17 @@ pub async fn note_store_update_note(id: i64, patch: NotePatchDto) -> Result<Note
 pub fn note_store_delete_note(id: i64, hard: bool) -> Result<bool, String> {
     let res = note_store::delete_note(id, hard)?;
     notify_local_change();
+    Ok(res)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn note_store_dedup_trash() -> Result<TrashDedupResult, String> {
+    let res = tauri::async_runtime::spawn_blocking(note_store::dedup_trash_notes)
+        .await
+        .map_err(|e| format!("回收站去重线程执行失败: {}", e))??;
+    if res.removed_count > 0 {
+        notify_local_change();
+    }
     Ok(res)
 }
 

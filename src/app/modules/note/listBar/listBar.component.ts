@@ -663,15 +663,37 @@ export class ListBarComponent implements OnInit, OnDestroy {
       if (note.id) {
         if (note.hash) {
           this.noteIndexCollab.publishPurge(note.hash);
+          this.asyncNoteToMainThreadService.delete(note.hash);
         }
         deleteNotePromiseTask.push(db.delete('note', note.id, true));
-        deleteNotePromiseTask.push(db.delete('note_visits', note.id, true));
       }
     });
 
     Promise.all(deleteNotePromiseTask).then(() => {
+      deleteList.forEach((note) => {
+        if (note.id) {
+          this.noteService.deleteNoteItemEvent.emit(note.id);
+        }
+      });
+      this.appService.unreadEvent.emit();
       this.listBarService.getNoteList();
     })
+  }
+
+  async dedupTrashHandle() {
+    const res = await db.dedupTrashNotes();
+    if (!res || res.removedCount <= 0) {
+      return;
+    }
+    for (const hash of res.removedHashes) {
+      this.noteIndexCollab.publishPurge(hash);
+      this.asyncNoteToMainThreadService.delete(hash);
+    }
+    for (const id of res.removedIds) {
+      this.noteService.deleteNoteItemEvent.emit(id);
+    }
+    this.appService.unreadEvent.emit();
+    await this.listBarService.getNoteList();
   }
 
   public async openNoteConflictDiff(note: NoteItem) {

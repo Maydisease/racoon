@@ -94,6 +94,29 @@
         <path d="M8 3.25v9.5M3.25 8h9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
     </button>
+
+    <button
+      type="button"
+      class="tab-add-btn"
+      racoonGlass
+      variant="orb"
+      [interactive]="true"
+      [borderReach]="96"
+      *ngIf="listBarService.activeTab === LIST_DATA_TYPE.DEL && noteService.noteList.length > 1"
+      [popHover]="'清理回收站重复项'"
+      [popConfirm]="'清理回收站重复项？'"
+      popConfirmMessage="将保留每组完全相同内容中最新的一份，永久删除其余重复副本。"
+      popConfirmOk="去重"
+      (mousedown)="$event.stopPropagation()"
+      (confirmHandle)="dedupTrashHandle()"
+      aria-label="清理回收站重复项"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.25 4.25h6.5a1.25 1.25 0 0 1 1.25 1.25v6.25a1.25 1.25 0 0 1-1.25 1.25h-6.5A1.25 1.25 0 0 1 2 11.75V5.5a1.25 1.25 0 0 1 1.25-1.25Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M5.5 4.25V3.5A1.25 1.25 0 0 1 6.75 2.25h5.75A1.25 1.25 0 0 1 13.75 3.5v5.75a1.25 1.25 0 0 1-1.25 1.25H11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+        <path d="M4.6 8.6 6.1 10.1 8.8 7.2" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
   </div>
 
   <div class="note-list-empty" *ngIf="!noteService.noteList.length">

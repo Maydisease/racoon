@@ -32,6 +32,14 @@ pub struct NoteStoreStatus {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct TrashDedupResult {
+    pub removed_count: usize,
+    pub removed_ids: Vec<i64>,
+    pub removed_hashes: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct NoteDto {
     #[serde(default)]
     pub id: Option<i64>,
@@ -223,6 +231,10 @@ pub fn ensure_schema(conn: &Connection) -> Result<(), String> {
         CREATE TABLE IF NOT EXISTS note_store_meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS note_trash_purge_log (
+            hash TEXT PRIMARY KEY,
+            purged_at INTEGER NOT NULL DEFAULT 0
         );",
     )
     .map_err(|e| format!("初始化笔记存储表失败: {}", e))?;
@@ -1326,16 +1338,181 @@ pub fn update_note_summary(id: i64, patch: NotePatchDto) -> Result<NoteDto, Stri
 }
 
 pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, String> {
-    let conn = open_store(db_path)?;
+    let mut conn = open_store(db_path)?;
     if hard {
-        conn.execute("DELETE FROM note WHERE id = ?1", params![id])
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| format!("开启永久删除笔记事务失败: {}", e))?;
+        let existing: Option<(String, i64)> = tx
+            .query_row(
+                "SELECT COALESCE(hash, ''), COALESCE(is_delete, 0) FROM note WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .optional()
+            .map_err(|e| format!("查询待删除笔记失败: {}", e))?;
+        if let Some((hash, is_del)) = existing {
+            let clean_hash = hash.trim();
+            if is_del != 0 && !clean_hash.is_empty() {
+                let _ = tx.execute(
+                    "INSERT OR REPLACE INTO note_trash_purge_log (hash, purged_at) VALUES (?1, ?2)",
+                    params![clean_hash, now_ms()],
+                );
+            }
+            if !clean_hash.is_empty() {
+                let _ = tx.execute(
+                    "DELETE FROM note_visits WHERE node_hash = ?1",
+                    params![clean_hash],
+                );
+            }
+        }
+        let _ = tx.execute("DELETE FROM note_image_config WHERE note_id = ?1", params![id]);
+        tx.execute("DELETE FROM note WHERE id = ?1", params![id])
             .map_err(|e| format!("永久删除笔记失败: {}", e))?;
+        tx.commit()
+            .map_err(|e| format!("提交永久删除笔记事务失败: {}", e))?;
     } else {
-        conn.execute("UPDATE note SET is_delete = 1 WHERE id = ?1", params![id])
-            .map_err(|e| format!("移入回收站失败: {}", e))?;
+        let now = now_ms();
+        conn.execute(
+            "UPDATE note SET is_delete = 1, update_date = CASE WHEN COALESCE(update_date, 0) > ?1 THEN update_date ELSE ?1 END WHERE id = ?2",
+            params![now, id],
+        )
+        .map_err(|e| format!("移入回收站失败: {}", e))?;
     }
     remove_search_cache_note(db_path, id);
     Ok(true)
+}
+
+pub fn list_trashed_purge_hashes_at(db_path: &Path) -> Result<HashSet<String>, String> {
+    let conn = open_store(db_path)?;
+    let mut stmt = conn
+        .prepare("SELECT hash FROM note_trash_purge_log")
+        .map_err(|e| format!("查询回收站清理记录失败: {}", e))?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| format!("读取回收站清理记录失败: {}", e))?;
+    let mut out = HashSet::new();
+    for h in rows.flatten() {
+        let clean = h.trim();
+        if !clean.is_empty() {
+            out.insert(clean.to_string());
+        }
+    }
+    Ok(out)
+}
+
+pub fn clear_trashed_purge_hashes_at(db_path: &Path, hashes: &[String]) -> Result<(), String> {
+    if hashes.is_empty() {
+        return Ok(());
+    }
+    let mut conn = open_store(db_path)?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("开启清理回收站日志事务失败: {}", e))?;
+    for h in hashes {
+        let clean = h.trim();
+        if !clean.is_empty() {
+            let _ = tx.execute(
+                "DELETE FROM note_trash_purge_log WHERE hash = ?1",
+                params![clean],
+            );
+        }
+    }
+    tx.commit()
+        .map_err(|e| format!("提交清理回收站日志事务失败: {}", e))?;
+    Ok(())
+}
+
+fn normalize_trash_title(raw: &str) -> String {
+    let t = raw.trim();
+    if t.is_empty() || t == "无标题笔记" || t == "未命名笔记" {
+        String::new()
+    } else {
+        t.to_string()
+    }
+}
+
+fn normalize_trash_body(raw: &str) -> String {
+    raw.replace("\r\n", "\n").trim().to_string()
+}
+
+/// Permanently removes exact duplicate notes inside the Trash (`is_delete = 1`),
+/// keeping the richest/newest copy for each normalized `(title, content)` pair.
+/// Purged hashes are logged in `note_trash_purge_log` so cloud sync can propagate
+/// the tombstones without tripping the active-note mass-delete safety guard.
+pub fn dedup_trash_notes_at(db_path: &Path) -> Result<TrashDedupResult, String> {
+    let mut conn = open_store(db_path)?;
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("开启回收站去重事务失败: {}", e))?;
+
+    let rows: Vec<(i64, String, String, String)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, COALESCE(hash, ''), COALESCE(title, ''), COALESCE(content, '')
+                 FROM note
+                 WHERE COALESCE(is_delete, 0) = 1
+                 ORDER BY
+                   length(trim(COALESCE(content, ''))) DESC,
+                   length(COALESCE(yjs_state_b64, '')) DESC,
+                   COALESCE(update_date, 0) DESC,
+                   COALESCE(create_date, 0) DESC,
+                   id DESC",
+            )
+            .map_err(|e| format!("查询回收站笔记失败: {}", e))?;
+        let iter = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(|e| format!("读取回收站笔记失败: {}", e))?;
+        iter.filter_map(Result::ok).collect()
+    };
+
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut removed_ids: Vec<i64> = Vec::new();
+    let mut removed_hashes: Vec<String> = Vec::new();
+    let now = now_ms();
+
+    for (id, hash, title, content) in rows {
+        let key = (normalize_trash_title(&title), normalize_trash_body(&content));
+        if seen.insert(key) {
+            continue;
+        }
+        let clean_hash = hash.trim().to_string();
+        if !clean_hash.is_empty() {
+            let _ = tx.execute(
+                "INSERT OR REPLACE INTO note_trash_purge_log (hash, purged_at) VALUES (?1, ?2)",
+                params![clean_hash, now],
+            );
+            let _ = tx.execute(
+                "DELETE FROM note_visits WHERE node_hash = ?1",
+                params![clean_hash],
+            );
+            removed_hashes.push(clean_hash);
+        }
+        let _ = tx.execute("DELETE FROM note_image_config WHERE note_id = ?1", params![id]);
+        tx.execute("DELETE FROM note WHERE id = ?1", params![id])
+            .map_err(|e| format!("删除回收站重复笔记失败: {}", e))?;
+        removed_ids.push(id);
+    }
+
+    tx.commit()
+        .map_err(|e| format!("提交回收站去重事务失败: {}", e))?;
+
+    for id in &removed_ids {
+        remove_search_cache_note(db_path, *id);
+    }
+
+    Ok(TrashDedupResult {
+        removed_count: removed_ids.len(),
+        removed_ids,
+        removed_hashes,
+    })
 }
 
 /// Internal-only cloud recovery helper: restores a local note's `hash` back to its canonical
@@ -3119,6 +3296,18 @@ pub fn delete_note(id: i64, hard: bool) -> Result<bool, String> {
     delete_note_at(&app_db::default_db_path()?, id, hard)
 }
 
+pub fn list_trashed_purge_hashes() -> Result<HashSet<String>, String> {
+    list_trashed_purge_hashes_at(&app_db::default_db_path()?)
+}
+
+pub fn clear_trashed_purge_hashes(hashes: &[String]) -> Result<(), String> {
+    clear_trashed_purge_hashes_at(&app_db::default_db_path()?, hashes)
+}
+
+pub fn dedup_trash_notes() -> Result<TrashDedupResult, String> {
+    dedup_trash_notes_at(&app_db::default_db_path()?)
+}
+
 pub fn restore_note_hash_for_cloud_recovery(id: i64, canonical_hash: &str) -> Result<bool, String> {
     restore_note_hash_for_cloud_recovery_at(&app_db::default_db_path()?, id, canonical_hash)
 }
@@ -4040,6 +4229,186 @@ mod tests {
         )
         .unwrap();
         assert_eq!(locked.hash.as_deref(), Some("first-stable-uuid"));
+
+        invalidate_search_cache(&db);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_note_soft_updates_timestamp_and_hard_logs_only_trashed_purge() {
+        let dir = std::env::temp_dir().join(format!(
+            "racoon_note_trash_purge_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("database.sqlite3");
+
+        let active = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("正常笔记".into()),
+                content: "重要正文".into(),
+                hash: Some("hash-active-1".into()),
+                create_date: Some(1_000),
+                update_date: Some(1_000),
+                is_delete: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let trashed = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("准备删掉的笔记".into()),
+                content: "待删正文".into(),
+                hash: Some("hash-trash-1".into()),
+                create_date: Some(2_000),
+                update_date: Some(2_000),
+                is_delete: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let trashed_id = trashed.id.unwrap();
+
+        // Soft delete must bump update_date beyond the stale 2_000 timestamp
+        assert!(delete_note_at(&db, trashed_id, false).unwrap());
+        let after_soft = get_note_at(&db, trashed_id).unwrap().unwrap();
+        assert_eq!(after_soft.is_delete, Some(true));
+        assert!(after_soft.update_date.unwrap_or(0) > 2_000);
+
+        // Hard-deleting an ACTIVE note must NOT enter note_trash_purge_log
+        assert!(delete_note_at(&db, active.id.unwrap(), true).unwrap());
+        let logged_after_active = list_trashed_purge_hashes_at(&db).unwrap();
+        assert!(!logged_after_active.contains("hash-active-1"));
+
+        // Hard-deleting a TRASHED note MUST record its hash in note_trash_purge_log
+        assert!(delete_note_at(&db, trashed_id, true).unwrap());
+        assert!(get_note_at(&db, trashed_id).unwrap().is_none());
+        let logged = list_trashed_purge_hashes_at(&db).unwrap();
+        assert!(logged.contains("hash-trash-1"));
+
+        clear_trashed_purge_hashes_at(&db, &["hash-trash-1".to_string()]).unwrap();
+        assert!(list_trashed_purge_hashes_at(&db).unwrap().is_empty());
+
+        invalidate_search_cache(&db);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dedup_trash_notes_removes_exact_duplicates_and_preserves_distinct_and_active() {
+        let dir = std::env::temp_dir().join(format!(
+            "racoon_note_trash_dedup_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("database.sqlite3");
+
+        // Active note with same content as trashed note must NEVER be touched
+        let active_photo = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("今日照片".into()),
+                content: "![](aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)".into(),
+                hash: Some("hash-active-photo".into()),
+                is_delete: Some(false),
+                create_date: Some(1_000),
+                update_date: Some(1_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // Two identical trashed photo notes with different UUIDs
+        let t_photo_old = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("今日照片".into()),
+                content: "![](aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)".into(),
+                hash: Some("hash-trash-photo-old".into()),
+                is_delete: Some(true),
+                create_date: Some(2_000),
+                update_date: Some(2_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let t_photo_new = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("今日照片".into()),
+                content: "![](aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)".into(),
+                hash: Some("hash-trash-photo-new".into()),
+                is_delete: Some(true),
+                create_date: Some(3_000),
+                update_date: Some(5_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // Three empty untitled trashed notes (different default placeholder titles)
+        for (idx, title) in ["无标题笔记", "未命名笔记", ""].iter().enumerate() {
+            add_note_at(
+                &db,
+                NoteDto {
+                    title: Some((*title).into()),
+                    content: "   \n ".into(),
+                    hash: Some(format!("hash-empty-{idx}")),
+                    is_delete: Some(true),
+                    create_date: Some(1_000 + idx as i64),
+                    update_date: Some(1_000 + idx as i64),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+
+        // Two distinct trashed notes must BOTH survive
+        let t_fa_1 = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("无标题笔记".into()),
+                content: "发发发 111".into(),
+                hash: Some("hash-fa-111".into()),
+                is_delete: Some(true),
+                create_date: Some(4_000),
+                update_date: Some(4_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let t_fa_2 = add_note_at(
+            &db,
+            NoteDto {
+                title: Some("无标题笔记".into()),
+                content: "发发发".into(),
+                hash: Some("hash-fa-plain".into()),
+                is_delete: Some(true),
+                create_date: Some(4_100),
+                update_date: Some(4_100),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let res = dedup_trash_notes_at(&db).unwrap();
+        // Should remove 1 duplicate photo + 2 duplicate empty untitled = 3
+        assert_eq!(res.removed_count, 3);
+        assert!(res.removed_ids.contains(&t_photo_old.id.unwrap()));
+        assert!(res.removed_hashes.contains(&"hash-trash-photo-old".to_string()));
+
+        // Newest photo, active photo, both distinct notes, and 1 empty note remain
+        assert!(get_note_at(&db, active_photo.id.unwrap()).unwrap().is_some());
+        assert!(get_note_at(&db, t_photo_new.id.unwrap()).unwrap().is_some());
+        assert!(get_note_at(&db, t_photo_old.id.unwrap()).unwrap().is_none());
+        assert!(get_note_at(&db, t_fa_1.id.unwrap()).unwrap().is_some());
+        assert!(get_note_at(&db, t_fa_2.id.unwrap()).unwrap().is_some());
+
+        // Purged hashes must be logged for Push Guard exemption
+        let purged_log = list_trashed_purge_hashes_at(&db).unwrap();
+        assert!(purged_log.contains("hash-trash-photo-old"));
+        assert_eq!(purged_log.len(), 3);
 
         invalidate_search_cache(&db);
         let _ = fs::remove_dir_all(&dir);

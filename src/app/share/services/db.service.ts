@@ -742,6 +742,25 @@ export class DbService {
     return isTrue ? true : undefined;
   }
 
+  async dedupTrashNotes(): Promise<{ removedCount: number; removedIds: number[]; removedHashes: string[] }> {
+    await this.ready();
+    if (!hasTauriIpc()) {
+      return { removedCount: 0, removedIds: [], removedHashes: [] };
+    }
+    const res = await invoke<{ removedCount: number; removedIds: number[]; removedHashes: string[] }>(
+      'note_store_dedup_trash',
+    );
+    if (res?.removedIds?.length) {
+      for (const id of res.removedIds) {
+        this.recentFullNoteCache.delete(id);
+      }
+      this.invalidateTableCache('note');
+      this.invalidateTableCache('image_config');
+      this.invalidateTableCache('note_visits');
+    }
+    return res || { removedCount: 0, removedIds: [], removedHashes: [] };
+  }
+
   async update<K extends keyof TableMap>(
     tableName: K,
     id: number,

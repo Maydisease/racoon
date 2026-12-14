@@ -28,7 +28,7 @@ pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
 pub const NEWS_D1_DATABASE_NAME: &str = "racoon-news";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.42.0";
+pub const BUNDLED_CLOUD_VERSION: &str = "2.43.1";
 
 fn default_warn_pct() -> u8 {
     20

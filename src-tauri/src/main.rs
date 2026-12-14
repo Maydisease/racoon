@@ -982,6 +982,7 @@ fn main() {
             controller::note_store::note_store_add_note,
             controller::note_store::note_store_update_note,
             controller::note_store::note_store_delete_note,
+            controller::note_store::note_store_dedup_trash,
             controller::note_store::note_store_get_all_files,
             controller::note_store::note_store_get_file,
             controller::note_store::note_store_add_file,
