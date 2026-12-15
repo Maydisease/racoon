@@ -5,6 +5,10 @@
   <p>笔记、白板、书签和密码管理，本地优先，按需同步。</p>
 
   <p>
+    <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
+  </p>
+
+  <p>
     <a href="https://maydisease.github.io/racoon/">官网与交互演示</a> ·
     <a href="https://github.com/Maydisease/racoon-releases/releases/latest">下载 Mac 版</a> ·
     <a href="https://github.com/Maydisease/racoon-releases/releases">更新日志</a> ·
