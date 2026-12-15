@@ -178,3 +178,9 @@ python3 -m http.server 4311 --bind 127.0.0.1 --directory website
 
 - 安全模型、加密架构与漏洞披露流程请参阅 [SECURITY.md](./SECURITY.md)。
 - 本项目源代码采用 [Apache License 2.0](./LICENSE) 开源，版权及第三方预览素材说明见 [NOTICE](./NOTICE)。
+
+---
+
+## 社区支持
+
+- [LINUX DO](https://linux.do/)：交流使用经验、反馈问题与建议。
