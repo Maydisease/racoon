@@ -11,7 +11,7 @@
   <meta property="og:description" content="笔记、白板、书签和密码管理，本地优先，按需同步。">
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
   <script>document.documentElement.classList.add('js')</script>
   <link rel="stylesheet" href="app-ui.css?v=6">
   <script src="app-ui.js?v=6" defer></script>
@@ -24,6 +24,9 @@
   <defs>
     <symbol id="i-apple" viewBox="0 0 24 24">
       <path fill="currentColor" stroke="none" d="M17.1 1c0 1.35-.5 2.61-1.4 3.58-.96 1.04-2.23 1.63-3.57 1.55-.13-1.35.52-2.69 1.37-3.57C14.38 1.62 15.9 1 17.1 1Zm3.84 7.77a5 5 0 0 0-2.42 4.27 4.92 4.92 0 0 0 3.04 4.5 12.4 12.4 0 0 1-1.6 3.16c-.93 1.36-1.89 2.66-3.4 2.68-1.47.03-1.95-.86-3.73-.86-1.75 0-2.31.83-3.75.89-1.45.05-2.55-1.43-3.5-2.77C3.65 17.89 2.2 12.9 4.15 9.5a5.53 5.53 0 0 1 4.7-2.85c1.47-.03 2.86.97 3.76.97.88 0 2.58-1.2 4.35-1.02.78.03 2.66.31 3.98 2.17Z"/>
+    </symbol>
+    <symbol id="i-github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 2C6.475 2 2 6.59 2 12.253c0 4.53 2.865 8.372 6.839 9.728.5.092.682-.218.682-.484 0-.238-.009-.869-.014-1.705-2.782.618-3.369-1.372-3.369-1.372-.454-1.184-1.11-1.5-1.11-1.5-.908-.637.069-.624.069-.624 1.003.072 1.531 1.057 1.531 1.057.892 1.568 2.341 1.115 2.91.853.091-.663.349-1.115.635-1.372-2.22-.26-4.555-1.139-4.555-5.069 0-1.12.39-2.035 1.029-2.752-.103-.26-.446-1.304.098-2.718 0 0 .84-.276 2.75 1.051A9.38 9.38 0 0 1 12 6.844c.85.004 1.705.118 2.504.345 1.909-1.327 2.747-1.051 2.747-1.051.546 1.414.202 2.458.1 2.718.64.717 1.028 1.632 1.028 2.752 0 3.94-2.339 4.806-4.566 5.06.359.317.678.943.678 1.901 0 1.372-.012 2.478-.012 2.815 0 .269.18.581.688.483C19.138 20.62 22 16.78 22 12.253 22 6.59 17.523 2 12 2Z"/>
     </symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
@@ -82,6 +85,7 @@
     </div>
     <div class="nav-actions">
       <a class="releases" href="https://github.com/Maydisease/racoon-releases/releases" target="_blank" rel="noopener">更新日志<svg class="i"><use href="#i-link"/></svg></a>
+      <a class="nav-icon" href="https://github.com/Maydisease/racoon" target="_blank" rel="noopener" aria-label="GitHub 开源仓库" title="GitHub 开源仓库"><svg class="i"><use href="#i-github"/></svg></a>
       <a class="nav-cta" href="https://github.com/Maydisease/racoon-releases/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-down"/></svg>下载</a>
       <button class="menu" type="button" aria-label="导航菜单" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
     </div>
