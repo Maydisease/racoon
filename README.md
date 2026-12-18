@@ -10,8 +10,8 @@
 
   <p>
     <a href="https://maydisease.github.io/racoon/">官网与交互演示</a> ·
-    <a href="https://github.com/Maydisease/racoon-releases/releases/latest">下载 Mac 版</a> ·
-    <a href="https://github.com/Maydisease/racoon-releases/releases">更新日志</a> ·
+    <a href="https://github.com/Maydisease/racoon/releases/latest">下载 Mac 版</a> ·
+    <a href="https://github.com/Maydisease/racoon/releases">更新日志</a> ·
     <a href="./SECURITY.md">安全架构</a> ·
     <a href="./LICENSE">Apache-2.0</a>
   </p>

@@ -16,7 +16,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-and-publish-macos:
@@ -26,23 +26,23 @@ jobs:
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Setup Node.js 20 & Yarn
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: 'yarn'
 
       - name: Setup Rust stable (aarch64-apple-darwin)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin
 
       - name: Cache Rust build artifacts
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -88,7 +88,8 @@ jobs:
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_NOTES_INPUT: ${{ inputs.notes }}
-          RELEASE_REPO: Maydisease/racoon-releases
+          PRIMARY_RELEASE_REPO: Maydisease/racoon
+          LEGACY_RELEASE_REPO: Maydisease/racoon-releases
         run: |
           set -euo pipefail
           OUT_DIR="${RUNNER_TEMP}/racoon-release"
@@ -131,7 +132,7 @@ jobs:
           fi
           export COMPUTED_NOTES="${NOTES}"
 
-          # Compute SHA-256 & Ed25519 signature over raw 32-byte SHA-256 digest
+          # Compute SHA-256 & Ed25519 signature over raw 32-byte SHA-256 digest and emit signed manifests for both repos
           OUT_DIR="${OUT_DIR}" TAR_NAME="${TAR_NAME}" DMG_NAME="${DMG_NAME}" node -e '
             const fs = require("fs");
             const crypto = require("crypto");
@@ -140,7 +141,8 @@ jobs:
             const dmgName = process.env.DMG_NAME;
             const ver = process.env.RELEASE_VERSION;
             const tag = process.env.RELEASE_TAG;
-            const repo = process.env.RELEASE_REPO;
+            const primaryRepo = process.env.PRIMARY_RELEASE_REPO;
+            const legacyRepo = process.env.LEGACY_RELEASE_REPO;
             const privPem = process.env.UPDATE_SIGNING_KEY;
             if (!privPem || !privPem.includes("PRIVATE KEY")) {
               throw new Error("Missing UPDATE_SIGNING_KEY secret");
@@ -149,54 +151,62 @@ jobs:
             const sha256Buf = crypto.createHash("sha256").update(tarBuf).digest();
             const sha256Hex = sha256Buf.toString("hex");
             const sigB64 = crypto.sign(null, sha256Buf, privPem).toString("base64");
+            const pubDate = new Date().toISOString();
+            const notes = process.env.COMPUTED_NOTES || `Racoon Desktop v${ver}`;
 
-            const baseDl = `https://github.com/${repo}/releases/download/${tag}`;
-            const tarUrl = `${baseDl}/${tarName}`;
-            const dmgUrl = `${baseDl}/${dmgName}`;
-            const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
-            const canonicalManifest = [
-              "racoon-manifest:v1",
-              ver.trim(),
-              "darwin-aarch64",
-              sha256Hex.toLowerCase(),
-              String(tarBuf.length),
-              tarUrl,
-              dmgUrl,
-              releaseUrl,
-            ].join("\n");
-            const manifestSigB64 = crypto
-              .sign(null, Buffer.from(canonicalManifest, "utf8"), privPem)
-              .toString("base64");
+            function writeSignedManifest(subDir, repo) {
+              const baseDl = `https://github.com/${repo}/releases/download/${tag}`;
+              const tarUrl = `${baseDl}/${tarName}`;
+              const dmgUrl = `${baseDl}/${dmgName}`;
+              const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
+              const canonicalManifest = [
+                "racoon-manifest:v1",
+                ver.trim(),
+                "darwin-aarch64",
+                sha256Hex.toLowerCase(),
+                String(tarBuf.length),
+                tarUrl,
+                dmgUrl,
+                releaseUrl,
+              ].join("\n");
+              const manifestSigB64 = crypto
+                .sign(null, Buffer.from(canonicalManifest, "utf8"), privPem)
+                .toString("base64");
 
-            const manifest = {
-              version: ver,
-              pub_date: new Date().toISOString(),
-              notes: process.env.COMPUTED_NOTES || `Racoon Desktop v${ver}`,
-              release_url: releaseUrl,
-              platforms: {
-                "darwin-aarch64": {
-                  url: tarUrl,
-                  dmg_url: dmgUrl,
-                  sha256: sha256Hex,
-                  size: tarBuf.length,
-                  ed25519_sig: sigB64,
-                  manifest_sig: manifestSigB64,
+              const manifest = {
+                version: ver,
+                pub_date: pubDate,
+                notes,
+                release_url: releaseUrl,
+                platforms: {
+                  "darwin-aarch64": {
+                    url: tarUrl,
+                    dmg_url: dmgUrl,
+                    sha256: sha256Hex,
+                    size: tarBuf.length,
+                    ed25519_sig: sigB64,
+                    manifest_sig: manifestSigB64,
+                  },
                 },
-              },
-            };
-            fs.writeFileSync(`${outDir}/latest.json`, JSON.stringify(manifest, null, 2));
-            fs.writeFileSync(`${outDir}/RELEASE_NOTES.md`, manifest.notes + "\n");
-            console.log("Generated latest.json:", JSON.stringify(manifest, null, 2));
+              };
+              fs.mkdirSync(`${outDir}/${subDir}`, { recursive: true });
+              fs.writeFileSync(`${outDir}/${subDir}/latest.json`, JSON.stringify(manifest, null, 2));
+              console.log(`Generated ${subDir}/latest.json for ${repo}`);
+            }
+
+            writeSignedManifest("primary", primaryRepo);
+            writeSignedManifest("legacy", legacyRepo);
+            fs.writeFileSync(`${outDir}/RELEASE_NOTES.md`, notes + "\n");
           '
 
           echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
           echo "tar_name=${TAR_NAME}" >> "$GITHUB_OUTPUT"
           echo "dmg_name=${DMG_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish signed release to Maydisease/racoon-releases
+      - name: Publish signed release to Maydisease/racoon
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PUBLISHER_TOKEN }}
-          RELEASE_REPO: Maydisease/racoon-releases
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_REPO: Maydisease/racoon
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
           OUT_DIR: ${{ steps.pkg.outputs.out_dir }}
@@ -208,7 +218,7 @@ jobs:
             gh release upload "${RELEASE_TAG}" \
               "${OUT_DIR}/${TAR_NAME}" \
               "${OUT_DIR}/${DMG_NAME}" \
-              "${OUT_DIR}/latest.json" \
+              "${OUT_DIR}/primary/latest.json" \
               --repo "${RELEASE_REPO}" --clobber
             gh release edit "${RELEASE_TAG}" \
               --repo "${RELEASE_REPO}" \
@@ -219,7 +229,44 @@ jobs:
             gh release create "${RELEASE_TAG}" \
               "${OUT_DIR}/${TAR_NAME}" \
               "${OUT_DIR}/${DMG_NAME}" \
-              "${OUT_DIR}/latest.json" \
+              "${OUT_DIR}/primary/latest.json" \
+              --repo "${RELEASE_REPO}" \
+              --title "Racoon v${RELEASE_VERSION}" \
+              --notes-file "${OUT_DIR}/RELEASE_NOTES.md" \
+              --latest
+          fi
+
+      - name: Mirror signed release to Maydisease/racoon-releases (legacy updater compatibility)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PUBLISHER_TOKEN }}
+          RELEASE_REPO: Maydisease/racoon-releases
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          OUT_DIR: ${{ steps.pkg.outputs.out_dir }}
+          TAR_NAME: ${{ steps.pkg.outputs.tar_name }}
+          DMG_NAME: ${{ steps.pkg.outputs.dmg_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "RELEASE_PUBLISHER_TOKEN not set; skipping legacy mirror upload" >&2
+            exit 0
+          fi
+          if gh release view "${RELEASE_TAG}" --repo "${RELEASE_REPO}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" \
+              "${OUT_DIR}/${TAR_NAME}" \
+              "${OUT_DIR}/${DMG_NAME}" \
+              "${OUT_DIR}/legacy/latest.json" \
+              --repo "${RELEASE_REPO}" --clobber
+            gh release edit "${RELEASE_TAG}" \
+              --repo "${RELEASE_REPO}" \
+              --title "Racoon v${RELEASE_VERSION}" \
+              --notes-file "${OUT_DIR}/RELEASE_NOTES.md" \
+              --latest
+          else
+            gh release create "${RELEASE_TAG}" \
+              "${OUT_DIR}/${TAR_NAME}" \
+              "${OUT_DIR}/${DMG_NAME}" \
+              "${OUT_DIR}/legacy/latest.json" \
               --repo "${RELEASE_REPO}" \
               --title "Racoon v${RELEASE_VERSION}" \
               --notes-file "${OUT_DIR}/RELEASE_NOTES.md" \

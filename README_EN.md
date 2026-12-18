@@ -10,8 +10,8 @@
 
   <p>
     <a href="https://maydisease.github.io/racoon/">Website & Interactive Demo</a> ·
-    <a href="https://github.com/Maydisease/racoon-releases/releases/latest">Download for macOS</a> ·
-    <a href="https://github.com/Maydisease/racoon-releases/releases">Changelog</a> ·
+    <a href="https://github.com/Maydisease/racoon/releases/latest">Download for macOS</a> ·
+    <a href="https://github.com/Maydisease/racoon/releases">Changelog</a> ·
     <a href="./SECURITY.md">Security</a> ·
     <a href="./LICENSE">Apache-2.0</a>
   </p>
