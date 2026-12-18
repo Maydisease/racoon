@@ -211,18 +211,21 @@ kbd {
 
 .wrap > .stage { width: 100%; }
 
-/* 液态玻璃外画框：同心圆角包裹 HTML 视口 */
+/* 液态玻璃外画框：同心圆角包裹 HTML 视口。
+   外画框多处于 3D 透视平面上且大面积被不透明窗口遮盖，关闭大尺寸 backdrop-filter 避免 3D 合成闪烁，
+   以半透明玻璃填充 + 菲涅尔高光棱（::before）+ 内斜面光（::after）保持一致质感。 */
 .bezel {
   --bp: clamp(7px, 1.05cqw, 12px);
   position: relative;
   z-index: 2;
   padding: var(--bp);
   border-radius: calc(var(--wr) + var(--bp));
-  --glass-blur: 24px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-theme="light"] .bezel {
-  --glass-bg: rgba(255, 255, 255, .56);
+  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, .86), rgba(220, 220, 220, .62) 55%, rgba(244, 244, 244, .82));
   --glass-shadow:
     0 0 0 .5px rgba(0, 0, 0, .08),
     0 4px 12px -2px rgba(0, 0, 0, .06),
@@ -231,7 +234,7 @@ kbd {
 }
 
 [data-theme="dark"] .bezel {
-  --glass-bg: rgba(255, 255, 255, .07);
+  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .045) 55%, rgba(255, 255, 255, .08));
   --rim-a: rgba(255, 255, 255, .58);
   --rim-b: rgba(255, 255, 255, .18);
   --rim-c: rgba(255, 255, 255, .04);
@@ -412,13 +415,21 @@ details[open] > summary .i { rotate: 180deg; }
 .btn:hover, .nav-cta:hover { translate: 0 -2px; }
 .btn:active, .nav-cta:active { translate: 0 1px; }
 
-/* 山景按远近叠放，切换栏与产品窗口独立，浣熊跟随窗沿。 */
+/* 山景按远近叠放，独立置于首屏底层；文案与产品窗口各自隔离合成层，避免 3D 透视互遮闪烁。 */
 .hero {
   padding: clamp(122px, 9.5vw, 155px) 0 clamp(78px, 8vw, 118px);
   text-align: center;
   overflow: clip;
+  isolation: isolate;
 }
-.hero-copy { position: relative; z-index: 3; width: min(1060px, 96%); margin: auto; }
+.hero-copy {
+  position: relative;
+  z-index: 3;
+  width: min(1060px, 96%);
+  margin: auto;
+  isolation: isolate;
+  transform: translateZ(0);
+}
 .hero h1 {
   font-size: clamp(45px, 5.25vw, 82px);
   font-weight: 650;
@@ -434,7 +445,13 @@ details[open] > summary .i { rotate: 180deg; }
   color: #5b5b5b;
 }
 .hero .lead span { display: inline-block; }
-.hero-stage { width: min(1200px, 78vw); margin-top: clamp(44px, 3.6vw, 58px); }
+.hero-stage {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+  width: min(1200px, 78vw);
+  margin-top: clamp(44px, 3.6vw, 58px);
+}
 .landscape {
   position: absolute;
   width: 104vw;
@@ -443,21 +460,29 @@ details[open] > summary .i { rotate: 180deg; }
   overflow: clip;
   pointer-events: none;
   user-select: none;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
+  isolation: isolate;
 }
 .landscape img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  backface-visibility: hidden;
+}
+/* 用纯色渐变盖层替代 mask-image + group opacity，避免 5 张大图层逐帧重建离屏蒙版导致 GPU 闪烁 */
+.landscape::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 .hero .landscape {
   height: clamp(580px, 53vw, 1050px);
-  top: clamp(-330px, -17vw, -188px);
-  opacity: .77;
-  -webkit-mask-image: linear-gradient(transparent 3%, #000 22%, #000 67%, transparent 97%);
-  mask-image: linear-gradient(transparent 3%, #000 22%, #000 67%, transparent 97%);
+  top: clamp(86px, 8.5vw, 150px);
+}
+.hero .landscape::after {
+  background: linear-gradient(to bottom, #fff 3%, rgba(255, 255, 255, .23) 22%, rgba(255, 255, 255, .23) 67%, #fff 97%);
 }
 .showcase {
   position: relative;
@@ -491,6 +516,8 @@ details[open] > summary .i { rotate: 180deg; }
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 .mascot > * { width: 100%; height: auto; overflow: visible; pointer-events: none; }
 .mascot:disabled { opacity: 1; pointer-events: none; }
@@ -1392,13 +1419,14 @@ sup { font-size: .56em; vertical-align: super; line-height: 0; }
 .questions summary::after { content: "+"; font: 300 24px/1 var(--font); transition: rotate .24s ease; }
 .questions details[open] summary::after { rotate: 45deg; }
 .questions p { padding: 0 32px 25px 0; color: var(--fg2); font-size: 16px; line-height: 1.85; }
-.get { padding-block: 50px 148px; text-align: center; overflow: clip; }
+.get { padding-block: 50px 148px; text-align: center; overflow: clip; isolation: isolate; }
 .get .landscape {
+  top: auto;
   bottom: 0;
   height: min(100%, max(270px, 52vw));
-  opacity: .68;
-  -webkit-mask-image: linear-gradient(transparent 2%, #000 70%);
-  mask-image: linear-gradient(transparent 2%, #000 70%);
+}
+.get .landscape::after {
+  background: linear-gradient(to bottom, #fff 2%, rgba(255, 255, 255, .32) 70%, rgba(255, 255, 255, .32) 100%);
 }
 .get .landscape img {
   height: clamp(100% + 14px, 43.3vw, 120%);
@@ -1467,7 +1495,7 @@ html:has(#viewer[open]) { overflow: hidden; }
   .hero-stage { width: 89%; }
   .hero .lead { max-width: 80%; }
   .mascot { right: 0; }
-  .hero .landscape { height: 56vw; top: -16vw; }
+  .hero .landscape { height: 56vw; top: clamp(140px, 20vw, 210px); }
   .faq-layout { grid-template-columns: 1fr; gap: 28px; }
 }
 @media (max-width: 760px) {
@@ -1477,7 +1505,7 @@ html:has(#viewer[open]) { overflow: hidden; }
   .hero .lead { font-size: 16px; }
   .showcase { margin-top: 64px; }
   .mascot { width: 124px; right: 3%; bottom: calc(100% + var(--edge) - 5px); }
-  .hero .landscape { height: 410px; top: -96px; }
+  .hero .landscape { height: 410px; top: 220px; }
   .btn { height: 49px; padding: 0 20px; font-size: 16px; }
   .cta-row { margin-top: 24px; gap: 12px; }
   .get { padding-bottom: 92px; }
@@ -1510,7 +1538,7 @@ html:has(#viewer[open]) { overflow: hidden; }
   .hero .lead { margin-top: 17px; line-height: 1.65; }
   .hero .lead span { display: block; }
   .hero-stage { margin-top: 36px; }
-  .hero .landscape { height: 330px; top: -110px; }
+  .hero .landscape { height: 330px; top: 260px; }
   .dock { width: min(380px,96%); }
   .dock button,.dock-thumb { height: 48px; }
   .dock button { font-size: 12px; flex-direction: column; gap: 2px; }
@@ -1529,7 +1557,7 @@ html:has(#viewer[open]) { overflow: hidden; }
   .phone { width: 38cqw; }
   .chip { bottom: -6cqw; }
   .get h2 { font-size: 28px; }
-  .get .landscape { opacity: .42; }
+  .get .landscape::after { background: linear-gradient(to bottom, #fff 2%, rgba(255, 255, 255, .58) 70%, rgba(255, 255, 255, .58) 100%); }
   #view-tip { font-size: 12px; text-align: right; max-width: 11em; }
   #viewer { height: 98dvh; }
   .viewer-group { gap: 6px; }

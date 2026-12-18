@@ -343,74 +343,10 @@
     kick();
   }
 
-  /* 液态玻璃的边缘折射。
-     只有 Chromium 支持在 backdrop-filter 里引用 SVG 滤镜，其他浏览器保留 CSS 里的模糊与高光。
-     做法：按元素的圆角矩形生成一张位移贴图（R/G 通道 = x/y 方向的偏移，128 为不偏移），
-     越靠近边缘越往内取样，于是背后的内容在边缘处被"压弯"。地址加 ?lens=0 可关闭。 */
-  function initLens() {
-    if (!/Chrom(e|ium)\//.test(navigator.userAgent) || /[?&]lens=0/.test(location.search)) return;
-    const NS = 'http://www.w3.org/2000/svg';
-    const make = (tag, attrs) => {
-      const el = document.createElementNS(NS, tag);
-      for (const k in attrs) el.setAttribute(k, attrs[k]);
-      return el;
-    };
-    const svg = make('svg', { 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden' });
-    document.body.append(svg);
-    const cv = document.createElement('canvas');
-    const ctx = cv.getContext('2d');
-
-    const map = (w, h, r, bezel) => {
-      cv.width = w;
-      cv.height = h;
-      const img = ctx.createImageData(w, h), d = img.data, hw = w / 2, hh = h / 2;
-      for (let y = 0, i = 0; y < h; y++) {
-        const py = y + .5 - hh, qy = Math.abs(py) - (hh - r), sy = py < 0 ? -1 : 1;
-        for (let x = 0; x < w; x++, i += 4) {
-          const px = x + .5 - hw, qx = Math.abs(px) - (hw - r), sx = px < 0 ? -1 : 1;
-          let dist, nx = 0, ny = 0;
-          if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); dist = r - l; nx = sx * qx / l; ny = sy * qy / l; }
-          else if (qx > qy) { dist = r - qx; nx = sx; }
-          else { dist = r - qy; ny = sy; }
-          let m = 0;
-          if (dist >= 0 && dist < bezel) { const t = 1 - dist / bezel; m = t * t; }
-          d[i] = 128 - nx * m * 127;
-          d[i + 1] = 128 - ny * m * 127;
-          d[i + 2] = 128;
-          d[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-      return cv.toDataURL();
-    };
-
-    $$('[data-lens]').forEach((el, n) => {
-      const id = 'lens-' + n;
-      const filter = make('filter', { id, x: 0, y: 0, width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' });
-      const image = make('feImage', { x: 0, y: 0, result: 'map', preserveAspectRatio: 'none' });
-      const shift = make('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', xChannelSelector: 'R', yChannelSelector: 'G' });
-      filter.append(image, shift);
-      svg.append(filter);
-
-      let lw = 0, lh = 0;
-      const update = () => {
-        const w = el.offsetWidth, h = el.offsetHeight;
-        if (!w || !h || (w === lw && h === lh)) return;
-        lw = w;
-        lh = h;
-        const cs = getComputedStyle(el), br = cs.borderTopLeftRadius;
-        const r = Math.min(br.endsWith('%') ? parseFloat(br) / 100 * Math.min(w, h) : parseFloat(br) || 0, w / 2, h / 2);
-        const bezel = Math.max(4, Math.min(+el.dataset.lens || 16, r || 16));
-        image.setAttribute('href', map(w, h, r, bezel));
-        image.setAttribute('width', w);
-        image.setAttribute('height', h);
-        shift.setAttribute('scale', bezel * 2.2);
-        el.style.backdropFilter = `url(#${id}) blur(${cs.getPropertyValue('--lens-blur').trim() || '2px'})`;
-      };
-      update();
-      new ResizeObserver(update).observe(el);
-    });
-  }
+  /* 保留纯 CSS backdrop-filter + 菲涅尔高光棱；
+     macOS Chromium (Skia Graphite) 对 backdrop-filter: url(#svg-feDisplacementMap) 存在
+     已知的 RenderPass 损坏问题，会导致相邻视差图层与文本频繁闪烁，因此不再注入 SVG 滤镜。 */
+  function initLens() {}
 
   /* 实时协同区块：笔记所见即所得协同 / 白板实时协同双模式切换 + 3 步双端同拍演进动画 */
   function initCollab() {

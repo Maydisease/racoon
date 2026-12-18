@@ -11,13 +11,13 @@
   <meta property="og:description" content="笔记、白板、书签和密码管理，本地优先，按需同步。">
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
   <script>document.documentElement.classList.add('js')</script>
   <link rel="stylesheet" href="app-ui.css?v=6">
   <script src="app-ui.js?v=6" defer></script>
   <link rel="stylesheet" href="demo.css?v=6">
   <script src="demo.js?v=7" defer></script>
-  <script src="main.js?v=8" defer></script>
+  <script src="main.js?v=9" defer></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -94,6 +94,13 @@
 
 <main id="main">
 <section class="sec hero" id="top" data-theme="light" data-scene="hero">
+  <div class="landscape" data-scene="landscape" aria-hidden="true">
+    <img src="assets/alpine/peaks.webp" alt="" data-depth=".06" fetchpriority="high">
+    <img src="assets/alpine/ridge.webp" alt="" data-depth=".25">
+    <img src="assets/alpine/hills.webp" alt="" data-depth=".44">
+    <img src="assets/alpine/valley.webp" alt="" data-depth=".69">
+    <img src="assets/alpine/trees.webp" alt="" data-depth=".96" fetchpriority="high">
+  </div>
   <div class="hero-copy">
     <h1><span>一个顺手的</span> <span>Mac 工作台</span></h1>
     <p class="lead"><span>笔记、白板、书签和密码管理，</span><span>本地优先，按需同步。</span></p>
@@ -104,14 +111,7 @@
   </div>
 
   <div class="stage hero-stage" id="stage">
-    <div class="landscape" data-scene="landscape" aria-hidden="true">
-      <img src="assets/alpine/peaks.webp" alt="" data-depth=".06" fetchpriority="high">
-      <img src="assets/alpine/ridge.webp" alt="" data-depth=".25">
-      <img src="assets/alpine/hills.webp" alt="" data-depth=".44">
-      <img src="assets/alpine/valley.webp" alt="" data-depth=".69">
-      <img src="assets/alpine/trees.webp" alt="" data-depth=".96" fetchpriority="high">
-    </div>
-    <div class="dock glass" data-lens="12" role="group" aria-label="切换应用预览">
+    <div class="dock glass" role="group" aria-label="切换应用预览">
       <i class="dock-thumb" aria-hidden="true"></i>
       <button type="button" data-mod="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg>笔记</button>
       <button type="button" data-mod="board" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg>白板</button>
@@ -344,7 +344,7 @@
       <div class="phone plane px" style="--d:190;--m:14" inert>
         <div class="demo" data-demo="phone"></div>
       </div>
-      <div class="chip glass px" data-lens="14" style="--d:330;--m:24" aria-hidden="true"><svg class="i"><use href="#i-lock"/></svg><span>a9f3 7c21 e0b4</span><em>仅传输密文</em></div>
+      <div class="chip glass px" style="--d:330;--m:24" aria-hidden="true"><svg class="i"><use href="#i-lock"/></svg><span>a9f3 7c21 e0b4</span><em>仅传输密文</em></div>
     </div>
 
     <!-- 零知识端到端加密同步原理图 -->
@@ -524,7 +524,7 @@
     </header>
 
     <div class="collab-bar reveal">
-      <div class="collab-tabs glass" data-lens="16" role="group" aria-label="切换协同场景">
+      <div class="collab-tabs glass" role="group" aria-label="切换协同场景">
         <i class="ct-thumb" aria-hidden="true"></i>
         <button type="button" data-mode="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg><span>笔记</span></button>
         <button type="button" data-mode="wb" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg><span>白板</span></button>
