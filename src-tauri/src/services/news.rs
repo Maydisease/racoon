@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use image::ImageFormat;
-use reqwest::Client;
+use reqwest::{Client, Url};
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -12,7 +13,7 @@ use sha2::{Digest, Sha256};
 use crate::model::news::{
     self, CoverDownloadJob, LocalNewsItem, NewsListResponse, PulledNewsItem,
 };
-use crate::services::cloud_sync;
+use crate::services::{app_db, cloud_sync};
 use crate::utils::date::create_timestamp;
 
 const META_LAST_SEQ: &str = "last_seq";
@@ -20,8 +21,116 @@ const META_LAST_SYNC_AT: &str = "last_sync_at";
 const META_UNRESOLVED_REPORTS: &str = "unresolved_reports_count";
 const META_CUSTOM_ENDPOINT: &str = "custom_endpoint_url";
 const META_CUSTOM_CLIENT_KEY: &str = "custom_client_key";
+const SECRET_KV_CUSTOM_CLIENT_KEY: &str = "news_custom_client_key";
 const MAX_COVER_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_COVER_WIDTH: u32 = 1280;
+
+fn is_loopback_host(url: &Url) -> bool {
+    match url.host_str().map(|h| h.to_ascii_lowercase()) {
+        Some(h) => matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]"),
+        None => false,
+    }
+}
+
+fn same_origin(a: &str, b: &str) -> bool {
+    let Ok(ua) = Url::parse(a.trim()) else {
+        return false;
+    };
+    let Ok(ub) = Url::parse(b.trim()) else {
+        return false;
+    };
+    ua.scheme() == ub.scheme()
+        && ua.host_str().map(|h| h.to_ascii_lowercase()) == ub.host_str().map(|h| h.to_ascii_lowercase())
+        && ua.port_or_known_default() == ub.port_or_known_default()
+}
+
+fn validate_custom_endpoint(ep: &str) -> Result<(), String> {
+    if ep.is_empty() {
+        return Ok(());
+    }
+    let parsed = Url::parse(ep).map_err(|_| "Worker 地址格式无效，请填写合法的 https:// 地址".to_string())?;
+    if !parsed.username().is_empty() || parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("Worker 地址不能包含认证信息、查询参数或片段".to_string());
+    }
+    match parsed.scheme() {
+        "https" => Ok(()),
+        "http" if is_loopback_host(&parsed) => Ok(()),
+        _ => Err("非本机新闻 Worker 地址必须使用 https:// 加密连接".to_string()),
+    }
+}
+
+fn open_encrypted_secret_db() -> Result<rusqlite::Connection, String> {
+    let conn = app_db::open_app_db().map_err(|e| format!("打开加密数据库失败: {e}"))?;
+    let _ = conn.busy_timeout(Duration::from_millis(5000));
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS news_secret_kv (
+            k TEXT PRIMARY KEY,
+            v TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        );",
+    )
+    .map_err(|e| format!("初始化新闻密钥表失败: {e}"))?;
+    Ok(conn)
+}
+
+fn save_encrypted_custom_key(key: &str) -> Result<(), String> {
+    let conn = open_encrypted_secret_db()?;
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        conn.execute(
+            "DELETE FROM news_secret_kv WHERE k = ?1",
+            params![SECRET_KV_CUSTOM_CLIENT_KEY],
+        )
+        .map_err(|e| format!("清除加密新闻密钥失败: {e}"))?;
+    } else {
+        conn.execute(
+            "INSERT INTO news_secret_kv (k, v, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at",
+            params![SECRET_KV_CUSTOM_CLIENT_KEY, trimmed, create_timestamp()],
+        )
+        .map_err(|e| format!("写入加密新闻密钥失败: {e}"))?;
+    }
+    // Scrub any legacy plaintext key stored in unencrypted news.sqlite3
+    let _ = news::set_meta(META_CUSTOM_CLIENT_KEY, "");
+    Ok(())
+}
+
+fn load_encrypted_custom_key() -> Result<String, String> {
+    if let Ok(conn) = open_encrypted_secret_db() {
+        if let Ok(Some(val)) = conn
+            .query_row(
+                "SELECT v FROM news_secret_kv WHERE k = ?1 LIMIT 1",
+                params![SECRET_KV_CUSTOM_CLIENT_KEY],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+        {
+            let trimmed = val.trim().to_string();
+            if !trimmed.is_empty() {
+                // Ensure legacy plaintext copy is scrubbed if still present
+                if news::get_meta(META_CUSTOM_CLIENT_KEY)
+                    .ok()
+                    .flatten()
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false)
+                {
+                    let _ = news::set_meta(META_CUSTOM_CLIENT_KEY, "");
+                }
+                return Ok(trimmed);
+            }
+        }
+    }
+    // Seamless one-time migration from legacy plaintext news.sqlite3 -> SQLCipher database.sqlite3
+    let legacy = news::get_meta(META_CUSTOM_CLIENT_KEY)?
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if !legacy.is_empty() {
+        let _ = save_encrypted_custom_key(&legacy);
+        return Ok(legacy);
+    }
+    Ok(String::new())
+}
 
 #[derive(Debug, Clone)]
 struct NewsConnection {
@@ -69,10 +178,7 @@ fn resolve_news_connection() -> Result<NewsConnection, String> {
         .trim()
         .trim_end_matches('/')
         .to_string();
-    let custom_key = news::get_meta(META_CUSTOM_CLIENT_KEY)?
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let custom_key = load_encrypted_custom_key()?;
 
     if !custom_ep.is_empty() && !custom_key.is_empty() {
         return Ok(NewsConnection {
@@ -101,10 +207,7 @@ pub fn get_connection_status() -> Result<NewsConnectionStatus, String> {
         .trim()
         .trim_end_matches('/')
         .to_string();
-    let custom_key = news::get_meta(META_CUSTOM_CLIENT_KEY)?
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let custom_key = load_encrypted_custom_key()?;
     let last_seq = news::get_meta(META_LAST_SEQ)?
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0);
@@ -144,16 +247,20 @@ pub fn get_connection_status() -> Result<NewsConnectionStatus, String> {
 pub fn save_custom_config(endpoint_url: String, client_key: String) -> Result<NewsConnectionStatus, String> {
     let ep = endpoint_url.trim().trim_end_matches('/').to_string();
     let key = client_key.trim().to_string();
-    if !ep.is_empty() && !ep.starts_with("http://") && !ep.starts_with("https://") {
-        return Err("Worker 地址必须以 https:// 或 http:// 开头".to_string());
-    }
+    validate_custom_endpoint(&ep)?;
+    let prev_ep = news::get_meta(META_CUSTOM_ENDPOINT)?
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     news::set_meta(META_CUSTOM_ENDPOINT, &ep)?;
-    // Allow keeping existing custom key if user only edited URL and passed empty key while custom ep stays non-empty?
-    // If ep is empty, clear key too.
     if ep.is_empty() {
-        news::set_meta(META_CUSTOM_CLIENT_KEY, "")?;
+        save_encrypted_custom_key("")?;
     } else if !key.is_empty() {
-        news::set_meta(META_CUSTOM_CLIENT_KEY, &key)?;
+        save_encrypted_custom_key(&key)?;
+    } else if !same_origin(&prev_ep, &ep) {
+        // Switching Worker host/origin with an empty key MUST clear the old secret so it is never sent to a different origin.
+        save_encrypted_custom_key("")?;
     }
     get_connection_status()
 }
@@ -162,9 +269,16 @@ fn build_authenticated_client(conn: &NewsConnection) -> Result<Client, String> {
     if conn.mode == "cloud_sync" {
         cloud_sync::mtls::build_cloud_http_client(25, "Racoon-News/1.0")
     } else {
-        Client::builder()
+        let mut builder = Client::builder()
             .timeout(Duration::from_secs(25))
-            .user_agent("Racoon-News/1.0")
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("Racoon-News/1.0");
+        if let Ok(parsed) = Url::parse(&conn.endpoint_url) {
+            if is_loopback_host(&parsed) {
+                builder = builder.no_proxy();
+            }
+        }
+        builder
             .build()
             .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))
     }
@@ -658,5 +772,28 @@ mod tests {
 
         let fake = b"<html>not an image</html>";
         assert_eq!(detect_image_magic(fake), None);
+    }
+
+    #[test]
+    fn custom_endpoint_enforces_https_and_origin_matching() {
+        assert!(validate_custom_endpoint("").is_ok());
+        assert!(validate_custom_endpoint("https://news.example.workers.dev").is_ok());
+        assert!(validate_custom_endpoint("http://127.0.0.1:8787").is_ok());
+        assert!(validate_custom_endpoint("http://localhost:8787").is_ok());
+        assert!(validate_custom_endpoint("http://news.example.workers.dev").is_err());
+        assert!(validate_custom_endpoint("https://user:pass@news.example.workers.dev").is_err());
+
+        assert!(same_origin(
+            "https://news.example.workers.dev/a",
+            "https://NEWS.example.workers.dev:443/b"
+        ));
+        assert!(!same_origin(
+            "https://news-a.workers.dev",
+            "https://news-b.workers.dev"
+        ));
+        assert!(!same_origin(
+            "http://127.0.0.1:8787",
+            "http://127.0.0.1:8788"
+        ));
     }
 }

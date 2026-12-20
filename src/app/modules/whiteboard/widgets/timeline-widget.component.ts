@@ -218,14 +218,14 @@ function makeId(prefix: string): string {
       display: flex;
       flex-direction: column;
       border-radius: 14px;
-      background: rgba(25, 29, 37, 0.94);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      background: rgba(var(--rc-layer-rgb, 25, 29, 37), 0.94);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength))), 0 0 0 1px rgba(255, 255, 255, 0.07);
       overflow: hidden;
       box-sizing: border-box;
       transition: box-shadow 0.18s ease;
 
       &.is-editing {
-        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1.5px rgba(96, 165, 250, 0.52);
+        box-shadow: 0 14px 34px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))), 0 0 0 1.5px rgba(96, 165, 250, 0.52);
       }
 
       &:hover .wb-tl-float,
@@ -238,7 +238,7 @@ function makeId(prefix: string): string {
     .wb-tl-prog {
       height: 2px;
       width: 100%;
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(var(--rc-ink-rgb), 0.05);
       flex-shrink: 0;
     }
     .wb-tl-prog-fill {
@@ -255,9 +255,9 @@ function makeId(prefix: string): string {
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(18, 22, 30, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.84);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
+      box-shadow: 0 6px 18px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       opacity: 0;
@@ -271,14 +271,14 @@ function makeId(prefix: string): string {
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: rgba(214, 224, 240, 0.84);
+      color: rgba(var(--rc-dim-rgb, 214, 224, 240), 0.84);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.12);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.12);
+        color: var(--rc-ink, #FFFFFF);
       }
     }
     .wb-tl-fmode {
@@ -286,14 +286,14 @@ function makeId(prefix: string): string {
       padding: 0 9px;
       border: none;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.12);
-      color: #F4F7FC;
+      background: rgba(var(--rc-ink-rgb), 0.12);
+      color: var(--rc-text-primary);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(var(--rc-ink-rgb), 0.2);
       }
       &.active {
         background: #3B82F6;
@@ -312,7 +312,7 @@ function makeId(prefix: string): string {
       min-width: 0;
       font-size: 13px;
       font-weight: 600;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -320,7 +320,7 @@ function makeId(prefix: string): string {
     .wb-tl-count {
       font-size: 11px;
       font-variant-numeric: tabular-nums;
-      color: rgba(186, 200, 220, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.56);
     }
     .wb-tl-title-input {
       width: calc(100% - 148px);
@@ -330,7 +330,7 @@ function makeId(prefix: string): string {
       border-radius: 5px;
       padding: 2px 5px;
       margin-left: -5px;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 13px;
       font-weight: 600;
       outline: none;
@@ -338,7 +338,7 @@ function makeId(prefix: string): string {
       -webkit-user-select: text;
 
       &:focus {
-        background: rgba(255, 255, 255, 0.07);
+        background: rgba(var(--rc-ink-rgb), 0.07);
       }
     }
     .wb-tl-viewport {
@@ -356,7 +356,7 @@ function makeId(prefix: string): string {
       }
       &::-webkit-scrollbar-thumb {
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
+        background: rgba(var(--rc-ink-rgb), 0.16);
       }
     }
 
@@ -371,7 +371,7 @@ function makeId(prefix: string): string {
       min-height: 52px;
 
       &.is-done .wb-tl-name {
-        color: rgba(203, 213, 225, 0.56);
+        color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.56);
       }
     }
     .wb-tl-axis {
@@ -387,7 +387,7 @@ function makeId(prefix: string): string {
       padding: 0;
       border-radius: 50%;
       border: 2px solid var(--dot-c, #3B82F6);
-      background: rgba(25, 29, 37, 1);
+      background: var(--rc-pane, rgba(25, 29, 37, 1));
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -424,7 +424,7 @@ function makeId(prefix: string): string {
       flex: 1;
       min-height: 22px;
       margin: 4px 0;
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(var(--rc-ink-rgb), 0.12);
 
       &.done {
         background: rgba(74, 210, 162, 0.45);
@@ -453,21 +453,21 @@ function makeId(prefix: string): string {
       line-height: 16px;
       border-radius: 999px;
       background: rgba(59, 130, 246, 0.22);
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       font-size: 9.5px;
       font-weight: 500;
     }
     .wb-tl-name {
       font-size: 13px;
       font-weight: 500;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       line-height: 1.4;
       word-break: break-word;
     }
     .wb-tl-detail {
       margin-top: 2px;
       font-size: 11.5px;
-      color: rgba(186, 200, 220, 0.65);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.65);
       line-height: 1.45;
       word-break: break-word;
     }
@@ -523,7 +523,7 @@ function makeId(prefix: string): string {
       -webkit-user-select: text;
 
       &:focus {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
       }
     }
     .wb-tl-date-input {
@@ -531,17 +531,17 @@ function makeId(prefix: string): string {
       min-width: 50px;
       font-size: 11px;
       font-weight: 600;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
     }
     .wb-tl-name-input {
       font-size: 13px;
       font-weight: 500;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
     }
     .wb-tl-detail-input {
       margin-top: 1px;
       font-size: 11.5px;
-      color: rgba(186, 200, 220, 0.72);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.72);
     }
     .wb-tl-item-acts {
       display: inline-flex;
@@ -556,7 +556,7 @@ function makeId(prefix: string): string {
       border: none;
       border-radius: 4px;
       background: transparent;
-      color: rgba(186, 200, 220, 0.62);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.62);
       font-size: 11px;
       display: inline-flex;
       align-items: center;
@@ -564,12 +564,12 @@ function makeId(prefix: string): string {
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.1);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.1);
+        color: var(--rc-ink, #FFFFFF);
       }
       &.danger:hover {
         background: rgba(244, 63, 94, 0.2);
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
     .wb-tl-color-dot {

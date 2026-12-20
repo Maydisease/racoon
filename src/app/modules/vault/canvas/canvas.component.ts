@@ -1,20 +1,25 @@
-import {AfterViewInit, ChangeDetectorRef, Component, DoCheck, ElementRef, NgZone, OnDestroy, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {
+  DEFAULT_TINT_TRANSPARENCY, loadSnowTint, saveSnowTint, SNOW_CARD, SNOW_TINTS,
+  snowCardGlass, snowTint, snowTintKey,
+} from './snow-card-glass';
+import {SnowLandscapeComponent} from './snow-landscape.component';
+import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
+import {ThemeService} from '../../../share/theme/theme.service';
+import {AfterViewInit, ChangeDetectorRef, Component, DoCheck, ElementRef, Injector, NgZone, OnDestroy, QueryList, ViewChild, ViewChildren} from '@angular/core';
 import {Subscription} from 'rxjs';
 import {MenuDataItem} from "../../../share/components/contextMenu/contextMenu.component";
 import {ItemSummary, LayoutEntry, VaultApi} from "../vault.api";
 import {VaultPoint, VaultService, VaultViewport} from "../vault.service";
-import {avatarInitial, cardColor, hostOf} from "../vault.util";
+import {avatarInitial, CARD_COLORS, paletteIndex, hostOf} from "../vault.util";
 import {PopConfirmDirective} from "../../../share/directives/pop-confirm.directive";
 import {environment} from "../../../../environments/environment";
 import type {VaultImportComponent} from "../import/import.component";
 
 const CARD_WIDTH = 240;
-const CARD_RADIUS = 3;
-const CARD_SEAM = 0.5;
 const PAD_X = 12;
 const HEADER_HEIGHT = 42;
 const AVATAR_SIZE = 22;
-const AVATAR_TOP = (HEADER_HEIGHT - AVATAR_SIZE) / 2;
+const AVATAR_CENTER_X = PAD_X + AVATAR_SIZE / 2;
 const TITLE_X = PAD_X + AVATAR_SIZE + 9;
 const LABEL_WIDTH = 56;
 const VALUE_X = PAD_X + LABEL_WIDTH + 8;
@@ -39,7 +44,6 @@ const MAX_ZOOM = 2;
 const INITIAL_MIN_ZOOM = 0.6;
 const DOT_GAP = 29;
 const DOT_SIZE = 2;
-const DOT_COLOR = 'rgba(255, 255, 255, .09)';
 const FIT_PADDING = 70;
 const TOOLBAR_SPACE = 62;
 const IMPORT_TOOLBAR_GAP = 16;
@@ -58,17 +62,28 @@ const GLIDE_MS = 300;
 const ARRANGE_MS = 420;
 const INDEX_CELL = 512;
 const MAX_COORDINATE = 1_000_000_000;
-const BACKGROUND = '#17181C';
-const ACCENT = '145, 198, 255';
-const PULSE = '141, 219, 140';
-const TITLE_FONT = '700 14px ui-serif, "New York", "Songti SC", Georgia, serif';
 const AVATAR_FONT = '700 12px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
 const LABEL_FONT = '10px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
 const VALUE_FONT = '11px ui-monospace, "SF Mono", Menlo, monospace';
-const TITLE_COLOR = '#FFFFFF';
-const LABEL_COLOR = 'rgba(255, 255, 255, .62)';
-const VALUE_COLOR = 'rgba(255, 255, 255, .95)';
-const DIM_COLOR = 'rgba(255, 255, 255, .55)';
+const DEFAULT_CARD_STYLE = {
+  seam: .5, radius: 3, badgeRadius: 4,
+  badgeSize: AVATAR_SIZE, headCenter: HEADER_HEIGHT / 2, rowsTop: HEADER_HEIGHT,
+  badge: 'rgba(255, 255, 255, .2)', badgeInk: '#FFFFFF', badgeFont: AVATAR_FONT,
+  titleFont: '700 14px ui-serif, "New York", "Songti SC", Georgia, serif',
+  title: '#FFFFFF',
+  label: 'rgba(255, 255, 255, .62)',
+  value: 'rgba(255, 255, 255, .95)',
+  dim: 'rgba(255, 255, 255, .55)',
+  star: '#FFE08A',
+  outlineInset: 0,
+  selection: '145, 198, 255',
+  check: 'rgba(72, 142, 240, .92)',
+  checkInk: 'rgba(255, 255, 255, .96)',
+  pulse: '141, 219, 140',
+  marquee: 'rgba(83, 155, 245, .09)',
+  marqueeEdge: 'rgba(145, 198, 255, .82)',
+  shadow: 'rgba(0, 0, 0, .55)',
+};
 const BENCH_URL = 'http://127.0.0.1:47811';
 
 const CATEGORY_TITLES = {
@@ -114,10 +129,12 @@ interface LiftView {
 
 interface CardView {
   item: ItemSummary;
-  color: string;
+  palette: number;
   initial: string;
   height: number;
   title?: string;
+  snowTitle?: string;
+  tintKey?: number;
   rows?: CardRow[];
 }
 
@@ -181,7 +198,10 @@ const DEFAULT_SCENARIOS: BenchScenario[] = [
   {label: 'zoom 100%-25%-100%', zoom: 1, to: 0.25},
 ];
 
-type TileMap = Map<string, HTMLCanvasElement | null>;
+// The first snow frame shares one bitmap across its tiles. They can still be
+// invalidated independently when a card moves or the user pans.
+type Tile = HTMLCanvasElement | {sheet: HTMLCanvasElement; x: number; y: number};
+type TileMap = Map<string, Tile | null>;
 type Context = CanvasRenderingContext2D;
 
 function clamp(value: number, min: number, max: number): number {
@@ -198,6 +218,7 @@ function stackOrder(a: Hit, b: Hit): number {
 
 @Component({
   selector: 'vault-canvas',
+  providers: [LiquidGlassScene],
   templateUrl: 'canvas.component.html',
   styleUrls: ['./canvas.component.scss']
 })
@@ -238,6 +259,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   private drag: DragState | null = null;
   private arrangement: Arrangement | null = null;
   private gestureZoom = 1;
+  private gestureTarget: EventTarget | null = null;
   private spaceDown = false;
   private shiftDown = false;
   private hover: Hit | null = null;
@@ -258,6 +280,9 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   private viewportWidth = 0;
   private viewportHeight = 0;
   private frame = 0;
+  private paintPending = false;
+  private snowPending = false;
+  private firstSnowFrame = false;
   private glideFrame = 0;
   private tiles: TileMap = new Map();
   private tileScale = 0;
@@ -624,6 +649,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   };
 
   private readonly blurHandler = () => {
+    this.endGesture();
     this.spaceDown = false;
     this.shiftDown = false;
     if (!this.drag) {
@@ -647,8 +673,20 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   private readonly gestureStartHandler = (event: Event) => {
     event.preventDefault();
+    this.endGesture();
     this.closeConfirms();
     this.gestureZoom = this.k;
+    // WebKit keeps dispatching to the original node after its lift leaves the DOM.
+    // Listen there for this gesture, since it can no longer bubble to the surface.
+    this.gestureTarget = event.target ?? this.surface;
+    this.gestureTarget.addEventListener('gesturechange', this.gestureChangeHandler);
+    this.gestureTarget.addEventListener('gestureend', this.endGesture);
+  };
+
+  private readonly endGesture = () => {
+    this.gestureTarget?.removeEventListener('gesturechange', this.gestureChangeHandler);
+    this.gestureTarget?.removeEventListener('gestureend', this.endGesture);
+    this.gestureTarget = null;
   };
 
   private readonly gestureChangeHandler = (event: Event) => {
@@ -660,8 +698,17 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   private readonly drawFrame = () => {
     this.frame = 0;
+    // The raised card is DOM only. Keep the last composited scene intact on hover.
+    if (!this.paintPending) {
+      this.syncLift();
+      return;
+    }
+    this.paintPending = false;
     const visible = this.ctx;
-    if (!visible) {
+    if (!visible || !this.viewportWidth || !this.viewportHeight) {
+      return;
+    }
+    if (this.firstSnowFrame && !this.ready) {
       return;
     }
     const ctx = this.viewportContext(visible);
@@ -671,14 +718,35 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     const canvas = ctx.canvas;
     const progress = this.advanceArrangement();
     const scale = this.k * this.dpr;
+    const enteringSnow = this.firstSnowFrame && !this.arrangement && this.layout.cards.size > 0;
+    if (enteringSnow) {
+      if (this.tileScale !== scale) {
+        this.dropTiles();
+        this.tileScale = scale;
+      }
+      if (!this.tiles.size) {
+        this.seedSnowTiles(canvas.width, canvas.height);
+      }
+      // Dense views still build offscreen in bounded batches. Never expose
+      // glass for the whole viewport with only a prefix of text tiles ready.
+      if (this.prepareTiles(canvas.width, canvas.height).length) {
+        this.invalidate('tiles');
+        return;
+      }
+      this.firstSnowFrame = false;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     this.drawBackground(ctx, canvas.width, canvas.height);
+    if (this.landscape && this.glass && SNOW_CARD.sampleSnow && this.snowPending) {
+      this.drawSnow(this.landscape, progress);
+      this.snowPending = false;
+    }
     if (this.arrangement) {
       this.drawArrangement(ctx, scale, progress);
       this.invalidate();
     } else {
-      this.drawTiles(ctx, scale);
+      this.drawTiles(ctx, scale, enteringSnow);
       this.drawOverlays(ctx, scale);
     }
     if (ctx !== visible) {
@@ -693,7 +761,39 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.syncLift();
   };
 
-  private drawTiles(ctx: Context, scale: number) {
+  private drawSnow(landscape: SnowLandscapeComponent, progress: number) {
+    const {k, x, y, viewportWidth: width, viewportHeight: height} = this;
+    const {seam} = this.cardStyle;
+    landscape.begin(width, height, k, this.dpr);
+    const add = (left: number, top: number, card: CardView) => {
+      const px = x + (left + seam) * k, py = y + (top + seam) * k;
+      const w = (CARD_WIDTH - 2 * seam) * k, ph = (card.height - 2 * seam) * k;
+      if (px < width && py < height && px + w > 0 && py + ph > 0) {
+        landscape.add(px, py, w, ph, this.cardTint(card));
+      }
+    };
+    if (this.arrangement) {
+      for (const {from, to} of this.arrangement.paths) {
+        add(from.left + (to.left - from.left) * progress, from.top + (to.top - from.top) * progress, to.card);
+      }
+    } else {
+      const drag = this.drag?.moved ? this.drag : null;
+      const group = drag?.mode === 'group' ? drag.groupOffsets : null;
+      const single = drag?.mode === 'card' ? drag.hit : null;
+      for (const hit of this.cardsIn(this.layout, -x / k, -y / k, (width - x) / k, (height - y) / k)) {
+        if (hit !== single && !group?.has(hit) && hit.card.item.id !== this.arrivalId) {
+          add(hit.left, hit.top, hit.card);
+        }
+      }
+      if (group && drag) {
+        const point = this.toWorld(drag.lastX, drag.lastY);
+        for (const [hit, offset] of group) add(point.x - offset.x, point.y - offset.y, hit.card);
+      }
+    }
+    landscape.present();
+  }
+
+  private drawTiles(ctx: Context, scale: number, prepared: boolean) {
     const canvas = ctx.canvas;
     if (!this.tileScale) {
       this.tileScale = scale;
@@ -705,7 +805,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
     const fade = Math.min(1, (performance.now() - this.fadeStart) / FADE_MS);
     ctx.globalAlpha = fade;
-    const missing = this.prepareTiles(canvas.width, canvas.height);
+    const missing = prepared ? [] : this.prepareTiles(canvas.width, canvas.height);
     if (this.stale && missing.length) {
       ctx.save();
       ctx.beginPath();
@@ -720,7 +820,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.blit(ctx, this.tiles, this.tileScale, canvas.width, canvas.height);
     ctx.globalAlpha = 1;
     if (missing.length || fade < 1) {
-      this.invalidate();
+      this.invalidate('tiles');
     }
   }
 
@@ -758,7 +858,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     }
   }
 
-  constructor(public vault: VaultService, private zone: NgZone, private changes: ChangeDetectorRef) {
+  constructor(private injector: Injector, private theme: ThemeService, public vault: VaultService, private zone: NgZone, private changes: ChangeDetectorRef) {
     this.searchText = this.vault.search;
   }
 
@@ -923,8 +1023,99 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     return this.vault.counts.all ? '这个分类下还没有条目' : '密码库是空的，在画布上点右键新建第一个条目';
   }
 
+  cardColors = CARD_COLORS;
+  private cardStyle = DEFAULT_CARD_STYLE;
+  @ViewChild(SnowLandscapeComponent) private landscape?: SnowLandscapeComponent;
+  readonly snowCard = SNOW_CARD;
+  readonly tint = loadSnowTint();
+  readonly tints = SNOW_TINTS;
+  tintOpen = false;
+
+  private cardTint(card: CardView) {
+    return snowTint(card.tintKey ??= snowTintKey(card.item.id), this.tint.seed);
+  }
+
+  liftTint(card: CardView) {
+    // The raised DOM card has an opaque face. Match the amount of color
+    // transmitted by the resting pane, beneath the highlight and text.
+    const alpha = (1 - this.tint.transparency / 100) * SNOW_CARD.transparency / 100;
+    return this.cardTint(card).hex + Math.round(alpha * 255).toString(16).padStart(2, '0');
+  }
+
+  saveTint() {
+    saveSnowTint(this.tint);
+  }
+
+  shuffleTint() {
+    this.tint.seed = Math.floor(Math.random() * 0x80000000);
+    this.saveTint();
+    this.invalidate();
+  }
+
+  resetTint() {
+    this.tint.transparency = DEFAULT_TINT_TRANSPARENCY;
+    this.tint.seed = 0;
+    this.saveTint();
+    this.invalidate();
+  }
+
+  dismissTint(event: PointerEvent) {
+    if (!(event.target as Element).closest('.tint-panel, .tint-toggle')) this.tintOpen = false;
+  }
+
+  glass?: ReturnType<typeof snowCardGlass>;
+  get glassFace() { return this.glass?.face; }
+  private snowFace = '';
+  get showLandscape() {
+    return this.theme.active.id === 'snow' && this.theme.preferences().glass;
+  }
+
+  private syncGlass() {
+    if (!this.showLandscape) this.tintOpen = false;
+    this.dotStrip = null;
+    this.glass = undefined;
+    this.firstSnowFrame = this.showLandscape;
+    if (this.firstSnowFrame) {
+      const scene = this.injector.get(LiquidGlassScene);
+      this.glass = snowCardGlass(scene, CARD_WIDTH, this.cardStyle.seam);
+    }
+    this.dropTiles();
+    this.invalidate();
+  }
+
+  private canvasColor = '';
+  private dotColor = '';
+  private themeSubscription?: Subscription;
+
   ngAfterViewInit() {
-    this.ctx = this.canvasRef.nativeElement.getContext('2d', {alpha: false});
+    // Only read CSS when the palette changes, never in the pan/zoom loop.
+    this.themeSubscription = this.theme.theme$.subscribe(theme => {
+      const style = getComputedStyle(document.documentElement);
+      const token = (key: string) => style.getPropertyValue('--rc-vault-' + key).trim();
+      const colors = token('cards').split(/\s+/);
+      this.cardColors = colors.length === CARD_COLORS.length ? colors : CARD_COLORS;
+      this.snowFace = theme.id === 'snow' ? token('face') : '';
+      const selection = token('selection');
+      this.cardStyle = theme.id === 'snow' ? {
+        seam: 4, radius: SNOW_CARD.radius, badgeRadius: 7,
+        // Keep stored card bounds unchanged. Redistribute the header gap to the two edges.
+        badgeSize: 20, headCenter: 24, rowsTop: 38,
+        badge: token('badge'), badgeInk: token('badge-ink'),
+        badgeFont: '500 12px -apple-system, "SF Pro Text", "PingFang SC", sans-serif',
+        titleFont: '600 14px -apple-system, "SF Pro Text", "PingFang SC", sans-serif',
+        title: token('title'), label: token('label'), value: token('value'), dim: token('label'),
+        star: token('star'), outlineInset: -2, selection,
+        check: `rgb(${selection})`, checkInk: '#fff', pulse: selection,
+        marquee: `rgba(${selection}, .09)`, marqueeEdge: `rgb(${selection})`,
+        shadow: 'rgba(16, 42, 80, .32)',
+      } : DEFAULT_CARD_STYLE;
+      for (const lift of this.lifts) lift.title = this.titleOf(lift.card);
+      this.canvasColor = style.getPropertyValue('--rc-canvas').trim();
+      this.dotColor = style.getPropertyValue('--rc-dot').trim();
+      this.syncGlass();
+      this.changes.markForCheck();
+    });
+    this.ctx = this.canvasRef.nativeElement.getContext('2d');
     this.measureCtx = document.createElement('canvas').getContext('2d')!;
     this.measureCtx.font = VALUE_FONT;
     this.narrow = this.measureCtx.measureText('0').width || this.narrow;
@@ -939,7 +1130,6 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       surface.addEventListener('pointerleave', this.pointerLeaveHandler);
       surface.addEventListener('wheel', this.wheelHandler, {passive: false});
       surface.addEventListener('gesturestart', this.gestureStartHandler);
-      surface.addEventListener('gesturechange', this.gestureChangeHandler);
       this.bindWindowShortcuts();
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(surface);
@@ -947,6 +1137,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     });
     this.focusSubscription = this.vault.focusEvent.subscribe((id) => setTimeout(() => this.focusItem(id)));
     setTimeout(() => {
+      if (this.destroyed) return;
       this.resize();
       this.ready = true;
       this.layoutScope = null;
@@ -955,6 +1146,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   ngDoCheck() {
+    if (this.snowFace && this.theme.preferences().glass !== !!this.glassFace) this.syncGlass();
     if (!this.searchTimer && this.searchText !== this.vault.search) {
       this.searchText = this.vault.search;
     }
@@ -998,9 +1190,10 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     surface.removeEventListener('pointerleave', this.pointerLeaveHandler);
     surface.removeEventListener('wheel', this.wheelHandler);
     surface.removeEventListener('gesturestart', this.gestureStartHandler);
-    surface.removeEventListener('gesturechange', this.gestureChangeHandler);
+    this.endGesture();
     this.resizeObserver?.disconnect();
     this.focusSubscription?.unsubscribe();
+    this.themeSubscription?.unsubscribe();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.glideFrame);
     clearTimeout(this.pulseTimer);
@@ -1235,17 +1428,24 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       return !!(event.target as Element).closest('.avatar');
     }
     const point = this.toWorld(event.clientX, event.clientY);
-    const x = point.x - hit.left - PAD_X;
-    const y = point.y - hit.top - AVATAR_TOP;
-    return x >= 0 && x < AVATAR_SIZE && y >= 0 && y < AVATAR_SIZE;
+    const {badgeSize} = this.cardStyle;
+    const x = point.x - hit.left - AVATAR_CENTER_X + badgeSize / 2;
+    const y = point.y - hit.top - this.headerCenter(hit.card) + badgeSize / 2;
+    return x >= 0 && x < badgeSize && y >= 0 && y < badgeSize;
+  }
+
+  private headerCenter(card: CardView): number {
+    return card.height === HEADER_HEIGHT ? HEADER_HEIGHT / 2 : this.cardStyle.headCenter;
   }
 
   private titleOf(card: CardView): string {
-    if (card.title === undefined) {
-      this.measureCtx.font = TITLE_FONT;
-      card.title = this.fit(this.measureCtx, card.item.title, 14, CARD_WIDTH - TITLE_X - PAD_X - (card.item.favorite ? 18 : 0));
+    // Cache each typeface lazily, without scanning the vault on a theme switch.
+    const key = this.cardStyle === DEFAULT_CARD_STYLE ? 'title' : 'snowTitle';
+    if (card[key] === undefined) {
+      this.measureCtx.font = this.cardStyle.titleFont;
+      card[key] = this.fit(this.measureCtx, card.item.title, 14, CARD_WIDTH - TITLE_X - PAD_X - (card.item.favorite ? 18 : 0));
     }
-    return card.title;
+    return card[key]!;
   }
 
   private conceal(lift: LiftView) {
@@ -1329,7 +1529,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.setCursor(this.shiftDown && !this.spaceDown ? 'crosshair' : 'grab');
     if (hit?.card !== this.hover?.card) {
       this.hover = hit;
-      this.invalidate();
+      this.invalidate('lift');
     }
   }
 
@@ -1543,6 +1743,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     const categoryKey = `${filter.kind}\n${filter.kind === 'tag' ? filter.tag : ''}`;
     const scope = `${categoryKey}\n${this.vault.search}`;
     const firstContent = !this.layout.cards.size && this.vault.visibleItems.length > 0 && !this.vault.canvasView;
+    const entering = this.layoutScope === null || firstContent;
     const regrouped = scope !== this.layoutScope || firstContent;
     const categoryChanged = this.selectionCategory !== null && categoryKey !== this.selectionCategory;
     this.selectionCategory = categoryKey;
@@ -1589,7 +1790,8 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       } else {
         this.fitView(false, INITIAL_MIN_ZOOM);
       }
-      this.fadeStart = performance.now();
+      // Restoring the snow canvas should not replay the 180ms filter fade.
+      this.fadeStart = entering && this.glass ? -FADE_MS : performance.now();
     } else {
       this.applyView();
     }
@@ -1606,7 +1808,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.cardsKey = this.vault.items;
     this.cards = new Map(this.vault.items.map((item) => [item.id, {
       item,
-      color: cardColor(item.title),
+      palette: paletteIndex(item.title),
       initial: avatarInitial(item.title),
       height: this.measure(item),
     }]));
@@ -1916,10 +2118,12 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.viewportWidth = width;
     this.viewportHeight = height;
     clearTimeout(this.resizeTimer);
-    this.resizeTimer = window.setTimeout(() => {
-      this.resizeTimer = 0;
-      this.invalidate();
-    }, SETTLE_MS);
+    if (!this.firstSnowFrame || this.bufferDpr) {
+      this.resizeTimer = window.setTimeout(() => {
+        this.resizeTimer = 0;
+        this.invalidate();
+      }, SETTLE_MS);
+    }
 
     const canvas = this.ctx?.canvas;
     if (!canvas || this.bufferDpr !== dpr || canvas.width < width * dpr || canvas.height < height * dpr) {
@@ -1945,25 +2149,29 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
     const first = this.canvasRef.nativeElement;
     const next = canvas === first ? this.resizeCanvasRef.nativeElement : first;
-    next.width = width;
-    next.height = height;
+    if (next.width !== width) next.width = width;
+    if (next.height !== height) next.height = height;
     next.style.width = `${width / this.dpr}px`;
     next.style.height = `${height / this.dpr}px`;
-    return next.getContext('2d', {alpha: false});
+    return next.getContext('2d');
   }
 
-  private invalidate() {
+  private invalidate(layer: 'canvas' | 'lift' | 'tiles' = 'canvas') {
+    // Filling more text tiles or fading them in does not move the glass underneath.
+    // A view or data change in the same frame always wins.
+    if (layer === 'canvas') this.snowPending = true;
+    if (layer !== 'lift') this.paintPending = true;
     if (!this.frame) {
       this.frame = requestAnimationFrame(this.drawFrame);
     }
   }
 
+  private recycleTile(tile: Tile | null | undefined) {
+    if (tile && !('sheet' in tile) && this.pool.length < TILE_POOL) this.pool.push(tile);
+  }
+
   private recycle(tiles: TileMap) {
-    tiles.forEach((tile) => {
-      if (tile && this.pool.length < TILE_POOL) {
-        this.pool.push(tile);
-      }
-    });
+    tiles.forEach(tile => this.recycleTile(tile));
     tiles.clear();
   }
 
@@ -1992,8 +2200,13 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private drawBackground(ctx: Context, width: number, height: number) {
-    ctx.fillStyle = BACKGROUND;
-    ctx.fillRect(0, 0, width, height);
+    if (this.glassFace) {
+      // The fixed SVG is behind both viewport buffers. Never bake it into the card tiles.
+      ctx.clearRect(0, 0, width, height);
+    } else {
+      ctx.fillStyle = this.canvasColor;
+      ctx.fillRect(0, 0, width, height);
+    }
     const gap = DOT_GAP * this.k * this.dpr;
     const size = Math.max(1, Math.round(DOT_SIZE * this.k * this.dpr));
     const key = `${gap}:${size}:${width}`;
@@ -2003,7 +2216,8 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       strip.width = Math.ceil(width + gap);
       strip.height = size;
       const stripCtx = strip.getContext('2d')!;
-      stripCtx.fillStyle = DOT_COLOR;
+      stripCtx.fillStyle = this.dotColor;
+      if (this.glassFace) stripCtx.globalAlpha = .47;
       for (let px = 0; px < strip.width; px += gap) {
         stripCtx.fillRect(Math.round(px), 0, size, size);
       }
@@ -2030,6 +2244,36 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       fromY: Math.floor(-originY / size),
       toY: Math.floor((height - originY) / size),
     };
+  }
+
+  private seedSnowTiles(width: number, height: number) {
+    const scale = this.tileScale;
+    const span = TILE_PX / scale;
+    const range = this.tileRange(scale, width, height);
+    const left = Math.max(range.fromX, Math.floor(this.layout.left / span));
+    const top = Math.max(range.fromY, Math.floor(this.layout.top / span));
+    const right = Math.min(range.toX + 1, Math.ceil(this.layout.right / span));
+    const bottom = Math.min(range.toY + 1, Math.ceil(this.layout.bottom / span));
+    const cols = right - left, rows = bottom - top;
+    if (cols <= 0 || rows <= 0 || cols * rows > TILE_POOL || this.drag || this.arrivalId) return;
+    const hits = this.cardsIn(this.layout, left * span, top * span, right * span, bottom * span);
+    if (!hits.size || hits.size > TILE_BUDGET_CARDS) return;
+
+    // Draw each visible card once, including cards crossing multiple tile boundaries.
+    const sheet = document.createElement('canvas');
+    sheet.width = cols * TILE_PX;
+    sheet.height = rows * TILE_PX;
+    const ctx = sheet.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(scale, 0, 0, scale, -left * TILE_PX, -top * TILE_PX);
+    for (const hit of [...hits].sort(stackOrder)) {
+      this.drawCard(ctx, hit.card, hit.left, hit.top);
+    }
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        this.tiles.set(`${x}:${y}`, {sheet, x: (x - left) * TILE_PX, y: (y - top) * TILE_PX});
+      }
+    }
   }
 
   private prepareTiles(width: number, height: number): number[][] {
@@ -2059,9 +2303,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
         const [tileX, tileY] = key.split(':').map(Number);
         if (tileX < fromX - 1 || tileX > toX + 1 || tileY < fromY - 1 || tileY > toY + 1) {
           tiles.delete(key);
-          if (tile && this.pool.length < TILE_POOL) {
-            this.pool.push(tile);
-          }
+          this.recycleTile(tile);
         }
       }
     }
@@ -2076,7 +2318,13 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
         if (tile) {
           const left = Math.round(originX + tileX * size);
           const top = Math.round(originY + tileY * size);
-          ctx.drawImage(tile, left, top, Math.round(originX + (tileX + 1) * size) - left, Math.round(originY + (tileY + 1) * size) - top);
+          const w = Math.round(originX + (tileX + 1) * size) - left;
+          const h = Math.round(originY + (tileY + 1) * size) - top;
+          if ('sheet' in tile) {
+            ctx.drawImage(tile.sheet, tile.x, tile.y, TILE_PX, TILE_PX, left, top, w, h);
+          } else {
+            ctx.drawImage(tile, left, top, w, h);
+          }
         }
       }
     }
@@ -2096,9 +2344,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
           const key = `${col}:${row}`;
           const tile = tiles.get(key);
           tiles.delete(key);
-          if (tile && this.pool.length < TILE_POOL) {
-            this.pool.push(tile);
-          }
+          this.recycleTile(tile);
         }
       }
     };
@@ -2151,42 +2397,54 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     return text.slice(0, low) + '…';
   }
 
+  cardFace(card: CardView): string {
+    return this.glass ? SNOW_CARD.backgroundColor : this.snowFace || this.cardColors[card.palette];
+  }
+
   private drawCard(ctx: Context, card: CardView, x: number, y: number) {
     const item = card.item;
-    ctx.beginPath();
-    ctx.roundRect(x + CARD_SEAM, y + CARD_SEAM, CARD_WIDTH - CARD_SEAM * 2, card.height - CARD_SEAM * 2, CARD_RADIUS);
-    ctx.fillStyle = card.color;
-    ctx.fill();
+    const ink = this.cardStyle;
+    if (this.glassFace) {
+      ctx.drawImage(this.glassFace(card.height), x, y, CARD_WIDTH, card.height);
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(x + ink.seam, y + ink.seam, CARD_WIDTH - ink.seam * 2, card.height - ink.seam * 2, ink.radius);
+      ctx.fillStyle = this.cardFace(card);
+      ctx.fill();
+    }
 
+    const centerY = y + this.headerCenter(card);
+    const badgeX = x + AVATAR_CENTER_X;
     ctx.beginPath();
-    ctx.roundRect(x + PAD_X, y + AVATAR_TOP, AVATAR_SIZE, AVATAR_SIZE, 4);
-    ctx.fillStyle = 'rgba(255, 255, 255, .2)';
+    ctx.roundRect(badgeX - ink.badgeSize / 2, centerY - ink.badgeSize / 2, ink.badgeSize, ink.badgeSize, ink.badgeRadius);
+    ctx.fillStyle = ink.badge;
     ctx.fill();
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.font = AVATAR_FONT;
-    ctx.fillStyle = TITLE_COLOR;
-    ctx.fillText(card.initial, x + PAD_X + AVATAR_SIZE / 2, y + AVATAR_TOP + AVATAR_SIZE / 2 + 0.5);
+    ctx.font = ink.badgeFont;
+    ctx.fillStyle = ink.badgeInk;
+    ctx.fillText(card.initial, badgeX, centerY + 0.5);
 
     ctx.textAlign = 'left';
-    ctx.font = TITLE_FONT;
-    ctx.fillText(this.titleOf(card), x + TITLE_X, y + 21.5);
+    ctx.font = ink.titleFont;
+    ctx.fillStyle = ink.title;
+    ctx.fillText(this.titleOf(card), x + TITLE_X, centerY + 0.5);
     if (item.favorite) {
       ctx.beginPath();
       for (let point = 0; point < 10; point++) {
         const angle = -Math.PI / 2 + point * Math.PI / 5;
         const radius = point % 2 ? 2.1 : 4.8;
-        ctx.lineTo(x + CARD_WIDTH - PAD_X - 5 + Math.cos(angle) * radius, y + 21 + Math.sin(angle) * radius);
+        ctx.lineTo(x + CARD_WIDTH - PAD_X - 5 + Math.cos(angle) * radius, centerY + Math.sin(angle) * radius);
       }
       ctx.closePath();
-      ctx.fillStyle = '#FFE08A';
+      ctx.fillStyle = ink.star;
       ctx.fill();
     }
 
     const rows = card.rows ??= this.buildRows(item);
     ctx.font = LABEL_FONT;
-    ctx.fillStyle = LABEL_COLOR;
-    let top = y + HEADER_HEIGHT;
+    ctx.fillStyle = ink.label;
+    let top = y + ink.rowsTop;
     for (const row of rows) {
       if (row.label) {
         ctx.fillText(row.label, x + PAD_X, top + LINE_HEIGHT / 2);
@@ -2194,9 +2452,9 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       top += row.lines.length * LINE_HEIGHT + ROW_GAP;
     }
     ctx.font = VALUE_FONT;
-    top = y + HEADER_HEIGHT;
+    top = y + ink.rowsTop;
     for (const row of rows) {
-      ctx.fillStyle = row.dim ? DIM_COLOR : VALUE_COLOR;
+      ctx.fillStyle = row.dim ? ink.dim : ink.value;
       for (const line of row.lines) {
         ctx.fillText(line, x + VALUE_X, top + LINE_HEIGHT / 2);
         top += LINE_HEIGHT;
@@ -2206,21 +2464,21 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private outline(ctx: Context, hit: Hit, color: string, width: number, alpha = 1) {
-    const inset = CARD_SEAM + width / 2;
+    const inset = this.cardStyle.seam + this.cardStyle.outlineInset + width / 2;
     ctx.beginPath();
-    ctx.roundRect(hit.left + inset, hit.top + inset, CARD_WIDTH - inset * 2, hit.card.height - inset * 2, Math.max(1.5, CARD_RADIUS - width * 0.25));
+    ctx.roundRect(hit.left + inset, hit.top + inset, CARD_WIDTH - inset * 2, hit.card.height - inset * 2, Math.max(1.5, this.cardStyle.radius - width * 0.25));
     ctx.strokeStyle = `rgba(${color}, ${alpha})`;
     ctx.lineWidth = width;
     ctx.stroke();
   }
 
-  private drawSelectionBadge(ctx: Context, x: number, y: number, hasFavorite = false) {
-    const cx = x + CARD_WIDTH - (hasFavorite ? 30 : 15);
-    const cy = y + 21;
+  private drawSelectionBadge(ctx: Context, x: number, y: number, card: CardView) {
+    const cx = x + CARD_WIDTH - (card.item.favorite ? 30 : 15);
+    const cy = y + this.headerCenter(card);
     const hairline = 1 / this.k;
     ctx.beginPath();
     ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(72, 142, 240, .92)';
+    ctx.fillStyle = this.cardStyle.check;
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, .52)';
     ctx.lineWidth = 0.75 * hairline;
@@ -2230,7 +2488,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     ctx.moveTo(cx - 2.4, cy + 0.1);
     ctx.lineTo(cx - 0.5, cy + 1.9);
     ctx.lineTo(cx + 2.6, cy - 1.6);
-    ctx.strokeStyle = 'rgba(255, 255, 255, .96)';
+    ctx.strokeStyle = this.cardStyle.checkInk;
     ctx.lineWidth = Math.min(1.25, 1.1 * hairline);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -2252,29 +2510,41 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const visible = this.cardsIn(this.layout, viewLeft, viewTop, viewRight, viewBottom);
       for (const hit of visible) {
         if (this.selectedCardIds.has(hit.card.item.id)) {
-          this.outline(ctx, hit, ACCENT, hairline, 0.82);
-          this.drawSelectionBadge(ctx, hit.left, hit.top, hit.card.item.favorite);
+          this.outline(ctx, hit, this.cardStyle.selection, hairline, 0.82);
+          this.drawSelectionBadge(ctx, hit.left, hit.top, hit.card);
         }
       }
     }
 
     const selected = this.vault.selectedId ? this.locate(this.vault.selectedId) : null;
     if (selected && !this.selectedCardIds.has(selected.card.item.id)) {
-      this.outline(ctx, selected, ACCENT, 1.2 * hairline, 0.88);
+      this.outline(ctx, selected, this.cardStyle.selection, 1.2 * hairline, 0.88);
     }
     const pulsing = this.pulseId ? this.locate(this.pulseId) : null;
     if (pulsing) {
-      this.outline(ctx, pulsing, PULSE, 2 * thin, 0.9);
+      this.outline(ctx, pulsing, this.cardStyle.pulse, 2 * thin, 0.9);
     }
 
     if (drag?.moved && drag.mode === 'card' && drag.hit) {
       const {x, y} = this.dragPosition(drag, drag.lastX, drag.lastY);
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, .55)';
+      ctx.shadowColor = this.glass ? 'transparent' : this.cardStyle.shadow;
       ctx.shadowBlur = 24 * scale;
       ctx.shadowOffsetY = 10 * scale;
-      ctx.fillStyle = drag.hit.card.color;
-      ctx.fillRect(x + 1, y + 1, CARD_WIDTH - 2, drag.hit.card.height - 2);
+      ctx.fillStyle = this.cardFace(drag.hit.card);
+      if (this.cardStyle === DEFAULT_CARD_STYLE) {
+        ctx.fillRect(x + 1, y + 1, CARD_WIDTH - 2, drag.hit.card.height - 2);
+      } else {
+        const {seam, radius} = this.cardStyle;
+        ctx.beginPath();
+        ctx.roundRect(x + seam, y + seam, CARD_WIDTH - seam * 2, drag.hit.card.height - seam * 2, radius);
+        ctx.fill();
+        if (this.glass) {
+          ctx.fillStyle = this.cardTint(drag.hit.card).hex;
+          ctx.globalAlpha = 1 - this.tint.transparency / 100;
+          ctx.fill();
+        }
+      }
       ctx.restore();
       this.drawCard(ctx, drag.hit.card, x, y);
     } else if (groupDragging && drag?.groupOffsets) {
@@ -2285,8 +2555,8 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
         const x = pointer.x - grab.x;
         const y = pointer.y - grab.y;
         this.drawCard(ctx, hit.card, x, y);
-        this.outline(ctx, {card: hit.card, left: x, top: y, z: hit.z}, ACCENT, hairline, 0.82);
-        this.drawSelectionBadge(ctx, x, y, hit.card.item.favorite);
+        this.outline(ctx, {card: hit.card, left: x, top: y, z: hit.z}, this.cardStyle.selection, hairline, 0.82);
+        this.drawSelectionBadge(ctx, x, y, hit.card);
       }
     } else if (drag?.moved && drag.mode === 'marquee') {
       const start = this.toWorld(drag.startX, drag.startY);
@@ -2297,9 +2567,9 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const height = Math.abs(current.y - start.y);
       ctx.beginPath();
       ctx.rect(left, top, width, height);
-      ctx.fillStyle = 'rgba(83, 155, 245, .09)';
+      ctx.fillStyle = this.cardStyle.marquee;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(145, 198, 255, .82)';
+      ctx.strokeStyle = this.cardStyle.marqueeEdge;
       ctx.lineWidth = hairline;
       ctx.stroke();
     }

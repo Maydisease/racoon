@@ -1,6 +1,9 @@
 <div #canvasShellRef class="vault-canvas" [class.import-open]="importPanel.open">
   <div class="titlebar-drag" data-tauri-drag-region></div>
   <div class="surface" #surfaceRef [cdkContextMenuTriggerFor]="canvasMenu">
+    @if (showLandscape && snowCard.showBackground) {
+      <vault-snow-landscape [tintOpacity]="1 - tint.transparency / 100"/>
+    }
     <canvas #canvasRef></canvas>
     <canvas #resizeCanvasRef hidden></canvas>
     <div class="viewport" #viewportRef>
@@ -12,50 +15,64 @@
           [style.--l]="lift.left"
           [style.--t]="lift.top"
           [style.--h]="lift.height"
-          [style.background]="lift.card.color"
-          [style.--card]="lift.card.color"
+          [style.background]="cardFace(lift.card)"
+          [style.--card]="cardFace(lift.card)"
+          [style.--card-radius]="glass ? snowCard.radius : null"
         >
-          <div class="head">
-            <button
-              class="avatar"
-              type="button"
-              title="查看详情"
-              [attr.aria-label]="'查看详情：' + lift.item.title"
-              [disabled]="lift.leaving"
-              (click)="$event.detail === 0 && vault.select(lift.item.id)"
-            >{{ lift.card.initial }}</button>
-            <span class="title">{{ lift.title }}</span>
-            @if (lift.item.favorite) {
-              <span class="fav"><vault-icon class="fluid filled" name="star"/></span>
-            }
-            @if (lift.secrets) {
-              <button class="act eye" [title]="lift.revealed ? '隐藏' : '显示明文'" (click)="toggleReveal(lift)">
-                <vault-icon class="fluid" [name]="lift.revealed ? 'eye-off' : 'eye'"/>
-              </button>
-            }
-          </div>
-          @for (row of lift.rows; track $index) {
-            <div class="row" [class.dim]="row.dim">
-              <span class="label">{{ row.label }}</span>
-              <span class="value">
-                @for (line of row.shown; track $index) {
-                  <span class="line">{{ line }}</span>
-                }
-              </span>
-              @if (row.source; as source) {
-                <span class="lift-actions">
-                  @if (source.url) {
-                    <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" [popConfirmDanger]="false" popConfirmOk="打开" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
-                      <vault-icon class="fluid" name="external"/>
-                    </button>
-                  }
-                  <button class="act" [title]="'复制' + source.copy" (click)="copyRow(lift, row)">
-                    <vault-icon class="fluid" name="copy"/>
-                  </button>
-                </span>
+          @if (glass) {
+            <racoon-liquid-glass class="vault-card-glass" kind="card"
+              [style.--lift-tint]="liftTint(lift.card)"
+              [style.--card-light]="glass.hoverLight(lift.height)"
+              [style.--card-border]="snowCard.border / 100"
+              [style.opacity]="1 - snowCard.hoverTransparency / 100">
+              <ng-container *ngTemplateOutlet="contents"/>
+            </racoon-liquid-glass>
+          } @else {
+            <ng-container *ngTemplateOutlet="contents"/>
+          }
+          <ng-template #contents>
+            <div class="head">
+              <button
+                class="avatar"
+                type="button"
+                title="查看详情"
+                [attr.aria-label]="'查看详情：' + lift.item.title"
+                [disabled]="lift.leaving"
+                (click)="$event.detail === 0 && vault.select(lift.item.id)"
+              >{{ lift.card.initial }}</button>
+              <span class="title">{{ lift.title }}</span>
+              @if (lift.item.favorite) {
+                <span class="fav"><vault-icon class="fluid filled" name="star"/></span>
+              }
+              @if (lift.secrets) {
+                <button class="act eye" [title]="lift.revealed ? '隐藏' : '显示明文'" (click)="toggleReveal(lift)">
+                  <vault-icon class="fluid" [name]="lift.revealed ? 'eye-off' : 'eye'"/>
+                </button>
               }
             </div>
-          }
+            @for (row of lift.rows; track $index) {
+              <div class="row" [class.dim]="row.dim">
+                <span class="label">{{ row.label }}</span>
+                <span class="value">
+                  @for (line of row.shown; track $index) {
+                    <span class="line">{{ line }}</span>
+                  }
+                </span>
+                @if (row.source; as source) {
+                  <span class="lift-actions">
+                    @if (source.url) {
+                      <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" [popConfirmDanger]="false" popConfirmOk="打开" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
+                        <vault-icon class="fluid" name="external"/>
+                      </button>
+                    }
+                    <button class="act" [title]="'复制' + source.copy" (click)="copyRow(lift, row)">
+                      <vault-icon class="fluid" name="copy"/>
+                    </button>
+                  </span>
+                }
+              </div>
+            }
+          </ng-template>
         </div>
       }
     </div>
@@ -137,7 +154,53 @@
     <button [popHover]="'适应画布'" (click)="fitView()">
       <vault-icon name="maximize" [size]="14"/>
     </button>
+    @if (showLandscape) {
+      <i></i>
+      <button type="button" class="tint-toggle" aria-controls="vault-tint" [attr.aria-expanded]="tintOpen"
+              (click)="tintOpen = !tintOpen">
+        <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
+          <circle cx="6" cy="9" r="5.5" fill="#38aa99"/>
+          <circle cx="14" cy="9" r="5.5" fill="#7b91df" opacity=".88"/>
+          <circle cx="10" cy="5.5" r="5" fill="#efa46b" opacity=".9"/>
+        </svg>
+        底色
+      </button>
+    }
   </div>
+
+  @if (tintOpen && showLandscape) {
+    <section class="tint-panel" id="vault-tint" aria-label="卡片底色"
+             (document:pointerdown)="dismissTint($event)"
+             (document:keydown.escape)="$event.stopPropagation(); tintOpen = false">
+      <header>
+        <strong>卡片底色</strong>
+        <button type="button" aria-label="关闭底色面板" (click)="tintOpen = false">
+          <vault-icon name="close" [size]="11"/>
+        </button>
+      </header>
+      <div class="tint-row">
+        <span class="swatches" aria-hidden="true">
+          @for (color of tints; track color.hex) { <span [style.background]="color.hex"></span> }
+        </span>
+        <button class="shuffle" type="button" (click)="shuffleTint()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+               stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1.5 4H3C7 4 8 12 12 12H14M12 10l2 2-2 2M1.5 12H3c1.3 0 2.2-.9 3.1-2M9.7 6C10.5 5 11.1 4 12 4h2M12 2l2 2-2 2"/>
+          </svg>
+          换一组
+        </button>
+      </div>
+      <label for="tint-transparency">底色透明度 <output>{{ tint.transparency }}%</output></label>
+      <input #tintSlider id="tint-transparency" type="range" min="0" max="100" step="1"
+             [value]="tint.transparency" [attr.aria-valuetext]="tint.transparency + '%'"
+             (input)="tint.transparency = tintSlider.valueAsNumber" (change)="saveTint()"/>
+      <footer>
+        <span>实色</span>
+        <button type="button" (click)="resetTint()">恢复默认</button>
+        <span>全透明</span>
+      </footer>
+    </section>
+  }
 </div>
 
 @if (batchConfirm; as confirm) {

@@ -219,6 +219,8 @@ export class DbService {
   private readyPromise: Promise<void> | null = null;
   private noteSummariesCache: NoteItem[] | null = null;
   private noteSummariesInFlight: Promise<NoteItem[]> | null = null;
+  private fileSummariesCache: FileItem[] | null = null;
+  private fileSummariesInFlight: Promise<FileItem[]> | null = null;
   private recentFullNoteCache = new Map<number, NoteItem>();
   private static readonly MAX_RECENT_FULL_NOTE_CACHE = 3;
   private fileObjectCache = new Map<string, File>();
@@ -286,6 +288,8 @@ export class DbService {
       this.noteSummariesInFlight = null;
     } else if (tableName === 'file') {
       this.fileObjectCache.clear();
+      this.fileSummariesCache = null;
+      this.fileSummariesInFlight = null;
     }
   }
 
@@ -297,6 +301,8 @@ export class DbService {
     this.readyPromise = null;
     this.noteSummariesCache = null;
     this.noteSummariesInFlight = null;
+    this.fileSummariesCache = null;
+    this.fileSummariesInFlight = null;
     this.recentFullNoteCache.clear();
     this.fileObjectCache.clear();
     this.lockListeners.forEach((fn) => {
@@ -349,6 +355,13 @@ export class DbService {
       id: dto.id,
       name: dto.name,
       data: fileObj,
+      fileData: {
+        name: dto.name,
+        size: dto.size,
+        type: dto.mime,
+        lastModified: dto.lastModified,
+        base64: dto.base64 || '',
+      },
       url: dto.url || undefined,
       hash: dto.hash,
       isTemp: dto.isTemp,
@@ -1009,6 +1022,42 @@ export class DbService {
     for (const row of all) {
       visitor(row);
     }
+  }
+
+  getCachedFileSummariesSync(): FileItem[] | null {
+    return this.fileSummariesCache ? this.fileSummariesCache.map((row) => ({...row})) : null;
+  }
+
+  /**
+   * 仅读取图片库轻量元数据摘要（SQL 层直接不读磁盘文件与 Base64，毫秒级返回，
+   * 缩略图与原图统一走 `racoon-asset://localhost/note-thumb/<hash>` 零拷贝协议）。
+   */
+  getAllFileSummaries(): Promise<FileItem[]> {
+    if (this.fileSummariesCache) {
+      return Promise.resolve(this.fileSummariesCache.map((row) => ({...row})));
+    }
+    if (this.fileSummariesInFlight) {
+      return this.fileSummariesInFlight.then((rows) => rows.map((row) => ({...row})));
+    }
+
+    const promise = (async () => {
+      await this.ready();
+      if (!hasTauriIpc()) {
+        const rows = await this.getAll('file');
+        const sorted = [...rows].sort((a, b) => (b.createDate || 0) - (a.createDate || 0));
+        this.fileSummariesCache = sorted;
+        return sorted;
+      }
+      const list = await invoke<NoteFileDto[]>('note_store_get_all_file_summaries');
+      const rows = list.map((dto) => this.dtoToFileItem(dto));
+      this.fileSummariesCache = rows;
+      return rows;
+    })().finally(() => {
+      this.fileSummariesInFlight = null;
+    });
+
+    this.fileSummariesInFlight = promise;
+    return promise.then((rows) => rows.map((row) => ({...row})));
   }
 
   async getFilesByHashes(hashes: Set<string>): Promise<FileItem[]> {

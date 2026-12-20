@@ -9,14 +9,14 @@
     position: relative;
     box-sizing: border-box;
     border-radius: 13.5px;
-    background: rgba(38, 38, 41, .72);
+    background: rgba(var(--rc-layer-rgb, 38, 38, 41), .72);
     backdrop-filter: blur(30px) saturate(180%);
     -webkit-backdrop-filter: blur(30px) saturate(180%);
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, .25),
-      0 0 0 0.5px rgba(0, 0, 0, .88),
-      0 8px 24px rgba(0, 0, 0, .28),
-      0 2px 6px rgba(0, 0, 0, .18);
+      0 0 0 0.5px rgba(var(--rc-shadow-rgb), calc(.88 * var(--rc-shadow-strength))),
+      0 8px 24px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength))),
+      0 2px 6px rgba(var(--rc-shadow-rgb), calc(.18 * var(--rc-shadow-strength)));
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
     user-select: none;
@@ -35,7 +35,7 @@
     .separator {
       height: 1px;
       margin: 5px 10px;
-      background: rgba(255, 255, 255, .13);
+      background: rgba(var(--rc-ink-rgb), .13);
     }
 
     .menu-item {
@@ -52,7 +52,7 @@
       align-items: center;
       gap: 7px;
       text-align: left;
-      color: rgba(255, 255, 255, .89);
+      color: rgba(var(--rc-ink-rgb), .89);
       font-family: inherit;
       font-size: 13px;
       font-weight: 430;
@@ -91,7 +91,7 @@
         margin-left: 16px;
         font-size: 11px;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        color: rgba(255, 255, 255, .42);
+        color: rgba(var(--rc-ink-rgb), .42);
         letter-spacing: 0.01em;
       }
 
@@ -114,26 +114,26 @@
       }
 
       &.highlighted {
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
         background: rgba(46, 140, 226, .92);
 
         .menu-shortcut {
-          color: rgba(255, 255, 255, .82);
+          color: rgba(var(--rc-ink-rgb), .82);
         }
       }
 
       &.danger {
-        color: #FF5B57;
+        color: var(--rc-negative, #FF5B57);
 
         &.highlighted {
-          color: #FFFFFF;
+          color: var(--rc-ink, #FFFFFF);
           background: rgba(224, 62, 56, .92);
         }
       }
 
       &.disabled,
       &:disabled {
-        color: rgba(255, 255, 255, .3);
+        color: rgba(var(--rc-ink-rgb), .3);
         pointer-events: none;
       }
     }

@@ -16,11 +16,11 @@
 
     &.disable {
       pointer-events: none;
-      color: #555;
+      color: var(--rc-subtle, #555);
     }
 
     &:not(.disable).active {
-      color: #466FC2;
+      color: var(--rc-link, #466FC2);
     }
   }
 }

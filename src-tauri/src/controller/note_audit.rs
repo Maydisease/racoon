@@ -16,6 +16,11 @@ use crate::services::note_audit::{
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteLlmConfigView {
+    pub enabled: bool,
+    pub provider: String,
+    pub codex_model: String,
+    pub configured: bool,
+    pub custom_configured: bool,
     pub base_url: String,
     pub model: String,
     pub has_api_key: bool,
@@ -25,8 +30,16 @@ pub struct NoteLlmConfigView {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteLlmConfigInput {
-    pub base_url: String,
-    pub model: String,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub codex_model: Option<String>,
+    #[serde(default)]
+    pub base_url: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
     #[serde(default)]
     pub api_key: String,
     #[serde(default)]
@@ -75,10 +88,19 @@ fn build_state_bundle(worker: &NoteAuditHabitWorkerState) -> Result<NoteAuditSta
     );
     let habit_logs = note_audit::list_habit_logs(30).unwrap_or_default();
     let llm_configured = note_audit::is_llm_configured(&llm);
+    let llm_model = if llm.provider.eq_ignore_ascii_case("codex") {
+        if llm.codex_model.trim().is_empty() {
+            "Codex (默认模型)".to_string()
+        } else {
+            format!("Codex · {}", llm.codex_model.trim())
+        }
+    } else {
+        llm.model
+    };
     Ok(NoteAuditStateBundle {
         settings,
         llm_configured,
-        llm_model: llm.model,
+        llm_model,
         results,
         feedback,
         habit_profile,
@@ -103,39 +125,68 @@ pub fn note_audit_save_settings(
     build_state_bundle(&worker)
 }
 
+fn build_llm_config_view(cfg: &NoteLlmConfigStored) -> NoteLlmConfigView {
+    NoteLlmConfigView {
+        enabled: cfg.enabled,
+        provider: note_audit::normalize_provider(&cfg.provider),
+        codex_model: cfg.codex_model.clone(),
+        configured: note_audit::is_llm_configured(cfg),
+        custom_configured: note_audit::is_custom_llm_configured(cfg),
+        base_url: cfg.base_url.clone(),
+        model: cfg.model.clone(),
+        has_api_key: !cfg.api_key.trim().is_empty(),
+        api_key_masked: mask_key(&cfg.api_key),
+    }
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn note_audit_get_llm_config() -> Result<NoteLlmConfigView, String> {
     let cfg = note_audit::load_llm_config()?;
-    Ok(NoteLlmConfigView {
-        base_url: cfg.base_url,
-        model: cfg.model,
-        has_api_key: !cfg.api_key.trim().is_empty(),
-        api_key_masked: mask_key(&cfg.api_key),
-    })
+    Ok(build_llm_config_view(&cfg))
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn note_audit_save_llm_config(input: NoteLlmConfigInput) -> Result<NoteLlmConfigView, String> {
     let prev = note_audit::load_llm_config().unwrap_or_default();
+    let next_enabled = input.enabled.unwrap_or(prev.enabled);
+    let next_provider = input
+        .provider
+        .as_deref()
+        .map(note_audit::normalize_provider)
+        .unwrap_or_else(|| note_audit::normalize_provider(&prev.provider));
+    let next_codex_model = input
+        .codex_model
+        .map(|s| s.trim().to_string())
+        .unwrap_or(prev.codex_model);
+    let next_base_url = input
+        .base_url
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| prev.base_url.clone());
+    let next_model = input
+        .model
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| prev.model.clone());
     let next_key = if input.clear_api_key {
         String::new()
     } else if !input.api_key.trim().is_empty() {
         input.api_key.trim().to_string()
-    } else {
+    } else if !prev.api_key.trim().is_empty() && same_origin(&prev.base_url, &next_base_url) {
+        // Only preserve the existing API key when staying on the exact same scheme/host/port.
+        // Switching providers/hosts clears the previous key so it can never be leaked to another origin.
         prev.api_key
+    } else {
+        String::new()
     };
     let next = NoteLlmConfigStored {
-        base_url: input.base_url.trim().to_string(),
-        model: input.model.trim().to_string(),
+        enabled: next_enabled,
+        provider: next_provider,
+        codex_model: next_codex_model,
+        base_url: next_base_url,
+        model: next_model,
         api_key: next_key,
     };
     note_audit::save_llm_config(&next)?;
-    Ok(NoteLlmConfigView {
-        base_url: next.base_url,
-        model: next.model,
-        has_api_key: !next.api_key.trim().is_empty(),
-        api_key_masked: mask_key(&next.api_key),
-    })
+    Ok(build_llm_config_view(&next))
 }
 
 fn same_origin(a: &str, b: &str) -> bool {
@@ -153,7 +204,14 @@ fn same_origin(a: &str, b: &str) -> bool {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_audit_test_llm(input: NoteLlmConfigInput) -> Result<String, String> {
     let prev = note_audit::load_llm_config().unwrap_or_default();
-    let target_url = input.base_url.trim().to_string();
+    let target_url = input
+        .base_url
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| prev.base_url.clone());
+    let target_model = input
+        .model
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| prev.model.clone());
     let key = if input.clear_api_key {
         String::new()
     } else if !input.api_key.trim().is_empty() {
@@ -168,8 +226,11 @@ pub async fn note_audit_test_llm(input: NoteLlmConfigInput) -> Result<String, St
         String::new()
     };
     let cfg = NoteLlmConfigStored {
+        enabled: true,
+        provider: "custom".to_string(),
+        codex_model: prev.codex_model,
         base_url: target_url,
-        model: input.model.trim().to_string(),
+        model: target_model,
         api_key: key,
     };
     audit_svc::test_llm_connection(&cfg).await
@@ -240,10 +301,15 @@ pub fn note_audit_set_protected(
         } else {
             audit_svc::extract_content_traits(&raw_title, &raw_body)
         };
+        let settings = note_audit::load_settings().unwrap_or_default();
         let has_llm_res = existing
             .as_ref()
             .is_some_and(|r| r.analyzed_by == "llm" || r.analyzed_by == "local_secret");
-        let needs_eval = !has_llm_res && !local.is_pure_credential && !local.is_empty_junk && !raw_body.trim().is_empty();
+        let needs_eval = settings.enable_habit_learning
+            && !has_llm_res
+            && !local.is_pure_credential
+            && !local.is_empty_junk
+            && !raw_body.trim().is_empty();
         let eval_status = if needs_eval {
             "pending".to_string()
         } else if has_llm_res {
@@ -282,16 +348,18 @@ pub fn note_audit_set_protected(
             traits: detected_traits,
         })?;
 
-        audit_svc::spawn_background_feedback_pipeline(
-            window,
-            (*worker).clone(),
-            inserted.id,
-            needs_eval,
-            raw_title,
-            raw_body,
-            note_hash,
-            "protected".to_string(),
-        );
+        if settings.enable_habit_learning && !local.is_pure_credential {
+            audit_svc::spawn_background_feedback_pipeline(
+                window,
+                (*worker).clone(),
+                inserted.id,
+                needs_eval,
+                raw_title,
+                raw_body,
+                note_hash,
+                "protected".to_string(),
+            );
+        }
     }
     build_state_bundle(&worker)
 }
@@ -302,6 +370,11 @@ pub fn note_audit_record_feedback(
     worker: State<'_, NoteAuditHabitWorkerState>,
     mut input: NewFeedbackInput,
 ) -> Result<NoteAuditStateBundle, String> {
+    let settings = note_audit::load_settings().unwrap_or_default();
+    if !settings.enable_habit_learning {
+        // When habit learning is disabled, do NOT record note excerpts or invoke any remote AI on delete/restore/protect.
+        return build_state_bundle(&worker);
+    }
     let raw_title = input.title_hint.clone();
     let raw_content = input.raw_content.take().unwrap_or_default();
     let local = audit_svc::inspect_note_locally(&raw_title, &raw_content);

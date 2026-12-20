@@ -104,9 +104,9 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       display: flex;
       flex-direction: column;
       border-radius: 14px;
-      background: linear-gradient(180deg, #242830 0%, #1E2128 100%);
-      border: 1px solid rgba(255, 255, 255, .11);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06);
+      background: linear-gradient(180deg, var(--rc-pane, #242830) 0%, var(--rc-pane, #1E2128) 100%);
+      border: 1px solid rgba(var(--rc-ink-rgb), .11);
+      box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(.38 * var(--rc-shadow-strength))), inset 0 1px 0 rgba(255, 255, 255, .06);
       overflow: hidden;
       box-sizing: border-box;
     }
@@ -124,7 +124,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       min-width: 0;
       font-size: 13.5px;
       font-weight: 600;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -132,11 +132,11 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     .wb-cl-title-input {
       flex: 1;
       min-width: 0;
-      background: rgba(255, 255, 255, .07);
-      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(var(--rc-ink-rgb), .07);
+      border: 1px solid rgba(var(--rc-ink-rgb), .16);
       border-radius: 5px;
       padding: 2px 7px;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 13px;
       font-weight: 600;
       outline: none;
@@ -146,14 +146,14 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     .wb-cl-progress {
       font-size: 11.5px;
       font-variant-numeric: tabular-nums;
-      color: rgba(186, 200, 220, .72);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), .72);
       flex-shrink: 0;
     }
     .wb-cl-bar {
       height: 2.5px;
       margin: 0 13px 6px;
       border-radius: 99px;
-      background: rgba(255, 255, 255, .08);
+      background: rgba(var(--rc-ink-rgb), .08);
       overflow: hidden;
       flex-shrink: 0;
     }
@@ -182,21 +182,21 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       contain-intrinsic-size: auto 30px;
 
       &:hover {
-        background: rgba(255, 255, 255, .04);
+        background: rgba(var(--rc-ink-rgb), .04);
       }
       &:hover .wb-cl-del {
         opacity: .75;
       }
       &.done .wb-cl-item-input {
         text-decoration: line-through;
-        color: rgba(186, 198, 218, .48);
+        color: rgba(var(--rc-dim-rgb, 186, 198, 218), .48);
       }
     }
     .wb-cl-check {
       width: 16px;
       height: 16px;
       border-radius: 5px;
-      border: 1.5px solid rgba(203, 213, 225, .42);
+      border: 1.5px solid rgba(var(--rc-dim-rgb, 203, 213, 225), .42);
       background: transparent;
       padding: 0;
       display: flex;
@@ -216,7 +216,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       background: transparent;
       border: none;
       outline: none;
-      color: #DCE5F2;
+      color: var(--rc-ink, #DCE5F2);
       font-size: 13px;
       line-height: 1.4;
       user-select: text;
@@ -228,7 +228,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       border: none;
       border-radius: 5px;
       background: transparent;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       font-size: 14px;
       line-height: 1;
       cursor: pointer;
@@ -238,7 +238,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       &:hover {
         opacity: 1 !important;
         background: rgba(244, 63, 94, .18);
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
     .wb-cl-more {
@@ -247,7 +247,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       border-radius: 7px;
       border: 1px solid rgba(74, 210, 162, .28);
       background: rgba(74, 210, 162, .1);
-      color: #9EEFD1;
+      color: var(--rc-positive, #9EEFD1);
       font-size: 11.5px;
       cursor: pointer;
 
@@ -258,17 +258,17 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     .wb-cl-add {
       height: 30px;
       border: none;
-      border-top: 1px solid rgba(255, 255, 255, .06);
-      background: rgba(255, 255, 255, .02);
-      color: rgba(186, 200, 220, .72);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .06);
+      background: rgba(var(--rc-ink-rgb), .02);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), .72);
       font-size: 12px;
       cursor: pointer;
       flex-shrink: 0;
       transition: background .14s ease, color .14s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, .06);
-        color: #EFF4FB;
+        background: var(--rc-hover);
+        color: var(--rc-ink, #EFF4FB);
       }
     }
   `],

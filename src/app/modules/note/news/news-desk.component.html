@@ -2,6 +2,15 @@
   <!-- ============ 固定极简顶部液态玻璃控制条（列表与详情统一保持不变） ============ -->
   <div class="desk-topbar">
     <div class="topbar-left">
+      @if (theme.active.id === 'snow' && !lastSyncSummary) {
+        <span class="snow-date">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.45" aria-hidden="true">
+            <rect x="2.8" y="4" width="14.4" height="13.1" rx="3"/>
+            <path d="M6.5 2.3v3.4m7-3.4v3.4M3 8.1h14M6.5 11.2H8"/>
+          </svg>
+          {{ items.length ? '本期日报' : mastheadDateLine }}
+        </span>
+      }
       <span class="sync-note" *ngIf="lastSyncSummary">{{ lastSyncSummary }}</span>
     </div>
 
@@ -75,7 +84,7 @@
   </div>
 
   <!-- ============ 深色桌布上的唯一报纸舞台（所有消融切换严格限定在报纸内部） ============ -->
-  <div class="paper-stage" #paperStageRef>
+  <div class="paper-stage" #paperStageRef [class.has-codex-dock]="codexPanelOpen">
     <div class="paper-viewport-frame" #paperFrameRef [class.is-detail-narrow]="isDetailNarrow">
       <!-- 层 1：瀑布流报面（常驻保留滚动位置） -->
       <div
@@ -102,11 +111,36 @@
 
             <!-- 创刊引导空状态 -->
             <ng-template #emptyPaperTpl>
+              @if (theme.active.id === 'snow') {
+                <section class="first-issue" aria-labelledby="issue-title">
+                  <header>
+                    <h1 id="issue-title">浣熊日报</h1>
+                    <span class="issue-seal">创<br>刊</span>
+                  </header>
+                  <div class="issue-art" aria-hidden="true"></div>
+                  @if (connection?.configured) {
+                    <h2>等待第一篇报道</h2>
+                    <p>收到 AI 助手推送的文章后，日报会在这里更新。</p>
+                    <button type="button" [disabled]="syncing" (click)="syncNow()">
+                      {{ syncing ? '正在刷新…' : '刷新日报' }}
+                    </button>
+                  } @else {
+                    <h2>你的第一期日报，想读些什么？</h2>
+                    <p>选好感兴趣的话题，连接 AI 助手，<wbr>在这里读到为你挑选的新闻。</p>
+                    <button type="button" (click)="openSettings()">
+                      设置订阅
+                      <svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65">
+                        <path d="M3 9h12m-5-5 5 5-5 5"/>
+                      </svg>
+                    </button>
+                  }
+                </section>
+              } @else {
               <div class="empty-paper-inner">
                 <div class="ep-kicker">浣熊日报 · 创刊号待印</div>
                 <h2 class="ep-title">把外部 AI 定时任务接入你的专属日报编辑部</h2>
                 <p class="ep-desc">
-                  在「订阅与兴趣」里配置关注标签与屏蔽词，生成一次性阅后即焚接入链接发给 Codex、Muse 或 Antigravity；
+                  在「订阅与兴趣」里配置关注标签与屏蔽词，生成一次性接入链接发给你的 AI 助手；
                   AI 会自动感知兴趣变化、避开近 7 天重复新闻，并将精选图文报道排进本报版面。
                 </p>
                 <div class="ep-actions">
@@ -116,6 +150,7 @@
                   </button>
                 </div>
               </div>
+              }
             </ng-template>
           </div>
         </div>
@@ -346,7 +381,7 @@
           <!-- 整张报纸统一滚动视区（滚动条从顶部直通底部，穿过 sticky 报头） -->
           <div #detailScrollRef class="nr-paper-scroll nr-detail-scroll">
             <div class="nr-masthead-sticky">
-              <header class="nr-masthead">
+              <header #detailHead class="nr-masthead">
                 <div class="nr-brand" title="点击返回报面" (click)="closeArticle($event)">
                   <div class="nr-brand-title">浣熊日报</div>
                   <span class="nr-brand-seal" aria-hidden="true">
@@ -440,6 +475,25 @@
                     <span>第 {{ formatFolioNum(activeIndex + 1) }} / {{ formatFolioNum(items.length) }} 篇</span>
                   </div>
                 </div>
+
+                <button
+                  #readerTab
+                  type="button"
+                  class="nr-reader-tab"
+                  [attr.aria-expanded]="codexPanelOpen"
+                  aria-controls="news-reader"
+                  [attr.aria-label]="codexPanelOpen ? '收起伴读' : '打开伴读'"
+                  [title]="codexPanelOpen ? '收起伴读 (Esc)' : '打开日报伴读'"
+                  (click)="toggleCodexPanel()"
+                >
+                  <span class="reader-ribbon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+                      <path d="M12 12C9.8 10.1 6 9.2 2.6 9.6v9.1c3.6-.4 6.8.2 9.4 2 2.6-1.8 5.8-2.4 9.4-2V9.6c-3.4-.4-7.2.5-9.4 2.4Zm0 0v8.4"/>
+                      <path fill="currentColor" stroke="none" d="M12 1c.6 3.7 1.2 4.3 4.6 4.9C13.2 6.5 12.6 7 12 10.6 11.4 7 10.8 6.5 7.4 5.9 10.8 5.3 11.4 4.7 12 1Z"/>
+                    </svg>
+                    <span>伴读</span>
+                  </span>
+                </button>
               </header>
             </div>
 
@@ -503,6 +557,12 @@
                 [innerHTML]="activeArticleHtml"
                 (click)="onArticleBodyClick($event)"
               ></div>
+              @if (passage) {
+                <button type="button" class="nr-ask-selection" [style.left.px]="passage.x" [style.top.px]="passage.y"
+                  (mousedown)="$event.preventDefault()" (click)="askAboutPassage()">
+                  <span aria-hidden="true">“</span>问伴读
+                </button>
+              }
               </article>
             </div>
           </div>
@@ -518,6 +578,24 @@
 
       <!-- 层 3：纸面内部有机消融着色器（仅覆盖报纸区，绝不溢出到深色桌布） -->
       <racoon-paper-burn-transition #burnRef></racoon-paper-burn-transition>
+    </div>
+
+    <!-- 首次打开后保留事件监听，收起副页不会丢失正在返回的回答。 -->
+    <div class="reader-scrim" aria-hidden="true" (click)="toggleCodexPanel()"></div>
+    <div #readerSlot class="reader-slot" id="news-reader" [attr.inert]="codexPanelOpen ? null : ''">
+      <div #readerGrip class="reader-grip" role="separator" tabindex="0" aria-orientation="vertical"
+        aria-label="调整日报伴读宽度" aria-controls="reader-page" aria-valuenow="0"
+        title="拖动调整伴读宽度，双击恢复"
+        (pointerdown)="beginReaderResize($event)" (keydown)="resizeReaderByKey($event)"
+        (dblclick)="resetReaderWidth()"></div>
+      <racoon-news-codex-panel
+        #readerPage id="reader-page"
+        *ngIf="codexMounted"
+        [open]="codexPanelOpen"
+        [article]="renderedArticle"
+        [publishedLabel]="renderedArticle ? formatFullTime(renderedArticle.published_at || renderedArticle.created_at) : ''"
+        (closePanel)="toggleCodexPanel()"
+      ></racoon-news-codex-panel>
     </div>
   </div>
 

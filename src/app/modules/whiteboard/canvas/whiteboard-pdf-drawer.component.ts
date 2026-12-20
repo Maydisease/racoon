@@ -310,9 +310,9 @@ const STAGE_PAD_X = 24;
         right: 0;
         bottom: 0;
         z-index: 9400;
-        background: #181B22;
-        border-left: 1px solid rgba(255, 255, 255, 0.09);
-        box-shadow: -20px 0 52px rgba(0, 0, 0, 0.56);
+        background: var(--rc-pane, #181B22);
+        border-left: 1px solid rgba(var(--rc-ink-rgb), 0.09);
+        box-shadow: -20px 0 52px rgba(var(--rc-shadow-rgb), calc(0.56 * var(--rc-shadow-strength)));
         display: flex;
         flex-direction: column;
         contain: layout style;
@@ -366,9 +366,9 @@ const STAGE_PAD_X = 24;
           background: linear-gradient(
             180deg,
             transparent 0%,
-            rgba(226, 238, 255, 0.42) 30%,
+            rgba(var(--rc-dim-rgb, 226, 238, 255), 0.42) 30%,
             rgba(255, 255, 255, 0.65) 50%,
-            rgba(226, 238, 255, 0.42) 70%,
+            rgba(var(--rc-dim-rgb, 226, 238, 255), 0.42) 70%,
             transparent 100%
           );
           transition: opacity 0.16s ease;
@@ -383,7 +383,7 @@ const STAGE_PAD_X = 24;
           height: 36px;
           border-radius: 999px;
           transform: translateY(-50%);
-          background: rgba(186, 204, 232, 0.28);
+          background: rgba(var(--rc-dim-rgb, 186, 204, 232), 0.28);
           transition: background-color 0.16s ease, height 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
         }
 
@@ -405,8 +405,8 @@ const STAGE_PAD_X = 24;
         height: 48px;
         padding: 0 12px 0 14px;
         box-sizing: border-box;
-        background: #1C2028;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+        background: var(--rc-pane, #1C2028);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.075);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -428,7 +428,7 @@ const STAGE_PAD_X = 24;
         border-radius: 4px;
         background: rgba(248, 113, 113, 0.18);
         border: 1px solid rgba(248, 113, 113, 0.36);
-        color: #FCA5A5;
+        color: var(--rc-negative, #FCA5A5);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 9.5px;
         font-weight: 700;
@@ -439,7 +439,7 @@ const STAGE_PAD_X = 24;
       .pdf-doc-title {
         font-size: 13px;
         font-weight: 600;
-        color: #F1F5F9;
+        color: var(--rc-ink, #F1F5F9);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -467,7 +467,7 @@ const STAGE_PAD_X = 24;
         height: 24px;
         min-height: 24px;
         --rg-px: 0px;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
 
         svg {
           width: 13px;
@@ -485,10 +485,10 @@ const STAGE_PAD_X = 24;
         width: 32px;
         height: 22px;
         padding: 0 2px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(var(--rc-ink-rgb), 0.08);
         border-radius: 6px;
-        background: rgba(255, 255, 255, 0.05);
-        color: #F8FAFC;
+        background: rgba(var(--rc-ink-rgb), 0.05);
+        color: var(--rc-ink, #F8FAFC);
         text-align: center;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
@@ -498,13 +498,13 @@ const STAGE_PAD_X = 24;
 
         &:focus {
           border-color: rgba(110, 174, 255, 0.55);
-          background: rgba(255, 255, 255, 0.08);
+          background: rgba(var(--rc-ink-rgb), 0.08);
         }
       }
 
       .pdf-page-total {
         padding: 0 4px 0 2px;
-        color: rgba(148, 163, 184, 0.85);
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.85);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
         font-variant-numeric: tabular-nums;
@@ -516,7 +516,7 @@ const STAGE_PAD_X = 24;
         height: 24px;
         min-height: 24px;
         --rg-px: 5px;
-        color: #E2E8F0;
+        color: var(--rc-ink, #E2E8F0);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
         font-variant-numeric: tabular-nums;
@@ -527,7 +527,7 @@ const STAGE_PAD_X = 24;
         height: 30px;
         min-height: 30px;
         --rg-px: 0px;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
 
         svg {
           width: 14px;
@@ -536,7 +536,7 @@ const STAGE_PAD_X = 24;
         }
 
         &.close:hover {
-          color: #FCA5A5;
+          color: var(--rc-negative, #FCA5A5);
         }
       }
 
@@ -548,9 +548,9 @@ const STAGE_PAD_X = 24;
         max-height: 62vh;
         z-index: 12;
         border-radius: 11px;
-        background: rgba(22, 26, 36, 0.97);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+        background: rgba(var(--rc-layer-rgb, 22, 26, 36), 0.97);
+        border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
+        box-shadow: 0 18px 42px rgba(var(--rc-shadow-rgb), calc(0.6 * var(--rc-shadow-strength)));
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -560,8 +560,8 @@ const STAGE_PAD_X = 24;
         padding: 9px 12px;
         font-size: 11.5px;
         font-weight: 600;
-        color: #CBD5E1;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--rc-ink, #CBD5E1);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.08);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -569,7 +569,7 @@ const STAGE_PAD_X = 24;
 
       .pdf-outline-cnt {
         font-size: 10.5px;
-        color: rgba(148, 163, 184, 0.78);
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.78);
       }
 
       .pdf-outline-list {
@@ -582,7 +582,7 @@ const STAGE_PAD_X = 24;
         padding: 6px 12px;
         border: none;
         background: transparent;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
         font-size: 12px;
         text-align: left;
         display: flex;
@@ -592,13 +592,13 @@ const STAGE_PAD_X = 24;
         cursor: pointer;
 
         &:hover {
-          background: rgba(255, 255, 255, 0.06);
-          color: #FFF;
+          background: rgba(var(--rc-ink-rgb), 0.06);
+          color: var(--rc-ink, #FFF);
         }
 
         &.active {
           background: rgba(248, 113, 113, 0.14);
-          color: #FCA5A5;
+          color: var(--rc-negative, #FCA5A5);
         }
       }
 
@@ -620,7 +620,7 @@ const STAGE_PAD_X = 24;
         min-height: 0;
         overflow: auto;
         position: relative;
-        background: #10131A;
+        background: var(--rc-recessed, #10131A);
         contain: strict;
       }
 
@@ -635,8 +635,8 @@ const STAGE_PAD_X = 24;
         top: 0;
         left: 50%;
         border-radius: 5px;
-        background: #1D222E;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
+        background: var(--rc-pane, #1D222E);
+        box-shadow: 0 10px 30px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))), 0 0 0 1px rgba(255, 255, 255, 0.06);
         overflow: hidden;
         will-change: transform;
       }
@@ -657,8 +657,8 @@ const STAGE_PAD_X = 24;
         bottom: 7px;
         padding: 2px 7px;
         border-radius: 999px;
-        background: rgba(15, 19, 27, 0.72);
-        color: rgba(226, 232, 240, 0.9);
+        background: rgba(var(--rc-layer-rgb, 15, 19, 27), 0.72);
+        color: rgba(var(--rc-dim-rgb, 226, 232, 240), 0.9);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 10px;
         font-variant-numeric: tabular-nums;
@@ -672,11 +672,11 @@ const STAGE_PAD_X = 24;
         align-items: center;
         justify-content: center;
         gap: 10px;
-        color: rgba(148, 163, 184, 0.85);
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.85);
         font-size: 13px;
 
         &.is-error {
-          color: #FCA5A5;
+          color: var(--rc-negative, #FCA5A5);
         }
       }
 
@@ -701,7 +701,7 @@ const STAGE_PAD_X = 24;
         border-radius: 7px;
         border: 1px solid rgba(248, 113, 113, 0.4);
         background: rgba(248, 113, 113, 0.14);
-        color: #FECACA;
+        color: var(--rc-ink, #FECACA);
         font-size: 12px;
         cursor: pointer;
       }

@@ -32,7 +32,14 @@ export interface NoteAuditSettings {
   enableHabitLearning: boolean;
 }
 
+export type AiProviderKind = 'codex' | 'custom' | 'claude' | 'gemini';
+
 export interface NoteLlmConfigView {
+  enabled: boolean;
+  provider: AiProviderKind | string;
+  codexModel: string;
+  configured: boolean;
+  customConfigured: boolean;
   baseUrl: string;
   model: string;
   hasApiKey: boolean;
@@ -40,9 +47,12 @@ export interface NoteLlmConfigView {
 }
 
 export interface NoteLlmConfigInput {
-  baseUrl: string;
-  model: string;
-  apiKey: string;
+  enabled?: boolean;
+  provider?: AiProviderKind | string;
+  codexModel?: string;
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string;
   clearApiKey?: boolean;
 }
 
@@ -470,6 +480,6 @@ export function createDefaultAuditSettings(): NoteAuditSettings {
     protectCredentials: true,
     protectShortSnippets: true,
     redactBeforeSend: true,
-    enableHabitLearning: true,
+    enableHabitLearning: false,
   };
 }

@@ -189,9 +189,9 @@ const MIN_DRAWER_WIDTH = 380;
         right: 0;
         bottom: 0;
         z-index: 9400;
-        background: #1C1F27;
-        border-left: 1px solid rgba(255, 255, 255, 0.09);
-        box-shadow: -20px 0 52px rgba(0, 0, 0, 0.56);
+        background: var(--rc-pane, #1C1F27);
+        border-left: 1px solid rgba(var(--rc-ink-rgb), 0.09);
+        box-shadow: -20px 0 52px rgba(var(--rc-shadow-rgb), calc(0.56 * var(--rc-shadow-strength)));
         display: flex;
         flex-direction: column;
         contain: layout style;
@@ -244,9 +244,9 @@ const MIN_DRAWER_WIDTH = 380;
           background: linear-gradient(
             180deg,
             transparent 0%,
-            rgba(226, 238, 255, 0.42) 30%,
+            rgba(var(--rc-dim-rgb, 226, 238, 255), 0.42) 30%,
             rgba(255, 255, 255, 0.65) 50%,
-            rgba(226, 238, 255, 0.42) 70%,
+            rgba(var(--rc-dim-rgb, 226, 238, 255), 0.42) 70%,
             transparent 100%
           );
           transition: opacity 0.16s ease;
@@ -261,7 +261,7 @@ const MIN_DRAWER_WIDTH = 380;
           height: 36px;
           border-radius: 999px;
           transform: translateY(-50%);
-          background: rgba(186, 204, 232, 0.28);
+          background: rgba(var(--rc-dim-rgb, 186, 204, 232), 0.28);
           transition: background-color 0.16s ease, height 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
         }
 
@@ -286,8 +286,8 @@ const MIN_DRAWER_WIDTH = 380;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        background: #1C2028;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+        background: var(--rc-pane, #1C2028);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.075);
         user-select: none;
         -webkit-user-select: none;
       }
@@ -317,7 +317,7 @@ const MIN_DRAWER_WIDTH = 380;
       .note-doc-title {
         font-size: 13px;
         font-weight: 600;
-        color: #E8EEF8;
+        color: var(--rc-ink, #E8EEF8);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -344,7 +344,7 @@ const MIN_DRAWER_WIDTH = 380;
         }
 
         &.is-copied {
-          color: #6EE7B7;
+          color: var(--rc-positive, #6EE7B7);
         }
       }
 
@@ -353,7 +353,7 @@ const MIN_DRAWER_WIDTH = 380;
         height: 30px;
         min-height: 30px;
         --rg-px: 0px;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
 
         svg {
           width: 14px;
@@ -362,7 +362,7 @@ const MIN_DRAWER_WIDTH = 380;
         }
 
         &.close:hover {
-          color: #FCA5A5;
+          color: var(--rc-negative, #FCA5A5);
         }
       }
 
@@ -373,7 +373,7 @@ const MIN_DRAWER_WIDTH = 380;
         overflow-x: hidden;
         padding: 24px 28px 56px;
         box-sizing: border-box;
-        background: #20232B;
+        background: var(--rc-pane, #20232B);
       }
 
       .note-drawer-article {
@@ -384,7 +384,7 @@ const MIN_DRAWER_WIDTH = 380;
       .note-article-head {
         margin-bottom: 20px;
         padding-bottom: 16px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.07);
       }
 
       .note-article-title {
@@ -393,7 +393,7 @@ const MIN_DRAWER_WIDTH = 380;
         font-weight: 700;
         line-height: 1.3;
         letter-spacing: -0.02em;
-        color: #F4F7FC;
+        color: var(--rc-text-primary);
         word-break: break-word;
         user-select: text;
         -webkit-user-select: text;
@@ -405,20 +405,20 @@ const MIN_DRAWER_WIDTH = 380;
         flex-wrap: wrap;
         gap: 8px;
         font-size: 12px;
-        color: #7E8A9E;
+        color: var(--rc-muted, #7E8A9E);
       }
 
       .meta-chip {
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
-        color: #9AA8BE;
+        color: var(--rc-muted, #9AA8BE);
       }
 
       .meta-dot {
         width: 3px;
         height: 3px;
         border-radius: 50%;
-        background: rgba(148, 163, 184, 0.42);
+        background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.42);
       }
 
       .note-drawer-md {
@@ -434,10 +434,10 @@ const MIN_DRAWER_WIDTH = 380;
         justify-content: center;
         gap: 12px;
         font-size: 13px;
-        color: #8D9BB0;
+        color: var(--rc-muted, #8D9BB0);
 
         &.is-error {
-          color: #FCA5A5;
+          color: var(--rc-negative, #FCA5A5);
         }
       }
 
@@ -462,7 +462,7 @@ const MIN_DRAWER_WIDTH = 380;
         border-radius: 7px;
         border: 1px solid rgba(248, 113, 113, 0.38);
         background: rgba(248, 113, 113, 0.14);
-        color: #FECACA;
+        color: var(--rc-ink, #FECACA);
         font-size: 12px;
         cursor: pointer;
 

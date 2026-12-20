@@ -1,5 +1,6 @@
 <div class="set-shell">
   <!-- 一级导航：顶部模块级液态玻璃胶囊 Tabs -->
+  @if (theme.active.id !== 'snow') {
   <header class="set-topbar" data-tauri-drag-region cardSpotlightGroup>
     <div class="set-brand" data-tauri-drag-region>
       <span class="brand-ico" aria-hidden="true">
@@ -27,6 +28,7 @@
           class="tab set-top-tab"
           spotlightCard
           [class.active]="mod.key === activeModuleKey"
+          [attr.aria-pressed]="mod.key === activeModuleKey"
           (click)="selectModule(mod.key)"
         >
           <span class="tab-ico" aria-hidden="true">
@@ -79,18 +81,27 @@
 
     <div class="set-top-spacer" data-tauri-drag-region></div>
   </header>
+  }
 
   <!-- 下方两栏主体：左侧二级菜单 + 右侧内容画布（单子项模块如关于应用、密码库采用居中单栏） -->
   <div class="set-body">
-    @if (activeModule.items.length > 1) {
+    @if (theme.active.id === 'snow' || activeModule.items.length > 1) {
       <aside class="set-sidebar" aria-label="子配置导航">
+      @if (theme.active.id === 'snow') {
+        <div class="snow-brand" data-tauri-drag-region>偏好设置</div>
+      } @else {
       <div class="side-group-head">
         <div class="side-group-title">{{ activeModule.label }}设置</div>
         <div class="side-group-desc">{{ activeModule.summary }}</div>
       </div>
 
+      }
       <div class="side-nav-list" cardSpotlightGroup>
-        @for (item of activeModule.items; track item.key) {
+        @for (group of theme.active.id === 'snow' ? moduleGroups : [activeModule]; track group.key) {
+        @if (theme.active.id === 'snow') {
+          <div class="snow-group">{{ group.label }}</div>
+        }
+        @for (item of group.items; track item.key) {
           <button
             type="button"
             class="side-nav-item"
@@ -101,10 +112,89 @@
             [indicator]="true"
             [borderReach]="164"
             [class.active]="item.key === activeItemKey"
-            (click)="selectItem(item.key)"
+            [attr.aria-current]="item.key === activeItemKey ? 'page' : null"
+            (click)="theme.active.id === 'snow' ? navigateToItem(item.key) : selectItem(item.key)"
           >
             <span class="nav-ico" aria-hidden="true">
+              @if (theme.active.id === 'snow') {
+                <svg viewBox="0 0 22 22" fill="none" stroke="#466471" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  @switch (item.icon) {
+                    @case ('appearance') {
+                      <circle cx="11" cy="11" r="8" fill="#fff6d8"/>
+                      <path d="M11 3a8 8 0 0 1 0 16Z" fill="#6792aa"/>
+                      <path d="M6 9a5 5 0 0 1 2-2.4" stroke="#d69549"/>
+                    }
+                    @case ('security') {
+                      <path d="M11 2.5q4 2.4 7.2 2.8V11q0 5-7.2 8.5Q3.8 16 3.8 11V5.3Q7 5 11 2.5Z" fill="#f2c77e" stroke="#936532"/>
+                      <path d="m7.8 10.6 2.2 2.3 4.4-4.7" stroke="#714a26" stroke-width="1.8"/>
+                    }
+                    @case ('llm') {
+                      <path d="M9.2 3.8q1.3 6 6.9 7.3-5.6 1-6.9 7.5-1.2-6.4-6.9-7.5 5.7-1.2 6.9-7.3Z" fill="#ffd277" stroke="#925a28"/>
+                      <path d="M16.8 2.5v5.2m-2.6-2.6h5.2m-2.6 10v3.6M15 17h3.6" stroke="#237567" stroke-width="1.75"/>
+                    }
+                    @case ('cloud_sync') {
+                      <path d="M6 16.8a4 4 0 0 1-.6-8 5.9 5.9 0 0 1 11.2.8 3.65 3.65 0 0 1-.2 7.2Z" fill="#add7e9" stroke="#497288"/>
+                      <path d="M7.8 9.6Q8.5 7 11.1 7" stroke="#fff"/>
+                    }
+                    @case ('backup') {
+                      <path d="M4.5 6v10c0 3.4 13 3.4 13 0V6" fill="#95c8b8" stroke="#31685d"/>
+                      <ellipse cx="11" cy="6" rx="6.5" ry="2.7" fill="#e8faf3" stroke="#31685d"/>
+                      <path d="M4.5 11c0 3.4 13 3.4 13 0" stroke="#31685d"/>
+                    }
+                    @case ('note_editor') {
+                      <rect x="3.5" y="3.5" width="14" height="15" rx="2" fill="#fffdf3"/>
+                      <path d="M7 7.5h6M7 11h3"/>
+                      <path d="m11 18 1-3.6 6-6 2.4 2.4-6 6Z" fill="#efac67" stroke="#925630"/>
+                    }
+                    @case ('md_reader') {
+                      <path d="M2 11Q11-1 20 11 11 23 2 11Z" fill="#fffdf8"/>
+                      <circle cx="11" cy="11" r="3.2" fill="#80b5ce"/>
+                      <circle cx="12" cy="10" r="1" fill="white" stroke="none"/>
+                    }
+                    @case ('note_audit') {
+                      <path d="M3.5 5.5h15m-15 5.5h15m-15 5.5h15"/>
+                      <circle cx="8" cy="5.5" r="2" fill="#8fcab7"/><circle cx="14" cy="11" r="2" fill="#ffd48a"/><circle cx="6" cy="16.5" r="2" fill="#8fcab7"/>
+                    }
+                    @case ('news') {
+                      <path d="M15 7h4v9q0 2-2 2h-2" fill="#a8c8d6"/>
+                      <path d="M3 4h12v12q0 2 2 2H5q-2 0-2-2Z" fill="#fff9e9"/>
+                      <path d="M6.4 8h5.2" stroke="#bd6043" stroke-width="2.2"/>
+                      <path d="M6.4 11.5h5m-5 3h3"/>
+                    }
+                    @case ('tags') {
+                      <path d="M3.5 4h8l8 8-7.5 7.5-8.5-8.6Z" stroke="#9b533a" fill="#eea17e"/>
+                      <circle cx="8" cy="8" r="1.5" stroke="#9b533a" fill="#fff9ed"/>
+                    }
+                    @case ('quick_sticky') {
+                      <path d="M3 4h15.5v9L13 18.5H3Z" fill="#ffe5a3" stroke="#956c3a"/>
+                      <path d="M13 18v-5h5" stroke="#956c3a"/><path d="M7 4h7" stroke="#73aa9d" stroke-width="3.4"/>
+                    }
+                    @case ('voice') {
+                      <rect x="7.6" y="2.5" width="6.8" height="10" rx="3.4" fill="#95c6d2"/>
+                      <path d="M4.5 10a6.5 6.5 0 0 0 13 0M11 17v2m-3 0h6"/>
+                    }
+                    @case ('amap') {
+                      <path d="M11 19.5s6.7-6.5 6.7-10.3a6.7 6.7 0 1 0-13.4 0c0 3.8 6.7 10.3 6.7 10.3Z" fill="#e99978" stroke="#994d36"/>
+                      <circle cx="11" cy="9" r="2.5" fill="#fffdf4" stroke="#994d36"/>
+                    }
+                    @case ('vault_browser') {
+                      <rect x="2.5" y="4" width="17" height="14" rx="2.5" fill="#f9fcfe"/>
+                      <path d="M3 8h16"/><path d="M6 11.5h6m-6 3h3" stroke="#428374"/>
+                    }
+                    @case ('about_app') {
+                      <circle cx="11" cy="11" r="8" fill="#b6dfd3" stroke="#306459"/>
+                      <path d="M11 10v5m0-8.4v.15" stroke="#24584e" stroke-width="2.2"/>
+                    }
+                  }
+                </svg>
+              } @else {
               @switch (item.icon) {
+                @case ('appearance') {
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/>
+                    <path d="M8 2a6 6 0 0 1 0 12Z" fill="currentColor"/>
+                  </svg>
+                }
                 @case ('llm') {
                   <svg viewBox="0 0 16 16" fill="none">
                     <path d="M8 2.2 9.4 6 13.2 7.4 9.4 8.8 8 12.6 6.6 8.8 2.8 7.4 6.6 6 8 2.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
@@ -180,6 +270,12 @@
                     <path d="M6 8.2l1.4 1.4L10.3 6.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 }
+                @case ('about_app') {
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+                    <circle cx="8" cy="8" r="5.6"/>
+                    <path d="M8 7.3v3.3M8 5.1v.3"/>
+                  </svg>
+                }
                 @case ('vault_browser') {
                   <svg viewBox="0 0 16 16" fill="none">
                     <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" />
@@ -187,6 +283,7 @@
                     <path d="M8 5.9h5.1M6.2 9.1 3.6 4.6M9.8 9.1l-2.5 4.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
                   </svg>
                 }
+              }
               }
             </span>
             <span class="nav-text">
@@ -199,15 +296,20 @@
                   <i class="nav-status-dot" [class.ok]="cloudSyncConfigured" [title]="cloudSyncConfigured ? '已部署' : '未部署'"></i>
                 }
               </span>
-              <span class="nav-desc">{{ getSubItemDesc(item) }}</span>
+              <span class="nav-desc">{{ theme.active.scheme === 'light' && item.navDesc ? item.navDesc : getSubItemDesc(item) }}</span>
             </span>
           </button>
+        }
         }
       </div>
     </aside>
     }
 
-    <main class="set-content" [class.about-mode]="activeModuleKey === 'about'">
+    @if (theme.active.id === 'snow') {
+      <div class="snow-drag" data-tauri-drag-region></div>
+    }
+    <main class="set-content" [class.about-mode]="activeModuleKey === 'about'"
+          [class.appearance-mode]="activeItemKey === 'appearance'">
       <div class="set-content-inner" [class.about-inner]="activeModuleKey === 'about'">
         @if (activeModuleKey !== 'about') {
           <div class="set-crumb-head">
@@ -222,6 +324,9 @@
 
         <div class="set-panel-stage">
           @switch (activeItemKey) {
+            @case ('appearance') {
+              <appearance-setting />
+            }
             @case ('about_app') {
               <app-about-setting />
             }

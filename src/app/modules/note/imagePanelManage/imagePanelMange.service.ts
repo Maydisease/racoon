@@ -19,7 +19,7 @@ export class ImagePanelMangeService {
 
   async uploadImageFiles(files: FileList | File[]): Promise<FileItem[]> {
     const time = Date.now();
-    const existFileList = await db.getAll('file');
+    const existFileList = await db.getAllFileSummaries();
     const targetHashes: string[] = [];
 
     for (let i = 0; i < files.length; i++) {
@@ -65,7 +65,7 @@ export class ImagePanelMangeService {
       return [];
     }
 
-    const allFiles = await db.getAll('file');
+    const allFiles = await db.getAllFileSummaries();
     return targetHashes
       .map((h) => allFiles.find((item) => item.hash === h))
       .filter((item): item is FileItem => !!item);

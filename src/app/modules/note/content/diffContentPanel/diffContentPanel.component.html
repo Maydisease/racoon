@@ -1,54 +1,89 @@
-<div class="easy-component-diff-content-panel">
-
-  <div class="info">
-    <span class="title">{{ noteItem?.title | sub: 30 }}</span>
-    <span class="hash">{{ noteItem?.hash }}</span>
-    <span class="spacer"></span>
-    <easy-icon (click)="closeEvent.emit()" type="close" [size]="18"/>
-  </div>
-
-  @if (dataState === DATA_STATE.EXIST) {
-    <div class="table-list">
-      <div class="head">
-        <div class="row">
-
-          <div class="col" style="width: 320px">Title</div>
-          <div class="col" style="width: 160px">Hash</div>
-          <div class="col" style="width: 100px">Similar</div>
+<div class="easy-component-diff-content-panel" cdkDrag cdkDragBoundary="body">
+  <racoon-liquid-glass kind="card" class="dc-liquid-glass">
+    <div class="dc-shell">
+      <header class="dc-head" cdkDragHandle>
+        <div class="dc-title-group">
+          <span class="dc-title" [title]="noteItem?.title || '未命名笔记'">
+            {{ (noteItem?.title || '未命名笔记') | sub: 28 }}
+          </span>
+          @if (noteItem?.hash) {
+            <span class="dc-hash-pill">{{ noteItem?.hash }}</span>
+          }
+          @if (dataState === DATA_STATE.EXIST && diffList.length > 0) {
+            <span class="dc-count">{{ diffList.length }} 篇相似</span>
+          }
         </div>
-      </div>
-      <div class="body">
-        @for (item of diffList; track item.hash) {
-          <div class="row">
-            <div
-              class="v-bg"
-              [style.transform]="'translateX(' + (-100+item.score) + '%)'"
-              [class.score-65]="item.score >= 65 && item.score < 80"
-              [class.score-80]="item.score >= 80 && item.score < 100"
-              [class.score-100]="item.score === 100"
-            ></div>
-            <div class="col" style="width: 320px">
-              <span class="link" (click)="goToHandle(item.id)">{{ item.title | sub: 30 }}</span>
+
+        <button
+          type="button"
+          racoonGlass
+          variant="orb"
+          [interactive]="true"
+          class="dc-close-btn"
+          title="关闭相似比对"
+          aria-label="关闭相似比对"
+          (mousedown)="$event.stopPropagation()"
+          (click)="closeEvent.emit()"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="dc-body">
+        @if (dataState === DATA_STATE.INIT) {
+          <div class="dc-state">
+            <span class="dc-spinner" aria-hidden="true"></span>
+            <span class="dc-state-title">正在比对相似笔记…</span>
+          </div>
+        } @else if (dataState === DATA_STATE.EMPTY) {
+          <div class="dc-state">
+            <div class="dc-empty-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="3.5" y="4.5" width="11" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M14.5 8.5h4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
             </div>
-            <div class="col" style="width: 160px"><span>{{ item.hash }}</span></div>
-            <div class="col" style="width: 100px"><span>{{ item.score }}%</span></div>
+            <div class="dc-state-title">未找到相似笔记</div>
+            <div class="dc-state-sub">当前笔记与库中其他笔记的内容相似度均低于 55%</div>
+          </div>
+        } @else if (dataState === DATA_STATE.EXIST) {
+          <div class="dc-table">
+            <div class="dc-table-head">
+              <span class="col-title">笔记标题</span>
+              <span class="col-hash">标识</span>
+              <span class="col-score">相似度</span>
+            </div>
+            <div class="dc-table-body">
+              @for (item of diffList; track item.hash) {
+                <button
+                  type="button"
+                  class="dc-row"
+                  (click)="goToHandle(item.id)"
+                >
+                  <span
+                    class="dc-bar"
+                    [style.width.%]="item.score"
+                    [class.score-65]="item.score >= 65 && item.score < 80"
+                    [class.score-80]="item.score >= 80 && item.score < 100"
+                    [class.score-100]="item.score === 100"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="col-title" [title]="item.title">{{ item.title | sub: 32 }}</span>
+                  <span class="col-hash">{{ item.hash }}</span>
+                  <span
+                    class="col-score"
+                    [class.score-65]="item.score >= 65 && item.score < 80"
+                    [class.score-80]="item.score >= 80 && item.score < 100"
+                    [class.score-100]="item.score === 100"
+                  >{{ item.score }}%</span>
+                </button>
+              }
+            </div>
           </div>
         }
       </div>
     </div>
-  }
-
-  @if (dataState === DATA_STATE.EMPTY) {
-    <div class="empty">
-      No similar log entries found in the existing list.
-    </div>
-  }
-
-  @if (dataState === DATA_STATE.INIT) {
-    <div class="empty">
-      loading...
-    </div>
-  }
-
-
+  </racoon-liquid-glass>
 </div>

@@ -3,10 +3,12 @@ import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {RouterModule, Routes} from '@angular/router';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
+import {LiquidGlassComponent} from "../../share/components/liquidGlass/liquid-glass.component";
 import {ShareModule} from "../../share/share.module";
 import {VaultComponent} from "./vault.component";
 import {VaultGateModule} from "./vault-gate.module";
 import {VaultSidebarComponent} from "./sidebar/sidebar.component";
+import {SnowLandscapeComponent} from "./canvas/snow-landscape.component";
 import {VaultCanvasComponent} from "./canvas/canvas.component";
 import {VaultDetailComponent} from "./detail/detail.component";
 import {VaultEditorComponent} from "./editor/editor.component";
@@ -27,6 +29,8 @@ const routers: Routes = [
     CommonModule,
     FormsModule,
     ShareModule,
+    LiquidGlassComponent,
+    SnowLandscapeComponent,
     CdkContextMenuTrigger,
     VaultGateModule,
   ],

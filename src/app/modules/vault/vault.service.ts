@@ -33,6 +33,7 @@ function emptyCounts(): Record<VaultCategory, number> {
 @Injectable({providedIn: 'root'})
 export class VaultService {
 
+  readonly desktopGate = typeof window !== 'undefined' && !!(window as any).__TAURI_IPC__;
   public status: VaultStatus | null = null;
   public loadError = '';
   public loading = false;
@@ -73,6 +74,7 @@ export class VaultService {
   private lastTouch = 0;
   private tracking = false;
   private sessionVersion = 0;
+  private resumeDetailId: string | null = null;
   private loadingItems: Promise<void> | null = null;
   private layoutWrites = Promise.resolve();
   private layoutVersion = 0;
@@ -334,6 +336,12 @@ export class VaultService {
         this.closeDetail();
       }
       this.recompute();
+      const resumeId = this.resumeDetailId;
+      this.resumeDetailId = null;
+      if (resumeId && !this.selectedId && !this.editing && this.router.url.split('?')[0] === '/vault'
+        && this.items.some(item => item.id === resumeId)) {
+        void this.select(resumeId);
+      }
     });
     this.loadingItems = load;
     try {
@@ -392,15 +400,16 @@ export class VaultService {
   }
 
   async select(id: string) {
+    const session = this.sessionVersion;
     this.editing = null;
     this.selectedId = id;
     try {
       const detail = await VaultApi.getItem(id);
-      if (this.selectedId === id) {
+      if (session === this.sessionVersion && this.selectedId === id) {
         this.detail = detail;
       }
     } catch (err) {
-      this.fail(err);
+      if (session === this.sessionVersion) this.fail(err);
     }
   }
 
@@ -445,10 +454,12 @@ export class VaultService {
   }
 
   async startEdit(id: string) {
+    const session = this.sessionVersion;
     try {
-      this.editing = await VaultApi.getItemForEdit(id);
+      const editing = await VaultApi.getItemForEdit(id);
+      if (session === this.sessionVersion) this.editing = editing;
     } catch (err) {
-      this.fail(err);
+      if (session === this.sessionVersion) this.fail(err);
     }
   }
 
@@ -628,13 +639,19 @@ export class VaultService {
     this.layout.clear();
     this.placeHint = null;
     this.createAt = null;
-    this.canvasView = null;
     this.visibleItems = [];
     this.tags = [];
     this.counts = emptyCounts();
-    this.filter = {kind: 'all'};
-    this.search = '';
-    this.view = 'items';
+    // 只保留当前密码库页面的位置。条目内容与编辑明文照常销毁，解锁后凭 ID 重新读取。
+    if (this.desktopGate && this.router.url.split('?')[0] === '/vault') {
+      this.resumeDetailId ??= this.selectedId;
+    } else {
+      this.resumeDetailId = null;
+      this.canvasView = null;
+      this.filter = {kind: 'all'};
+      this.search = '';
+      this.view = 'items';
+    }
     this.selectedId = null;
     this.detail = null;
     this.editing = null;

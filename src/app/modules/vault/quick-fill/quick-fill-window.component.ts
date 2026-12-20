@@ -122,14 +122,14 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
     const fromTop = this.context?.from_top ?? true;
     const animMs = Math.max(140, Math.min(520, g.anim_duration_ms ?? 320));
     return {
-      '--qf-tint-top': `rgba(24, 26, 32, ${tintTop.toFixed(3)})`,
-      '--qf-tint-bot': `rgba(16, 18, 24, ${tint.toFixed(3)})`,
+      '--qf-tint-top': `rgba(var(--rc-qf-tint-top), ${tintTop.toFixed(3)})`,
+      '--qf-tint-bot': `rgba(var(--rc-qf-tint-bottom), ${tint.toFixed(3)})`,
       '--qf-border': `rgba(255, 255, 255, ${border.toFixed(3)})`,
       '--qf-top-rim': `rgba(255, 255, 255, ${topRim.toFixed(3)})`,
       '--qf-sheen': `rgba(255, 255, 255, ${sheen.toFixed(3)})`,
       '--qf-grain': grain.toFixed(3),
       '--qf-radius': `${radius}px`,
-      '--qf-row-active': `rgba(255, 255, 255, ${rowHi.toFixed(3)})`,
+      '--qf-row-active': `rgba(var(--rc-ink-rgb), ${rowHi.toFixed(3)})`,
       '--qf-origin-x': `${(anchorU * 100).toFixed(1)}%`,
       '--qf-origin-y': fromTop ? '0%' : '100%',
       '--qf-anim-ms': `${animMs}ms`,

@@ -16,6 +16,8 @@ import {TimesBroadsheetTemplateComponent} from "./news/templates/times-broadshee
 import {TimesWaterfallTemplateComponent} from "./news/templates/times-waterfall/times-waterfall.component";
 import {PaperBurnTransitionComponent} from "./news/transition/paper-burn-transition.component";
 import {NewsScrollbarComponent} from "./news/news-scrollbar.component";
+import {NewsCodexPanelComponent} from "./news/codex-panel/news-codex-panel.component";
+import {LiquidGlassComponent} from "../../share/components/liquidGlass/liquid-glass.component";
 import {ClipboardModule} from "@angular/cdk/clipboard";
 import {OverlayModule} from "@angular/cdk/overlay";
 import {ImagePanelMangeComponent} from "./imagePanelManage/imagePanelMange.component";
@@ -77,6 +79,8 @@ const routers: Routes = [
     NotePreviewSharedModule,
     PaperBurnTransitionComponent,
     NewsScrollbarComponent,
+    NewsCodexPanelComponent,
+    LiquidGlassComponent,
   ],
   exports: [
     NotePreviewSharedModule,

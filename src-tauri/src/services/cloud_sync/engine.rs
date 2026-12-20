@@ -454,12 +454,29 @@ fn vault_db_path() -> Option<PathBuf> {
         .filter(|p| p.exists())
 }
 
+const MIN_LEGACY_SYNC_PASSPHRASE_CHARS: usize = 6;
+const MIN_NEW_SYNC_PASSPHRASE_CHARS: usize = 12;
+
+fn validate_new_sync_passphrase(pass: &str) -> Result<(), String> {
+    if pass.chars().count() < MIN_NEW_SYNC_PASSPHRASE_CHARS {
+        return Err(format!(
+            "新建云同步主密码至少需要 {MIN_NEW_SYNC_PASSPHRASE_CHARS} 个字符（已有云端节点仍可使用原密码解锁）"
+        ));
+    }
+    if u8::from(zxcvbn::zxcvbn(pass, &[]).score()) < 2 {
+        return Err("云同步主密码过于简单或常见，请使用更长的短语或大小写/数字/符号组合".to_string());
+    }
+    Ok(())
+}
+
 /// Initializes a new cloud E2EE keyslot (first device) or unlocks an existing one (second device)
 /// using the user's Sync Passphrase.
 pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicStatus, String> {
     let pass = passphrase.trim();
-    if pass.chars().count() < 6 {
-        return Err("云同步主密码至少需要 6 个字符".to_string());
+    if pass.chars().count() < MIN_LEGACY_SYNC_PASSPHRASE_CHARS {
+        return Err(format!(
+            "云同步主密码至少需要 {MIN_NEW_SYNC_PASSPHRASE_CHARS} 个字符（已有节点按原密码解锁）"
+        ));
     }
 
     let mut cfg = load_stored_config();
@@ -484,6 +501,9 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
         .unwrap_or(false);
 
     if !initialized {
+        // First device: enforce stronger passphrase policy on newly created cloud E2EE keyslots
+        // while keeping existing nodes unlockable without breaking legacy users.
+        validate_new_sync_passphrase(pass)?;
         // First device: generate fresh 32-byte salt + 32-byte Sync Master Key, wrap SMK, upload keyslot.
         let salt = random_bytes_32();
         let smk = random_bytes_32();

@@ -450,7 +450,8 @@ function stickyFlatFill(key?: string): string {
   return (STICKY_PALETTES[(key as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber).flatFill;
 }
 
-function nodeLodFill(n: WhiteboardNode): string {
+function nodeLodFill(n: WhiteboardNode, surface?: string): string {
+  if (surface && n.type !== 'sticky' && n.type !== 'frame' && n.type !== 'shape' && n.type !== 'text') return surface;
   switch (n.type) {
     case 'sticky': return stickyFlatFill(n.data?.color);
     case 'frame': return n.data?.tint || 'rgba(148,163,184,0.08)';
@@ -518,6 +519,8 @@ export function drawWorldLodLayer(
   dpr: number,
   culledNodes?: WhiteboardNode[],
   culledEdges?: WhiteboardEdge[],
+  surface?: string,
+  ink?: string,
 ): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -538,36 +541,107 @@ export function drawWorldLodLayer(
   ctx.translate(vp.x, vp.y);
   ctx.scale(zoom, zoom);
 
-  // Fast edges pass (only when zoomed out enough or non-DOM)
+  // Edges pass: rich per-edge rendering (color, curve/orthogonal, dash, arrowheads) for normal/medium boards;
+  // batched single-path fast pass only for massive >320-edge graphs.
   if (drawEdges.length && zoom >= 0.16) {
-    ctx.lineWidth = Math.max(1.2, 1.8);
-    ctx.strokeStyle = 'rgba(127, 166, 216, 0.55)';
-    ctx.beginPath();
-    for (let i = 0; i < drawEdges.length; i++) {
-      const e = drawEdges[i];
-      if (domNodeIds.has(e.fromNodeId) && domNodeIds.has(e.toNodeId)) continue;
-      const a = nodeById.get(e.fromNodeId);
-      const b = nodeById.get(e.toNodeId);
-      if (!a || !b) continue;
-      const p1 = anchorPoint(a, e.fromAnchor);
-      const p2 = anchorPoint(b, e.toAnchor);
-      if (
-        Math.max(p1.x, p2.x) < vpMinX ||
-        Math.min(p1.x, p2.x) > vpMaxX ||
-        Math.max(p1.y, p2.y) < vpMinY ||
-        Math.min(p1.y, p2.y) > vpMaxY
-      ) {
-        continue;
+    if (drawEdges.length <= 320) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < drawEdges.length; i++) {
+        const e = drawEdges[i];
+        if (domNodeIds.has(e.fromNodeId) && domNodeIds.has(e.toNodeId)) continue;
+        const a = nodeById.get(e.fromNodeId);
+        const b = nodeById.get(e.toNodeId);
+        if (!a || !b) continue;
+        const p1 = anchorPoint(a, e.fromAnchor);
+        const p2 = anchorPoint(b, e.toAnchor);
+        if (
+          Math.max(p1.x, p2.x) < vpMinX ||
+          Math.min(p1.x, p2.x) > vpMaxX ||
+          Math.max(p1.y, p2.y) < vpMinY ||
+          Math.min(p1.y, p2.y) > vpMaxY
+        ) {
+          continue;
+        }
+        const strokeColor = e.color || 'rgba(127, 166, 216, 0.72)';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = Math.max(1.2, e.strokeWidth || 2);
+        ctx.setLineDash(e.dashed ? [7, 5] : []);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        if (e.style === 'straight') {
+          ctx.lineTo(p2.x, p2.y);
+        } else if (e.style === 'orthogonal') {
+          const pts = buildOrthogonalPoints(p1.x, p1.y, e.fromAnchor, p2.x, p2.y, e.toAnchor);
+          traceOrthogonalPoints(ctx, pts, 8);
+        } else {
+          const n1 = anchorNormal(e.fromAnchor);
+          const n2 = anchorNormal(e.toAnchor);
+          const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const c = Math.max(44, Math.min(180, dist * 0.42));
+          ctx.bezierCurveTo(
+            p1.x + n1.nx * c,
+            p1.y + n1.ny * c,
+            p2.x + n2.nx * c,
+            p2.y + n2.ny * c,
+            p2.x,
+            p2.y,
+          );
+        }
+        ctx.stroke();
+
+        if (e.arrowEnd) {
+          ctx.setLineDash([]);
+          let angle: number;
+          if (e.style === 'straight') {
+            angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          } else {
+            const n2 = anchorNormal(e.toAnchor);
+            angle = Math.atan2(-n2.ny, -n2.nx);
+          }
+          const len = 10;
+          const spread = 0.46;
+          ctx.fillStyle = strokeColor;
+          ctx.beginPath();
+          ctx.moveTo(p2.x, p2.y);
+          ctx.lineTo(p2.x - len * Math.cos(angle - spread), p2.y - len * Math.sin(angle - spread));
+          ctx.lineTo(p2.x - len * Math.cos(angle + spread), p2.y - len * Math.sin(angle + spread));
+          ctx.closePath();
+          ctx.fill();
+        }
       }
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
+      ctx.setLineDash([]);
+    } else {
+      ctx.lineWidth = Math.max(1.2, 1.8);
+      ctx.strokeStyle = 'rgba(127, 166, 216, 0.55)';
+      ctx.beginPath();
+      for (let i = 0; i < drawEdges.length; i++) {
+        const e = drawEdges[i];
+        if (domNodeIds.has(e.fromNodeId) && domNodeIds.has(e.toNodeId)) continue;
+        const a = nodeById.get(e.fromNodeId);
+        const b = nodeById.get(e.toNodeId);
+        if (!a || !b) continue;
+        const p1 = anchorPoint(a, e.fromAnchor);
+        const p2 = anchorPoint(b, e.toAnchor);
+        if (
+          Math.max(p1.x, p2.x) < vpMinX ||
+          Math.min(p1.x, p2.x) > vpMaxX ||
+          Math.max(p1.y, p2.y) < vpMinY ||
+          Math.min(p1.y, p2.y) > vpMaxY
+        ) {
+          continue;
+        }
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
 
-  const showDetails = zoom >= 0.28;
-  const showText = zoom >= 0.44;
-  const useRounded = zoom >= 0.65 && drawNodes.length <= 140 && typeof ctx.roundRect === 'function';
+  const showDetails = zoom >= 0.22;
+  const showText = zoom >= 0.34;
+  const richVectorBudget = drawNodes.length <= 320;
+  const useRounded = zoom >= 0.22 && richVectorBudget && typeof ctx.roundRect === 'function';
   if (showText) {
     ctx.font = '600 13px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
     ctx.textBaseline = 'top';
@@ -589,16 +663,127 @@ export function drawWorldLodLayer(
 
       if (n.type === 'text') {
         if (showText && n.data?.text) {
-          ctx.fillStyle = n.data.color || '#EDF2FA';
-          ctx.fillText(String(n.data.text).slice(0, 24), n.x + 6, n.y + 8, n.width - 12);
+          ctx.save();
+          const fs = Math.max(11, Number(n.data.fontSize) || 14);
+          ctx.font = `${n.data.bold ? '700' : '500'} ${fs}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
+          ctx.fillStyle = n.data.color || ink || '#EDF2FA';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          ctx.fillText(String(n.data.text).split('\n')[0].slice(0, 48), n.x + 6, n.y + 8, Math.max(10, n.width - 12));
+          ctx.restore();
         } else {
-          ctx.fillStyle = 'rgba(237, 242, 250, 0.35)';
+          ctx.fillStyle = ink || 'rgba(237, 242, 250, 0.35)';
           ctx.fillRect(n.x + 6, n.y + n.height * 0.35, n.width * 0.65, Math.max(4, n.height * 0.25));
         }
         continue;
       }
 
-      ctx.fillStyle = nodeLodFill(n);
+      if (n.type === 'shape' && richVectorBudget) {
+        const sw = Math.max(1, Number(n.data?.strokeWidth) || 2);
+        const pad = sw;
+        const ix = n.x + pad;
+        const iy = n.y + pad;
+        const iw = Math.max(4, n.width - pad * 2);
+        const ih = Math.max(4, n.height - pad * 2);
+        const kind = n.data?.shape || 'rounded';
+
+        ctx.save();
+        ctx.fillStyle = nodeLodFill(n, surface);
+        ctx.strokeStyle = nodeLodStroke(n);
+        ctx.lineWidth = sw;
+        if (n.data?.dashed) {
+          ctx.setLineDash([7, 5]);
+        }
+        ctx.beginPath();
+        if (kind === 'ellipse') {
+          ctx.ellipse(ix + iw * 0.5, iy + ih * 0.5, iw * 0.5, ih * 0.5, 0, 0, Math.PI * 2);
+        } else if (kind === 'diamond') {
+          ctx.moveTo(ix + iw * 0.5, iy);
+          ctx.lineTo(ix + iw, iy + ih * 0.5);
+          ctx.lineTo(ix + iw * 0.5, iy + ih);
+          ctx.lineTo(ix, iy + ih * 0.5);
+          ctx.closePath();
+        } else if (typeof ctx.roundRect === 'function') {
+          const r = kind === 'rect' ? 3 : kind === 'pill' ? Math.min(iw, ih) * 0.5 : 16;
+          ctx.roundRect(ix, iy, iw, ih, Math.min(r, iw * 0.5, ih * 0.5));
+        } else {
+          ctx.rect(ix, iy, iw, ih);
+        }
+        ctx.fill();
+        if (showDetails) {
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        const rawText = String(n.data?.text || '').trim();
+        if (showText && rawText) {
+          const fs = Math.max(11, Number(n.data?.fontSize) || 15);
+          const lh = fs * 1.42;
+          const padX = kind === 'diamond' ? n.width * 0.2 : n.width <= 120 ? 7 : 14;
+          const padY = kind === 'diamond' ? n.height * 0.22 : n.height <= 64 ? 4 : 10;
+          const maxW = Math.max(16, n.width - padX * 2);
+          const maxH = Math.max(lh, n.height - padY * 2);
+          ctx.font = `500 ${fs}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
+          ctx.fillStyle = n.data?.textColor || '#EDF2FA';
+          const align = (n.data?.textAlign as CanvasTextAlign) || 'center';
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+
+          // Wrap paragraphs cleanly to match DOM shape-label layout
+          const wrapped: string[] = [];
+          const maxLines = Math.max(1, Math.floor(maxH / lh));
+          const paragraphs = rawText.split('\n');
+          outer: for (let p = 0; p < paragraphs.length; p++) {
+            const para = paragraphs[p];
+            if (!para) {
+              wrapped.push('');
+              if (wrapped.length >= maxLines) break;
+              continue;
+            }
+            let line = '';
+            for (const ch of para) {
+              const cand = line + ch;
+              if (line && ctx.measureText(cand).width > maxW) {
+                wrapped.push(line);
+                if (wrapped.length >= maxLines) break outer;
+                line = ch;
+              } else {
+                line = cand;
+              }
+            }
+            if (line) {
+              wrapped.push(line);
+              if (wrapped.length >= maxLines) break;
+            }
+          }
+
+          const totalH = wrapped.length * lh;
+          const vAlign = n.data?.verticalAlign || 'middle';
+          let startY =
+            vAlign === 'top'
+              ? n.y + padY + lh * 0.5
+              : vAlign === 'bottom'
+                ? n.y + n.height - padY - totalH + lh * 0.5
+                : n.y + n.height * 0.5 - totalH * 0.5 + lh * 0.5;
+          const anchorX =
+            align === 'left'
+              ? n.x + padX
+              : align === 'right'
+                ? n.x + n.width - padX
+                : n.x + n.width * 0.5;
+
+          ctx.beginPath();
+          ctx.rect(n.x + padX, n.y + padY, maxW, maxH);
+          ctx.clip();
+          for (let li = 0; li < wrapped.length; li++) {
+            ctx.fillText(wrapped[li], anchorX, startY + li * lh);
+          }
+        }
+        ctx.restore();
+        continue;
+      }
+
+      ctx.fillStyle = nodeLodFill(n, surface);
       if (useRounded) {
         ctx.beginPath();
         ctx.roundRect(n.x, n.y, n.width, n.height, isFrame ? 16 : 11);
@@ -641,7 +826,10 @@ export function drawWorldLodLayer(
           ctx.fillStyle =
             n.type === 'sticky'
               ? (STICKY_PALETTES[(n.data?.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber).text
-              : '#DCE4F0';
+              : ink || '#DCE4F0';
+          ctx.font = '600 13px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
           const firstLine = String(label).split('\n')[0].slice(0, 22);
           ctx.fillText(firstLine, n.x + 12, n.y + 14, n.width - 24);
         }

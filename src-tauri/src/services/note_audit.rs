@@ -136,9 +136,17 @@ lazy_static! {
     static ref RE_PRIVATE_KEY: Regex =
         Regex::new(r"(?i)-----\s*BEGIN\s+[A-Z0-9 ]*PRIVATE KEY\s*-----").unwrap();
     static ref RE_KNOWN_TOKEN: Regex =
-        Regex::new(r"\b(sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z_\-]{30,})\b").unwrap();
+        Regex::new(r"\b(sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9\-]{10,}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})\b").unwrap();
     static ref RE_CONN_URI: Regex =
         Regex::new(r"(?i)\b(mysql|postgres|postgresql|redis|mongodb|amqp|ftp|sftp)://[^\s:@/]+:[^\s@/]+@[^\s]+").unwrap();
+    static ref RE_OTPAUTH_URI: Regex =
+        Regex::new(r"(?i)\botpauth://(?:totp|hotp)/[^\s]+").unwrap();
+    static ref RE_SECRET_KV: Regex =
+        Regex::new(r#"(?im)(?P<prefix>(?:密码|口令|通行密钥|主密码|恢复密钥|支付密码|登录密码|密匙|密钥|password|passwd|pwd|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|app[_-]?secret|private[_-]?key|auth[_-]?token|refresh[_-]?token)\s*[:：=]\s*)(?P<val>[^\s,;|'"`<>]{4,128})"#).unwrap();
+    static ref RE_CRED_DELIMITER_LINE: Regex =
+        Regex::new(r"(?im)\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\s*-{4,}\s*[^\s]{4,}").unwrap();
+    static ref RE_PLACEHOLDER_SECRET_VAL: Regex =
+        Regex::new(r"(?i)^(string|number|boolean|bool|int|integer|float|object|array|any|void|null|none|nil|undefined|true|false|todo|tbd|empty|example|sample|placeholder|changeme|your[_-]?.*|demo[0-9a-z_\-]*|test[0-9a-z_\-]*|x{3,}|\*{3,}|\[REDACTED[^\]]*\])$").unwrap();
     static ref RE_CODE_FENCE: Regex =
         Regex::new(r"```[\s\S]*?```").unwrap();
     static ref RE_CLI_CMD: Regex =
@@ -197,22 +205,67 @@ pub fn inspect_note_locally(title: &str, content: &str) -> LocalInspection {
     let redacted_content = redact_text(scan_slice);
     let redacted_title = redact_text(clamp_utf8_prefix(title, 2048));
 
-    // 不再用本地正则强锁敏感凭据，统一交给 LLM 语义判断，彻底避免技术文档/网址收藏误报
+    let has_private_key = RE_PRIVATE_KEY.is_match(scan_slice);
+    let mut secret_hits = 0usize;
+    if has_private_key {
+        secret_hits += RE_PRIVATE_KEY.find_iter(scan_slice).count();
+    }
+    secret_hits += RE_KNOWN_TOKEN.find_iter(scan_slice).count();
+    secret_hits += RE_CONN_URI.find_iter(scan_slice).count();
+    secret_hits += RE_OTPAUTH_URI.find_iter(scan_slice).count();
+    secret_hits += RE_CRED_DELIMITER_LINE.find_iter(scan_slice).count();
+    for caps in RE_SECRET_KV.captures_iter(scan_slice) {
+        if let Some(val) = caps.name("val") {
+            if !is_placeholder_secret_value(val.as_str()) {
+                secret_hits += 1;
+            }
+        }
+    }
+    let has_secret = secret_hits > 0;
+    let char_len = trimmed_content.chars().count();
+    // 私钥文件无论长短都必须 100% 本地拦截；其余含真实凭据的短笔记（<= 1200 字且非长技术代码块）0 Token 本地保护
+    let is_pure_credential = has_private_key
+        || (has_secret && !has_code_snippet && char_len <= 1200);
+
     LocalInspection {
-        has_secret: false,
-        is_pure_credential: false,
-        is_empty_junk,
+        has_secret,
+        is_pure_credential,
+        is_empty_junk: is_empty_junk && !has_secret,
         has_code_snippet,
-        secret_hits: 0,
+        secret_hits,
         redacted_content,
         redacted_title,
     }
+}
+
+fn is_placeholder_secret_value(raw: &str) -> bool {
+    let cleaned = raw
+        .trim()
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | ',' | ';' | ')' | ']' | '}'));
+    if cleaned.len() < 4 {
+        return true;
+    }
+    if cleaned.starts_with("${") || cleaned.starts_with("{{") || cleaned.starts_with("process.env") {
+        return true;
+    }
+    RE_PLACEHOLDER_SECRET_VAL.is_match(cleaned)
 }
 
 pub fn redact_text(input: &str) -> String {
     let s = RE_PRIVATE_KEY.replace_all(input, "[REDACTED_PRIVATE_KEY_HEADER]");
     let s = RE_KNOWN_TOKEN.replace_all(&s, "[REDACTED_TOKEN]");
     let s = RE_CONN_URI.replace_all(&s, "$1://[REDACTED_CREDENTIALS]");
+    let s = RE_OTPAUTH_URI.replace_all(&s, "otpauth://[REDACTED_SECRET]");
+    let s = RE_CRED_DELIMITER_LINE.replace_all(&s, "[REDACTED_CREDENTIAL_LINE]");
+    let s = RE_SECRET_KV.replace_all(&s, |caps: &regex::Captures| {
+        let prefix = caps.name("prefix").map(|m| m.as_str()).unwrap_or("");
+        let val = caps.name("val").map(|m| m.as_str()).unwrap_or("");
+        if is_placeholder_secret_value(val) {
+            caps.get(0).map(|m| m.as_str()).unwrap_or("").to_string()
+        } else {
+            format!("{prefix}[REDACTED_SECRET]")
+        }
+    });
     s.into_owned()
 }
 
@@ -250,6 +303,70 @@ fn chat_completions_url(base_url: &str) -> String {
     } else {
         format!("{trimmed}/v1/chat/completions")
     }
+}
+
+async fn invoke_audit_llm(
+    llm_cfg: &NoteLlmConfigStored,
+    system_prompt: &str,
+    user_prompt: &str,
+    temperature: f64,
+    max_tokens: u32,
+) -> Result<String, String> {
+    if !llm_cfg.enabled {
+        return Err("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关".to_string());
+    }
+    if note_audit::normalize_provider(&llm_cfg.provider) == "codex" {
+        let model_opt = {
+            let m = llm_cfg.codex_model.trim();
+            if m.is_empty() { None } else { Some(m) }
+        };
+        let dev = format!(
+            "{system_prompt}\n\n安全约束：严禁执行任何本机命令、文件读取或 MCP 工具，仅直接输出所要求的 JSON 对象。"
+        );
+        let raw = crate::services::codex_harness::complete_ephemeral_text(
+            &dev,
+            user_prompt,
+            model_opt,
+            Duration::from_secs(45),
+            Duration::from_secs(90),
+            None,
+        )
+        .await?;
+        return Ok(raw.to_string());
+    }
+    if !note_audit::is_custom_llm_configured(llm_cfg) {
+        return Err("自定义模型尚未配置完整，请先前往「设置 → AI 助手」补全".to_string());
+    }
+    let url = chat_completions_url(&llm_cfg.base_url);
+    let client = build_http_client(&llm_cfg.base_url, 60)?;
+    let mut req = client.post(&url).json(&json!({
+        "model": llm_cfg.model.trim(),
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
+    }));
+    if !llm_cfg.api_key.trim().is_empty() {
+        req = req.bearer_auth(llm_cfg.api_key.trim());
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("请求大模型失败: {e}"))?;
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let brief: String = body.chars().take(180).collect();
+        return Err(format!("大模型 HTTP {}: {}", status.as_u16(), brief));
+    }
+    let root: serde_json::Value =
+        serde_json::from_str(&body).map_err(|e| format!("解析响应 JSON 失败: {e}"))?;
+    root["choices"][0]["message"]["content"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "大模型未返回有效文本".to_string())
 }
 
 pub async fn test_llm_connection(cfg: &NoteLlmConfigStored) -> Result<String, String> {
@@ -909,6 +1026,28 @@ pub async fn evaluate_single_note(
     let local = inspect_note_locally(&item.title, &item.content);
     let now = now_ms();
 
+    // 0. 本地 0 Token 拦截：高置信敏感凭据/私钥（兑现隐私承诺，绝不上传云端模型）
+    if (settings.redact_before_send || settings.protect_credentials) && local.is_pure_credential {
+        return Ok(NoteAuditResultRecord {
+            note_hash: item.note_hash.clone(),
+            note_id: item.note_id,
+            content_hash: item.content_hash.clone(),
+            category: "credential".to_string(),
+            irreplaceability: 98,
+            reusability: 90,
+            signal: 92,
+            longevity: 88,
+            is_sensitive: true,
+            local_secret_detected: true,
+            has_code_snippet: local.has_code_snippet,
+            verdict: "检测到高置信敏感凭据/密钥，已按本地隐私策略 0 Token 直接保护（绝未上传云端模型）".to_string(),
+            action_hint: "protect".to_string(),
+            protected_by_user: false,
+            analyzed_by: "local_secret".to_string(),
+            updated_at: now,
+        });
+    }
+
     // 1. 本地 0 Token 拦截：纯空白/占位空废
     if local.is_empty_junk {
         return Ok(NoteAuditResultRecord {
@@ -996,37 +1135,8 @@ pub async fn evaluate_single_note(
         send_body
     );
 
-    let url = chat_completions_url(&llm_cfg.base_url);
-    let client = build_http_client(&llm_cfg.base_url, 60)?;
-    let mut req = client.post(&url).json(&json!({
-        "model": llm_cfg.model.trim(),
-        "temperature": 0.15,
-        "max_tokens": 320,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-    }));
-    if !llm_cfg.api_key.trim().is_empty() {
-        req = req.bearer_auth(llm_cfg.api_key.trim());
-    }
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("请求大模型失败: {e}"))?;
-    let status = resp.status();
-    let body = resp.text().await.unwrap_or_default();
-    if !status.is_success() {
-        let brief: String = body.chars().take(180).collect();
-        return Err(format!("大模型 HTTP {}: {}", status.as_u16(), brief));
-    }
-    let root: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("解析响应 JSON 失败: {e}"))?;
-    let text = root["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| "大模型未返回有效文本".to_string())?;
-    let json_slice = extract_json_object(text)
+    let text = invoke_audit_llm(llm_cfg, &system_prompt, &user_prompt, 0.15, 320).await?;
+    let json_slice = extract_json_object(&text)
         .ok_or_else(|| format!("大模型未按 JSON 格式返回: {}", text.chars().take(100).collect::<String>()))?;
     let parsed: LlmEvalResponse =
         serde_json::from_str(json_slice).map_err(|e| format!("解析评分字段失败: {e}"))?;
@@ -1427,37 +1537,8 @@ pub async fn synthesize_habit_with_llm(
         sample_lines.join("\n")
     );
 
-    let url = chat_completions_url(&llm_cfg.base_url);
-    let client = build_http_client(&llm_cfg.base_url, 60)?;
-    let mut req = client.post(&url).json(&json!({
-        "model": llm_cfg.model.trim(),
-        "temperature": 0.2,
-        "max_tokens": 450,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-    }));
-    if !llm_cfg.api_key.trim().is_empty() {
-        req = req.bearer_auth(llm_cfg.api_key.trim());
-    }
-
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("习惯归纳请求失败: {e}"))?;
-    let status = resp.status();
-    let body = resp.text().await.unwrap_or_default();
-    if !status.is_success() {
-        let brief: String = body.chars().take(160).collect();
-        return Err(format!("大模型 HTTP {}: {}", status.as_u16(), brief));
-    }
-    let root: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("解析归纳响应失败: {e}"))?;
-    let text = root["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| "大模型未返回习惯归纳文本".to_string())?;
-    let slice = extract_json_object(text).ok_or_else(|| "归纳输出非合法 JSON".to_string())?;
+    let text = invoke_audit_llm(llm_cfg, system_prompt, &user_prompt, 0.2, 450).await?;
+    let slice = extract_json_object(&text).ok_or_else(|| "归纳输出非合法 JSON".to_string())?;
     let parsed: LlmHabitSynthesisResp =
         serde_json::from_str(slice).map_err(|e| format!("解析归纳字段失败: {e}"))?;
 
@@ -1539,9 +1620,11 @@ pub fn spawn_background_feedback_pipeline(
         let llm_ready = note_audit::is_llm_configured(&llm_cfg);
         let safe_title: String = redact_text(&raw_title).chars().take(28).collect();
 
-        // 1. 后台静默补评未体检的笔记（替代写死的 45 分占位）
+        // 1. 仅在用户显式开启「学习清理与保护习惯」时，才允许后台静默调用远程模型补评
         if needs_llm_eval {
-            if !llm_ready {
+            if !settings.enable_habit_learning {
+                let _ = note_audit::update_feedback_status(feedback_id, "local");
+            } else if !llm_ready {
                 let _ = note_audit::update_feedback_status(feedback_id, "local");
                 let _ = note_audit::insert_habit_log(
                     "sample_eval",
@@ -1757,7 +1840,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn does_not_regex_lock_notes_and_only_redacts_unmistakable_keys() {
+    fn redacts_and_blocks_real_credentials_without_false_locking_tech_docs() {
         let doc = inspect_note_locally(
             "链接收藏",
             "https://example.com/?token=demo123\nauth: false\n127.0.0.1 admin\npassword: string",
@@ -1766,10 +1849,21 @@ mod tests {
         assert!(!doc.is_pure_credential);
         assert_eq!(doc.redacted_content, "https://example.com/?token=demo123\nauth: false\n127.0.0.1 admin\npassword: string");
 
-        let with_key = redact_text("key: sk-1234567890abcdef123456\nmysql://root:pass123@10.0.0.2:3306/db");
+        let with_key = redact_text("key: sk-1234567890abcdef123456\nmysql://root:pass123@10.0.0.2:3306/db\n密码：MyS3cret!99");
         assert!(with_key.contains("[REDACTED_TOKEN]"));
         assert!(with_key.contains("mysql://[REDACTED_CREDENTIALS]"));
+        assert!(with_key.contains("密码：[REDACTED_SECRET]"));
         assert!(!with_key.contains("pass123"));
+        assert!(!with_key.contains("MyS3cret!99"));
+
+        let cred_note = inspect_note_locally("服务器账号", "账号：root\n密码：Prod#Pass9912");
+        assert!(cred_note.has_secret);
+        assert!(cred_note.is_pure_credential);
+        assert!(!cred_note.redacted_content.contains("Prod#Pass9912"));
+
+        let pem_note = inspect_note_locally("SSH 私钥", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc123\n-----END OPENSSH PRIVATE KEY-----");
+        assert!(pem_note.has_secret);
+        assert!(pem_note.is_pure_credential);
     }
 
     #[test]

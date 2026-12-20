@@ -1,3 +1,4 @@
+import {ThemeService} from '../../../../share/theme/theme.service';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -413,6 +414,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private searchActiveIdx = 0;
 
   constructor(
+    protected readonly theme: ThemeService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
     private editorService: EditorService,

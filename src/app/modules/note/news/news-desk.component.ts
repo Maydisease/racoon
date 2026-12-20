@@ -1,8 +1,10 @@
+import {ThemeService} from '../../../share/theme/theme.service';
 import {
   ChangeDetectorRef,
   Component,
   ElementRef,
   HostListener,
+  NgZone,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -28,6 +30,8 @@ import {
 import { WaterfallOpenArticleEvent } from './templates/times-waterfall/times-waterfall.component';
 import { PaperBurnTransitionComponent } from './transition/paper-burn-transition.component';
 import { NewsScrollbarComponent } from './news-scrollbar.component';
+import { NewsCodexPanelComponent } from './codex-panel/news-codex-panel.component';
+import { AiGateService } from '../../../share/services/ai-gate.service';
 
 export type NewsTransitionPhase = 'idle' | 'to-detail' | 'to-list';
 
@@ -44,6 +48,28 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   @ViewChild('paperFrameRef', { static: true }) paperFrameRef!: ElementRef<HTMLElement>;
   @ViewChild('listLayerRef', { static: true }) listLayerRef!: ElementRef<HTMLElement>;
   @ViewChild('listScrollbarRef') listScrollbarRef?: NewsScrollbarComponent;
+  @ViewChild('readerSlot', { static: true }) readerSlot!: ElementRef<HTMLElement>;
+  @ViewChild('readerGrip', { static: true }) readerGrip!: ElementRef<HTMLElement>;
+  @ViewChild('readerPage', { read: ElementRef }) readerPage?: ElementRef<HTMLElement>;
+  @ViewChild('readerTab') readerTab?: ElementRef<HTMLButtonElement>;
+  @ViewChild(NewsCodexPanelComponent) reader?: NewsCodexPanelComponent;
+  @ViewChild('detailHead') set detailHead(ref: ElementRef<HTMLElement> | undefined) {
+    this.headObserver?.disconnect();
+    if (!ref) return;
+    this.headObserver = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize[0].blockSize;
+      const slotStyle = this.readerSlot.nativeElement.style;
+      if (slotStyle.getPropertyValue('--masthead-height') !== `${height}px`) {
+        slotStyle.setProperty('--masthead-height', `${height}px`);
+      }
+      const scroll = this.detailScrollRef?.nativeElement;
+      const anchor = this.readingAnchor;
+      if (scroll && anchor && scroll.contains(anchor.range.startContainer)) {
+        scroll.scrollTop += anchor.range.getBoundingClientRect().top - anchor.top;
+      }
+    });
+    this.headObserver.observe(ref.nativeElement, { box: 'border-box' });
+  }
   @ViewChild('detailLayerRef') detailLayerRef?: ElementRef<HTMLElement>;
   @ViewChild('detailScrollRef') detailScrollRef?: ElementRef<HTMLElement>;
   @ViewChild('detailScrollbarRef') detailScrollbarRef?: NewsScrollbarComponent;
@@ -70,6 +96,9 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   savingNoteId: string | null = null;
   dislikeMenuId: string | null = null;
   showShortcutsModal = false;
+  codexPanelOpen = false;
+  codexMounted = false;
+  passage?: { text: string; x: number; y: number };
   toastText = '';
 
   readonly dislikeReasons = [
@@ -84,13 +113,20 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   private toastTimer: any = null;
   private blockCache = new Map<string, NewsprintBlock[]>();
   private transitionSeq = 0;
+  private headObserver?: ResizeObserver;
+  private readingAnchor?: { range: Range; top: number };
+  private readerSlide = 0;
+  private endReaderResize?: () => void;
 
   constructor(
+    public readonly theme: ThemeService,
     public newsService: NewsService,
     public shortcutService: ShortcutService,
+    private aiGate: AiGateService,
     private sanitizer: DomSanitizer,
     private router: Router,
     private cdr: ChangeDetectorRef,
+    private zone: NgZone,
   ) {}
 
   ngOnInit(): void {
@@ -168,6 +204,8 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.endReaderResize?.();
+    this.headObserver?.disconnect();
     this.subs.unsubscribe();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.burnRef?.stop();
@@ -282,6 +320,240 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/setting'], { queryParams: { tab: 'news' } });
   }
 
+  async toggleCodexPanel(): Promise<void> {
+    if (!this.isDetailResting) return;
+    if (!this.codexPanelOpen) {
+      const ok = await this.aiGate.ensureEnabled('日报伴读');
+      if (!ok || !this.isDetailResting) return;
+    }
+    this.endReaderResize?.();
+    this.passage = undefined;
+    this.pinReadingPosition();
+    this.codexMounted = true;
+    this.codexPanelOpen = !this.codexPanelOpen;
+    if (!this.codexPanelOpen) this.readerTab?.nativeElement.focus({ preventScroll: true });
+    this.detailScrollbarRef?.scheduleSync();
+    this.cdr.markForCheck();
+  }
+
+  private readerBounds() {
+    const page = this.readerPage?.nativeElement;
+    if (!page || !this.codexPanelOpen || !this.readerGrip.nativeElement.offsetWidth) return;
+    const stage = this.paperStageRef.nativeElement;
+    const style = getComputedStyle(page);
+    const min = parseFloat(style.minWidth);
+    const max = parseFloat(style.maxWidth);
+    const edge = parseFloat(getComputedStyle(stage).paddingLeft);
+    const gap = parseFloat(style.getPropertyValue('--reader-gap'));
+    // 此宽度下两页正好铺满桌布。初始窗口已经较窄时，先保留原有的详情宽度。
+    const flush = Math.max(min + edge * 2, stage.clientWidth - gap - this.DETAIL_MAX_WIDTH);
+    return { min, max, flush, edge, gap, page, width: page.getBoundingClientRect().width };
+  }
+
+  private setReaderWidth(width: number, bounds: { min: number; max: number }): void {
+    const { min, max } = bounds;
+    const next = Math.min(max, Math.max(min, width));
+    const style = this.paperStageRef.nativeElement.style;
+    if (next <= min) style.removeProperty('--reader-preferred');
+    else style.setProperty('--reader-preferred', `${next}px`);
+    const grip = this.readerGrip.nativeElement;
+    grip.setAttribute('aria-valuenow', String(Math.round((next - min) * 100 / (max - min))));
+    grip.setAttribute('aria-valuetext', `${Math.round(next)} 像素`);
+  }
+
+  beginReaderResize(event: PointerEvent): void {
+    if (event.button !== 0 || !event.isPrimary || this.endReaderResize) return;
+    const bounds = this.readerBounds();
+    if (!bounds || this.readerSlot.nativeElement.getAnimations().length) return;
+    event.preventDefault();
+    this.passage = undefined;
+    const grip = this.readerGrip.nativeElement;
+    const stage = this.paperStageRef.nativeElement;
+    const { pointerId, clientX } = event;
+    const { width, flush, page, min, max, edge, gap } = bounds;
+    const slot = this.readerSlot.nativeElement;
+    const paper = this.paperFrameRef.nativeElement;
+    // 以分割杆到舞台右边的距离为坐标。居中区移动 1px 获得 2px，贴边后获得 1px。
+    const reach = width + Math.max(0, flush - width) / 2;
+    this.zone.runOutsideAngular(() => {
+      grip.setPointerCapture(pointerId);
+      const controller = new AbortController();
+      const options = { signal: controller.signal };
+      const unpin = this.pinReaderPages();
+      stage.classList.add('is-sizing');
+      let frame = 0;
+      let x = clientX;
+      let last = width;
+      const resolveWidth = () => {
+        const distance = reach + clientX - x;
+        return Math.min(max, Math.max(min, distance + Math.min(0, distance - flush)));
+      };
+      const draw = () => {
+        frame = 0;
+        const next = resolveWidth();
+        if (last === next) return;
+        last = next;
+        // 避免逐帧更新舞台的继承变量，触发隐藏的整版瀑布流和正文重新计算样式。
+        slot.style.width = `${next + gap}px`;
+        page.style.width = `${next}px`;
+        paper.style.marginLeft = slot.style.marginRight = `${Math.max(-edge, (min - next) / 2)}px`;
+      };
+      const finish = () => {
+        controller.abort();
+        if (grip.hasPointerCapture(pointerId)) grip.releasePointerCapture(pointerId);
+        cancelAnimationFrame(frame);
+        this.setReaderWidth(resolveWidth(), bounds);
+        slot.style.width = page.style.width = '';
+        paper.style.marginLeft = slot.style.marginRight = '';
+        this.reader?.autoResizeComposer();
+        unpin();
+        stage.classList.remove('is-sizing');
+        this.endReaderResize = undefined;
+      };
+      this.endReaderResize = finish;
+      grip.addEventListener('pointermove', move => {
+        if (move.pointerId !== pointerId) return;
+        x = move.clientX;
+        if (!frame) frame = requestAnimationFrame(draw);
+      }, options);
+      grip.addEventListener('pointerup', up => {
+        if (up.pointerId !== pointerId) return;
+        x = up.clientX;
+        finish();
+      }, options);
+      grip.addEventListener('pointercancel', finish, options);
+      grip.addEventListener('lostpointercapture', finish, options);
+      window.addEventListener('blur', finish, options);
+      window.addEventListener('resize', finish, options);
+    });
+  }
+
+  // 在浏览器完成换行、绘制前恢复两边各自正在读的文字。对话原本在末尾时保持贴底。
+  private pinReaderPages(): () => void {
+    const anchors: Array<() => void> = [];
+    const restore = () => anchors.forEach(pin => pin());
+    const observer = new ResizeObserver(restore);
+    const chat = this.reader?.scrollElement;
+    for (const el of [this.detailScrollRef?.nativeElement, chat]) {
+      if (!el) continue;
+      if (el === chat && el.scrollHeight - el.clientHeight - el.scrollTop < 2) {
+        anchors.push(() => { el.scrollTop = el.scrollHeight; });
+      } else if (el.scrollTop > 0) {
+        const rect = el.getBoundingClientRect();
+        const range = document.caretRangeFromPoint?.(rect.left + rect.width / 2, rect.top + rect.height * .42);
+        if (!range || !el.contains(range.startContainer)) continue;
+        // 空白段落的折叠 Range 可能没有几何信息，此时以附近的文本行为准。
+        if (!range.getClientRects().length) {
+          const line = document.caretRangeFromPoint?.(rect.left + rect.width / 2, rect.top + rect.height * .42 + 20);
+          if (!line || !el.contains(line.startContainer) || !line.getClientRects().length) continue;
+          range.setStart(line.startContainer, line.startOffset);
+          range.collapse(true);
+        }
+        const top = range.getBoundingClientRect().top;
+        anchors.push(() => {
+          if (!el.contains(range.startContainer)) return;
+          const delta = range.getBoundingClientRect().top - top;
+          el.scrollTop = Math.round(el.scrollTop + delta);
+        });
+      }
+      observer.observe(el);
+    }
+    return () => {
+      observer.disconnect();
+      restore();
+      // 聊天内容正好铺满时，scrollTop 可能一直为 0，浏览器不会发出 scroll 事件。
+      this.reader?.updateScrollState();
+    };
+  }
+
+  resizeReaderByKey(event: KeyboardEvent): void {
+    const bounds = this.readerBounds();
+    if (!bounds || this.endReaderResize) return;
+    const step = event.shiftKey ? 64 : 16;
+    const widths: Record<string, number> = {
+      ArrowLeft: bounds.width + step, ArrowRight: bounds.width - step,
+      Home: bounds.min, End: bounds.max,
+    };
+    if (!(event.key in widths)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.applyReaderWidth(widths[event.key], bounds);
+  }
+
+  resetReaderWidth(): void {
+    this.applyReaderWidth(0);
+  }
+
+  private applyReaderWidth(width: number, bounds = this.readerBounds()): void {
+    if (!bounds || this.endReaderResize) return;
+    const unpin = this.pinReaderPages();
+    const stage = this.paperStageRef.nativeElement;
+    stage.classList.add('is-sizing');
+    this.setReaderWidth(width, bounds);
+    this.reader?.autoResizeComposer();
+    unpin();
+    stage.classList.remove('is-sizing');
+  }
+
+  @HostListener('document:mouseup', ['$event'])
+  onPassageSelection(event: MouseEvent): void {
+    const target = event.target;
+    if (!this.isDetailResting || !(target instanceof Element) || target.closest('.nr-ask-selection')) return;
+    this.passage = undefined;
+    const source = target.closest('.nr-body, .nr-deck');
+    const sheet = source?.closest('.nr-sheet-inner');
+    if (event.button !== 0 || !source || !sheet || !this.detailScrollRef?.nativeElement.contains(sheet)) return;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const text = selection.toString().trim();
+    if (!text || !source.contains(range.commonAncestorContainer)) return;
+    const box = sheet.getBoundingClientRect();
+    const rect = range.getBoundingClientRect();
+    const top = this.readerTab?.nativeElement.closest('header')?.getBoundingClientRect().bottom ?? 0;
+    this.passage = {
+      text,
+      x: Math.max(48, Math.min(box.width - 48, event.clientX - box.left)),
+      y: (rect.top > top + 44 ? rect.top - 40 : rect.bottom + 7) - box.top,
+    };
+  }
+
+  async askAboutPassage(): Promise<void> {
+    const text = this.passage?.text;
+    if (!text) return;
+    this.passage = undefined;
+    window.getSelection()?.removeAllRanges();
+    if (!this.codexPanelOpen) {
+      await this.toggleCodexPanel();
+      if (!this.codexPanelOpen) return;
+      this.cdr.detectChanges();
+    }
+    this.reader?.setExcerpt(text);
+  }
+
+  // 纸张变窄会让正文重新折行。仅在抽页动画期间锚定报头下方的文字。
+  private pinReadingPosition(): void {
+    const stage = this.paperStageRef.nativeElement;
+    const slide = ++this.readerSlide;
+    stage.classList.toggle('is-opening-reader', !this.codexPanelOpen);
+    this.readingAnchor = undefined;
+    const scroll = this.detailScrollRef?.nativeElement;
+    if (scroll?.scrollTop) {
+      const rect = scroll.getBoundingClientRect();
+      const range = document.caretRangeFromPoint?.(rect.left + rect.width / 2, rect.top + rect.height * .42);
+      if (range && scroll.contains(range.startContainer)) {
+        this.readingAnchor = { range, top: range.getBoundingClientRect().top };
+      }
+    }
+    requestAnimationFrame(async () => {
+      const moving = this.readerSlot.nativeElement.getAnimations();
+      await Promise.allSettled(moving.map((animation) => animation.finished));
+      if (this.readerSlide !== slide) return;
+      stage.classList.remove('is-opening-reader');
+      this.readingAnchor = undefined;
+    });
+  }
+
   private resolveTargetOrigin(
     targetEl: HTMLElement | undefined | null,
     clientX?: number,
@@ -356,6 +628,8 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   }
 
   openArticle(ev: WaterfallOpenArticleEvent | LocalNewsItem): void {
+    this.readingAnchor = undefined;
+    this.passage = undefined;
     const item = 'item' in ev ? ev.item : ev;
     const clientX = 'item' in ev ? ev.clientX : undefined;
     const clientY = 'item' in ev ? ev.clientY : undefined;
@@ -452,6 +726,10 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
 
   closeArticle(event?: MouseEvent): void {
     if (!this.renderedArticle && this.transitionPhase === 'idle') return;
+    this.endReaderResize?.();
+    this.codexPanelOpen = false;
+    this.readingAnchor = undefined;
+    this.passage = undefined;
 
     const seq = ++this.transitionSeq;
     this.burnRef?.stop();
@@ -627,8 +905,13 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent): void {
+    if (event.isComposing || event.defaultPrevented) return;
+    if (this.passage) {
+      this.passage = undefined;
+      return;
+    }
     if (this.showShortcutsModal) {
       this.showShortcutsModal = false;
       this.cdr.markForCheck();
@@ -637,6 +920,15 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (this.dislikeMenuId) {
       this.dislikeMenuId = null;
       this.cdr.markForCheck();
+      return;
+    }
+    if (this.codexPanelOpen) {
+      void this.toggleCodexPanel();
+      return;
+    }
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLInputElement) {
+      activeEl.blur();
       return;
     }
     if (this.activeItem || this.transitionPhase === 'to-detail') {

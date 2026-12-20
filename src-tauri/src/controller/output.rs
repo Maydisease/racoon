@@ -1,14 +1,13 @@
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::Read;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use bincode;
 use super::super::config;
 use super::super::msg_unpack;
 use serde::{Deserialize, Serialize};
 use crate::msg_echo;
 use super::super::utils;
-use chrono::{Local};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct OutputDateNoteItem {
@@ -160,46 +159,10 @@ pub fn output_dir_list_ctrl() -> String {
 }
 
 #[tauri::command]
-pub fn output_data_ctrl(msg: String) -> String {
-    let payload = msg_unpack!(&msg, OutputDataRequest).expect("解析失败");
-
-    match bincode::serialize(&payload) {
-        Ok(content) => {
-            let data_output_path = config::global_variable::get("PATH_DATA_OUTPUT").expect("文件导出路径不存在");
-            let mut path = PathBuf::from(data_output_path);
-
-            let dir_path = Path::new(&path);
-            if !dir_path.exists() {
-                // 创建路径及其所有父目录
-                fs::create_dir_all(dir_path).expect("文件夹循环创建失败");
-            }
-
-            // 获取当前时间
-            let now = Local::now();
-
-            // 格式化日期字符串
-            let formatted_date = now.format("%Y%m%d%H%M").to_string();
-            path.push(format!("{formatted_date}.bin"));
-            let file_data_bin_path = path.to_str().unwrap();
-            // 创建一个Path对象
-            let path = Path::new(file_data_bin_path);
-
-            // 如果文件已存在，则删除它
-            if path.exists() {
-                fs::remove_file(path).expect("删除文件失败");
-            }
-
-            // 创建并写入新文件
-            let mut file = File::create(path).expect("文件创建失败");
-            file.write_all(&content).expect("文件写入失败");
-            println!("导出成功 {}", content.len());
-            return msg_echo!((), 1);
-        }
-        Err(e) => {
-            eprintln!("序列化失败: {}", e);
-            return msg_echo!((), 0);
-        }
-    }
+pub fn output_data_ctrl(_msg: String) -> String {
+    // 旧版无加密 .bin 导出已永久停用，防止笔记与附件以明文二进制形式落盘；
+    // 请统一使用设置页的加密完整备份包（.racoonbak）。
+    msg_echo!("旧版明文 .bin 备份导出已停用，请使用加密完整备份（.racoonbak）", 0)
 }
 
 #[tauri::command]

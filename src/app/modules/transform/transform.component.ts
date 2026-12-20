@@ -61,7 +61,7 @@ export class TransformComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     glass: LiquidGlassScene,
   ) {
-    glass.color('#1B1D22');
+    glass.bindSurface('#1B1D22');
     // The solid workspace needs a much lighter touch than the wallpaper preset.
     glass.set({tint: 7, rim: 9, width: 4, angle: 325});
     glass.setRenderer('webgl');

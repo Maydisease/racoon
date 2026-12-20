@@ -6,11 +6,17 @@
 @import "hljs.dark-dimmed";
 @import "hljs.light";
 
+@import "app/share/theme/themes";
+
 :root {
   --module-bar-width: 84px;
   --note-sidebar-offset: 260px;
   @include markdownDarkMimmed;
   @include hljsDarkDimmed;
+}
+:root[data-scheme="light"] {
+  @include markdownLight;
+  @include hljsLight;
 }
 
 * {
@@ -18,7 +24,7 @@
   padding: 0;
 
   &::selection {
-    color: #CCC;
+    color: var(--rc-ink, #CCC);
     background: RGBA(52, 116, 240, 0.5);
   }
 }
@@ -32,7 +38,7 @@ html, body {
   -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #1E1F22;
+  background: var(--rc-bg-app);
 }
 
 html.is-quick-sticky-window,
@@ -40,7 +46,7 @@ body.is-quick-sticky-window,
 html.is-quick-fill-window,
 body.is-quick-fill-window {
   background: transparent !important;
-  color-scheme: dark;
+  color-scheme: inherit;
   overflow: hidden;
 }
 
@@ -49,6 +55,14 @@ body.racoon-sidebar-resizing * {
   cursor: col-resize !important;
   user-select: none !important;
   -webkit-user-select: none !important;
+}
+
+/* 窗口未激活或处于后台隐藏态时，统一暂停所有常驻 CSS 动效，避免空转占用 GPU/CPU */
+html.rc-window-inactive,
+html.rc-window-inactive *,
+html.rc-window-inactive *::before,
+html.rc-window-inactive *::after {
+  animation-play-state: paused !important;
 }
 
 button, input, textarea, select {
@@ -68,11 +82,11 @@ app-root {
   margin: 22px 0;
   border-radius: 12px;
   overflow: hidden;
-  background: #13161C;
-  border: 1px solid rgba(255, 255, 255, .085);
+  background: var(--rc-recessed, #13161C);
+  border: 1px solid var(--rc-border);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .045),
-    0 14px 32px rgba(0, 0, 0, .26);
+    0 14px 32px rgba(var(--rc-shadow-rgb), calc(.26 * var(--rc-shadow-strength)));
 
   .tools {
     .value {
@@ -86,8 +100,8 @@ app-root {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: #181C24;
-    border-bottom: 1px solid rgba(255, 255, 255, .065);
+    background: var(--rc-pane, #181C24);
+    border-bottom: 1px solid rgba(var(--rc-ink-rgb), .065);
     user-select: none !important;
     -webkit-user-select: none !important;
 
@@ -121,7 +135,7 @@ app-root {
       font-size: 11.5px;
       font-weight: 600;
       letter-spacing: .02em;
-      color: #9EB4D0;
+      color: var(--rc-muted, #9EB4D0);
 
       &::before {
         content: attr(data-lang);
@@ -132,7 +146,7 @@ app-root {
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       font-size: 11px;
       font-variant-numeric: tabular-nums;
-      color: #6B778B;
+      color: var(--rc-subtle, #6B778B);
 
       &::before {
         content: attr(data-lines);
@@ -146,9 +160,9 @@ app-root {
       align-items: center;
       gap: 5px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, .075);
-      background: rgba(255, 255, 255, .035);
-      color: #A2AEBF;
+      border: 1px solid rgba(var(--rc-ink-rgb), .075);
+      background: rgba(var(--rc-ink-rgb), .035);
+      color: var(--rc-muted, #A2AEBF);
       font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
       font-size: 11.5px;
       font-weight: 500;
@@ -171,9 +185,9 @@ app-root {
       }
 
       &:hover {
-        color: #EDF2F9;
-        background: rgba(255, 255, 255, .085);
-        border-color: rgba(255, 255, 255, .16);
+        color: var(--rc-ink, #EDF2F9);
+        background: rgba(var(--rc-ink-rgb), .085);
+        border-color: rgba(var(--rc-ink-rgb), .16);
       }
 
       &:active {
@@ -181,7 +195,7 @@ app-root {
       }
 
       &.is-copied {
-        color: #7EE787;
+        color: var(--rc-positive, #7EE787);
         background: rgba(63, 185, 80, .14);
         border-color: rgba(63, 185, 80, .34);
 
@@ -209,7 +223,7 @@ app-root {
     padding: 18px 22px;
     background: transparent;
     border-radius: 0;
-    color: #DBE3EF;
+    color: var(--rc-ink, #DBE3EF);
     font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
     font-size: 13.5px;
     line-height: 1.64;
@@ -222,11 +236,11 @@ app-root {
     }
 
     &::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, .14);
+      background: rgba(var(--rc-ink-rgb), .14);
       border-radius: 999px;
 
       &:hover {
-        background: rgba(255, 255, 255, .26);
+        background: rgba(var(--rc-ink-rgb), .26);
       }
     }
   }
@@ -243,7 +257,7 @@ app-root {
       bottom: 0;
       height: 80px;
       pointer-events: none;
-      background: linear-gradient(180deg, rgba(19, 22, 28, 0) 0%, rgba(19, 22, 28, .82) 58%, #13161C 100%);
+      background: linear-gradient(180deg, rgba(19, 22, 28, 0) 0%, rgba(var(--rc-layer-rgb, 19, 22, 28), .82) 58%, var(--rc-recessed, #13161C) 100%);
       opacity: 0;
       transition: opacity .18s ease;
     }
@@ -274,7 +288,7 @@ app-root {
         bottom: 0;
         z-index: 3;
         border-radius: 0 0 11px 11px;
-        background: rgba(22, 26, 34, .92);
+        background: rgba(var(--rc-layer-rgb, 22, 26, 34), .92);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
 
@@ -302,8 +316,8 @@ app-root {
       align-items: center;
       justify-content: center;
       border: none;
-      border-top: 1px solid rgba(255, 255, 255, .06);
-      background: #161A22;
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .06);
+      background: var(--rc-pane, #161A22);
       cursor: pointer;
       outline: none;
       user-select: none !important;
@@ -326,10 +340,10 @@ app-root {
         font-size: 12.5px;
         font-weight: 500;
         letter-spacing: .02em;
-        color: #C7D0DE;
-        background: rgba(255, 255, 255, .065);
-        border: 1px solid rgba(255, 255, 255, .1);
-        box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+        color: var(--rc-ink, #C7D0DE);
+        background: rgba(var(--rc-ink-rgb), .065);
+        border: 1px solid rgba(var(--rc-ink-rgb), .1);
+        box-shadow: 0 2px 6px rgba(var(--rc-shadow-rgb), calc(.22 * var(--rc-shadow-strength)));
         transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
       }
 
@@ -364,7 +378,7 @@ app-root {
         border-radius: 999px;
         font-size: 11px;
         font-weight: 500;
-        color: #F5C96B;
+        color: var(--rc-warning, #F5C96B);
         background: rgba(245, 201, 107, .14);
         border: 1px solid rgba(245, 201, 107, .24);
 
@@ -381,7 +395,7 @@ app-root {
         background: rgba(88, 166, 255, .05);
 
         .fold-pill {
-          color: #79C0FF;
+          color: var(--rc-link, #79C0FF);
           background: rgba(88, 166, 255, .14);
           border-color: rgba(88, 166, 255, .36);
           box-shadow: 0 2px 10px rgba(56, 139, 253, .18);
@@ -417,26 +431,26 @@ app-root {
 .setting-input,
 .setting-textarea {
   border-radius: 3px;
-  color: #CCC;
+  color: var(--rc-ink, #CCC);
   width: 100%;
   background: none;
   outline: none;
   box-sizing: border-box;
-  border: 1px solid #444;
+  border: 1px solid var(--rc-line, #444);
   transition: all, .3s;
   font-size: 14px;
-  background: RGBA(255, 255, 255, 0.02);
+  background: rgba(var(--rc-ink-rgb), 0.02);
   word-break: break-all;
 
   &::placeholder {
-    color: #6E727A;
+    color: var(--rc-subtle, #6E727A);
   }
 
   &:focus {
-    color: #EEE;
+    color: var(--rc-ink, #EEE);
     border: 1px solid #466FC2;
-    background: RGBA(255, 255, 255, .05);
-    box-shadow: 0 -2px 20px inset RGBA(0, 0, 0, .2);
+    background: rgba(var(--rc-ink-rgb), .05);
+    box-shadow: 0 -2px 20px inset rgba(var(--rc-shadow-rgb), calc(.2 * var(--rc-shadow-strength)));
   }
 
   &[disabled] {
@@ -445,11 +459,11 @@ app-root {
 
   &.disabled,
   &[disabled] {
-    color: #999;
-    background: RGBA(255, 255, 255, 0.05);
+    color: var(--rc-muted, #999);
+    background: rgba(var(--rc-ink-rgb), 0.05);
     pointer-events: none;
     user-select: all;
-    border: 1px solid #555;
+    border: 1px solid var(--rc-line, #555);
   }
 }
 
@@ -466,3 +480,9 @@ app-root {
 [class^="codicon-"], [class*="codicon-"] {
   font-family: "codicon"!important;
 }
+
+@import "app/share/theme/snow";
+@import "app/share/theme/snow-notes";
+@import "app/share/theme/snow-buttons";
+@import "app/share/theme/snow-lock";
+@import "app/share/theme/snow-hover";

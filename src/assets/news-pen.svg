@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -6 48 12" width="48" height="12">
+  <defs>
+    <linearGradient id="lacquer" x2="0" y2="1">
+      <stop stop-color="#320f11"/><stop offset=".13" stop-color="#81261f"/>
+      <stop offset=".27" stop-color="#bf5240"/><stop offset=".42" stop-color="#9b3129"/>
+      <stop offset=".78" stop-color="#511414"/><stop offset=".91" stop-color="#350f13"/>
+      <stop offset="1" stop-color="#782823"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#734118"/><stop offset=".19" stop-color="#edbd67"/>
+      <stop offset=".29" stop-color="#fff3bb"/><stop offset=".48" stop-color="#dfaa56"/>
+      <stop offset=".7" stop-color="#98602b"/><stop offset=".87" stop-color="#ebc781"/>
+      <stop offset="1" stop-color="#79451f"/>
+    </linearGradient>
+    <linearGradient id="ebonite" x2="0" y2="1">
+      <stop stop-color="#1c1010"/><stop offset=".23" stop-color="#655449"/>
+      <stop offset=".46" stop-color="#2b1f1e"/><stop offset=".86" stop-color="#171113"/>
+      <stop offset="1" stop-color="#49342b"/>
+    </linearGradient>
+  </defs>
+  <!-- 镂刻的金尖，铱粒中心是运笔原点 -->
+  <path d="M.25 0Q4.1-1.2 7.7-3.84L13-2.55v5.1L7.7 3.84Q4.1 1.2.25 0Z"
+        fill="url(#gold)" stroke="#684122" stroke-width=".65" stroke-linejoin="round"/>
+  <path d="M1 0 8-2.92l3.8.85L9.5-.3Z" fill="#fff7cc" opacity=".8"/>
+  <path d="M4.3-1.2 7.7-2.9l3.1.82M4.3 1.2l3.4 1.7 3.1-.82" stroke="#9d652c" stroke-width=".36" fill="none"/>
+  <path d="M.4 0H6.8" stroke="#321915" stroke-width=".64"/>
+  <circle cx="6.8" r=".94" fill="#412419"/>
+  <path d="m8.4 0 1.35-1.25L11 0 9.75 1.25Z" fill="#915120"/>
+  <circle cx=".6" r=".64" fill="#66231b"/>
+  <!-- 乌木握位、鎏金腰线、暗红漆笔杆 -->
+  <g stroke="#371b15" stroke-width=".5">
+    <path fill="url(#ebonite)" d="M11.25-3.64q3.5 1.05 10.25-.4v8.08q-6.75-1.45-10.25-.4Z"/>
+    <rect x="11.2" y="-3.8" width="1.45" height="7.6" rx=".4" fill="url(#gold)"/>
+    <path d="M20-4q12.5-.86 23.8.15C48.25-3.38 48.25 3.38 43.8 3.85Q32.5 4.86 20 4Z" fill="url(#lacquer)"/>
+    <path d="M20-4.22h2.4v8.44H20zM23.5-4.25h.85v8.5h-.85zM42.8-4h1.6v8h-1.6z" fill="url(#gold)"/>
+  </g>
+  <path d="M25-2.15q6.4-.6 17 .12-9.5.37-17-.12Z" fill="#ffddaa" opacity=".67"/>
+  <path d="M43.8-3.6Q43-5.8 40-5.43L30.8-4.4q-1.92.18-1.43 1.22c.34.64 1.71.29 2.16.03l9.3-.68q1.1 0 1.9.94Z"
+        fill="url(#gold)" stroke="#6e421c" stroke-width=".48"/>
+</svg>

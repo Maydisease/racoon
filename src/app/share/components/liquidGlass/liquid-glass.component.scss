@@ -5,7 +5,7 @@
   box-sizing: border-box;
   border-radius: var(--lg-radius, 34px);
   box-shadow: 0 12px 32px #031b4926, 0 2px 5px #001e5314;
-  color: #fff;
+  color: var(--rc-ink, #fff);
 }
 
 :host([data-lg-kind="bar"]) { border-radius: var(--lg-radius, 55px); }
@@ -32,8 +32,8 @@ canvas {
   content: '';
   z-index: 1;
   background:
-    radial-gradient(220px circle at var(--lg-x, -300px) var(--lg-y, -300px), #ffffff2b, transparent 100%),
-    linear-gradient(140deg, #ffffff26, transparent 52%, #c7e8ff0a);
+    radial-gradient(220px circle at var(--lg-x, -300px) var(--lg-y, -300px), rgba(var(--rc-ink-rgb), 0.1686), transparent 100%),
+    linear-gradient(140deg, rgba(var(--rc-ink-rgb), 0.149), transparent 52%, rgba(var(--rc-dim-rgb, 199, 232, 255), 0.0392));
 }
 
 :host::after {
@@ -41,8 +41,15 @@ canvas {
   z-index: 4;
   opacity: var(--lg-rim-opacity, 1);
   padding: var(--lg-rim-line, 1.2px);
-  background: linear-gradient(var(--lg-rim-angle, 150deg), #ffffffec, #ffffff75 32%, #ffffff35 58%, #ffffff20 78%, #ffffff85);
+  background: linear-gradient(var(--lg-rim-angle, 150deg), #ffffffec, rgba(var(--rc-ink-rgb), 0.4588) 32%, rgba(var(--rc-ink-rgb), 0.2078) 58%, rgba(var(--rc-ink-rgb), 0.1255) 78%, rgba(var(--rc-ink-rgb), 0.5216));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
+
+:host-context(.flat-controls) {
+  background: var(--rc-bg-panel);
+  box-shadow: inset 0 0 0 1px var(--rc-border);
+  canvas, &::before, &::after { display: none; }
+}
+:host-context(.no-spotlight)::before { opacity: 0; }

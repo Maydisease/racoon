@@ -52,15 +52,15 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
         height: 100%;
         overflow: hidden;
         contain: layout style;
-        background: #171A21;
-        border: 1px solid rgba(255, 255, 255, .09);
+        background: var(--rc-pane, #171A21);
+        border: 1px solid rgba(var(--rc-ink-rgb), .09);
         box-sizing: border-box;
       }
       .wb-image-card.rounded {
         border-radius: 12px;
       }
       .wb-image-card.shadow {
-        box-shadow: 0 14px 34px rgba(0, 0, 0, .42), 0 2px 8px rgba(0, 0, 0, .24);
+        box-shadow: 0 14px 34px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength))), 0 2px 8px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength)));
       }
       .wb-image-el {
         width: 100%;
@@ -78,15 +78,15 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
         align-items: center;
         justify-content: center;
         gap: 8px;
-        color: rgba(203, 214, 232, .65);
+        color: rgba(var(--rc-dim-rgb, 203, 214, 232), .65);
         font-size: 12px;
-        background: linear-gradient(120deg, rgba(255,255,255,.02) 30%, rgba(255,255,255,.06) 50%, rgba(255,255,255,.02) 70%);
+        background: linear-gradient(120deg, rgba(var(--rc-ink-rgb), .02) 30%, var(--rc-hover) 50%, rgba(var(--rc-ink-rgb), .02) 70%);
       }
       .wb-img-spin {
         width: 18px;
         height: 18px;
         border-radius: 50%;
-        border: 2px solid rgba(148, 163, 184, .28);
+        border: 2px solid rgba(var(--rc-dim-rgb, 148, 163, 184), .28);
         border-top-color: #60A5FA;
         animation: wbImgSpin .8s linear infinite;
       }

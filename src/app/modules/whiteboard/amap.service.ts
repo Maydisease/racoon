@@ -45,8 +45,6 @@ export class AmapService {
 
   private loadedFromStore = false;
   private loadConfigPromise: Promise<AmapConfig> | null = null;
-  private sdkLoadPromise: Promise<any> | null = null;
-  private loadedSignature = '';
 
   get currentConfig(): AmapConfig {
     return this.configSubject.value;
@@ -117,113 +115,77 @@ export class AmapService {
       // ignore
     }
 
-    const nextSig = `${cleanKey}::${cleanSec}`;
-    if (this.loadedSignature && this.loadedSignature !== nextSig) {
-      this.resetSdkScript();
-    }
-
     this.loadedFromStore = true;
     const next: AmapConfig = {key: cleanKey, securityJsCode: cleanSec};
     this.configSubject.next(next);
     return next;
   }
 
-  private resetSdkScript(): void {
-    this.sdkLoadPromise = null;
-    this.loadedSignature = '';
-    const existing = document.querySelectorAll('script[data-racoon-amap-sdk="1"]');
-    existing.forEach((el) => el.remove());
-    try {
-      delete (window as any).AMap;
-    } catch {
-      (window as any).AMap = undefined;
-    }
-  }
-
-  async loadSdk(): Promise<any> {
+  /**
+   * 在零权限独立沙箱 iframe 内测试高德地图 JS API 2.0 连通性，不在主窗口注入任何第三方脚本。
+   */
+  async probeSdk(): Promise<void> {
     const cfg = await this.ensureConfig();
-    if (!cfg.key) {
-      throw new Error('尚未配置高德地图 Web 端 (JS API) Key');
+    const key = cfg.key.trim();
+    if (!key) {
+      throw new Error('请先填写高德地图 Web 端 JS API Key');
     }
+    const bridgeToken = `probe_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
-    const sig = `${cfg.key}::${cfg.securityJsCode}`;
-    if ((window as any).AMap && this.loadedSignature === sig) {
-      return (window as any).AMap;
-    }
+    await new Promise<void>((resolve, reject) => {
+      const iframe = document.createElement('iframe');
+      iframe.src = 'assets/amap-sandbox.html';
+      iframe.setAttribute('sandbox', 'allow-scripts');
+      iframe.setAttribute('referrerpolicy', 'no-referrer');
+      iframe.style.cssText =
+        'position:fixed;width:1px;height:1px;left:-9999px;top:-9999px;opacity:0;pointer-events:none;border:0;';
 
-    if (this.sdkLoadPromise && this.loadedSignature === sig) {
-      return this.sdkLoadPromise;
-    }
-
-    if (this.loadedSignature && this.loadedSignature !== sig) {
-      this.resetSdkScript();
-    }
-
-    this.loadedSignature = sig;
-
-    this.sdkLoadPromise = new Promise<any>((resolve, reject) => {
-      if (cfg.securityJsCode) {
-        (window as any)._AMapSecurityConfig = {
-          securityJsCode: cfg.securityJsCode,
-        };
-      } else {
-        try {
-          delete (window as any)._AMapSecurityConfig;
-        } catch {
-          (window as any)._AMapSecurityConfig = undefined;
-        }
-      }
-
-      const cbName = `__racoonAmapInit_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const timeoutId = window.setTimeout(() => {
-        cleanup();
-        this.sdkLoadPromise = null;
-        reject(new Error('高德地图 SDK 加载超时，请检查网络连接或 Key 是否有效'));
-      }, 16000);
-
+      let settled = false;
       const cleanup = () => {
-        window.clearTimeout(timeoutId);
-        try {
-          delete (window as any)[cbName];
-        } catch {
-          (window as any)[cbName] = undefined;
+        window.clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      };
+      const done = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err) reject(err);
+        else resolve();
+      };
+
+      const timer = window.setTimeout(() => {
+        done(new Error('高德地图 SDK 连接测试超时（15 秒），请检查网络与 Key 配置'));
+      }, 15000);
+
+      const onMessage = (event: MessageEvent) => {
+        if (event.source !== iframe.contentWindow) return;
+        const msg = event.data;
+        if (!msg || !msg.__racoonAmapSandbox) return;
+        if (msg.type === 'boot') {
+          iframe.contentWindow?.postMessage(
+            {
+              __racoonAmapHost: true,
+              type: 'probe',
+              bridgeToken,
+              payload: {key, securityJsCode: cfg.securityJsCode || ''},
+            },
+            '*',
+          );
+          return;
+        }
+        if (msg.bridgeToken !== bridgeToken) return;
+        if (msg.type === 'probe_ok') {
+          done();
+        } else if (msg.type === 'error') {
+          done(new Error(String(msg.payload?.message || '高德地图 SDK 加载失败')));
         }
       };
 
-      (window as any)[cbName] = () => {
-        cleanup();
-        if ((window as any).AMap) {
-          resolve((window as any).AMap);
-        } else {
-          this.sdkLoadPromise = null;
-          reject(new Error('高德地图 SDK 初始化失败，请确认使用「Web端(JS API)」类型 Key'));
-        }
-      };
-
-      const script = document.createElement('script');
-      script.type = 'text/javascript';
-      script.async = true;
-      script.setAttribute('data-racoon-amap-sdk', '1');
-      script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(cfg.key)}&callback=${cbName}`;
-      script.onerror = () => {
-        cleanup();
-        script.remove();
-        this.sdkLoadPromise = null;
-        reject(new Error('无法加载高德地图脚本（请检查网络与 Key 配置）'));
-      };
-      document.head.appendChild(script);
-    });
-
-    return this.sdkLoadPromise;
-  }
-
-  loadPlugins(AMap: any, plugins: string[]): Promise<void> {
-    return new Promise((resolve) => {
-      if (!AMap || typeof AMap.plugin !== 'function') {
-        resolve();
-        return;
-      }
-      AMap.plugin(plugins, () => resolve());
+      window.addEventListener('message', onMessage);
+      document.body.appendChild(iframe);
     });
   }
 }

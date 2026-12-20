@@ -86,7 +86,19 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     >
       <!-- Full-Bleed Frameless Map Viewport -->
       <div #mapBodyRef class="wb-map-body" [class.cursor-crosshair]="editing && drawTool !== 'pan'">
-        <div #mapHostRef class="wb-map-canvas"></div>
+        <div #mapHostRef class="wb-map-canvas">
+          @if (sandboxFrameActive) {
+            <iframe
+              #mapFrameRef
+              class="wb-map-frame"
+              src="assets/amap-sandbox.html"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+              title="高德地图沙箱视图"
+              (load)="onSandboxFrameLoad()"
+            ></iframe>
+          }
+        </div>
 
         <!-- Card-Mode Pointer Shield: lets users drag/pan whiteboard freely without trapping gestures -->
         @if (!editing && !needsConfig && !showConfigForm && !loadError) {
@@ -579,14 +591,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       height: 100%;
       position: relative;
       border-radius: 14px;
-      background: #161A22;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      background: var(--rc-pane, #161A22);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength))), 0 0 0 1px rgba(255, 255, 255, 0.06);
       overflow: hidden;
       box-sizing: border-box;
       transition: box-shadow 0.18s ease;
 
       &.is-interactive {
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 0 1.5px rgba(96, 165, 250, 0.58);
+        box-shadow: 0 14px 36px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))), 0 0 0 1.5px rgba(96, 165, 250, 0.58);
       }
 
       &:hover .wb-map-float-actions,
@@ -601,7 +613,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       position: relative;
       width: 100%;
       height: 100%;
-      background: #161A22;
+      background: var(--rc-pane, #161A22);
       overflow: hidden;
 
       &.cursor-crosshair .wb-map-canvas {
@@ -613,6 +625,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       inset: 0;
       width: 100%;
       height: 100%;
+    }
+    .wb-map-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: var(--rc-pane, #181C24);
     }
     .wb-map-shield {
       position: absolute;
@@ -632,9 +653,9 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(18, 22, 30, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.78);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
+      box-shadow: 0 6px 20px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       opacity: 0;
@@ -649,7 +670,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: rgba(226, 232, 240, 0.86);
+      color: rgba(var(--rc-dim-rgb, 226, 232, 240), 0.86);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -664,35 +685,35 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       }
 
       &:hover {
-        background: rgba(255, 255, 255, 0.13);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.13);
+        color: var(--rc-ink, #FFFFFF);
       }
 
       &.active {
         background: rgba(96, 165, 250, 0.26);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
     .wb-map-fcount {
       font-size: 10.5px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
     }
     .wb-map-fmode {
       height: 24px;
       padding: 0 9px;
       border-radius: 6px;
       border: none;
-      background: rgba(255, 255, 255, 0.12);
-      color: #F4F7FC;
+      background: rgba(var(--rc-ink-rgb), 0.12);
+      color: var(--rc-text-primary);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
       transition: background 0.14s ease, color 0.14s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(var(--rc-ink-rgb), 0.2);
       }
 
       &.active {
@@ -708,7 +729,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       position: absolute;
       inset: 0;
       z-index: 20;
-      background: rgba(20, 24, 32, 0.9);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.9);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -721,7 +742,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      border: 2.5px solid rgba(255, 255, 255, 0.15);
+      border: 2.5px solid rgba(var(--rc-ink-rgb), 0.15);
       border-top-color: #60A5FA;
       animation: wbMapSpin 0.75s linear infinite;
     }
@@ -730,18 +751,18 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     }
     .wb-map-state-text {
       font-size: 12.5px;
-      color: rgba(203, 213, 225, 0.82);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.82);
     }
     .wb-map-err-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: #FCA5A5;
+      color: var(--rc-negative, #FCA5A5);
     }
     .wb-map-err-desc {
       max-width: 340px;
       font-size: 12px;
       line-height: 1.5;
-      color: rgba(203, 213, 225, 0.78);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.78);
     }
     .wb-map-err-actions {
       display: flex;
@@ -754,7 +775,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       position: absolute;
       inset: 0;
       z-index: 30;
-      background: rgba(18, 22, 30, 0.94);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.94);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       display: flex;
@@ -768,8 +789,8 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       max-width: 380px;
       padding: 16px 18px;
       border-radius: 12px;
-      background: rgba(34, 39, 50, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(var(--rc-layer-rgb, 34, 39, 50), 0.96);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
       display: flex;
       flex-direction: column;
       gap: 11px;
@@ -777,15 +798,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     .wb-map-cfg-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
     }
     .wb-map-cfg-sub {
       font-size: 11.5px;
       line-height: 1.5;
-      color: rgba(203, 213, 225, 0.72);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.72);
 
       strong {
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
         font-weight: 600;
       }
     }
@@ -794,15 +815,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       flex-direction: column;
       gap: 5px;
       font-size: 11px;
-      color: rgba(203, 213, 225, 0.8);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.8);
     }
     .wb-map-cfg-input {
       height: 31px;
       padding: 0 10px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(12, 15, 21, 0.7);
-      color: #F4F7FC;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-layer-rgb, 12, 15, 21), 0.7);
+      color: var(--rc-text-primary);
       font-size: 12px;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       outline: none;
@@ -815,7 +836,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     }
     .wb-map-cfg-err {
       font-size: 11.5px;
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
     }
     .wb-map-cfg-actions {
       display: flex;
@@ -833,15 +854,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       height: 29px;
       padding: 0 11px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #DCE5F2;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-ink-rgb), 0.06);
+      color: var(--rc-ink, #DCE5F2);
       font-size: 11.5px;
       cursor: pointer;
       transition: background 0.14s ease;
 
       &:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.12);
+        background: rgba(var(--rc-ink-rgb), 0.12);
       }
 
       &.primary {
@@ -876,15 +897,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       height: 30px;
       padding: 0 4px 0 8px;
       border-radius: 8px;
-      background: rgba(20, 24, 32, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.88);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.15);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       display: flex;
       align-items: center;
       gap: 6px;
-      color: rgba(186, 200, 220, 0.72);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.72);
+      box-shadow: 0 6px 18px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
 
       svg {
         width: 13px;
@@ -897,20 +918,20 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       min-width: 0;
       border: none;
       background: transparent;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 12px;
       outline: none;
       user-select: text;
       -webkit-user-select: text;
 
       &::placeholder {
-        color: rgba(186, 200, 220, 0.45);
+        color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.45);
       }
     }
     .wb-map-search-clear {
       border: none;
       background: transparent;
-      color: rgba(186, 200, 220, 0.65);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.65);
       font-size: 14px;
       cursor: pointer;
       padding: 0 2px;
@@ -921,7 +942,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border: none;
       border-radius: 5px;
       background: rgba(59, 130, 246, 0.85);
-      color: #FFFFFF;
+      color: var(--rc-ink, #FFFFFF);
       font-size: 11px;
       cursor: pointer;
 
@@ -933,18 +954,18 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     .wb-map-search-msg {
       padding: 5px 9px;
       border-radius: 7px;
-      background: rgba(20, 24, 32, 0.9);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.9);
       border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #FCA5A5;
+      color: var(--rc-negative, #FCA5A5);
       font-size: 11px;
     }
     .wb-map-search-list {
       max-height: 190px;
       overflow-y: auto;
       border-radius: 9px;
-      background: rgba(20, 24, 32, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.94);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      box-shadow: 0 10px 24px rgba(var(--rc-shadow-rgb), calc(0.42 * var(--rc-shadow-strength)));
       padding: 4px;
       display: flex;
       flex-direction: column;
@@ -959,7 +980,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
       }
     }
     .wb-map-search-info {
@@ -968,14 +989,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     }
     .wb-map-search-name {
       font-size: 12px;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .wb-map-search-addr {
       font-size: 10.5px;
-      color: rgba(186, 200, 220, 0.58);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.58);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -987,13 +1008,13 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border-radius: 5px;
       border: 1px solid rgba(96, 165, 250, 0.4);
       background: rgba(59, 130, 246, 0.2);
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       font-size: 10.5px;
       cursor: pointer;
 
       &:hover {
         background: rgba(59, 130, 246, 0.4);
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
       }
     }
 
@@ -1006,27 +1027,27 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       z-index: 16;
       padding: 5px 8px;
       border-radius: 8px;
-      background: rgba(20, 24, 32, 0.9);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.9);
       border: 1px solid rgba(96, 165, 250, 0.36);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       display: flex;
       align-items: center;
       gap: 6px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 6px 18px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength)));
     }
     .wb-map-draw-tip {
       font-size: 11px;
-      color: #DCE7F7;
+      color: var(--rc-ink, #DCE7F7);
       white-space: nowrap;
     }
     .wb-map-mini-btn {
       height: 22px;
       padding: 0 8px;
       border-radius: 5px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.08);
-      color: #E2E8F0;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-ink-rgb), 0.08);
+      color: var(--rc-ink, #E2E8F0);
       font-size: 11px;
       cursor: pointer;
 
@@ -1051,9 +1072,9 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       width: 224px;
       padding: 10px;
       border-radius: 10px;
-      background: rgba(22, 26, 35, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+      background: rgba(var(--rc-layer-rgb, 22, 26, 35), 0.94);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.15);
+      box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       display: flex;
@@ -1066,7 +1087,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       gap: 6px;
       font-size: 11.5px;
       font-weight: 600;
-      color: #E5EDF8;
+      color: var(--rc-ink, #E5EDF8);
     }
     .wb-map-mk-dot {
       width: 8px;
@@ -1078,14 +1099,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       margin-left: auto;
       border: none;
       background: transparent;
-      color: rgba(186, 200, 220, 0.7);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.7);
       font-size: 15px;
       line-height: 1;
       cursor: pointer;
       padding: 0 2px;
 
       &:hover {
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
       }
     }
     .wb-map-mk-input,
@@ -1094,9 +1115,9 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       box-sizing: border-box;
       padding: 5px 8px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      background: rgba(11, 14, 20, 0.65);
-      color: #F4F7FC;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.13);
+      background: rgba(var(--rc-layer-rgb, 11, 14, 20), 0.65);
+      color: var(--rc-text-primary);
       font-size: 12px;
       font-family: inherit;
       outline: none;
@@ -1119,25 +1140,25 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       justify-content: space-between;
       gap: 6px;
       padding-top: 2px;
-      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), 0.07);
     }
     .wb-map-mk-coord {
       font-size: 10px;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      color: rgba(186, 200, 220, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.56);
     }
     .wb-map-mk-del {
       border: none;
       border-radius: 5px;
       background: rgba(244, 63, 94, 0.16);
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
       padding: 2px 8px;
       font-size: 11px;
       cursor: pointer;
 
       &:hover {
         background: rgba(244, 63, 94, 0.3);
-        color: #FFE4E6;
+        color: var(--rc-ink, #FFE4E6);
       }
     }
 
@@ -1151,9 +1172,9 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       width: 214px;
       max-width: calc(100% - 20px);
       border-radius: 10px;
-      background: rgba(20, 24, 33, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 33), 0.94);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       display: flex;
@@ -1162,13 +1183,13 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     }
     .wb-map-drawer-head {
       padding: 7px 8px 7px 9px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.08);
       display: flex;
       align-items: center;
       gap: 6px;
       font-size: 11.5px;
       font-weight: 600;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
     .wb-map-drawer-title {
       flex: 1;
@@ -1177,7 +1198,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border-radius: 4px;
       background: transparent;
       padding: 2px 4px;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       font-size: 12px;
       font-weight: 600;
       outline: none;
@@ -1186,14 +1207,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
 
       &:hover,
       &:focus {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
       }
     }
     .wb-map-drawer-cnt {
       padding: 1px 6px;
       border-radius: 999px;
       background: rgba(59, 130, 246, 0.22);
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       font-size: 10px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
@@ -1217,7 +1238,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.07);
+        background: rgba(var(--rc-ink-rgb), 0.07);
       }
 
       &.active {
@@ -1228,7 +1249,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      color: #FFFFFF;
+      color: var(--rc-ink, #FFFFFF);
       font-size: 10px;
       font-weight: 700;
       display: inline-flex;
@@ -1250,14 +1271,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     }
     .wb-map-drawer-name {
       font-size: 12px;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .wb-map-drawer-sub {
       font-size: 10.5px;
-      color: rgba(186, 200, 220, 0.58);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.58);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1265,13 +1286,13 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     .wb-map-drawer-del {
       border: none;
       background: transparent;
-      color: rgba(186, 200, 220, 0.55);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.55);
       font-size: 14px;
       cursor: pointer;
       padding: 0 3px;
 
       &:hover {
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
     .wb-map-drawer-empty {
@@ -1279,7 +1300,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       text-align: center;
       font-size: 11.5px;
       line-height: 1.55;
-      color: rgba(186, 200, 220, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.56);
     }
 
     /* Bottom Floating Annotation Toolbar */
@@ -1292,9 +1313,9 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       max-width: calc(100% - 16px);
       padding: 4px 6px;
       border-radius: 10px;
-      background: rgba(18, 22, 30, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.9);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      box-shadow: 0 8px 24px rgba(var(--rc-shadow-rgb), calc(0.44 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       display: flex;
@@ -1308,7 +1329,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: rgba(214, 224, 240, 0.84);
+      color: rgba(var(--rc-dim-rgb, 214, 224, 240), 0.84);
       font-size: 11px;
       font-weight: 500;
       display: inline-flex;
@@ -1325,13 +1346,13 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       }
 
       &:hover {
-        background: rgba(255, 255, 255, 0.09);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.09);
+        color: var(--rc-ink, #FFFFFF);
       }
 
       &.active {
         background: rgba(59, 130, 246, 0.28);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
 
       &.compact {
@@ -1341,7 +1362,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
     .wb-map-tsep {
       width: 1px;
       height: 16px;
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(var(--rc-ink-rgb), 0.12);
       margin: 0 2px;
       flex-shrink: 0;
     }
@@ -1356,7 +1377,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       height: 13px;
       padding: 0;
       border-radius: 50%;
-      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border: 1.5px solid rgba(var(--rc-ink-rgb), 0.28);
       cursor: pointer;
       flex-shrink: 0;
       transition: transform 0.12s ease, box-shadow 0.12s ease;
@@ -1366,7 +1387,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       }
 
       &.active {
-        border-color: #FFFFFF;
+        border-color: var(--rc-line, #FFFFFF);
         box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.55);
       }
     }
@@ -1384,9 +1405,11 @@ export class MapWidgetComponent
 
   @ViewChild('mapBodyRef', {static: true}) mapBodyRef!: ElementRef<HTMLDivElement>;
   @ViewChild('mapHostRef', {static: true}) mapHostRef!: ElementRef<HTMLDivElement>;
+  @ViewChild('mapFrameRef') mapFrameRef?: ElementRef<HTMLIFrameElement>;
 
   readonly annotationColors = MAP_ANNOTATION_COLORS;
 
+  sandboxFrameActive = false;
   loadingSdk = false;
   mapReady = false;
   needsConfig = false;
@@ -1409,25 +1432,11 @@ export class MapWidgetComponent
   searchError = '';
   searchResults: SearchPlaceItem[] = [];
 
-  private AMap: any = null;
-  private map: any = null;
-  private satelliteLayer: any = null;
-  private roadNetLayer: any = null;
-  private trafficLayer: any = null;
-  private geocoder: any = null;
-  private placeSearch: any = null;
-
-  private markerOverlays = new Map<string, any>();
-  private pathOverlays = new Map<string, any>();
-  private draftOverlay: any = null;
-  private draftVertexOverlays: any[] = [];
-
+  private readonly bridgeToken = makeId('amap-bridge');
+  private sandboxBooted = false;
+  private activeSearchReqId = 0;
   private resizeObserver: ResizeObserver | null = null;
   private resizeRafId: number | null = null;
-  private viewportSaveTimer: any = null;
-  private suppressViewportEmitUntil = 0;
-  private appliedStyle: MapStyleKind | '' = '';
-  private appliedTraffic = false;
   private configSub?: Subscription;
   private destroyed = false;
 
@@ -1447,8 +1456,7 @@ export class MapWidgetComponent
       e.stopPropagation();
     }
   };
-  private boundHostClick = (e: MouseEvent) => this.onMapBodyClick(e);
-  private boundHostDblClick = (e: MouseEvent) => this.onMapBodyDblClick(e);
+  private boundOnSandboxMessage = (e: MessageEvent) => this.handleSandboxMessage(e);
 
   constructor(
     private amapService: AmapService,
@@ -1503,19 +1511,14 @@ export class MapWidgetComponent
       bodyEl.addEventListener('gesturechange', this.boundStopGesture, {passive: false} as any);
       bodyEl.addEventListener('gestureend', this.boundStopGesture, {passive: false} as any);
       bodyEl.addEventListener('pointerdown', this.boundStopPointerDown);
-      hostEl.addEventListener('click', this.boundHostClick);
-      hostEl.addEventListener('dblclick', this.boundHostDblClick);
+      window.addEventListener('message', this.boundOnSandboxMessage);
 
       if (typeof ResizeObserver !== 'undefined') {
         this.resizeObserver = new ResizeObserver(() => {
-          if (!this.map || this.resizeRafId !== null) return;
+          if (!this.mapReady || this.resizeRafId !== null) return;
           this.resizeRafId = requestAnimationFrame(() => {
             this.resizeRafId = null;
-            try {
-              this.map?.resize();
-            } catch {
-              // ignore
-            }
+            this.postToSandbox('resize', {});
           });
         });
         this.resizeObserver.observe(hostEl);
@@ -1540,42 +1543,36 @@ export class MapWidgetComponent
       if (!this.editing) {
         this.drawTool = 'pan';
         this.selectedMarkerId = null;
-        this.clearDraftOverlays();
+        this.draftPoints = [];
         this.clearSearchResults();
       }
-      this.syncMarkerDraggability();
+      if (this.mapReady) {
+        this.syncSandboxState();
+      }
     }
-    if (changes['node'] && this.mapReady && this.map) {
-      this.syncFromNodeData();
+    if (changes['node'] && this.mapReady) {
+      this.syncSandboxState();
     }
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
     this.configSub?.unsubscribe();
-    if (this.viewportSaveTimer) {
-      clearTimeout(this.viewportSaveTimer);
-      this.viewportSaveTimer = null;
-    }
     if (this.resizeRafId !== null) {
       cancelAnimationFrame(this.resizeRafId);
       this.resizeRafId = null;
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    window.removeEventListener('message', this.boundOnSandboxMessage);
 
     const bodyEl = this.mapBodyRef?.nativeElement;
-    const hostEl = this.mapHostRef?.nativeElement;
     if (bodyEl) {
       bodyEl.removeEventListener('wheel', this.boundStopWheel);
       bodyEl.removeEventListener('gesturestart', this.boundStopGesture);
       bodyEl.removeEventListener('gesturechange', this.boundStopGesture);
       bodyEl.removeEventListener('gestureend', this.boundStopGesture);
       bodyEl.removeEventListener('pointerdown', this.boundStopPointerDown);
-    }
-    if (hostEl) {
-      hostEl.removeEventListener('click', this.boundHostClick);
-      hostEl.removeEventListener('dblclick', this.boundHostDblClick);
     }
 
     this.destroyMapInstance();
@@ -1594,80 +1591,237 @@ export class MapWidgetComponent
     await this.initMap();
   }
 
+  private buildSandboxStatePayload() {
+    return {
+      center: this.validCenter(this.data.center),
+      zoom: typeof this.data.zoom === 'number' ? this.data.zoom : 12,
+      mapStyle: this.data.mapStyle || 'dark',
+      showTraffic: Boolean(this.data.showTraffic),
+      markers: this.markers,
+      paths: this.paths,
+      selectedMarkerId: this.selectedMarkerId,
+      editing: this.editing,
+      drawTool: this.drawTool,
+      activeColor: this.activeColor,
+      draftPoints: this.draftPoints,
+    };
+  }
+
+  private postToSandbox(type: string, payload: any): void {
+    const win = this.mapFrameRef?.nativeElement?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage({__racoonAmapHost: true, bridgeToken: this.bridgeToken, type, payload}, '*');
+    } catch {
+      // ignore
+    }
+  }
+
+  private syncSandboxState(): void {
+    if (!this.mapReady) return;
+    this.postToSandbox('sync', this.buildSandboxStatePayload());
+  }
+
+  onSandboxFrameLoad(): void {
+    this.sandboxBooted = true;
+    const cfg = this.amapService.currentConfig;
+    if (cfg.key && this.loadingSdk) {
+      this.postToSandbox('init', {
+        key: cfg.key,
+        securityJsCode: cfg.securityJsCode || '',
+        state: this.buildSandboxStatePayload(),
+      });
+    }
+  }
+
+  private handleSandboxMessage(event: MessageEvent): void {
+    const win = this.mapFrameRef?.nativeElement?.contentWindow;
+    if (!win || event.source !== win) return;
+    const msg = event.data;
+    if (!msg || !msg.__racoonAmapSandbox) return;
+
+    if (msg.type === 'boot') {
+      this.sandboxBooted = true;
+      const cfg = this.amapService.currentConfig;
+      if (cfg.key && (this.loadingSdk || !this.mapReady)) {
+        this.postToSandbox('init', {
+          key: cfg.key,
+          securityJsCode: cfg.securityJsCode || '',
+          state: this.buildSandboxStatePayload(),
+        });
+      }
+      return;
+    }
+    if (msg.bridgeToken !== this.bridgeToken || this.destroyed) return;
+
+    switch (msg.type) {
+      case 'ready':
+        this.zone.run(() => {
+          this.mapReady = true;
+          this.loadingSdk = false;
+          this.loadError = '';
+          this.syncSandboxState();
+          this.cdr.markForCheck();
+        });
+        break;
+      case 'error':
+        this.zone.run(() => {
+          this.loadingSdk = false;
+          this.mapReady = false;
+          this.loadError = String(msg.payload?.message || '高德地图加载失败');
+          this.cdr.markForCheck();
+        });
+        break;
+      case 'viewport': {
+        const nextLng = Number(msg.payload?.lng);
+        const nextLat = Number(msg.payload?.lat);
+        const nextZoom = Number(msg.payload?.zoom);
+        if (!Number.isFinite(nextLng) || !Number.isFinite(nextLat) || !Number.isFinite(nextZoom)) return;
+        const prevCenter = this.validCenter(this.data.center);
+        const prevZoom = typeof this.data.zoom === 'number' ? this.data.zoom : 12;
+        if (
+          Math.abs(nextLng - prevCenter[0]) < 1e-5 &&
+          Math.abs(nextLat - prevCenter[1]) < 1e-5 &&
+          Math.abs(nextZoom - prevZoom) < 0.04
+        ) {
+          return;
+        }
+        this.zone.run(() => {
+          this.dataChange.emit({center: [nextLng, nextLat], zoom: nextZoom});
+        });
+        break;
+      }
+      case 'map_click': {
+        if (!this.editing || !this.mapReady || this.drawTool === 'pan') return;
+        const lng = Number(msg.payload?.lng);
+        const lat = Number(msg.payload?.lat);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+        this.zone.run(() => {
+          if (this.drawTool === 'marker') {
+            this.addMarkerAt(lng, lat);
+          } else if (this.drawTool === 'polyline' || this.drawTool === 'polygon') {
+            this.draftPoints = [...this.draftPoints, [lng, lat]];
+            this.syncSandboxState();
+            this.cdr.markForCheck();
+          }
+        });
+        break;
+      }
+      case 'map_dblclick':
+        if (!this.editing || !this.mapReady) return;
+        if (this.drawTool === 'polyline' || this.drawTool === 'polygon') {
+          this.zone.run(() => {
+            const minPts = this.drawTool === 'polygon' ? 3 : 2;
+            if (this.draftPoints.length >= minPts) {
+              this.commitDraftPath();
+            }
+          });
+        }
+        break;
+      case 'marker_click': {
+        const id = String(msg.payload?.id || '');
+        if (!id) return;
+        this.zone.run(() => {
+          if (!this.editing) {
+            this.editingChange.emit(true);
+          }
+          this.selectedMarkerId = id;
+          this.syncSandboxState();
+          this.cdr.markForCheck();
+        });
+        break;
+      }
+      case 'marker_dragend': {
+        const id = String(msg.payload?.id || '');
+        const lng = Number(msg.payload?.lng);
+        const lat = Number(msg.payload?.lat);
+        if (!id || !Number.isFinite(lng) || !Number.isFinite(lat)) return;
+        this.zone.run(() => {
+          this.updateMarkerField(id, {lng, lat});
+        });
+        break;
+      }
+      case 'search_result': {
+        if (msg.payload?.reqId !== this.activeSearchReqId) return;
+        const errCode = String(msg.payload?.error || '');
+        const items: SearchPlaceItem[] = Array.isArray(msg.payload?.items) ? msg.payload.items : [];
+        let errText = '';
+        if (errCode === 'error') {
+          errText = this.amapService.currentConfig.securityJsCode
+            ? '搜索失败，请确认高德 Key 与安全密钥匹配'
+            : '地点搜索需要在右上角设置中填写「安全密钥 securityJsCode」';
+        } else if (errCode === 'empty') {
+          errText = '未找到相关地点';
+        } else if (errCode) {
+          errText = errCode;
+        }
+        this.zone.run(() => {
+          this.searching = false;
+          this.searchResults = items;
+          this.searchError = errText;
+          this.cdr.markForCheck();
+        });
+        break;
+      }
+      case 'regeo_result': {
+        const markerId = String(msg.payload?.markerId || '');
+        const defaultTitle = String(msg.payload?.defaultTitle || '');
+        const niceName = String(msg.payload?.name || '').trim();
+        if (!markerId || !niceName) return;
+        this.zone.run(() => {
+          const cur = this.markers.find((m) => m.id === markerId);
+          if (!cur || cur.title !== defaultTitle) return;
+          const nextMarkers = this.markers.map((m) =>
+            m.id === markerId ? {...m, title: niceName.slice(0, 28)} : m,
+          );
+          this.dataChange.emit({markers: nextMarkers});
+          this.cdr.markForCheck();
+        });
+        break;
+      }
+    }
+  }
+
   private async initMap(): Promise<void> {
     if (this.destroyed || this.loadingSdk) return;
+    const cfg = await this.amapService.ensureConfig();
+    if (this.destroyed) return;
+    if (!cfg.key) {
+      this.needsConfig = true;
+      this.cdr.markForCheck();
+      return;
+    }
+
     this.loadingSdk = true;
     this.loadError = '';
     this.needsConfig = false;
+    this.sandboxFrameActive = true;
     this.cdr.markForCheck();
 
-    try {
-      const AMap = await this.amapService.loadSdk();
-      if (this.destroyed) return;
-      this.AMap = AMap;
-
-      this.destroyMapInstance();
-
-      const center = this.validCenter(this.data.center);
-      const zoom = typeof this.data.zoom === 'number' ? this.data.zoom : 12;
-
-      this.zone.runOutsideAngular(() => {
-        const map = new AMap.Map(this.mapHostRef.nativeElement, {
-          viewMode: '2D',
-          center,
-          zoom,
-          resizeEnable: true,
-          doubleClickZoom: false,
-          mapStyle: this.resolveAmapStyle(this.data.mapStyle || 'dark'),
-        });
-
-        this.map = map;
-        this.appliedStyle = '';
-        this.appliedTraffic = false;
-
-        map.on('moveend', () => this.scheduleViewportPersist());
-        map.on('zoomend', () => this.scheduleViewportPersist());
+    if (this.sandboxBooted && this.mapFrameRef?.nativeElement?.contentWindow) {
+      this.postToSandbox('init', {
+        key: cfg.key,
+        securityJsCode: cfg.securityJsCode || '',
+        state: this.buildSandboxStatePayload(),
       });
-
-      this.mapReady = true;
-      this.loadingSdk = false;
-      this.syncFromNodeData();
-      this.cdr.markForCheck();
-
-      // Load search & geocoder plugins quietly in background
-      void this.amapService.loadPlugins(AMap, ['AMap.PlaceSearch', 'AMap.Geocoder']);
-    } catch (err: any) {
-      if (this.destroyed) return;
-      this.loadingSdk = false;
-      this.mapReady = false;
-      this.loadError = String(err?.message || err || '高德地图加载失败');
-      this.cdr.markForCheck();
     }
   }
 
   private destroyMapInstance(): void {
-    this.clearDraftOverlays();
-    this.markerOverlays.clear();
-    this.pathOverlays.clear();
-    this.satelliteLayer = null;
-    this.roadNetLayer = null;
-    this.trafficLayer = null;
-    this.geocoder = null;
-    this.placeSearch = null;
-    if (this.map) {
-      try {
-        this.map.destroy();
-      } catch {
-        // ignore
-      }
-      this.map = null;
-    }
+    this.postToSandbox('destroy', {});
     this.mapReady = false;
   }
 
   retryLoad(): void {
     this.loadError = '';
-    void this.initMap();
+    this.sandboxBooted = false;
+    this.sandboxFrameActive = false;
+    this.cdr.markForCheck();
+    requestAnimationFrame(() => {
+      if (!this.destroyed) {
+        void this.initMap();
+      }
+    });
   }
 
   // ==================== Config & Header Actions ====================
@@ -1728,7 +1882,14 @@ export class MapWidgetComponent
       this.showConfigForm = false;
       this.needsConfig = false;
       this.destroyMapInstance();
-      await this.initMap();
+      this.sandboxBooted = false;
+      this.sandboxFrameActive = false;
+      this.cdr.markForCheck();
+      requestAnimationFrame(() => {
+        if (!this.destroyed) {
+          void this.initMap();
+        }
+      });
     } catch (err: any) {
       this.configErr = String(err?.message || err || '保存失败');
     } finally {
@@ -1767,169 +1928,16 @@ export class MapWidgetComponent
     this.dataChange.emit({showTraffic: !this.data.showTraffic});
   }
 
-  private applyStyleAndLayers(): void {
-    if (!this.map || !this.AMap) return;
-    const desiredStyle: MapStyleKind = this.data.mapStyle || 'dark';
-    const desiredTraffic = Boolean(this.data.showTraffic);
-
-    if (this.appliedStyle !== desiredStyle) {
-      this.appliedStyle = desiredStyle;
-      if (desiredStyle === 'satellite') {
-        if (!this.satelliteLayer && this.AMap.TileLayer?.Satellite) {
-          this.satelliteLayer = new this.AMap.TileLayer.Satellite();
-          this.map.add(this.satelliteLayer);
-        } else {
-          this.satelliteLayer?.show?.();
-        }
-        if (!this.roadNetLayer && this.AMap.TileLayer?.RoadNet) {
-          this.roadNetLayer = new this.AMap.TileLayer.RoadNet();
-          this.map.add(this.roadNetLayer);
-        } else {
-          this.roadNetLayer?.show?.();
-        }
-      } else {
-        this.satelliteLayer?.hide?.();
-        this.roadNetLayer?.hide?.();
-        this.map.setMapStyle(this.resolveAmapStyle(desiredStyle));
-      }
-    }
-
-    if (this.appliedTraffic !== desiredTraffic) {
-      this.appliedTraffic = desiredTraffic;
-      if (desiredTraffic) {
-        if (!this.trafficLayer && this.AMap.TileLayer?.Traffic) {
-          this.trafficLayer = new this.AMap.TileLayer.Traffic({zIndex: 10});
-          this.map.add(this.trafficLayer);
-        } else {
-          this.trafficLayer?.show?.();
-        }
-      } else {
-        this.trafficLayer?.hide?.();
-      }
-    }
-  }
-
-  // ==================== Viewport & State Sync ====================
-
-  private scheduleViewportPersist(): void {
-    if (!this.map || Date.now() < this.suppressViewportEmitUntil) return;
-    if (this.viewportSaveTimer) clearTimeout(this.viewportSaveTimer);
-    this.viewportSaveTimer = setTimeout(() => {
-      this.viewportSaveTimer = null;
-      if (!this.map || this.destroyed) return;
-      const c = this.map.getCenter();
-      const z = this.map.getZoom();
-      if (!c || !Number.isFinite(c.lng) || !Number.isFinite(c.lat) || !Number.isFinite(z)) {
-        return;
-      }
-      const nextLng = Math.round(c.lng * 1e6) / 1e6;
-      const nextLat = Math.round(c.lat * 1e6) / 1e6;
-      const nextZoom = Math.round(z * 100) / 100;
-      const prevCenter = this.validCenter(this.data.center);
-      const prevZoom = typeof this.data.zoom === 'number' ? this.data.zoom : 12;
-
-      if (
-        Math.abs(nextLng - prevCenter[0]) < 1e-5 &&
-        Math.abs(nextLat - prevCenter[1]) < 1e-5 &&
-        Math.abs(nextZoom - prevZoom) < 0.04
-      ) {
-        return;
-      }
-
-      this.zone.run(() => {
-        this.dataChange.emit({
-          center: [nextLng, nextLat],
-          zoom: nextZoom,
-        });
-      });
-    }, 240);
-  }
-
-  private syncFromNodeData(): void {
-    if (!this.map || !this.AMap) return;
-
-    this.applyStyleAndLayers();
-
-    // Sync center/zoom if updated externally (e.g. Undo/Redo or Snapshot restore)
-    const desiredCenter = this.validCenter(this.data.center);
-    const desiredZoom = typeof this.data.zoom === 'number' ? this.data.zoom : 12;
-    const cur = this.map.getCenter();
-    const curZoom = this.map.getZoom();
-    if (
-      cur &&
-      (Math.abs(cur.lng - desiredCenter[0]) > 1e-4 ||
-        Math.abs(cur.lat - desiredCenter[1]) > 1e-4 ||
-        Math.abs(curZoom - desiredZoom) > 0.12)
-    ) {
-      this.suppressViewportEmitUntil = Date.now() + 360;
-      this.map.setZoomAndCenter(desiredZoom, desiredCenter, true);
-    }
-
-    this.syncMarkers();
-    this.syncPaths();
-  }
-
-  // ==================== Scale-Compensated Coordinate Projection ====================
-
-  private clientEventToLngLat(event: MouseEvent): [number, number] | null {
-    if (!this.map || !this.AMap) return null;
-    const hostEl = this.mapHostRef.nativeElement;
-    const rect = hostEl.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const scaleX = rect.width / (hostEl.clientWidth || rect.width);
-    const scaleY = rect.height / (hostEl.clientHeight || rect.height);
-    const px = (event.clientX - rect.left) / (scaleX || 1);
-    const py = (event.clientY - rect.top) / (scaleY || 1);
-    const lnglat = this.map.containerToLngLat(new this.AMap.Pixel(px, py));
-    if (!lnglat || !Number.isFinite(lnglat.lng) || !Number.isFinite(lnglat.lat)) {
-      return null;
-    }
-    return [Math.round(lnglat.lng * 1e6) / 1e6, Math.round(lnglat.lat * 1e6) / 1e6];
-  }
-
-  private onMapBodyClick(event: MouseEvent): void {
-    if (!this.editing || !this.mapReady || this.drawTool === 'pan') return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('.amap-marker')) return;
-
-    const pt = this.clientEventToLngLat(event);
-    if (!pt) return;
-
-    this.zone.run(() => {
-      if (this.drawTool === 'marker') {
-        this.addMarkerAt(pt[0], pt[1]);
-      } else if (this.drawTool === 'polyline' || this.drawTool === 'polygon') {
-        this.draftPoints = [...this.draftPoints, pt];
-        this.renderDraftOverlays();
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  private onMapBodyDblClick(event: MouseEvent): void {
-    if (!this.editing || !this.mapReady) return;
-    if (this.drawTool === 'polyline' || this.drawTool === 'polygon') {
-      event.preventDefault();
-      event.stopPropagation();
-      this.zone.run(() => {
-        const minPts = this.drawTool === 'polygon' ? 3 : 2;
-        if (this.draftPoints.length >= minPts) {
-          this.commitDraftPath();
-        }
-      });
-    }
-  }
-
   // ==================== Markers ====================
 
   setDrawTool(tool: MapDrawTool): void {
     if (this.drawTool !== tool) {
-      this.clearDraftOverlays();
       this.draftPoints = [];
       this.drawTool = tool;
       if (tool !== 'pan') {
         this.selectedMarkerId = null;
       }
+      this.syncSandboxState();
       this.cdr.markForCheck();
     }
   }
@@ -1952,42 +1960,9 @@ export class MapWidgetComponent
     this.cdr.markForCheck();
 
     // Auto-fill concise place name via reverse geocoding when user dropped a raw pin
-    if (!presetTitle) {
-      void this.tryReverseGeocode(item.id, defaultTitle, lng, lat);
+    if (!presetTitle && this.amapService.currentConfig.securityJsCode) {
+      this.postToSandbox('regeo', {markerId: item.id, defaultTitle, lng, lat});
     }
-  }
-
-  private async tryReverseGeocode(
-    markerId: string,
-    defaultTitle: string,
-    lng: number,
-    lat: number,
-  ): Promise<void> {
-    if (!this.AMap || !this.amapService.currentConfig.securityJsCode) return;
-    await this.amapService.loadPlugins(this.AMap, ['AMap.Geocoder']);
-    if (this.destroyed || !this.AMap?.Geocoder) return;
-    if (!this.geocoder) {
-      this.geocoder = new this.AMap.Geocoder({radius: 300, extensions: 'all'});
-    }
-    this.geocoder.getAddress([lng, lat], (status: string, result: any) => {
-      if (this.destroyed || status !== 'complete') return;
-      const regeo = result?.regeocode;
-      const poiName = regeo?.pois?.[0]?.name || regeo?.aois?.[0]?.name;
-      const road = regeo?.addressComponent?.street;
-      const formatted = regeo?.formattedAddress;
-      const niceName = (poiName || road || formatted || '').trim();
-      if (!niceName) return;
-
-      this.zone.run(() => {
-        const cur = this.markers.find((m) => m.id === markerId);
-        if (!cur || cur.title !== defaultTitle) return;
-        const nextMarkers = this.markers.map((m) =>
-          m.id === markerId ? {...m, title: niceName.slice(0, 28)} : m,
-        );
-        this.dataChange.emit({markers: nextMarkers});
-        this.cdr.markForCheck();
-      });
-    });
   }
 
   updateMarkerField(markerId: string, patch: Partial<MapMarkerItem>): void {
@@ -2006,95 +1981,12 @@ export class MapWidgetComponent
   }
 
   focusMarker(mk: MapMarkerItem): void {
-    if (!this.map) return;
-    const targetZoom = Math.max(this.map.getZoom() || 12, 14);
-    this.map.setZoomAndCenter(targetZoom, [mk.lng, mk.lat], false);
+    if (!this.mapReady) return;
+    this.postToSandbox('focus_point', {lng: mk.lng, lat: mk.lat, minZoom: 14});
     if (this.editing) {
       this.selectedMarkerId = mk.id;
+      this.syncSandboxState();
       this.cdr.markForCheck();
-    }
-  }
-
-  private buildPinHtml(mk: MapMarkerItem, index: number, active: boolean): string {
-    const color = mk.color || '#EF4444';
-    const title = escapeHtml((mk.title || `标记 ${index + 1}`).slice(0, 18));
-    const ring = active ? 'box-shadow:0 0 0 3px rgba(96,165,250,0.65),0 4px 12px rgba(0,0,0,0.5);' : 'box-shadow:0 3px 10px rgba(0,0,0,0.45);';
-    return `
-      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">
-        <div style="padding:2px 7px;margin-bottom:4px;border-radius:6px;background:rgba(16,20,28,0.88);border:1px solid rgba(255,255,255,0.16);color:#F1F5F9;font-size:11px;font-weight:500;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,0.4);">
-          ${title}
-        </div>
-        <div style="width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;${ring}">
-          <span style="transform:rotate(45deg);color:#FFFFFF;font-size:10.5px;font-weight:700;line-height:1;">${index + 1}</span>
-        </div>
-      </div>
-    `;
-  }
-
-  private syncMarkers(): void {
-    if (!this.map || !this.AMap) return;
-    const list = this.markers;
-    const keepIds = new Set(list.map((m) => m.id));
-
-    for (const [id, overlay] of Array.from(this.markerOverlays.entries())) {
-      if (!keepIds.has(id)) {
-        try {
-          this.map.remove(overlay);
-        } catch {
-          // ignore
-        }
-        this.markerOverlays.delete(id);
-      }
-    }
-
-    list.forEach((mk, idx) => {
-      const html = this.buildPinHtml(mk, idx, this.selectedMarkerId === mk.id);
-      const existing = this.markerOverlays.get(mk.id);
-      if (existing) {
-        existing.setPosition([mk.lng, mk.lat]);
-        existing.setContent(html);
-        existing.setDraggable(this.editing);
-      } else {
-        const marker = new this.AMap.Marker({
-          position: [mk.lng, mk.lat],
-          content: html,
-          offset: new this.AMap.Pixel(0, 0),
-          draggable: this.editing,
-          cursor: 'pointer',
-          zIndex: 120,
-        });
-        marker.on('click', () => {
-          this.zone.run(() => {
-            if (!this.editing) {
-              this.editingChange.emit(true);
-            }
-            this.selectedMarkerId = mk.id;
-            this.syncMarkers();
-            this.cdr.markForCheck();
-          });
-        });
-        marker.on('dragend', (ev: any) => {
-          const pos = ev?.lnglat || marker.getPosition?.();
-          if (!pos || !Number.isFinite(pos.lng) || !Number.isFinite(pos.lat)) return;
-          const nextLng = Math.round(pos.lng * 1e6) / 1e6;
-          const nextLat = Math.round(pos.lat * 1e6) / 1e6;
-          this.zone.run(() => {
-            this.updateMarkerField(mk.id, {lng: nextLng, lat: nextLat});
-          });
-        });
-        this.map.add(marker);
-        this.markerOverlays.set(mk.id, marker);
-      }
-    });
-  }
-
-  private syncMarkerDraggability(): void {
-    for (const overlay of this.markerOverlays.values()) {
-      try {
-        overlay.setDraggable(this.editing);
-      } catch {
-        // ignore
-      }
     }
   }
 
@@ -2103,14 +1995,14 @@ export class MapWidgetComponent
   undoDraftPoint(): void {
     if (!this.draftPoints.length) return;
     this.draftPoints = this.draftPoints.slice(0, -1);
-    this.renderDraftOverlays();
+    this.syncSandboxState();
     this.cdr.markForCheck();
   }
 
   cancelDraftPath(): void {
     this.draftPoints = [];
-    this.clearDraftOverlays();
     this.drawTool = 'pan';
+    this.syncSandboxState();
     this.cdr.markForCheck();
   }
 
@@ -2130,9 +2022,9 @@ export class MapWidgetComponent
     };
 
     this.draftPoints = [];
-    this.clearDraftOverlays();
     this.drawTool = 'pan';
     this.dataChange.emit({paths: [...this.paths, item]});
+    this.syncSandboxState();
     this.cdr.markForCheck();
   }
 
@@ -2144,10 +2036,8 @@ export class MapWidgetComponent
   }
 
   focusPath(pt: MapPathItem): void {
-    const overlay = this.pathOverlays.get(pt.id);
-    if (overlay && this.map) {
-      this.map.setFitView([overlay], false, [44, 44, 44, 44]);
-    }
+    if (!this.mapReady) return;
+    this.postToSandbox('focus_path', {id: pt.id});
   }
 
   formatPathLength(pt: MapPathItem): string {
@@ -2155,135 +2045,14 @@ export class MapWidgetComponent
     return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${Math.round(meters)} m`;
   }
 
-  private clearDraftOverlays(): void {
-    if (this.map) {
-      if (this.draftOverlay) {
-        try {
-          this.map.remove(this.draftOverlay);
-        } catch {
-          // ignore
-        }
-      }
-      if (this.draftVertexOverlays.length) {
-        try {
-          this.map.remove(this.draftVertexOverlays);
-        } catch {
-          // ignore
-        }
-      }
-    }
-    this.draftOverlay = null;
-    this.draftVertexOverlays = [];
-  }
-
-  private renderDraftOverlays(): void {
-    this.clearDraftOverlays();
-    if (!this.map || !this.AMap || !this.draftPoints.length) return;
-
-    for (const pt of this.draftPoints) {
-      const dot = new this.AMap.CircleMarker({
-        center: pt,
-        radius: 4.5,
-        strokeColor: '#FFFFFF',
-        strokeWeight: 1.5,
-        fillColor: this.activeColor,
-        fillOpacity: 1,
-        zIndex: 140,
-      });
-      this.map.add(dot);
-      this.draftVertexOverlays.push(dot);
-    }
-
-    if (this.draftPoints.length >= 2) {
-      if (this.drawTool === 'polygon' && this.draftPoints.length >= 3) {
-        this.draftOverlay = new this.AMap.Polygon({
-          path: this.draftPoints,
-          strokeColor: this.activeColor,
-          strokeWeight: 2.5,
-          strokeStyle: 'dashed',
-          fillColor: this.activeColor,
-          fillOpacity: 0.22,
-          zIndex: 110,
-        });
-      } else {
-        this.draftOverlay = new this.AMap.Polyline({
-          path: this.draftPoints,
-          strokeColor: this.activeColor,
-          strokeWeight: 3,
-          strokeStyle: 'dashed',
-          lineJoin: 'round',
-          lineCap: 'round',
-          zIndex: 110,
-        });
-      }
-      this.map.add(this.draftOverlay);
-    }
-  }
-
-  private syncPaths(): void {
-    if (!this.map || !this.AMap) return;
-    const list = this.paths;
-    const keepIds = new Set(list.map((p) => p.id));
-
-    for (const [id, overlay] of Array.from(this.pathOverlays.entries())) {
-      if (!keepIds.has(id)) {
-        try {
-          this.map.remove(overlay);
-        } catch {
-          // ignore
-        }
-        this.pathOverlays.delete(id);
-      }
-    }
-
-    for (const pt of list) {
-      if (!Array.isArray(pt.points) || pt.points.length < 2) continue;
-      const existing = this.pathOverlays.get(pt.id);
-      if (existing) {
-        existing.setPath(pt.points);
-        existing.setOptions({
-          strokeColor: pt.color,
-          ...(pt.kind === 'polygon' ? {fillColor: pt.color} : {}),
-        });
-      } else {
-        const overlay =
-          pt.kind === 'polygon'
-            ? new this.AMap.Polygon({
-                path: pt.points,
-                strokeColor: pt.color,
-                strokeWeight: 2.5,
-                fillColor: pt.color,
-                fillOpacity: 0.2,
-                zIndex: 90,
-              })
-            : new this.AMap.Polyline({
-                path: pt.points,
-                strokeColor: pt.color,
-                strokeWeight: 3.5,
-                lineJoin: 'round',
-                lineCap: 'round',
-                showDir: true,
-                zIndex: 95,
-              });
-        this.map.add(overlay);
-        this.pathOverlays.set(pt.id, overlay);
-      }
-    }
-  }
-
   fitAllAnnotations(event?: MouseEvent): void {
     event?.stopPropagation();
-    if (!this.map) return;
-    const all = [
-      ...Array.from(this.markerOverlays.values()),
-      ...Array.from(this.pathOverlays.values()),
-    ];
-    if (!all.length) return;
-    if (all.length === 1 && this.markers.length === 1 && this.paths.length === 0) {
+    if (!this.mapReady) return;
+    if (this.markers.length === 1 && this.paths.length === 0) {
       this.focusMarker(this.markers[0]);
       return;
     }
-    this.map.setFitView(all, false, [48, 48, 48, 48]);
+    this.postToSandbox('fit_all', {});
   }
 
   // ==================== Place Search ====================
@@ -2299,59 +2068,21 @@ export class MapWidgetComponent
 
   async runPlaceSearch(): Promise<void> {
     const q = this.searchQuery.trim();
-    if (!q || !this.AMap || !this.map) return;
+    if (!q || !this.mapReady) return;
 
     this.searching = true;
     this.searchError = '';
     this.searchResults = [];
+    const reqId = ++this.activeSearchReqId;
     this.cdr.markForCheck();
 
-    await this.amapService.loadPlugins(this.AMap, ['AMap.PlaceSearch', 'AMap.Geocoder']);
-    if (this.destroyed) return;
-
-    const finishWithResults = (items: SearchPlaceItem[], err = '') => {
-      this.zone.run(() => {
-        this.searching = false;
-        this.searchResults = items;
-        this.searchError = err;
-        this.cdr.markForCheck();
-      });
-    };
-
-    if (this.AMap.PlaceSearch) {
-      if (!this.placeSearch) {
-        this.placeSearch = new this.AMap.PlaceSearch({pageSize: 6, pageIndex: 1});
-      }
-      this.placeSearch.search(q, (status: string, result: any) => {
-        if (status === 'complete' && result?.poiList?.pois?.length) {
-          const items: SearchPlaceItem[] = result.poiList.pois
-            .filter((p: any) => p?.location)
-            .map((p: any) => ({
-              name: p.name || q,
-              address: [p.cityname, p.adname, p.address].filter(Boolean).join(' '),
-              lng: Math.round(p.location.lng * 1e6) / 1e6,
-              lat: Math.round(p.location.lat * 1e6) / 1e6,
-            }));
-          finishWithResults(items);
-        } else if (status === 'error') {
-          const hint = this.amapService.currentConfig.securityJsCode
-            ? '搜索失败，请确认高德 Key 与安全密钥匹配'
-            : '地点搜索需要在右上角设置中填写「安全密钥 securityJsCode」';
-          finishWithResults([], hint);
-        } else {
-          finishWithResults([], '未找到相关地点');
-        }
-      });
-      return;
-    }
-
-    finishWithResults([], '搜索插件未就绪');
+    this.postToSandbox('search', {reqId, query: q});
   }
 
   flyToSearchItem(item: SearchPlaceItem, dropPin: boolean, event?: MouseEvent): void {
     event?.stopPropagation();
-    if (!this.map) return;
-    this.map.setZoomAndCenter(15, [item.lng, item.lat], false);
+    if (!this.mapReady) return;
+    this.postToSandbox('focus_point', {lng: item.lng, lat: item.lat, minZoom: 15});
     if (dropPin) {
       this.addMarkerAt(item.lng, item.lat, item.name, item.address);
     }

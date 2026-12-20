@@ -36,7 +36,7 @@
         flex: 1;
         height: 4px;
         border-radius: 2px;
-        background: rgba(255, 255, 255, .1);
+        background: rgba(var(--rc-ink-rgb), .1);
         transition: background .2s;
 
         &.on {

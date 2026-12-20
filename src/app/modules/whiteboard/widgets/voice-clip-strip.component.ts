@@ -59,8 +59,8 @@ import {formatVoiceDuration} from '../voice.service';
       height: 8px;
       padding: 0;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      background: rgba(255, 255, 255, 0.42);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.28);
+      background: rgba(var(--rc-ink-rgb), 0.42);
       cursor: pointer;
       transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
 
@@ -77,8 +77,8 @@ import {formatVoiceDuration} from '../voice.service';
       }
     }
     .vc-dots.is-light .vc-dot {
-      border-color: rgba(15, 23, 42, 0.2);
-      background: rgba(15, 23, 42, 0.28);
+      border-color: var(--rc-line, rgba(15, 23, 42, 0.2));
+      background: rgba(var(--rc-layer-rgb, 15, 23, 42), 0.28);
 
       &:hover {
         background: rgba(37, 99, 235, 0.85);

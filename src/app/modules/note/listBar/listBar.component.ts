@@ -1,4 +1,6 @@
-import {ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {ThemeService} from '../../../share/theme/theme.service';
+import {ChangeDetectorRef, Component, ElementRef, HostListener, Injectable, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {CONTENT_MODE, NoteService} from "../note.service";
 import {db, ImageConfigItem, NoteItem} from "../../../share/services/db.service";
@@ -24,6 +26,7 @@ import {
   stripConflictCopySuffix,
 } from "../../../share/utils/conflict-diff.util";
 import {ConflictMergeResolvePayload} from "../conflictMerge/note-conflict-merge.component";
+import {AiGateService} from "../../../share/services/ai-gate.service";
 
 interface TabListItem {
   label: string;
@@ -32,8 +35,20 @@ interface TabListItem {
   handle: (type: LIST_DATA_TYPE) => void
 }
 
+// 两个笔记列表共用一个场景，仅首次显示松间雪选中项时创建。纯色采样无需加载底图。
+@Injectable()
+class SnowNoteGlassScene extends LiquidGlassScene {
+  constructor() {
+    super();
+    this.color('#ffffff');
+    this.set({blur: 64, bend: 120, tint: 0, rim: 200, width: 2, angle: 323});
+    this.setRenderer('webgl');
+  }
+}
+
 @Component({
   selector: 'list-bar',
+  providers: [{provide: LiquidGlassScene, useClass: SnowNoteGlassScene}],
   templateUrl: 'listBar.component.html',
   styleUrls: ['./listBar.component.scss']
 })
@@ -326,7 +341,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     return Math.min(100, Math.round((this.auditScannedCount / this.auditTotalCount) * 100));
   }
 
-  openAuditTab() {
+  async openAuditTab() {
     if (this.isAuditRoute) {
       if (this.auditDockLeaveTimer) {
         clearTimeout(this.auditDockLeaveTimer);
@@ -349,14 +364,22 @@ export class ListBarComponent implements OnInit, OnDestroy {
       }
       return;
     }
+    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    if (!ok) {
+      return;
+    }
     if (this.router.url.startsWith('/note') && !this.router.url.startsWith('/note/audit')) {
       this.lastNonAuditUrl = this.router.url;
     }
     void this.router.navigate(['/note/audit']);
   }
 
-  quickStartAuditScan(event: MouseEvent) {
+  async quickStartAuditScan(event: MouseEvent) {
     event.stopPropagation();
+    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    if (!ok) {
+      return;
+    }
     void this.noteAuditService.startScan({force: false});
   }
 
@@ -387,6 +410,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
 
   constructor(
+    public readonly theme: ThemeService,
     public router: Router,
     public appService: AppService,
     public activeRoute: ActivatedRoute,
@@ -394,6 +418,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     public listBarService: ListBarService,
     public asyncNoteToMainThreadService: AsyncNoteToMainThreadService,
     private noteAuditService: NoteAuditService,
+    private aiGate: AiGateService,
     private noteIndexCollab: NoteIndexCollabService,
     private markdownService: MarkdownService,
     private cdr: ChangeDetectorRef,

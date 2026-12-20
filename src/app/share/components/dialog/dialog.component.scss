@@ -11,7 +11,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: RGBA(10, 11, 13, .42);
+    background: rgba(var(--rc-layer-rgb, 10, 11, 13), .42);
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
     animation: easy-dialog-mask-anime .22s ease-out both;
@@ -30,17 +30,17 @@
     max-width: calc(100vw - 40px);
     position: relative;
     overflow: hidden;
-    color: #D5D7DB;
+    color: var(--rc-ink, #D5D7DB);
     font-size: 14px;
     box-sizing: border-box;
     border-radius: 24px;
-    background: linear-gradient(180deg, RGBA(52, 55, 62, .8), RGBA(36, 38, 44, .86));
+    background: linear-gradient(180deg, rgba(var(--rc-layer-rgb, 52, 55, 62), .8), rgba(var(--rc-layer-rgb, 36, 38, 44), .86));
     backdrop-filter: blur(36px) saturate(170%);
     -webkit-backdrop-filter: blur(36px) saturate(170%);
     box-shadow:
       inset 0 0 0 1px RGBA(255, 255, 255, .1),
       inset 0 1px 0 0 RGBA(255, 255, 255, .08),
-      0 30px 80px RGBA(0, 0, 0, .55);
+      0 30px 80px rgba(var(--rc-shadow-rgb), calc(.55 * var(--rc-shadow-strength)));
     font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
 
     .head {
@@ -55,7 +55,7 @@
       .title {
         font-size: 15px;
         font-weight: 600;
-        color: #F4F5F7;
+        color: var(--rc-ink, #F4F5F7);
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -73,15 +73,15 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        color: RGBA(255, 255, 255, .6);
+        color: rgba(var(--rc-ink-rgb), .6);
         border-radius: 50%;
-        background: RGBA(255, 255, 255, .09);
+        background: rgba(var(--rc-ink-rgb), .09);
         box-shadow: inset 0 0 0 1px RGBA(255, 255, 255, .08);
         transition: all, .15s;
 
         &:hover {
-          color: #FFF;
-          background: RGBA(255, 255, 255, .2);
+          color: var(--rc-ink, #FFF);
+          background: rgba(var(--rc-ink-rgb), .2);
         }
       }
     }

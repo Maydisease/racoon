@@ -62,7 +62,7 @@ pub struct NoteAuditSettings {
     pub protect_short_snippets: bool,
     #[serde(default = "default_true")]
     pub redact_before_send: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub enable_habit_learning: bool,
 }
 
@@ -79,7 +79,7 @@ impl Default for NoteAuditSettings {
             protect_credentials: true,
             protect_short_snippets: true,
             redact_before_send: true,
-            enable_habit_learning: true,
+            enable_habit_learning: false,
         }
     }
 }
@@ -87,12 +87,25 @@ impl Default for NoteAuditSettings {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteLlmConfigStored {
+    /// 全局 AI 功能总开关（默认关闭；关闭时全应用禁用所有 AI 能力）
+    #[serde(default)]
+    pub enabled: bool,
+    /// 当前启用的 AI 引擎："codex" | "custom"（预留 "claude" | "gemini"）
+    #[serde(default = "default_provider")]
+    pub provider: String,
+    /// Codex 模式下选用的模型 ID（留空则使用本机 Codex 默认模型）
+    #[serde(default)]
+    pub codex_model: String,
     #[serde(default = "default_base_url")]
     pub base_url: String,
     #[serde(default)]
     pub api_key: String,
     #[serde(default = "default_model")]
     pub model: String,
+}
+
+fn default_provider() -> String {
+    "codex".to_string()
 }
 
 fn default_base_url() -> String {
@@ -106,6 +119,9 @@ fn default_model() -> String {
 impl Default for NoteLlmConfigStored {
     fn default() -> Self {
         Self {
+            enabled: false,
+            provider: default_provider(),
+            codex_model: String::new(),
             base_url: default_base_url(),
             api_key: String::new(),
             model: default_model(),
@@ -244,10 +260,31 @@ pub fn is_local_llm_url(base_url: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub fn is_llm_configured(cfg: &NoteLlmConfigStored) -> bool {
+pub fn is_custom_llm_configured(cfg: &NoteLlmConfigStored) -> bool {
     !cfg.base_url.trim().is_empty()
         && !cfg.model.trim().is_empty()
         && (!cfg.api_key.trim().is_empty() || is_local_llm_url(&cfg.base_url))
+}
+
+pub fn normalize_provider(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "custom" => "custom".to_string(),
+        "codex" => "codex".to_string(),
+        "claude" => "claude".to_string(),
+        "gemini" => "gemini".to_string(),
+        _ => "codex".to_string(),
+    }
+}
+
+pub fn is_llm_configured(cfg: &NoteLlmConfigStored) -> bool {
+    if !cfg.enabled {
+        return false;
+    }
+    match cfg.provider.trim().to_ascii_lowercase().as_str() {
+        "codex" => crate::services::codex_harness::find_codex_binary().is_some(),
+        "custom" => is_custom_llm_configured(cfg),
+        _ => false,
+    }
 }
 
 pub fn ensure_tables(conn: &Connection) -> Result<(), String> {

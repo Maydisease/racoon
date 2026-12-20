@@ -170,12 +170,13 @@ import {
       box-sizing: border-box;
       padding: 20px 22px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--rc-settings-card, rgba(var(--rc-ink-rgb), 0.035));
+      box-shadow: var(--rc-settings-shadow, none);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.09);
       display: flex;
       flex-direction: column;
       gap: 16px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
 
     .nes-head {
@@ -188,14 +189,14 @@ import {
     .nes-title {
       font-size: 15px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       margin-bottom: 5px;
     }
 
     .nes-sub {
       font-size: 12.5px;
       line-height: 1.55;
-      color: rgba(203, 213, 225, 0.68);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.68);
     }
 
     .nes-status-pill {
@@ -208,9 +209,9 @@ import {
       gap: 6px;
       font-size: 11.5px;
       font-weight: 500;
-      color: #CBD5E1;
-      background: rgba(148, 163, 184, 0.12);
-      border: 1px solid rgba(148, 163, 184, 0.24);
+      color: var(--rc-ink, #CBD5E1);
+      background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.12);
+      border: 1px solid rgba(var(--rc-dim-rgb, 148, 163, 184), 0.24);
       white-space: nowrap;
 
       .dot {
@@ -221,7 +222,7 @@ import {
       }
 
       &.is-block {
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
         background: rgba(59, 130, 246, 0.14);
         border-color: rgba(96, 165, 250, 0.36);
 
@@ -235,8 +236,8 @@ import {
     .nes-switch-row {
       padding: 13px 16px;
       border-radius: 11px;
-      background: rgba(15, 19, 27, 0.52);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(var(--rc-layer-rgb, 15, 19, 27), 0.52);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.08);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -246,20 +247,20 @@ import {
 
       &:hover {
         border-color: rgba(96, 165, 250, 0.3);
-        background: rgba(15, 19, 27, 0.68);
+        background: rgba(var(--rc-layer-rgb, 15, 19, 27), 0.68);
       }
     }
 
     .nes-switch-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: #F1F5F9;
+      color: var(--rc-ink, #F1F5F9);
       margin-bottom: 3px;
     }
 
     .nes-switch-desc {
       font-size: 12px;
-      color: rgba(148, 163, 184, 0.85);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.85);
       line-height: 1.45;
     }
 
@@ -270,7 +271,7 @@ import {
       height: 24px;
       padding: 0;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
       background: rgba(100, 116, 139, 0.32);
       cursor: pointer;
       outline: none;
@@ -284,7 +285,7 @@ import {
         height: 18px;
         border-radius: 50%;
         background: #E2E8F0;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+        box-shadow: 0 2px 6px rgba(var(--rc-shadow-rgb), calc(0.38 * var(--rc-shadow-strength)));
         transition: transform .2s cubic-bezier(.22, 1, .36, 1), background-color .18s ease;
       }
 
@@ -309,9 +310,9 @@ import {
       text-align: left;
       padding: 15px 16px;
       border-radius: 12px;
-      border: 1.5px solid rgba(255, 255, 255, 0.08);
-      background: rgba(16, 20, 28, 0.52);
-      color: #E2E8F0;
+      border: 1.5px solid rgba(var(--rc-ink-rgb), 0.08);
+      background: rgba(var(--rc-layer-rgb, 16, 20, 28), 0.52);
+      color: var(--rc-ink, #E2E8F0);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -320,13 +321,13 @@ import {
       transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
 
       &:hover {
-        border-color: rgba(148, 163, 184, 0.28);
-        background: rgba(20, 25, 36, 0.68);
+        border-color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.28);
+        background: rgba(var(--rc-layer-rgb, 20, 25, 36), 0.68);
       }
 
       &.active {
         border-color: rgba(96, 165, 250, 0.72);
-        background: rgba(30, 44, 68, 0.32);
+        background: rgba(var(--rc-layer-rgb, 30, 44, 68), 0.32);
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
       }
     }
@@ -362,13 +363,13 @@ import {
       &.is-block {
         background: rgba(96, 165, 250, 0.16);
         border: 1px solid rgba(96, 165, 250, 0.34);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
 
       &.is-monaco {
-        background: rgba(148, 163, 184, 0.14);
-        border: 1px solid rgba(148, 163, 184, 0.28);
-        color: #CBD5E1;
+        background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.14);
+        border: 1px solid rgba(var(--rc-dim-rgb, 148, 163, 184), 0.28);
+        color: var(--rc-ink, #CBD5E1);
       }
     }
 
@@ -378,7 +379,7 @@ import {
       gap: 6px;
       font-size: 13.5px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
     }
 
     .nes-rec-tag {
@@ -386,7 +387,7 @@ import {
       border-radius: 999px;
       font-size: 10px;
       font-weight: 600;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       background: rgba(59, 130, 246, 0.2);
       border: 1px solid rgba(96, 165, 250, 0.35);
     }
@@ -394,7 +395,7 @@ import {
     .nes-card-tagline {
       margin-top: 2px;
       font-size: 11.5px;
-      color: rgba(148, 163, 184, 0.78);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.78);
     }
 
     .nes-radio {
@@ -403,7 +404,7 @@ import {
       border-radius: 50%;
       flex-shrink: 0;
       margin-top: 2px;
-      border: 1.5px solid rgba(148, 163, 184, 0.42);
+      border: 1.5px solid rgba(var(--rc-dim-rgb, 148, 163, 184), 0.42);
       box-sizing: border-box;
       position: relative;
 
@@ -426,8 +427,8 @@ import {
       padding: 11px 12px;
       box-sizing: border-box;
       border-radius: 8px;
-      background: #1B1E26;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--rc-pane, #1B1E26);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.06);
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -442,7 +443,7 @@ import {
 
     .pv-grip {
       font-size: 10px;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       letter-spacing: -1px;
     }
 
@@ -458,14 +459,14 @@ import {
     .pv-block-frame {
       position: absolute;
       inset: 0;
-      border: 2px solid color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), #353C4C);
-      background: color-mix(in srgb, #252B38 var(--pv-tone-pct, 100%), #232732);
-      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+      border: 2px solid color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), var(--rc-line, #353C4C));
+      background: color-mix(in srgb, var(--rc-raised, #252B38) var(--pv-tone-pct, 100%), var(--rc-pane, #232732));
+      box-shadow: 0 6px 14px rgba(var(--rc-shadow-rgb), calc(0.45 * var(--rc-shadow-strength)));
       pointer-events: none;
       transition: border-color .1s ease, background-color .1s ease;
 
       &.is-light-ink .pv-badge {
-        color: color-mix(in srgb, #60A5FA 24%, #E2E8F0);
+        color: color-mix(in srgb, var(--rc-link, #60A5FA) 24%, var(--rc-ink, #E2E8F0));
       }
     }
 
@@ -475,7 +476,7 @@ import {
       left: -2px;
       height: 11px;
       padding: 0 4px;
-      background: color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), #353C4C);
+      background: color-mix(in srgb, #60A5FA var(--pv-tone-pct, 100%), var(--rc-raised, #353C4C));
       color: #08111F;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       font-size: 8px;
@@ -494,7 +495,7 @@ import {
       &.w-lg { width: 68%; }
       &.w-md { width: 82%; margin-left: 16px; }
       &.w-sm { width: 54%; margin-left: 16px; }
-      &.dim { background: rgba(148, 163, 184, 0.3); }
+      &.dim { background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.3); }
     }
 
     .pv-code-line {
@@ -508,12 +509,12 @@ import {
       .ln {
         width: 10px;
         text-align: right;
-        color: #4B5568;
+        color: var(--rc-subtle, #4B5568);
       }
 
-      .tk-h { color: #79C0FF; font-weight: 600; }
-      .tk-txt { color: #94A3B8; }
-      .tk-code { color: #A5D6FF; }
+      .tk-h { color: var(--rc-link, #79C0FF); font-weight: 600; }
+      .tk-txt { color: var(--rc-muted, #94A3B8); }
+      .tk-code { color: var(--rc-link, #A5D6FF); }
     }
 
     .nes-points {
@@ -524,14 +525,14 @@ import {
       gap: 5px;
       font-size: 12px;
       line-height: 1.5;
-      color: rgba(203, 213, 225, 0.78);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.78);
 
       code {
         padding: 1px 5px;
         border-radius: 4px;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11px;
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
         background: rgba(96, 165, 250, 0.12);
       }
     }
@@ -539,7 +540,7 @@ import {
     .nes-inline-tone {
       margin-top: auto;
       padding-top: 11px;
-      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), 0.07);
       display: flex;
       align-items: center;
       gap: 10px;
@@ -550,7 +551,7 @@ import {
       flex-shrink: 0;
       font-size: 11.5px;
       font-weight: 500;
-      color: rgba(203, 213, 225, 0.78);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.78);
       user-select: none;
       -webkit-user-select: none;
     }
@@ -563,7 +564,7 @@ import {
       font-size: 11px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: rgba(148, 163, 184, 0.88);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.88);
       user-select: none;
       -webkit-user-select: none;
     }
@@ -581,8 +582,8 @@ import {
         90deg,
         #3B82F6 0%,
         #60A5FA var(--slider-pct, 100%),
-        rgba(148, 163, 184, 0.22) var(--slider-pct, 100%),
-        rgba(148, 163, 184, 0.22) 100%
+        rgba(var(--rc-dim-rgb, 148, 163, 184), 0.22) var(--slider-pct, 100%),
+        rgba(var(--rc-dim-rgb, 148, 163, 184), 0.22) 100%
       );
 
       &::-webkit-slider-thumb {
@@ -593,14 +594,14 @@ import {
         border-radius: 50%;
         background: #F8FAFC;
         border: 2px solid #60A5FA;
-        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 1px 6px rgba(var(--rc-shadow-rgb), calc(0.45 * var(--rc-shadow-strength)));
         cursor: grab;
         transition: transform .12s ease, box-shadow .12s ease;
       }
 
       &::-webkit-slider-thumb:hover {
         transform: scale(1.1);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(96, 165, 250, 0.24);
+        box-shadow: 0 2px 8px rgba(var(--rc-shadow-rgb), calc(0.5 * var(--rc-shadow-strength))), 0 0 0 3px rgba(96, 165, 250, 0.24);
       }
 
       &::-webkit-slider-thumb:active {
@@ -612,11 +613,11 @@ import {
     .nes-footnote {
       padding: 10px 13px;
       border-radius: 9px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(var(--rc-ink-rgb), 0.025);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.06);
       font-size: 12px;
       line-height: 1.55;
-      color: rgba(148, 163, 184, 0.84);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.84);
     }
 
     @media (max-width: 720px) {

@@ -320,14 +320,14 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       width: 100%;
       height: 100%;
       border-radius: 14px;
-      background: #161A22;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      background: var(--rc-pane, #161A22);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength))), 0 0 0 1px rgba(255, 255, 255, 0.07);
       overflow: hidden;
       box-sizing: border-box;
       transition: box-shadow 0.18s ease;
 
       &.is-interactive {
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 0 1.5px rgba(96, 165, 250, 0.58);
+        box-shadow: 0 14px 36px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))), 0 0 0 1.5px rgba(96, 165, 250, 0.58);
       }
 
       &:hover .wb-emb-float,
@@ -348,7 +348,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       height: 100%;
       border: none;
       display: block;
-      background: #141820;
+      background: var(--rc-pane, #141820);
     }
     .wb-emb-shield {
       position: absolute;
@@ -364,13 +364,13 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       align-items: center;
       justify-content: center;
       gap: 10px;
-      background: #161A22;
+      background: var(--rc-pane, #161A22);
     }
     .wb-emb-spinner {
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      border: 2.5px solid rgba(255, 255, 255, 0.14);
+      border: 2.5px solid rgba(var(--rc-ink-rgb), 0.14);
       border-top-color: #60A5FA;
       animation: wbEmbSpin 0.75s linear infinite;
     }
@@ -379,7 +379,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
     }
     .wb-emb-state-txt {
       font-size: 12px;
-      color: rgba(203, 213, 225, 0.76);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.76);
     }
 
     /* Rich Fallback Card for X-Frame-Options / frame-ancestors Sites */
@@ -392,7 +392,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       align-items: center;
       justify-content: center;
       text-align: center;
-      background: radial-gradient(circle at 50% 20%, rgba(56, 189, 248, 0.11), transparent 64%), #181D27;
+      background: radial-gradient(circle at 50% 20%, rgba(56, 189, 248, 0.11), transparent 64%), var(--rc-pane, #181D27);
       overflow: hidden;
     }
     .wb-emb-cover {
@@ -413,7 +413,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
     .wb-emb-cover-fade {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at 50% 45%, rgba(24, 29, 39, 0.45) 0%, rgba(24, 29, 39, 0.92) 100%);
+      background: radial-gradient(circle at 50% 45%, rgba(var(--rc-layer-rgb, 24, 29, 39), 0.45) 0%, rgba(var(--rc-layer-rgb, 24, 29, 39), 0.92) 100%);
     }
     .wb-emb-blocked-body {
       position: relative;
@@ -438,7 +438,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       padding: 2px 8px;
       border-radius: 999px;
       background: rgba(56, 189, 248, 0.18);
-      color: #7DD3FC;
+      color: var(--rc-link, #7DD3FC);
       font-size: 11px;
       font-weight: 500;
     }
@@ -446,13 +446,13 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       padding: 2px 8px;
       border-radius: 999px;
       background: rgba(245, 158, 11, 0.16);
-      color: #FCD34D;
+      color: var(--rc-warning, #FCD34D);
       font-size: 10.5px;
     }
     .wb-emb-blocked-title {
       font-size: 17px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       line-height: 1.35;
       overflow: hidden;
       display: -webkit-box;
@@ -462,7 +462,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
     .wb-emb-blocked-desc {
       font-size: 12px;
       line-height: 1.6;
-      color: rgba(203, 213, 225, 0.72);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.72);
       overflow: hidden;
       display: -webkit-box;
       -webkit-line-clamp: 3;
@@ -479,16 +479,16 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       height: 31px;
       padding: 0 13px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #E2E8F0;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-ink-rgb), 0.06);
+      color: var(--rc-ink, #E2E8F0);
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       transition: background 0.14s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.13);
+        background: rgba(var(--rc-ink-rgb), 0.13);
       }
 
       &.primary {
@@ -512,9 +512,9 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(18, 22, 30, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.8);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
+      box-shadow: 0 6px 20px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       opacity: 0;
@@ -529,7 +529,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: rgba(226, 232, 240, 0.86);
+      color: rgba(var(--rc-dim-rgb, 226, 232, 240), 0.86);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -541,12 +541,12 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       }
 
       &:hover {
-        background: rgba(255, 255, 255, 0.13);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.13);
+        color: var(--rc-ink, #FFFFFF);
       }
       &.active {
         background: rgba(96, 165, 250, 0.26);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
     .wb-emb-fmode {
@@ -554,14 +554,14 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       padding: 0 9px;
       border: none;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.12);
-      color: #F4F7FC;
+      background: rgba(var(--rc-ink-rgb), 0.12);
+      color: var(--rc-text-primary);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(var(--rc-ink-rgb), 0.2);
       }
       &.active {
         background: #3B82F6;
@@ -576,9 +576,9 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       z-index: 21;
       padding: 6px;
       border-radius: 10px;
-      background: rgba(20, 24, 33, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 33), 0.94);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       display: flex;
@@ -591,15 +591,15 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       align-items: center;
       justify-content: center;
       padding: 18px;
-      background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.08), transparent 65%), #161A22;
+      background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.08), transparent 65%), var(--rc-pane, #161A22);
     }
     .wb-emb-empty-card {
       width: 100%;
       max-width: 390px;
       padding: 16px 18px;
       border-radius: 12px;
-      background: rgba(31, 36, 46, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(var(--rc-layer-rgb, 31, 36, 46), 0.92);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.11);
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -607,12 +607,12 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
     .wb-emb-empty-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
     }
     .wb-emb-empty-sub {
       font-size: 11.5px;
       line-height: 1.55;
-      color: rgba(203, 213, 225, 0.72);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.72);
     }
     .wb-emb-empty-row {
       display: flex;
@@ -624,9 +624,9 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       height: 31px;
       padding: 0 10px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(11, 14, 20, 0.72);
-      color: #F4F7FC;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-layer-rgb, 11, 14, 20), 0.72);
+      color: var(--rc-text-primary);
       font-size: 12px;
       outline: none;
       user-select: text;
@@ -658,7 +658,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
     }
     .wb-emb-err {
       font-size: 11.5px;
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
     }
   `],
 })

@@ -333,10 +333,18 @@ pub async fn vault_deepseek_save_settings(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn vault_start_import(state: State<'_, VaultState>, session_id: String, job_id: String, text: String) -> VaultResult<()> {
+pub async fn vault_start_import(
+    state: State<'_, VaultState>,
+    session_id: String,
+    job_id: String,
+    text: String,
+    remote_consent_origin: Option<String>,
+) -> VaultResult<()> {
     let path = vault_path()?;
     state.start_import(&session_id, &job_id, Zeroizing::new(text), |session| {
-        deepseek::Provider::configured(&vault::open_existing(&path)?, session)
+        let provider = deepseek::Provider::configured(&vault::open_existing(&path)?, session)?;
+        provider.verify_remote_consent(remote_consent_origin.as_deref())?;
+        Ok(provider)
     })
 }
 
@@ -354,6 +362,7 @@ pub async fn vault_advance_import<R: Runtime>(
     job_id: String,
     revision: u32,
     review: Option<usize>,
+    remote_consent_origin: Option<String>,
 ) -> VaultResult<Batch> {
     let path = vault_path()?;
     // Only a character count leaves Rust, never the generated text.
@@ -366,7 +375,11 @@ pub async fn vault_advance_import<R: Runtime>(
             &job_id,
             revision,
             review,
-            |session| deepseek::Provider::configured(&vault::open_existing(&path)?, session),
+            |session| {
+                let provider = deepseek::Provider::configured(&vault::open_existing(&path)?, session)?;
+                provider.verify_remote_consent(remote_consent_origin.as_deref())?;
+                Ok(provider)
+            },
             &progress,
         )
         .await
@@ -1212,6 +1225,29 @@ mod tests {
             "system_prompt": "custom prompt",
         })).unwrap();
         assert_eq!((&ds_updated["configured"], &ds_updated["model"]), (&json!(true), &json!("deepseek-chat")));
+
+        let consent_job_id = uuid::Uuid::new_v4().to_string();
+        expect_error(call("vault_start_import", json!({
+            "session_id": import_session,
+            "job_id": consent_job_id,
+            "text": "github user pass",
+        })), "invalid");
+        expect_error(call("vault_start_import", json!({
+            "session_id": import_session,
+            "job_id": consent_job_id,
+            "text": "github user pass",
+            "remote_consent_origin": "https://wrong.example.test",
+        })), "invalid");
+        assert_eq!(call("vault_start_import", json!({
+            "session_id": import_session,
+            "job_id": consent_job_id,
+            "text": "github user pass",
+            "remote_consent_origin": "https://example.test",
+        })).unwrap(), Value::Null);
+        assert_eq!(call("vault_cancel_import", json!({
+            "session_id": import_session,
+            "job_id": consent_job_id,
+        })).unwrap(), Value::Null);
 
         assert_eq!(call("vault_update_settings", json!({"auto_lock_secs": 900, "clipboard_clear_secs": 60})).unwrap(), Value::Null);
         expect_error(call("vault_update_settings", json!({"auto_lock_secs": 1, "clipboard_clear_secs": 60})), "invalid");

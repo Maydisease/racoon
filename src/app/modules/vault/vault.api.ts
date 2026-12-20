@@ -257,10 +257,10 @@ export const VaultApi = {
   deepSeekSettings: () => call<DeepSeekSettings>('vault_deepseek_settings'),
   saveDeepSeekSettings: ({base_url, model, system_prompt}: DeepSeekSettings, api_key: string) =>
     call<DeepSeekSettings>('vault_deepseek_save_settings', {base_url, model, api_key, system_prompt}),
-  startImport: (session_id: string, job_id: string, text: string) =>
-    call<void>('vault_start_import', {session_id, job_id, text}),
-  advanceImport: (session_id: string, job_id: string, revision: number, review: number | null) =>
-    call<ImportBatch>('vault_advance_import', {session_id, job_id, revision, review}),
+  startImport: (session_id: string, job_id: string, text: string, remote_consent_origin: string | null = null) =>
+    call<void>('vault_start_import', {session_id, job_id, text, remote_consent_origin}),
+  advanceImport: (session_id: string, job_id: string, revision: number, review: number | null, remote_consent_origin: string | null = null) =>
+    call<ImportBatch>('vault_advance_import', {session_id, job_id, revision, review, remote_consent_origin}),
   cancelImport: (session_id: string, job_id: string) =>
     call<void>('vault_cancel_import', {session_id, job_id}),
   importDraft: (session_id: string, {id, item}: ImportDraft) =>

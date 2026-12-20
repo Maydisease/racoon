@@ -16,7 +16,6 @@ class Invoke {
         return new Promise((resolve) => {
             invoke<string>(ctrlName, {msg: JSON.stringify(data)}).then((response) => {
                 const result: Response<R> = JSON.parse(response);
-                console.log('result:', result)
                 if (result && result.code === 1) {
                     resolve([
                         null,

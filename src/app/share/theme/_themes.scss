@@ -1,0 +1,61 @@
+// Both the app and the preview windows use the same palette.
+:root, [data-preview="obsidian"] {
+  color-scheme: dark;
+  --rc-bg-app: #1e1f22;
+  --rc-bg-sidebar: #17181b;
+  --rc-bg-panel: #1b1d22;
+  --rc-text-primary: #f4f7fc;
+  --rc-text-secondary: #a8b3c5;
+  --rc-surface: rgba(255,255,255,.04);
+  --rc-hover: rgba(255,255,255,.06);
+  --rc-border: rgba(255,255,255,.085);
+  --rc-focus-ring: rgba(255,255,255,.48);
+  --rc-accent: #4389e4;
+  --rc-switch-track: #505663;
+  --rc-danger: #ff9398;
+  --rc-card-radius: 14px;
+  --rc-glass-blur: 24px;
+  --rc-canvas: #17181c;
+  --rc-dot: rgba(255,255,255,.09);
+  --rc-wb-dot: rgba(255,255,255,.135);
+  --rc-wb-dot-far: rgba(255,255,255,.10);
+  --rc-ink-rgb: 255,255,255;
+  --rc-glass-rgb: 12,14,19;
+  --rc-toolbar-rgb: 25,27,33;
+  --rc-shadow-rgb: 0,0,0;
+  --rc-shadow-strength: 1;
+  --rc-code-bg: #15171e;
+  --rc-editor-bg: #21242b;
+  --rc-qf-tint-top: 24,26,32;
+  --rc-qf-tint-bottom: 16,18,24;
+}
+
+:root.flat-controls {
+  --rc-glass-blur: 0px;
+  --rc-floating-shadow: none;
+  --rc-settings-shadow: none;
+  --rc-glass-edge: none;
+  --rc-glass-shadow: none;
+  .rg-frosted { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  :is(.rg-capsule, .rg-card, .rg-pill, .rg-orb, .rg-button, .rg-ghost, .rg-seg-slider) {
+    box-shadow: none !important;
+    &::before { background: none !important; }
+  }
+  :is(.rg-capsule, .rg-card, .rg-orb, .rg-button:not(.rg-tone-ghost, .rg-tone-danger, .rg-tone-primary)) {
+    background: var(--rc-surface) !important;
+    &:hover { background: var(--rc-hover) !important; }
+  }
+  :is(.rg-active, .rg-seg-slider) { background: var(--rc-hover) !important; }
+}
+:root.no-spotlight .rg-spotlight {
+  &::after { opacity: 0 !important; }
+  .rg-btn-label { background: none !important; -webkit-text-fill-color: currentColor !important; }
+}
+:root.reduce-motion {
+  *, *::before, *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

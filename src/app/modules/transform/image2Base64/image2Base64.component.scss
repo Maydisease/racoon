@@ -20,13 +20,13 @@
       padding: 0;
       height: 184px;
       overflow: hidden;
-      background: rgba(255, 255, 255, .026);
-      border: 1px dashed rgba(255, 255, 255, .13);
+      background: rgba(var(--rc-ink-rgb), .026);
+      border: 1px dashed rgba(var(--rc-ink-rgb), .13);
       transition: border-color .16s ease, background-color .16s ease;
 
       &:hover {
         border-color: rgba(148, 197, 255, .36);
-        background: rgba(255, 255, 255, .04);
+        background: rgba(var(--rc-ink-rgb), .04);
       }
 
       file-drop {
@@ -57,14 +57,14 @@
         .drop-ico {
           width: 34px;
           height: 34px;
-          color: rgba(148, 163, 184, .34);
+          color: rgba(var(--rc-dim-rgb, 148, 163, 184), .34);
           margin-bottom: 2px;
         }
 
         .drop-title {
           font-size: 12.5px;
           font-weight: 520;
-          color: rgba(226, 234, 246, .75);
+          color: rgba(var(--rc-dim-rgb, 226, 234, 246), .75);
         }
 
         .drop-sub {
@@ -116,7 +116,7 @@
 
         .v {
           font-size: 12.5px;
-          color: rgba(235, 240, 248, .92);
+          color: rgba(var(--rc-dim-rgb, 235, 240, 248), .92);
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;

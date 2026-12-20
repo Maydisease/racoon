@@ -54,12 +54,12 @@
     line-height: 1.45;
     word-break: break-word;
     overflow-wrap: anywhere;
-    color: #F0F1F3;
+    color: var(--rc-ink, #F0F1F3);
     pointer-events: none;
     border-radius: 6px;
-    background: rgba(20, 21, 23, .94);
-    border: 1px solid rgba(255, 255, 255, .12);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    background: rgba(var(--rc-layer-rgb, 20, 21, 23), .94);
+    border: 1px solid rgba(var(--rc-ink-rgb), .12);
+    box-shadow: 0 10px 30px rgba(var(--rc-shadow-rgb), calc(.5 * var(--rc-shadow-strength)));
     transform: translateX(-50%);
     animation: toast-in .2s ease-out both;
 

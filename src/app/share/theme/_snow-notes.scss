@@ -1,0 +1,373 @@
+// Optional layers stay outside the news transition's measured paper canvas.
+:root[data-theme="snow"] {
+  &:not(.flat-controls) list-bar .list-bar {
+    --snow-selection: #ffffff;
+    --snow-row-shadow: 0 1px 3px -1px #183a3d2d, 0 5px 13px -6px #22484b47;
+    --snow-row-hover-shadow: inset .5px 1px #ffffffae, 0 2px 5px -2px #233e481c;
+
+    // 本周访问的行高只有 28px，阴影在下一行文字前收尽。
+    app-last-week {
+      --snow-row-shadow: 0 1px 2px -1px #1b3d492b, 0 3px 6px -3px #1c474b33;
+    }
+
+    // 外层行统一裁切圆角，文字和缩略图保留在玻璃上方。
+    .item > racoon-liquid-glass.snow-note-glass {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow: none;
+      --rc-ink-rgb: 248,255,253;
+      --rc-dim-rgb: 239,255,251;
+      --lg-x: var(--mx, -300px);
+      --lg-y: var(--my, -300px);
+      canvas { border-radius: 0; }
+      .glass-content { background: #e6f5f247; z-index: 0; }
+    }
+  }
+
+  list-bar .list-bar {
+    border-right: 1px solid #35565b19;
+    box-shadow: inset -1px 0 #ffffff87;
+
+    .tabs {
+      height: 66px !important;
+      padding: 0 15px;
+      flex-shrink: 0;
+      border-bottom: 1px solid #38525717;
+      .tabs-segmented { height: 35px; }
+      .tab .tab-label { font-weight: 540; font-size: 13px; }
+      .tab-add-btn {
+        width: 33px;
+        height: 33px;
+        color: #235853;
+        svg { width: 17px; height: 17px; }
+      }
+    }
+
+    .daily-link, .snow-audit-link {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      height: 42px;
+      margin: 2px 14px 12px;
+      padding: 0 12px;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 580;
+      color: #365458;
+      text-decoration: none;
+      border-radius: 11px;
+      transition: background .16s, box-shadow .16s;
+      svg:first-child { width: 20px; }
+      svg:last-child { width: 14px; margin-left: auto; opacity: .65; }
+      &:hover { background: var(--rc-glass-hover); }
+      &.is-current {
+        color: #164e4d;
+        background: linear-gradient(125deg,#e1f0ed,#d6e9e6);
+        box-shadow: inset 0 1px #fff9, 0 0 0 .5px #306f693b, 0 2px 4px #34504f0d;
+      }
+    }
+    app-last-week:has(.snow-empty) { display: none; }
+    .note-list-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 11px;
+      padding: 0 12px 68px;
+      color: #53666e;
+      font-size: 13px;
+      .blank-note { width: 80px; filter: drop-shadow(0 3px 3px #334d6018); }
+      button {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        border: none;
+        background: none;
+        border-radius: 7px;
+        font-size: 13px;
+        padding: 5px 8px;
+        font-weight: 540;
+        color: var(--rc-accent);
+        cursor: pointer;
+        &:hover { background: var(--rc-hover); }
+      }
+      kbd {
+        padding: 1px 5px;
+        background: #fbfdfda8;
+        font: 500 11px -apple-system, sans-serif;
+        color: var(--rc-muted);
+        border-radius: 5px;
+        box-shadow: 0 1px 1px #203e5024,0 0 0 .5px #3657691c;
+      }
+    }
+    .snow-audit-link {
+      width: 100%;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+      .ad-tile-icon { color: var(--snow-pine); }
+      .ad-tile-icon path + path { fill: #b77b40; opacity: 1; }
+      .snow-audit-status {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--rc-muted);
+        font-variant-numeric: tabular-nums;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      &.is-scanning .snow-audit-status { color: var(--snow-pine); }
+      svg:last-child { flex-shrink: 0; margin-left: 0; }
+      &:focus-visible { outline: 2px solid var(--rc-focus-ring); }
+    }
+  }
+
+  // 详情页共用纸面和版心。保留阅读、块编辑与长文分段的原生滚动容器。
+  .content-wrap {
+    --rc-pane: #fafbf8;
+    --rc-ink: #203632;
+    --rc-muted: #526963;
+    --rc-layer-rgb: 250,251,248;
+    --rc-raised: #ecf3ef;
+    --rc-line: #2c504624;
+
+    .editor-container { background: var(--rc-editor-bg) !important; }
+    .preview.markdown-body {
+      color: var(--rc-ink);
+      background: transparent;
+      header.doc-header {
+        position: relative;
+        margin-bottom: 25px;
+        padding-bottom: 16px;
+        border-color: #25493c24;
+        &::before {
+          content: '';
+          position: absolute;
+          pointer-events: none;
+          top: -74px;
+          right: -36px;
+          width: min(52%, 400px);
+          height: 138px;
+          background: var(--snow-art) 86% 50% / auto 100% no-repeat;
+          mask-image: radial-gradient(ellipse 50% 50%, black 20%, transparent);
+          opacity: .26;
+        }
+        .content-title, .content-title-input {
+          position: relative;
+          font: 700 34px/1.34 var(--snow-serif);
+          color: #183c34;
+          letter-spacing: .025em;
+          overflow-wrap: anywhere;
+        }
+        .content-title-input {
+          border-color: var(--rc-focus-ring);
+          box-shadow: 0 0 0 3px var(--rc-hover);
+        }
+      }
+      header.doc-header .doc-meta-row {
+        position: relative;
+        font-size: 12px;
+        gap: 6px 14px;
+        .doc-meta-items { gap: 8px; }
+        .snow-updated { gap: 7px; cursor: help; }
+        .doc-actions { gap: 3px; }
+        .doc-actions .doc-action-btn {
+          border: none;
+          background: transparent;
+          color: #41615b;
+          padding: 0 8px;
+          height: 28px;
+          font-size: 12px;
+          border-radius: 7px;
+          white-space: nowrap;
+          svg { width: 14px; height: 14px; }
+          &:hover, &.is-copied { background: var(--rc-hover); color: var(--snow-pine); }
+          &:focus-visible { outline: 2px solid var(--rc-focus-ring); }
+        }
+      }
+      h1, h2 {
+        font-family: var(--snow-serif);
+        color: #1b4940;
+        letter-spacing: .025em;
+        border-bottom-color: #315f511a;
+      }
+      h3 { color: #27534a; }
+      .code-lang-dot { background: var(--snow-pine); box-shadow: none; }
+      .code-lang-label, .rc-pm-code-lang-label {
+        background: #e3efe9;
+        color: #25483e;
+        border-color: #315f511a;
+      }
+      blockquote {
+        border-left-color: #629887;
+        background: #eaf2ee;
+        color: #375c52;
+      }
+      table {
+        --rc-raised: #e3efe9;
+        th { background: #e3efe9; color: #25483e; }
+        tr:nth-child(even) { background: #f2f6f3; }
+      }
+    }
+    .toc-panel {
+      background: var(--snow-paper) !important;
+      box-shadow: var(--rc-floating-shadow) !important;
+      .toc-item.active, .toc-percent { background: #e3efea !important; }
+    }
+    .toc-tick.passed { background: #89b7aa !important; }
+    .toc-tick.active, .toc-progress-fill, .toc-progress-dot, .toc-item.active .toc-item-bar,
+    .reading-progress-bar, .reading-progress-tip {
+      background: var(--snow-pine) !important;
+      box-shadow: none !important;
+    }
+  }
+
+  racoon-news-desk {
+    --desk-canvas: #f8faf9;
+    --paper-grad: linear-gradient(160deg,#fbfcfb 0%,#f7f9f7);
+    --paper-bg: #f9fbf9;
+    --paper-under-1: #eef3f3;
+    --ink-black: #1a3438;
+    --ink-body: #273e42;
+    --ink-muted: #56676b;
+    --rule-heavy: #324b4c;
+    --rule-hair: #2540422b;
+    --ribbon-red: #a84932;
+
+    .desk-topbar {
+      height: 66px;
+      padding: 0 clamp(18px,2.1vw,34px);
+      background: transparent;
+      border-bottom: 1px solid #38525717;
+    }
+    .snow-date {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      color: #52666a;
+      font-weight: 500;
+      white-space: pre;
+      svg { width: 17px; height: 17px; }
+    }
+    .topbar-right {
+      gap: 9px;
+      .desk-top-btn, .sc-orb-btn {
+        color: #334f52;
+        --rg-px: 14px;
+        font-size: 13px;
+        svg { width: 16px; height: 16px; }
+        &:hover:not(:disabled) { color: var(--rc-ink); }
+        &:disabled { opacity: .68; }
+      }
+      // 为「拉取中…」预留宽度，刷新时不挤动左侧的汇报入口。
+      .desk-top-btn:has(.spin-ico) {
+        min-width: 94px;
+        --rg-px: 9px;
+      }
+      .sc-orb-btn {
+        display: inline-grid;
+        place-items: center;
+        padding: 0;
+        flex-shrink: 0;
+      }
+      .btn-warn-pill {
+        color: var(--rc-warning);
+        .warn-dot { background: #d88a34; }
+      }
+    }
+    .paper-stage { padding-block: 0; --edge: 0px; }
+    .paper-viewport-frame {
+      box-shadow: none;
+      border-radius: 0;
+      background: var(--paper-grad);
+    }
+    racoon-times-waterfall {
+      --ink: #1a3438;
+      --red: #a34430;
+      --paper: #f9fbf9;
+      --rule: #9cacab;
+    }
+    .nr-masthead-sticky { background: #f8faf9dc; }
+    .nr-list-content:has(.first-issue) { min-height: 100%; display: flex; }
+    .first-issue {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px clamp(40px,8vh,94px);
+      box-sizing: border-box;
+      background: radial-gradient(ellipse at 50% 42%,#fff 0%, #fafbf9 64%,#eff5f4 110%);
+      color: var(--ink-black);
+      text-align: center;
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: min(660px,90%);
+        &::before, &::after {
+          content: '';
+          flex: 1;
+          height: 3px;
+          border-block: 1px solid #405e5b54;
+          margin-inline: clamp(2px,1.6vw,24px);
+        }
+      }
+      h1 {
+        margin: 0;
+        font: 900 clamp(34px,5.8cqw,57px)/1.2 var(--snow-serif);
+        letter-spacing: .08em;
+      }
+      .issue-seal {
+        padding: 4px 3px;
+        font: 650 12px/1.08 var(--snow-serif);
+        color: #fffaf0;
+        border-radius: 4px;
+        background: #b24731;
+        box-shadow: inset 0 0 0 1px #992f24,inset 0 0 0 2px #f9eadaac;
+        transform: rotate(4deg);
+      }
+      .issue-art {
+        width: min(620px,85%,64vh);
+        aspect-ratio: 1784 / 882;
+        background: url('/assets/themes/snow/first-issue.webp') center / contain no-repeat;
+        mix-blend-mode: multiply;
+        margin: clamp(22px,4vh,38px) 0;
+        -webkit-mask-image: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
+        mask-image: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
+      }
+      h2 { font: 700 clamp(21px,2.65cqw,27px)/1.5 var(--snow-serif); letter-spacing: .035em; margin: 0; }
+      p { font-size: 14px; line-height: 1.9; color: #53676b; margin: 9px 0 23px; text-wrap: balance; }
+      button {
+        font: 550 14px/1 -apple-system, "PingFang SC", sans-serif;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 13px;
+        height: 42px;
+        padding: 0 24px;
+        border-radius: 24px;
+        color: white;
+        background: var(--snow-action);
+        box-shadow: var(--snow-action-shadow);
+        border: none;
+        cursor: pointer;
+        transition: filter .16s,box-shadow .16s;
+        svg { width: 16px; height: 16px; }
+        &:hover { filter: brightness(1.08); }
+        &:active { box-shadow: inset 0 2px 3px #0003; }
+        &:disabled { opacity: .55; cursor: default; }
+      }
+    }
+    @media (max-width: 970px) {
+      .topbar-left:has(.snow-date) { display: none; }
+      .desk-topbar { justify-content: flex-end; }
+    }
+  }
+}

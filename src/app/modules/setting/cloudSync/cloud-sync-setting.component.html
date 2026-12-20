@@ -217,7 +217,7 @@
               <input
                 [type]="showSyncPass ? 'text' : 'password'"
                 class="cs-input"
-                placeholder="输入云同步主密码（至少 6 位）"
+                placeholder="输入云同步主密码（新建至少 12 位，已有节点按原密码解锁）"
                 [(ngModel)]="syncPassInput"
               />
               <button type="button" class="eye-btn" (click)="showSyncPass = !showSyncPass">

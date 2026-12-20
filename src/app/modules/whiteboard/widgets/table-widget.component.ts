@@ -281,14 +281,14 @@ function makeId(prefix: string): string {
       display: flex;
       flex-direction: column;
       border-radius: 14px;
-      background: rgba(26, 30, 38, 0.94);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      background: rgba(var(--rc-layer-rgb, 26, 30, 38), 0.94);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength))), 0 0 0 1px rgba(255, 255, 255, 0.07);
       overflow: hidden;
       box-sizing: border-box;
       transition: box-shadow 0.18s ease;
 
       &.is-editing {
-        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1.5px rgba(96, 165, 250, 0.52);
+        box-shadow: 0 14px 34px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))), 0 0 0 1.5px rgba(96, 165, 250, 0.52);
       }
 
       &:hover .wb-tbl-float,
@@ -308,9 +308,9 @@ function makeId(prefix: string): string {
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(18, 22, 30, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.84);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
+      box-shadow: 0 6px 18px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       opacity: 0;
@@ -324,20 +324,20 @@ function makeId(prefix: string): string {
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: rgba(214, 224, 240, 0.84);
+      color: rgba(var(--rc-dim-rgb, 214, 224, 240), 0.84);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
       transition: background 0.14s ease, color 0.14s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.12);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), 0.12);
+        color: var(--rc-ink, #FFFFFF);
       }
 
       &.active {
         background: rgba(96, 165, 250, 0.24);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
     .wb-tbl-fmode {
@@ -345,14 +345,14 @@ function makeId(prefix: string): string {
       padding: 0 9px;
       border: none;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.12);
-      color: #F4F7FC;
+      background: rgba(var(--rc-ink-rgb), 0.12);
+      color: var(--rc-text-primary);
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(var(--rc-ink-rgb), 0.2);
       }
 
       &.active {
@@ -368,7 +368,7 @@ function makeId(prefix: string): string {
       display: block;
       font-size: 13px;
       font-weight: 600;
-      color: #EEF3FA;
+      color: var(--rc-ink, #EEF3FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -381,7 +381,7 @@ function makeId(prefix: string): string {
       border-radius: 5px;
       padding: 2px 5px;
       margin-left: -5px;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 13px;
       font-weight: 600;
       outline: none;
@@ -389,7 +389,7 @@ function makeId(prefix: string): string {
       -webkit-user-select: text;
 
       &:focus {
-        background: rgba(255, 255, 255, 0.07);
+        background: rgba(var(--rc-ink-rgb), 0.07);
       }
     }
     .wb-tbl-scroll {
@@ -407,7 +407,7 @@ function makeId(prefix: string): string {
       }
       &::-webkit-scrollbar-thumb {
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
+        background: rgba(var(--rc-ink-rgb), 0.16);
       }
     }
     .wb-tbl {
@@ -415,19 +415,19 @@ function makeId(prefix: string): string {
       border-collapse: collapse;
       table-layout: auto;
       font-size: 12.5px;
-      color: #DCE5F2;
+      color: var(--rc-ink, #DCE5F2);
     }
     .wb-tbl thead th {
       position: sticky;
       top: 0;
       z-index: 2;
-      background: rgba(26, 30, 38, 0.96);
+      background: rgba(var(--rc-layer-rgb, 26, 30, 38), 0.96);
       padding: 7px 11px;
       text-align: left;
       font-size: 11.5px;
       font-weight: 600;
-      color: rgba(186, 200, 220, 0.72);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.72);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.09);
       white-space: nowrap;
 
       &.is-num {
@@ -461,7 +461,7 @@ function makeId(prefix: string): string {
       border-radius: 4px;
       padding: 2px 4px;
       margin: -2px -4px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
       font-size: 11.5px;
       font-weight: 600;
       outline: none;
@@ -469,7 +469,7 @@ function makeId(prefix: string): string {
       -webkit-user-select: text;
 
       &:focus {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
       }
     }
     .wb-tbl-type-chip {
@@ -477,15 +477,15 @@ function makeId(prefix: string): string {
       height: 17px;
       padding: 0 4px;
       border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: rgba(186, 200, 220, 0.78);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-ink-rgb), 0.06);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.78);
       font-size: 9.5px;
       cursor: pointer;
 
       &:hover {
         background: rgba(96, 165, 250, 0.24);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
     .wb-tbl-col-del,
@@ -496,7 +496,7 @@ function makeId(prefix: string): string {
       border: none;
       border-radius: 4px;
       background: transparent;
-      color: rgba(186, 200, 220, 0.45);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.45);
       font-size: 13px;
       line-height: 1;
       cursor: pointer;
@@ -504,15 +504,15 @@ function makeId(prefix: string): string {
 
       &:hover {
         background: rgba(244, 63, 94, 0.2);
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
     .wb-tbl tbody tr {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), 0.05);
       transition: background 0.1s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, 0.03);
+        background: rgba(var(--rc-ink-rgb), 0.03);
       }
     }
     .wb-tbl tbody td {
@@ -536,13 +536,13 @@ function makeId(prefix: string): string {
       display: block;
       min-height: 18px;
       line-height: 1.45;
-      color: #DCE5F2;
+      color: var(--rc-ink, #DCE5F2);
       word-break: break-word;
 
       &.is-num {
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 12px;
-        color: #E2ECFA;
+        color: var(--rc-ink, #E2ECFA);
       }
     }
     .wb-tbl-cell-input {
@@ -554,7 +554,7 @@ function makeId(prefix: string): string {
       padding: 2px 4px;
       margin: -2px -4px;
       background: transparent;
-      color: #F1F5F9;
+      color: var(--rc-ink, #F1F5F9);
       font-size: 12.5px;
       line-height: 1.4;
       outline: none;
@@ -568,7 +568,7 @@ function makeId(prefix: string): string {
       }
 
       &:focus {
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
       }
     }
     .wb-tbl-check {
@@ -576,7 +576,7 @@ function makeId(prefix: string): string {
       height: 16px;
       padding: 0;
       border-radius: 4.5px;
-      border: 1.5px solid rgba(203, 213, 225, 0.42);
+      border: 1.5px solid rgba(var(--rc-dim-rgb, 203, 213, 225), 0.42);
       background: transparent;
       display: inline-flex;
       align-items: center;
@@ -607,8 +607,8 @@ function makeId(prefix: string): string {
     }
     .wb-tbl tfoot td {
       padding: 7px 11px;
-      border-top: 1px solid rgba(255, 255, 255, 0.09);
-      background: rgba(255, 255, 255, 0.02);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), 0.09);
+      background: rgba(var(--rc-ink-rgb), 0.02);
       font-size: 11.5px;
 
       &.is-num {
@@ -621,11 +621,11 @@ function makeId(prefix: string): string {
     .wb-tbl-sum-val {
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       font-weight: 600;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       font-variant-numeric: tabular-nums;
     }
     .wb-tbl-sum-muted {
-      color: rgba(186, 200, 220, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 200, 220), 0.56);
       font-variant-numeric: tabular-nums;
     }
   `],

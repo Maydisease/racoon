@@ -1,12 +1,20 @@
 <div class="select-base-list" cdkMenu>
-  @for (item of data; track item.code; let index = $index; ) {
-    <div
+  @for (item of data; track item.code; let index = $index) {
+    <button
+      type="button"
       class="menu-item"
       [class.active]="activeCode === item.code"
-      cdkMenuItem (click)="handle(item, index)"
+      cdkMenuItem
+      (click)="handle(item, index)"
     >
-      <span>{{ item.name }}</span>
-    </div>
-    <div class="line"></div>
+      <span class="item-label">{{ item.name }}</span>
+      <span class="item-check" aria-hidden="true">
+        @if (activeCode === item.code) {
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.8 7.3 5.7 10.2 11.2 4.2"/>
+          </svg>
+        }
+      </span>
+    </button>
   }
 </div>

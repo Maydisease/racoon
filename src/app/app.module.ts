@@ -17,13 +17,13 @@ import {VaultGateModule} from "./modules/vault/vault-gate.module";
 import {VaultQuickFillWindowComponent} from "./modules/vault/quick-fill/quick-fill-window.component";
 import {SpotlightComponent} from "./share/components/spotlight/spotlight.component";
 import {UnlockOpticalSweepComponent} from "./share/components/unlock-optical-sweep/unlock-optical-sweep.component";
-import {getDefaultModuleRoute} from "./share/services/module-nav-order.service";
+import {ModuleNavOrderService} from "./share/services/module-nav-order.service";
 
 const routers: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    canActivate: [() => inject(Router).createUrlTree(['/', getDefaultModuleRoute()])],
+    canActivate: [() => inject(Router).createUrlTree(['/', inject(ModuleNavOrderService).getDefaultModule().route])],
     children: [],
   },
   {

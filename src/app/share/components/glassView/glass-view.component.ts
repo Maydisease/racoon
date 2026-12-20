@@ -262,6 +262,7 @@ export class GlassViewComponent implements OnInit, AfterViewInit, OnChanges, OnD
       };
 
       const onMove = (ev: PointerEvent) => {
+        if (document.documentElement.classList.contains('no-spotlight')) return;
         if (ev.pointerType === 'touch') return;
         this.pendingPt = {x: ev.clientX, y: ev.clientY};
         if (this.rafId) return;

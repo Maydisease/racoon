@@ -1,3 +1,4 @@
+import {AppearanceSettingComponent} from './appearance/appearance-setting.component';
 import {NgModule} from '@angular/core';
 
 import {RouterModule, Routes} from "@angular/router";
@@ -31,7 +32,7 @@ export const routers: Routes = [
 @NgModule({
   imports: [RouterModule.forChild(routers), NgOptimizedImage, ShareModule, DirectivesModule, VaultGateModule, DatePipe, NgIf, NgForOf, CommonModule, FormsModule],
   exports: [OutputComponent],
-  declarations: [SettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppAboutSettingComponent, NewsSettingComponent],
+  declarations: [SettingComponent, AppearanceSettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppAboutSettingComponent, NewsSettingComponent],
   providers: [],
 })
 export class SettingModule {

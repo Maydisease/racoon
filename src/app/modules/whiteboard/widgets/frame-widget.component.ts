@@ -55,7 +55,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       width: 100%;
       height: 100%;
       border-radius: 18px;
-      border: 1.5px dashed rgba(148, 163, 184, .32);
+      border: 1.5px dashed rgba(var(--rc-dim-rgb, 148, 163, 184), .32);
       box-sizing: border-box;
       transition: background .15s ease, border-color .15s ease;
     }
@@ -68,9 +68,9 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       gap: 7px;
       padding: 3px 11px 3px 9px;
       border-radius: 9px;
-      background: #22252E;
-      border: 1px solid rgba(148, 163, 184, .32);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, .32);
+      background: var(--rc-pane, #22252E);
+      border: 1px solid rgba(var(--rc-dim-rgb, 148, 163, 184), .32);
+      box-shadow: 0 4px 12px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
       max-width: calc(100% - 28px);
     }
     .wb-frame-dot {
@@ -82,18 +82,18 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     .wb-frame-title {
       font-size: 12.5px;
       font-weight: 600;
-      color: #E7EEF8;
+      color: var(--rc-ink, #E7EEF8);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .wb-frame-input {
       width: 160px;
-      background: rgba(255, 255, 255, .07);
-      border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(var(--rc-ink-rgb), .07);
+      border: 1px solid rgba(var(--rc-ink-rgb), .18);
       border-radius: 5px;
       padding: 1px 6px;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 12.5px;
       font-weight: 600;
       outline: none;

@@ -1,3 +1,4 @@
+import {ThemeService} from './share/theme/theme.service';
 import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import {Router} from "@angular/router";
 import {appWindow} from "@tauri-apps/api/window";
@@ -22,7 +23,7 @@ import {
 import {SpotlightWhiteboardTarget} from "./share/components/spotlight/spotlight.component";
 import {AppUpdaterService} from "./modules/setting/updater/app-updater.service";
 import {SidebarLayoutService} from "./share/services/sidebar-layout.service";
-import {MainModuleId, MainModuleNavItem, ModuleNavOrderService} from "./share/services/module-nav-order.service";
+import {MainModuleId, ModuleNavOrderService} from "./share/services/module-nav-order.service";
 
 const INTERACTIVE_TAGS = new Set([
   'BUTTON',
@@ -117,7 +118,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('editorContainer') editorContainer?: ElementRef;
   @ViewChild('moduleNavItems') moduleNavItemsRef?: ElementRef<HTMLElement>;
 
-  navModules: MainModuleNavItem[] = [];
+  readonly navModules = this.moduleNavOrder.modules;
   navDragActive = false;
   navDragId: MainModuleId | null = null;
   navSettlingId: MainModuleId | null = null;
@@ -136,10 +137,23 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   isQuickFillWindow =
     typeof window !== 'undefined' && window.location.hash.startsWith('#/vault-quick-fill');
   isStandaloneWindow = this.isQuickStickyWindow || this.isQuickFillWindow;
-  appGateRequired =
-    typeof window !== 'undefined' &&
-    !!(window as any).__TAURI_IPC__ &&
-    !this.isStandaloneWindow;
+  appGateRequired = this.vault.desktopGate && !this.isStandaloneWindow;
+  // 首次解锁前不挂载路由。之后锁定只隔离工作区，不让 Angular 销毁当前模块。
+  workspaceMounted = false;
+  private focusBeforeLock?: HTMLElement;
+  @ViewChild('lockGate') set lockGate(ref: ElementRef<HTMLDialogElement> | undefined) {
+    const gate = ref?.nativeElement;
+    if (gate && !gate.open) gate.showModal();
+    if (!gate && this.appUnlocked && this.focusBeforeLock) {
+      const target = this.focusBeforeLock;
+      this.focusBeforeLock = undefined;
+      requestAnimationFrame(() => {
+        if (this.appUnlocked && target.isConnected && document.activeElement === document.body) {
+          target.focus({preventScroll: true});
+        }
+      });
+    }
+  }
   isMdDragOver = false;
   isReaderOverlayOpen = false;
   spotlightOpen = false;
@@ -156,6 +170,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   private dragEnterDepth = 0;
   private readerToastTimer: any = null;
   private unlistenResize?: UnlistenFn;
+  private unlistenFocusChanged?: UnlistenFn;
   private unlistenOpenStickyBoard?: UnlistenFn;
   private unlistenReaderOpenFiles?: UnlistenFn;
   private unlistenReaderActivatePath?: UnlistenFn;
@@ -343,6 +358,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onRouterActivate(component: any): void {
+    this.workspaceMounted = true;
     this.activeRoutedComponent = component;
     this.clearMdDragOver();
     if (this.pendingWhiteboardId) {
@@ -505,6 +521,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   constructor(
+    public readonly theme: ThemeService,
     public router: Router,
     public appService: AppService,
     public vault: VaultService,
@@ -516,9 +533,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     private collabManager: CollabManagerService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
-  ) {
-    this.navModules = this.moduleNavOrder.getModules();
-  }
+  ) {}
 
   private ensureDesktopSyncSignalRoom(): void {
     if (typeof window === 'undefined' || !(window as any).__TAURI_IPC__) return;
@@ -583,7 +598,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     if (event.button !== 0 || this.navSettlingId) return;
     const container = this.moduleNavItemsRef?.nativeElement;
     const draggedEl = event.currentTarget as HTMLElement | null;
-    const mod = this.navModules[fromIndex];
+    const mod = this.navModules()[fromIndex];
     if (!container || !draggedEl || !mod) return;
 
     this.navDragCleanup?.();
@@ -715,7 +730,6 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
           this.navSettlingId = null;
           if (finalTarget !== fromIndex) {
             const res = this.moduleNavOrder.reorder(fromIndex, finalTarget);
-            this.navModules = res.modules;
             if (res.defaultChanged) {
               this.showAppToast(`已将「${res.defaultModule.label}」设为默认启动模块`, 'success');
             }
@@ -897,6 +911,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
             this.triggerUnlockSweep(80);
           }
         } else {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.closest('.window') && !active.closest('vault')) {
+            this.focusBeforeLock = active;
+            // 在进入变更检测前交出焦点，避免显示锁屏时同步触发编辑器失焦。
+            active.blur();
+          }
           this.wasAppLocked = true;
           this.stopUnlockSweep();
           this.appService.noteUnreadCount = 0;
@@ -921,11 +941,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       this.getNoteUnreadCount();
     }
     this.syncFullscreen();
+    this.initWindowActivityTracking();
     appWindow.onResized(() => this.syncFullscreen()).then((unlisten) => {
       this.unlistenResize = unlisten;
     }).catch(() => {});
 
     listen<{previewAssetId?: string; previewName?: string} | null>('MAIN_OPEN_QUICK_STICKY_BOARD', (ev) => {
+      if (!this.appUnlocked) return;
       const payload = ev?.payload;
       const queryParams: Record<string, any> = {open: 'quick_sticky', t: Date.now()};
       if (payload?.previewAssetId) {
@@ -1074,6 +1096,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     this.vaultRevealSub?.unsubscribe();
     this.sidebarLayoutSub?.unsubscribe();
     this.unlistenResize?.();
+    this.unlistenFocusChanged?.();
+    this.teardownWindowActivityTracking();
     this.unlistenOpenStickyBoard?.();
     this.unlistenReaderOpenFiles?.();
     this.unlistenReaderActivatePath?.();
@@ -1093,6 +1117,54 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     window.removeEventListener('offline', this.onWindowOffline);
   }
 
+  private isWindowActive = true;
+  private readonly onWindowActivated = () => this.applyWindowActivityState(true);
+  private readonly onWindowDeactivated = () => this.applyWindowActivityState(false);
+  private readonly onDocumentVisibilityChanged = () => {
+    this.applyWindowActivityState(!document.hidden && document.hasFocus());
+  };
+
+  private initWindowActivityTracking(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    this.applyWindowActivityState(!document.hidden && document.hasFocus());
+    this.zone.runOutsideAngular(() => {
+      window.addEventListener('focus', this.onWindowActivated, {passive: true});
+      window.addEventListener('blur', this.onWindowDeactivated, {passive: true});
+      document.addEventListener('visibilitychange', this.onDocumentVisibilityChanged, {passive: true});
+      appWindow
+        .onFocusChanged(({payload: focused}) => {
+          this.applyWindowActivityState(Boolean(focused) && !document.hidden);
+        })
+        .then((unlisten) => {
+          this.unlistenFocusChanged = unlisten;
+        })
+        .catch(() => {});
+    });
+  }
+
+  private teardownWindowActivityTracking(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    window.removeEventListener('focus', this.onWindowActivated);
+    window.removeEventListener('blur', this.onWindowDeactivated);
+    document.removeEventListener('visibilitychange', this.onDocumentVisibilityChanged);
+    document.documentElement.classList.remove('rc-window-inactive');
+  }
+
+  private applyWindowActivityState(active: boolean): void {
+    const next = Boolean(active) && (typeof document === 'undefined' || !document.hidden);
+    if (next === this.isWindowActive) {
+      document.documentElement.classList.toggle('rc-window-inactive', !next);
+      return;
+    }
+    this.isWindowActive = next;
+    document.documentElement.classList.toggle('rc-window-inactive', !next);
+    window.dispatchEvent(new CustomEvent('racoon:window-active', {detail: {active: next}}));
+  }
+
   /**
    * 桌面应用禁用 WebView 默认的浏览器历史后退/前进快捷键（尤其是 macOS WKWebView 下
    * 非编辑态按 Backspace 触发 goBack、Shift+Backspace 触发 goForward）。
@@ -1100,6 +1172,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   private readonly onCaptureKeyDown = (event: KeyboardEvent) => {
     const key = event.key;
+    if (!this.appUnlocked) {
+      // 模块可能在 window 捕获阶段监听快捷键。保留密码框原生编辑和解锁键。
+      if (key === 'Escape' || event.metaKey || event.ctrlKey || event.altKey) {
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
     if (
       this.appUnlocked &&
       !this.isStandaloneWindow &&

@@ -1,35 +1,13 @@
 <div class="lock-screen" [style.--glass-blur.px]="glassParams.blur" [style.--glass-bend]="glassParams.bend"
      [class.unlocked]="unlocked" [class.dissolving]="dissolving">
   <div class="titlebar-drag" data-tauri-drag-region></div>
-  <div class="lock-frost" aria-hidden="true"></div>
+  @if (unlocked || dissolving) {
+    <div class="lock-frost" aria-hidden="true"></div>
+  }
   <div class="lock-opaque" aria-hidden="true">
-    @for (side of ['top', 'bottom']; track side) {
-      <div class="lock-arc" [class.bottom]="side === 'bottom'">
-        @if (!unlocked && !dissolving && !vault.status?.unlocked) {
-          <svg class="star-trails" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
-            <defs>
-              <linearGradient [attr.id]="'trail-' + side">
-                <stop stop-color="#f3f7ff" stop-opacity=".6"/>
-                <stop offset="1" stop-color="#f3f7ff" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            @for (orbit of orbits; track $index) {
-              <g class="orbit" [style.animation-duration.s]="orbit.period"
-                 [style.animation-delay.s]="side === 'top' ? -orbit.phase : -orbit.phase - 13">
-                @for (trail of orbit.trails; track $index) {
-                  <g [attr.transform]="trail.transform" [attr.opacity]="trail.light">
-                    <path [attr.d]="trail.long ? 'M0 400 A400 400 0 0 0 103.53 386.37' : 'M0 400 A400 400 0 0 0 48.75 397.02'"
-                          [attr.stroke]="'url(#trail-' + side + ')'" fill="none" stroke-width=".8" vector-effect="non-scaling-stroke"/>
-                    <circle cy="400" r="2.6" opacity=".14"/>
-                    <circle cy="400" r="1"/>
-                  </g>
-                }
-              </g>
-            }
-          </svg>
-        }
-      </div>
-    }
+    <div class="lock-arc"></div>
+    <div class="lock-arc bottom"></div>
+    <canvas #starCanvas class="star-trails-canvas"></canvas>
   </div>
   <div class="lock-bloom" aria-hidden="true"></div>
 

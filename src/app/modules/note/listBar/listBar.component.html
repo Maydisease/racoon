@@ -66,7 +66,7 @@
         [attr.aria-selected]="!isAuditRoute && item.value === listBarService.activeTab"
         (click)="changeTabTypeHandle(item)"
       >
-        <span class="tab-label">{{ item.label }}</span>
+        <span class="tab-label">{{ theme.active.id === 'snow' ? (item.value === LIST_DATA_TYPE.DEL ? '回收站' : '笔记') : item.label }}</span>
         <i
           *ngIf="item.showCount && listBarService.getDataTypeCount(item.value) > 0"
           [popConfirm]="'确定清空回收站？'"
@@ -119,8 +119,42 @@
     </button>
   </div>
 
+  @if (theme.active.id === 'snow' && listBarService.activeTab !== LIST_DATA_TYPE.DEL) {
+    <a class="daily-link" routerLink="/note" routerLinkActive="is-current"
+       [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">
+      <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.55" aria-hidden="true">
+        <path d="M5.5 6H2.7v10q0 2.5 2.4 2.5h12q2.2 0 2.2-2.3V3.5H6v12.4q0 2.6-1.8 2.4"/>
+        <path d="M9 7h7.2M9 10.5h3v4H9zM14.5 11h1.8m-1.8 3.5h1.8"/>
+      </svg>
+      浣熊日报
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+    </a>
+  }
+
   <div class="note-list-empty" *ngIf="!noteService.noteList.length">
-    {{ listBarService.activeTab === LIST_DATA_TYPE.DEL ? "No deletion note found..." : "No note to display..." }}
+    @if (theme.active.id === 'snow') {
+      @if (listBarService.activeTab === LIST_DATA_TYPE.DEL) {
+        <span>回收站为空</span>
+      } @else {
+        <svg class="blank-note" viewBox="0 0 78 72" aria-hidden="true" fill="none">
+          <g transform="rotate(-12 31 37)">
+            <rect x="13" y="12" width="39" height="49" rx="7" fill="#aec7c9" stroke="#94acb1"/>
+            <rect x="17" y="10" width="37" height="49" rx="6" fill="#f3f8f9" stroke="#acbfc4"/>
+          </g>
+          <g transform="rotate(8 41 38)" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M29 11h22l11 11v32q0 7-7 7H29q-7 0-7-7V18q0-7 7-7Z" fill="#fbfdfd" stroke="#91a8ac"/>
+            <path d="M51 11v7q0 4 4 4h7" fill="#dfeaed" stroke="#91a8ac"/>
+            <path d="M31 28h20M31 35h18M31 42h10" stroke="#9bb5ba" stroke-width="2"/>
+            <path d="m46 53 2-8 15-19q2-2 4 0l2 2q1.5 1 .1 3L54 50Z" fill="#699592" stroke="#426f6f"/>
+            <path d="m48 45 6 5-8 3Z" fill="#f4d3a6" stroke="#637779"/>
+          </g>
+        </svg>
+        <span>还没有笔记</span>
+        <button type="button" (click)="addNoteHandle()">新建笔记 <kbd>⌃ N</kbd></button>
+      }
+    } @else {
+      {{ listBarService.activeTab === LIST_DATA_TYPE.DEL ? "No deletion note found..." : "No note to display..." }}
+    }
   </div>
 
   @if (listBarService.activeTab !== LIST_DATA_TYPE.DEL) {
@@ -129,7 +163,7 @@
 
   <div class="note-list" *ngIf="noteService.noteList.length">
     <div class="category">
-      <span>All Logs</span>
+      <span>{{ theme.active.id === 'snow' ? '全部笔记' : 'All Logs' }}</span>
       <span class="count">({{ noteService.noteList.length }})</span>
     </div>
     <div class="wrap" cardSpotlightGroup [spotlightReach]="176" [spotlightTextReach]="124" [spotlightDisabled]="!!contextSelectedNoteItem || noteConflictModalOpen">
@@ -140,7 +174,8 @@
         tabindex="-1"
         [id]="'listBarDateItemId_' + item.id"
         [class.no-content]="!item.desc"
-        routerLinkActive="active" *ngFor="let item of visibleNoteList; trackBy: trackByNoteId"
+        routerLinkActive="active" #rowLink="routerLinkActive"
+        *ngFor="let item of visibleNoteList; trackBy: trackByNoteId"
         [routerLink]="['/note', item.id]"
         [queryParams]="{ isContentPreview: 1}"
         [routerLinkActiveOptions]="{ exact: false }"
@@ -149,6 +184,9 @@
         (click)="noteItemClickHandle(item)"
         (keydown)="onNoteItemKeyDown($event, item)"
       >
+        @if (rowLink.isActive && theme.active.id === 'snow' && theme.preferences().glass) {
+          <racoon-liquid-glass class="snow-note-glass" kind="bar" aria-hidden="true"/>
+        }
         <span class="active-indicator" aria-hidden="true"></span>
         <div
           class="title"
@@ -160,7 +198,8 @@
           <div class="thumb" *ngIf="item.thumbUrl">
             <img [src]="item.thumbUrl" loading="lazy" decoding="async" (error)="item.thumbUrl = ''"/>
           </div>
-          <div class="desc-content" [class.weak]="!item.desc">{{ item.desc || (item.thumbUrl ? '图片笔记' : 'No description available...') }}</div>
+          <div class="desc-content" [class.weak]="!item.desc"
+               [attr.title]="theme.active.id === 'snow' && item.desc ? item.desc : null">{{ item.desc || (item.thumbUrl ? '图片笔记' : theme.active.id === 'snow' ? '暂无正文' : 'No description available...') }}</div>
         </div>
         <div
           class="conflict-action-row"
@@ -178,9 +217,10 @@
     </div>
   </div>
 
-  <!-- 底部工具栏：默认收拢为玻璃底座圆形小 icon（预留更多功能 icon 位），悬停展开流光大卡片并隐去工具栏，进入工作台后常驻展开、再次点击退出 -->
+  <!-- 松间雪使用整行入口，其他主题保留圆形底座。悬停展开，工作台内常驻。 -->
   <div
     class="audit-dock"
+    [class.is-snow]="theme.active.id === 'snow'"
     [class.is-expanded]="auditDockExpanded"
     [class.is-pinned]="isAuditRoute"
     [class.is-scanning]="auditScanning"
@@ -189,12 +229,12 @@
       <div class="ad-toolbar-item">
         <button
           type="button"
-          class="ad-mini-tile"
+          [class]="theme.active.id === 'snow' ? 'snow-audit-link' : 'ad-mini-tile'"
           [class.is-scanning]="auditScanning"
           (mouseenter)="onAuditTileEnter()"
           (mouseleave)="onAuditTileLeave()"
           (click)="openAuditTab()"
-          aria-label="AI 清理"
+          [attr.aria-label]="theme.active.id === 'snow' ? null : 'AI 清理'"
         >
           <svg class="ad-tile-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
@@ -207,10 +247,23 @@
               opacity=".82"
             />
           </svg>
+          @if (theme.active.id === 'snow') {
+            AI 清理
+            <span class="snow-audit-status">
+              @if (auditScanning) {
+                扫描中 {{ auditScanPercent }}%
+              } @else if (auditCleanupCount > 0) {
+                待清理 {{ auditCleanupCount }}
+              } @else if (auditReviewCount > 0) {
+                待整理 {{ auditReviewCount }}
+              }
+            </span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+          }
         </button>
         <span
           class="ad-tile-dot"
-          *ngIf="auditScanning || auditCleanupCount > 0 || auditReviewCount > 0"
+          *ngIf="theme.active.id !== 'snow' && (auditScanning || auditCleanupCount > 0 || auditReviewCount > 0)"
           [class.is-scan]="auditScanning"
           [class.is-rose]="!auditScanning && auditCleanupCount > 0"
           [class.is-amber]="!auditScanning && auditCleanupCount === 0 && auditReviewCount > 0"
@@ -275,7 +328,7 @@
 
         <div class="ad-sub">
           <ng-container *ngIf="auditScanning">
-            正在扫描 ({{ auditScanDone }}/{{ auditScanTotal }})<ng-container *ngIf="auditCurrentTitle"> · {{ auditCurrentTitle }}</ng-container>
+            正在扫描<ng-container *ngIf="theme.active.id !== 'snow'"> ({{ auditScanDone }}/{{ auditScanTotal }})</ng-container><ng-container *ngIf="auditCurrentTitle"> · {{ auditCurrentTitle }}</ng-container>
           </ng-container>
           <ng-container *ngIf="!auditScanning && auditWorkerRunning">
             {{ auditWorkerTask || '后台静默学习习惯中…' }}
@@ -284,11 +337,11 @@
             已体检 {{ auditScannedCount }}/{{ auditTotalCount }} · 保护 {{ auditProtectedCount }} 篇
           </ng-container>
           <ng-container *ngIf="!auditScanning && !auditWorkerRunning && auditTotalCount === 0">
-            点击进入工作台，按个人习惯筛选低质笔记
+            {{ theme.active.id === 'snow' ? '按你的习惯筛选待清理笔记' : '点击进入工作台，按个人习惯筛选低质笔记' }}
           </ng-container>
         </div>
 
-        <div class="ad-progress-row">
+        <div class="ad-progress-row" *ngIf="theme.active.id !== 'snow' || auditScanning || auditTotalCount > 0">
           <div class="ad-track">
             <div
               class="ad-fill"

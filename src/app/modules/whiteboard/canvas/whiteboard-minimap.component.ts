@@ -52,9 +52,9 @@ interface MinimapBounds {
       width: 196px;
       height: 128px;
       border-radius: 12px;
-      background: rgba(24, 26, 33, .88);
-      border: 1px solid rgba(255, 255, 255, .12);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .06);
+      background: rgba(var(--rc-layer-rgb, 24, 26, 33), .88);
+      border: 1px solid rgba(var(--rc-ink-rgb), .12);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(.44 * var(--rc-shadow-strength))), inset 0 1px 0 rgba(255, 255, 255, .06);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       overflow: hidden;

@@ -1,3 +1,4 @@
+import {ThemeService} from '../../../../share/theme/theme.service';
 import {Component, OnDestroy, OnInit} from '@angular/core';
 import {db, NoteItem} from "../../../../share/services/db.service";
 import {isAfter, isBefore, subDays} from 'date-fns';
@@ -25,6 +26,7 @@ export class LastWeekComponent implements OnInit, OnDestroy {
   public openState = false;
 
   constructor(
+    public readonly theme: ThemeService,
     public route: Router,
     public noteService: NoteService,
     public listBarService: ListBarService,

@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" focusable="false">
+  <defs>
+    <linearGradient id="vs-sky" x1=".48" y1="0" x2=".54" y2=".59">
+      <stop stop-color="#93bfdf"/>
+      <stop offset=".32" stop-color="#ccdfef"/>
+      <stop offset=".61" stop-color="#f5d4ca"/>
+      <stop offset=".82" stop-color="#ffdfb6"/>
+      <stop offset="1" stop-color="#fff5e2"/>
+    </linearGradient>
+    <radialGradient id="vs-dawn" cx=".64" cy=".42" r=".48">
+      <stop stop-color="#fffbd6"/>
+      <stop offset=".34" stop-color="#ffebbf" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#ffe7bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vs-cloud" x2="0" y2="1">
+      <stop stop-color="#fffdf5" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fff1e5" stop-opacity=".86"/>
+    </linearGradient>
+    <linearGradient id="vs-far" x2="0" y2="1">
+      <stop stop-color="#a3abcf"/>
+      <stop offset=".44" stop-color="#cdc1ce"/>
+      <stop offset=".88" stop-color="#ffe5ce"/>
+    </linearGradient>
+    <linearGradient id="vs-snow" x1=".48" y1="0" x2=".52" y2=".82">
+      <stop stop-color="#fff8e4"/>
+      <stop offset=".26" stop-color="#ffe4d6"/>
+      <stop offset=".65" stop-color="#ece6ef"/>
+      <stop offset="1" stop-color="#e1edf2"/>
+    </linearGradient>
+    <linearGradient id="vs-shade" x2=".1" y2="1">
+      <stop stop-color="#7899bf"/>
+      <stop offset=".58" stop-color="#a4bcd4"/>
+      <stop offset="1" stop-color="#dce9ee"/>
+    </linearGradient>
+    <linearGradient id="vs-alpenglow" x2="0" y2="1">
+      <stop stop-color="#ffad79"/>
+      <stop offset="1" stop-color="#f4aea0" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="vs-foothill" x2="0" y2="1">
+      <stop stop-color="#6996aa"/>
+      <stop offset=".6" stop-color="#b8d1d6"/>
+      <stop offset="1" stop-color="#fdf3e6"/>
+    </linearGradient>
+    <linearGradient id="vs-water" x2="0" y2="1">
+      <stop stop-color="#fdf2e4"/>
+      <stop offset=".28" stop-color="#bcdde1"/>
+      <stop offset="1" stop-color="#74b5bc"/>
+    </linearGradient>
+    <radialGradient id="vs-glimmer" cy="0" r="1" gradientTransform="translate(.25 0) scale(.5 1)">
+      <stop stop-color="#fff6d1"/>
+      <stop offset=".48" stop-color="#ffdfa9" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#fff3d9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vs-mist" x2="0" y2="1">
+      <stop stop-color="#fcfdfb" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#f0f7f6" stop-opacity=".04"/>
+    </linearGradient>
+    <linearGradient id="vs-ink" x2="0" y2="1">
+      <stop stop-color="#526e97" stop-opacity=".48"/>
+      <stop offset=".8" stop-color="#6c8da9" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#6c8da9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="vs-branch-snow" x2=".18" y2="1">
+      <stop stop-color="#fff1dc"/>
+      <stop offset=".54" stop-color="#fcf9f2"/>
+      <stop offset="1" stop-color="#a8d2df"/>
+    </linearGradient>
+
+    <!-- Snow rests on the top of a bough. The fine needles hang below it. -->
+    <g id="vs-bough" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="currentColor" fill-opacity=".85" stroke="none" d="M0 1 Q23 10 34 14 T58 16
+        L51 20 47 19 49 22 39 20 42 24 32 20 33 23 24 18 25 21 16 15 15 18 8 12 8 15 0 9Z"/>
+      <path d="M0 0 Q8 1 12 5 Q18 4 22 9 Q30 8 34 13 Q41 12 46 16 Q52 17 57 15
+        Q51 21 41 19 L35 18 Q26 18 19 13 L11 11 Z" fill="url(#vs-branch-snow)" stroke="none"/>
+      <path d="M0 1 C11 7 22 12 34 15 S52 20 58 15 M4 4 Q8 11 16 14 M12 8 L20 18
+        M16 10 Q21 18 28 19 L25 15 M21 12 Q25 20 33 23 M28 15 L37 23 L34 19
+        M33 16 Q41 22 47 21 L44 19 M43 18 Q50 21 55 19" stroke-width="1.16"/>
+      <path d="M1 0 Q8 1 12 5 Q18 4 22 9 Q29 8 34 13 M38 13 Q41 12 46 16
+        M5 7 L9 13 M8 9 L10 15 M15 13 L16 18 M21 14 L24 21 M29 19 L31 24
+        M38 19 L42 24 M50 20 L54 22 M54 18 L58 19" stroke-width=".7"/>
+    </g>
+    <g id="vs-fir" fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M0 0 C-3 42 3 126 0 215 M-1 110 L-2 218 M1 172 L2 216" stroke="#805f55" stroke-width="1.6"/>
+      <path d="M0 1 Q0 10 -5 14 M0 7 L5 14 M0 10 L-9 22 M0 13 Q4 20 10 21
+        M-1 16 L-3 23 M-1 19 Q4 24 7 29 M-2 23 L-10 32" stroke-width="1.2"/>
+      <use href="#vs-bough" transform="translate(-1 22) scale(-.24 .54)"/>
+      <use href="#vs-bough" transform="translate(-1 25) scale(.29 .46)"/>
+      <use href="#vs-bough" transform="translate(-1 30) scale(-.33 .66)"/>
+      <use href="#vs-bough" transform="translate(-1 34) scale(.34 .72)"/>
+      <use href="#vs-bough" transform="translate(-1 39) scale(-.23 .75)"/>
+      <use href="#vs-bough" transform="translate(-1 44) scale(.49 .65)"/>
+      <use href="#vs-bough" transform="translate(-1 45) scale(-.5 .81)"/>
+      <use href="#vs-bough" transform="translate(-1 50) scale(.24 .79)"/>
+      <use href="#vs-bough" transform="translate(-1 56) scale(-.43 .74)"/>
+      <use href="#vs-bough" transform="translate(-1 57) scale(.52 .89)"/>
+      <use href="#vs-bough" transform="translate(-1 65) scale(-.64 .79)"/>
+      <use href="#vs-bough" transform="translate(-1 69) scale(.39 .94)"/>
+      <use href="#vs-bough" transform="translate(-1 74) scale(-.36 1.02)"/>
+      <use href="#vs-bough" transform="translate(-1 77) scale(.71 .88)"/>
+      <use href="#vs-bough" transform="translate(0 80) scale(-.67 1.07)"/>
+      <use href="#vs-bough" transform="translate(0 91) scale(.57 .9)"/>
+      <use href="#vs-bough" transform="translate(0 96) scale(-.81 1.15)"/>
+      <use href="#vs-bough" transform="translate(0 102) scale(.78 1.05)"/>
+      <use href="#vs-bough" transform="translate(0 105) scale(-.43 1.25)"/>
+      <use href="#vs-bough" transform="translate(0 114) scale(-.91 .94)"/>
+      <use href="#vs-bough" transform="translate(0 118) scale(.95 .94)"/>
+      <use href="#vs-bough" transform="translate(0 124) scale(.49 1.26)"/>
+      <use href="#vs-bough" transform="translate(0 128) scale(-.72 1.14)"/>
+      <use href="#vs-bough" transform="translate(0 137) scale(.78 1.21)"/>
+      <use href="#vs-bough" transform="translate(0 141) scale(-1 .92)"/>
+      <use href="#vs-bough" transform="translate(0 149) scale(1.03 1.12)"/>
+      <use href="#vs-bough" transform="translate(0 154) scale(-.86 1.23)"/>
+      <use href="#vs-bough" transform="translate(0 165) scale(-1.11 .99)"/>
+      <use href="#vs-bough" transform="translate(0 167) scale(.86 .98)"/>
+      <use href="#vs-bough" transform="translate(0 175) scale(-.63 1.2)"/>
+      <use href="#vs-bough" transform="translate(0 181) scale(1.14 1.1)"/>
+      <path d="M0 28 L-5 40 M0 37 L6 51 M0 51 L-5 65 M0 60 L7 76 M-1 74 L-8 85
+        M0 81 L5 99 M0 89 L-11 105 M0 103 L8 116 M0 111 L-7 128 M0 120 L12 140
+        M0 137 L-9 154 M0 143 L13 160 M0 157 L-14 178 M0 162 L8 180 M0 170 L-8 191" stroke-width="1.1"/>
+    </g>
+    <path id="vs-sapling" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"
+      d="M0 0 V53 M-3 9 L0 4 L3 8 M-5 15 L0 10 L5 15 M-4 18 L0 14 L4 19
+      M-7 22 Q-3 22 0 17 L6 23 M-6 26 L0 22 Q3 26 8 26 M-9 32 Q-5 32 0 26 L7 31
+      M-7 36 L0 31 Q4 36 10 36 M-11 41 Q-6 41 0 35 L10 42 M-7 45 L0 40 Q6 46 12 46"/>
+    <g id="vs-stand">
+      <use href="#vs-sapling" transform="translate(0 15) scale(.83 .72)"/>
+      <use href="#vs-sapling" transform="translate(10 6) scale(-.8 .92)"/>
+      <use href="#vs-sapling" transform="translate(21 18) scale(.66)"/>
+      <use href="#vs-sapling" transform="translate(33 -5) scale(.85 1.1)"/>
+      <use href="#vs-sapling" transform="translate(46 9) scale(-.7 .85)"/>
+      <use href="#vs-sapling" transform="translate(58 18) scale(.7 .6)"/>
+      <use href="#vs-sapling" transform="translate(69 1) scale(-.97 1)"/>
+      <use href="#vs-sapling" transform="translate(86 15) scale(.64 .7)"/>
+    </g>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#vs-sky)"/>
+  <rect width="100%" height="100%" fill="url(#vs-dawn)"/>
+  <circle cx="64%" cy="40%" r="3.1%" fill="#fffde9"/>
+  <!-- The far ridges follow the width of the valley. The trees below keep their proportions. -->
+  <svg width="100%" height="100%" viewBox="0 0 1440 960" preserveAspectRatio="none">
+    <g fill="url(#vs-cloud)">
+      <path d="M0 73 Q64 69 109 87 Q165 82 226 110 L365 134 Q201 122 128 113 L0 109Z"/>
+      <path opacity=".62" d="M0 121 Q135 120 223 141 L439 161 Q338 164 145 143 L0 140Z"/>
+      <path d="M1440 58 Q1349 75 1288 95 Q1231 91 1173 119 L1022 152 Q1197 134 1304 109 L1440 100Z"/>
+      <path opacity=".8" d="M1440 127 Q1357 133 1310 153 Q1262 147 1216 169 L1143 182 L1440 149Z"/>
+      <path d="M211 254 Q302 251 363 264 Q403 256 454 278 L627 294 Q512 292 395 280Z"/>
+      <path d="M839 400 Q881 392 956 397 Q1007 384 1069 388 Q990 403 934 403Z"/>
+    </g>
+    <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <path fill="#e2ced2" d="M288 497 L407 426 461 447 509 410 528 421 582 385 643 438 667 430 741 463 768 453 791 456 857 406 885 430 930 426 1012 477 1157 500 1157 655 288 655Z"/>
+      <path fill="#fff4dd" d="M463 448 L509 410 528 421 582 385 643 438 614 426 611 434 583 400 550 439 553 426 527 445 514 430Z M791 456 L857 406 885 430 865 423 858 431 851 421Z"/>
+      <path fill="url(#vs-far)" d="M0 439 L75 379 114 405 174 348 196 361 211 355 281 417 315 403 359 431 373 424 426 464 509 480 555 507 594 499 650 516 681 509 715 523 791 510 849 478 863 483 909 451 944 448 978 421 1019 435 1090 373 1123 397 1146 389 1197 418 1239 394 1303 414 1440 332 V642 H0Z"/>
+      <path fill="#ffdfc2" d="M174 348 L196 361 211 355 281 417 235 392 225 394 211 373 201 390 188 371 169 388Z M315 403 L359 431 373 424 426 464 380 446 369 453Z M849 478 L863 483 909 451 944 448 978 421 957 462 947 456 909 469 882 495Z M1019 435 L1090 373 1086 401 1066 433 1069 415 1043 434 1044 423Z M1123 397 L1146 389 1133 409 1116 420Z"/>
+      <path stroke="#715f7c" opacity=".26" stroke-width=".8" d="M173 350 L157 397 171 388 151 421 M178 362 L184 380 200 404 M211 356 L220 392 244 409 257 432 M360 434 L366 452 380 457 394 476 M1090 375 L1087 401 1066 433 1079 428 1059 451 M1094 384 L1101 403 1127 432 M1146 390 L1148 418 1164 440 M944 449 L925 469 914 474 903 488"/>
+      <path fill="url(#vs-snow)" d="M0 335 L19 328 31 309 41 308 56 290 68 302 78 333 95 328 114 356 123 379 152 396 160 410 173 414 202 451 230 444 257 468 269 462 298 489 321 502 362 511 397 542 422 554 453 558 480 574 511 577 591 606 730 620 891 605 962 590 998 566 1066 541 1089 510 1099 512 1119 491 1139 502 1180 473 1199 446 1212 441 1229 418 1250 432 1270 400 1291 377 1309 383 1321 370 1338 343 1351 336 1362 313 1387 345 1405 334 1440 372 V745 H0Z"/>
+      <!-- The sun reaches the valley-facing slopes first. -->
+      <path fill="url(#vs-shade)" d="M0 335 L19 328 31 309 41 308 56 290 47 327 23 363 44 345 25 373 51 338 68 368 63 385 93 433 69 418 92 459 142 506 0 511Z
+        M95 328 L85 352 95 381 126 405 134 426 158 453 111 419 76 369Z
+        M230 444 L217 459 184 485 162 479 188 510 280 531 243 495 244 483 226 466Z
+        M1440 372 L1405 334 1387 345 1362 313 1365 353 1375 368 1373 382 1401 411 1377 398 1336 458 1366 437 1281 517 1440 508Z
+        M1291 377 L1309 383 1338 343 1305 406 1298 437 1250 483 1283 414Z
+        M1229 418 L1250 432 1224 476 1166 522 1197 487 1222 449Z"/>
+      <path fill="url(#vs-alpenglow)" d="M56 290 L68 302 78 333 95 328 83 352 76 339 65 332Z M95 328 L114 356 123 379 152 396 160 410 173 414 202 451 169 431 142 405 133 411 111 380Z M230 444 L257 468 269 462 298 489 321 502 281 492 266 477 260 490Z
+        M1362 313 L1351 336 1338 343 1321 370 1309 383 1291 377 1270 400 1250 432 1282 404 1280 421 1302 395 1313 398 1344 367Z M1229 418 L1212 441 1199 446 1180 473 1139 502 1177 485 1198 470 1207 472Z"/>
+      <g stroke="url(#vs-ink)">
+        <path stroke-width="1.5" d="M-5 338 L19 328 31 309 41 308 56 290 68 302 78 333 95 328 114 356 123 379 152 396 160 410 173 414 202 451 230 444 257 468 269 462 298 489 321 502 362 511 397 542 422 554 453 558 480 574 511 577 591 606"/>
+        <path stroke-width="1.5" d="M1450 381 L1405 334 1387 345 1362 313 1351 336 1338 343 1321 370 1309 383 1291 377 1270 400 1250 432 1229 418 1212 441 1199 446 1180 473 1139 502 1119 491 1099 512 1089 510 1066 541 998 566 962 590 891 605"/>
+      </g>
+      <g stroke="#416769" opacity=".29" stroke-width="1.05">
+        <path d="M56 292 L47 327 23 363 0 373 M44 345 L32 355 25 373 6 399 M57 303 L55 340 68 368 63 385 71 405 M58 317 L65 341 79 356 85 376 105 391 M93 332 L97 353 111 374 M91 340 L85 352 95 381 126 405 134 426 158 453 M23 325 L14 340 2 346 M152 397 L158 422 177 451 184 473 M229 445 L217 459 184 485 M230 447 L226 466 244 483 243 495 287 515"/>
+        <path d="M1362 316 L1365 353 1375 368 1373 382 1401 411 1410 429 M1360 326 L1344 367 1308 414 1312 423 1295 435 M1339 345 L1326 375 1305 400 M1385 346 L1404 381 1425 393 1442 421 M1404 336 L1411 360 1434 380 M1291 379 L1283 414 1269 431 1265 453 1244 476 M1292 395 L1288 419 1278 445 M1229 420 L1222 449 1197 487 1177 496 M1119 492 L1108 523 1090 543"/>
+      </g>
+      <g stroke="#638281" opacity=".24" stroke-width=".85">
+        <path d="M43 314 L21 346 M37 318 L26 332 M51 335 L31 363 M45 351 L32 370 M50 353 L35 380 M56 355 L41 379 M55 363 L44 383 M62 369 L49 394 M58 386 L54 399 M8 382 L0 397 M30 382 L10 410 M86 343 L79 351 M90 356 L95 368 M103 359 L108 375 M142 395 L160 428 M135 391 L152 423 M166 422 L176 442 M257 470 L273 492 303 502 M264 467 L284 490"/>
+        <path d="M1356 351 L1347 371 M1357 356 L1336 397 M1358 364 L1342 393 M1360 368 L1348 399 M1364 373 L1351 406 M1366 383 L1358 406 M1369 388 L1363 408 M1375 396 L1369 410 M1332 384 L1315 410 M1280 397 L1264 429 M1282 398 L1276 418 M1265 429 L1254 451 M1258 436 L1247 460 M1214 445 L1202 464 M1237 435 L1231 454 1215 478"/>
+      </g>
+      <!-- Snow banks and sheltered ridges. -->
+      <path fill="url(#vs-foothill)" d="M-5 463 Q44 457 92 490 T209 534 Q293 560 347 604 T520 657 L742 672 963 674 Q1035 659 1120 622 T1262 544 Q1322 531 1364 499 T1445 470 V773 H-5Z"/>
+      <path fill="#8da7b8" opacity=".45" d="M112 510 L256 552 286 558 342 589 423 603 461 617 528 623 615 656 687 664 745 680 523 683Z
+        M926 675 L1005 652 1067 613 1111 607 1192 555 1253 541 1327 511 1276 652Z"/>
+      <path fill="url(#vs-mist)" opacity=".65" d="M351 553 L534 571 645 568 695 575 792 583 961 568 1180 544 1036 580 884 605 731 626 481 603Z"/>
+      <path fill="url(#vs-water)" d="M0 673 Q390 680 638 676 Q1030 674 1440 678 V960 H0Z"/>
+      <rect x="741" y="676" width="360" height="288" fill="url(#vs-glimmer)"/>
+      <path stroke="#fff2c1" stroke-width="4" opacity=".48" d="M882 684h73 M917 692h50 M900 700h44 M864 714h68 M893 722h75 M921 734h26 M867 756h69 M890 773h78 M923 797h35 M831 864h60"/>
+      <path stroke="#fff9e4" stroke-width="1.8" opacity=".88" d="M892 681h40m11 0h10 M881 692h58 M909 696h39 M851 706h45m8 0h26 M906 710h63 M874 719h44 M903 730h44 M885 738h19m13 0h42 M858 749h62m12 0h10 M906 756h62 M893 765h19 M842 784h45m10 0h37 M874 798h51m19 0h41 M848 816h28 M853 838h18m22 0h49 M900 855h48 M819 876h74 M835 896h82"/>
+      <path stroke="#e2f3f1" opacity=".75" d="M505 718h87 M704 688h34 M601 707h72 M678 729h92 M740 749h33 M1013 766h154 M661 779h97 M789 806h34 M693 858h40 M598 844h94 M517 890h98 M709 902h53 M614 916h94 M785 943h88"/>
+      <path fill="url(#vs-mist)" opacity=".77" d="M0 464 Q44 457 92 490 T209 534 Q293 560 347 604 T520 657 L656 681 Q412 675 231 745 L0 761Z M1440 472 Q1406 471 1364 499 T1262 544 Q1198 563 1120 622 T963 674 Q1203 675 1440 747Z"/>
+      <g stroke="#547b77" stroke-width="1" opacity=".29">
+        <path d="M-5 463 Q44 457 92 490 T209 534 Q293 560 347 604 T520 657 M0 470 Q43 466 87 495 M126 514 Q164 530 193 535 M0 557 Q80 540 196 612 T424 707 M0 565 Q61 551 122 582"/>
+        <path d="M1445 470 Q1406 471 1364 499 T1262 544 Q1198 563 1120 622 T963 674 M1430 478 Q1404 483 1379 498 M1361 508 Q1320 532 1291 540 M1440 573 Q1365 571 1290 614 T1059 709 M1440 579 Q1398 578 1358 592"/>
+        <path d="M0 779 Q114 787 217 863 M1440 761 Q1344 777 1253 830 M570 817 Q673 818 762 812 M647 824 Q768 821 854 808 M803 865 Q851 860 890 859"/>
+      </g>
+      <g color="#286a79" opacity=".64">
+        <use href="#vs-stand" transform="translate(-4 491) rotate(9) scale(1.3 1.6)"/>
+        <use href="#vs-stand" transform="translate(124 541) rotate(20) scale(1 .95)"/>
+        <use href="#vs-stand" transform="translate(212 590) rotate(23) scale(.94 .8)"/>
+        <use href="#vs-stand" transform="translate(287 631) rotate(21) scale(.76 .75)"/>
+        <use href="#vs-stand" transform="translate(1440 522) rotate(-10) scale(-1.25 1.1)"/>
+        <use href="#vs-stand" transform="translate(1327 547) rotate(-23) scale(-1.12 1.1)"/>
+        <use href="#vs-stand" transform="translate(1225 608) rotate(-19) scale(-.91 .7)"/>
+      </g>
+      <path fill="url(#vs-shade)" d="M0 557 Q80 540 196 612 T424 707 Q491 716 681 746 Q526 743 421 776 L0 838Z M1440 573 Q1365 571 1290 614 T1059 709 L999 724 1149 748 1440 796Z"/>
+      <path fill="url(#vs-mist)" d="M0 557 Q80 540 196 612 T424 707 Q491 716 681 746 Q560 735 369 759 L0 706Z M1440 573 Q1365 571 1290 614 T1059 709 L999 724 1250 714 1440 805Z"/>
+      <path fill="#f1f7fb" d="M0 751 C188 753 274 863 429 875 Q504 894 623 900 Q596 908 547 912 Q630 924 712 936 L687 943 752 960 H0Z M1440 741 Q1389 739 1220 818 Q1076 870 962 892 L882 904 979 909 Q938 925 857 935 L919 940 841 960 H1440Z"/>
+      <path fill="#abcbd8" opacity=".6" d="M0 790 Q108 797 254 875 L177 858 385 932 0 960Z M1440 767 Q1350 796 1174 887 L1243 870 1029 946 1440 960Z"/>
+      <g stroke="#325556" stroke-width="1.5" opacity=".45">
+        <path d="M1340 232 q6 -3 11 1 q2 -6 9 -8 M1372 247 q5 -3 9 1 q3 -6 8 -6 M1396 224 q5 -4 10 -1 q1 -6 7 -9"/>
+      </g>
+    </g>
+  </svg>
+  <svg width="100%" height="100%" viewBox="0 0 1440 960" preserveAspectRatio="xMinYMax meet" color="#1b625d">
+    <g opacity=".48" color="#417289">
+      <use href="#vs-stand" transform="translate(48 720) scale(1.7 2.2)"/>
+      <use href="#vs-stand" transform="translate(197 786) scale(1.58 1.6)"/>
+      <use href="#vs-stand" transform="translate(321 829) scale(1.2 1.27)"/>
+      <use href="#vs-stand" transform="translate(433 861) rotate(8) scale(1.21 1.05)"/>
+    </g>
+    <g opacity=".6" color="#337d78">
+      <use href="#vs-fir" transform="translate(106 687) scale(-.72 .8)"/>
+      <use href="#vs-fir" transform="translate(196 750) scale(.64 .67)"/>
+      <use href="#vs-fir" transform="translate(301 797) scale(-.58 .54)"/>
+      <use href="#vs-fir" transform="translate(385 832) scale(.57 .76)"/>
+      <use href="#vs-fir" transform="translate(443 898) scale(-.48 .48)"/>
+    </g>
+    <path d="M-8 822 Q64 819 136 863 T310 901 Q409 908 502 922 T674 942 Q508 931 411 927 T173 928 Q70 898 -8 900Z" fill="url(#vs-mist)" opacity=".64"/>
+    <path d="M310 902 Q407 907 502 922 T674 942 M213 902 Q251 897 275 899 M435 920 Q478 922 522 933" fill="none" stroke="#547b77" opacity=".26"/>
+    <g opacity=".86">
+      <use href="#vs-fir" transform="translate(40 598) scale(1.54 1.69)"/>
+      <use href="#vs-fir" transform="translate(151 786) scale(-1.03 1.05)"/>
+      <use href="#vs-fir" transform="translate(238 850) scale(.87 .86)"/>
+      <use href="#vs-fir" transform="translate(338 879) scale(-.72 .78)"/>
+      <use href="#vs-fir" transform="translate(-20 777) scale(-1.24 1.4)"/>
+    </g>
+  </svg>
+  <svg width="100%" height="100%" viewBox="0 0 1440 960" preserveAspectRatio="xMaxYMax meet" color="#19555a">
+    <g opacity=".48" color="#417289">
+      <use href="#vs-stand" transform="translate(1420 702) scale(-1.7 1.85)"/>
+      <use href="#vs-stand" transform="translate(1268 777) scale(-1.38 1.35)"/>
+      <use href="#vs-stand" transform="translate(1144 820) scale(-1.4 1.5)"/>
+      <use href="#vs-stand" transform="translate(1012 861) rotate(-8) scale(-.98 .85)"/>
+    </g>
+    <g opacity=".6" color="#317577">
+      <use href="#vs-fir" transform="translate(1300 714) scale(.81 .78)"/>
+      <use href="#vs-fir" transform="translate(1228 752) scale(-.66 .69)"/>
+      <use href="#vs-fir" transform="translate(1116 823) scale(.54 .61)"/>
+      <use href="#vs-fir" transform="translate(1036 860) scale(-.66 .7)"/>
+      <use href="#vs-fir" transform="translate(976 906) scale(.48 .41)"/>
+    </g>
+    <path d="M1440 814 Q1382 809 1335 845 T1182 892 Q1090 893 958 923 T786 946 Q923 941 1008 935 T1233 924 Q1337 896 1440 888Z" fill="url(#vs-mist)" opacity=".64"/>
+    <path d="M1182 892 Q1090 893 958 923 T786 946 M920 943 Q983 922 1031 919" fill="none" stroke="#547b77" opacity=".26"/>
+    <g opacity=".86">
+      <use href="#vs-fir" transform="translate(1446 545) scale(.99 1.22)"/>
+      <use href="#vs-fir" transform="translate(1387 640) scale(-1.51 1.56)"/>
+      <use href="#vs-fir" transform="translate(1206 846) scale(.83 .78)"/>
+      <use href="#vs-fir" transform="translate(1285 785) scale(1.1 1.17)"/>
+      <use href="#vs-fir" transform="translate(1143 876) scale(-.65 .72)"/>
+      <use href="#vs-fir" transform="translate(1443 803) scale(1.48 1.4)"/>
+    </g>
+  </svg>
+</svg>

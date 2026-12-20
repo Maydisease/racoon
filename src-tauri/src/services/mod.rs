@@ -23,3 +23,4 @@ pub mod backup;
 pub mod cloud_sync;
 pub mod updater;
 pub mod news;
+pub mod codex_harness;

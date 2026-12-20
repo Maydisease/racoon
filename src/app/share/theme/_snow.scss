@@ -1,0 +1,441 @@
+// 松间雪 uses its own surface and interaction rules. Keep other themes isolated.
+:root[data-theme="snow"], [data-preview="snow"] {
+  color-scheme: light;
+  --snow-paper: #fbfdfc;
+  --snow-sage: #dae6e7;
+  --snow-pine: #196961;
+  --snow-serif: "Songti SC", STSong, serif;
+  --snow-art: url('/assets/themes/snow/dawn.webp');
+  --snow-desk:
+    radial-gradient(ellipse 80% 70% at 96% 0%, #fff3e5a8, transparent),
+    linear-gradient(144deg, #edf3f4, #e7eeef 60%, #dde7ea);
+  --snow-bank: linear-gradient(166deg,#f1f5f6 0%,#e5edef 50%,#dfeaec 100%);
+  --snow-lift: inset 0 1px 0 #ffffffeb, inset 0 -1px 0 #1b343708,
+    0 0 0 .5px #203f481e, 0 1px 2px #183d4614, 0 4px 9px -3px #23495423;
+  --snow-plate: linear-gradient(146deg,#fffffffa,#f9fcfcf0 47%,#f4f8f9f5);
+  --snow-action: linear-gradient(155deg, #378e83, #196961 70%, #155b54);
+  --snow-action-shadow: inset 0 1px 1px #e4fff56e, inset 0 -1px 1px #042e2a30,
+    0 0 0 .5px #11383261, 0 2px 4px #17413e21, 0 5px 11px -4px #16453b4d;
+  --rc-bg-app: #e7eeef;
+  --rc-bg-sidebar: var(--snow-sage);
+  --rc-bg-panel: var(--snow-paper);
+  --rc-text-primary: #192f36;
+  --rc-text-secondary: #50656e;
+  --rc-surface: #264b5710;
+  --rc-hover: #235c6113;
+  --rc-border: #203d4b20;
+  --rc-focus-ring: #407b7c;
+  --rc-accent: var(--snow-pine);
+  --rc-switch-track: #94a7ae;
+  --rc-danger: #a94031;
+  --rc-glass-blur: 20px;
+  --rc-side-panel: var(--snow-bank);
+  --rc-settings-card: var(--snow-plate);
+  --rc-settings-shadow: inset 0 1px 0 #fff, inset 0 -.5px 0 #fff9, 0 .5px 1px #29445013,
+    0 3px 7px -2px #223f5410, 0 12px 28px -13px #2a485931;
+  --rc-floating-face: linear-gradient(145deg,#ffffffee,#f7fafae0 55%,#eaf1f2e3);
+  --rc-floating-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px #29435109,
+    0 0 0 .5px #203d4b26, 0 2px 5px #2648551c, 0 10px 25px -7px #243f5342;
+  --rc-field-face: linear-gradient(170deg,#e9eff0,#f1f5f6);
+  --rc-field-shadow: inset 0 1px 3px #2443531e, inset 0 .5px 0 #25444b0a, 0 1px 0 #fff;
+  --rc-glass-track: #213f4810;
+  --rc-canvas: #fff;
+  --rc-dot: #35577724;
+  --rc-vault-face: #f2fafb;
+  --rc-vault-badge: #225a6016;
+  --rc-vault-badge-ink: #3c6466;
+  --rc-vault-title: #152f36;
+  --rc-vault-label: #536972;
+  --rc-vault-value: #243e47;
+  --rc-vault-star: #b37116;
+  --rc-vault-selection: 22, 113, 100;
+  --rc-wb-dot: #415f6855;
+  --rc-wb-dot-far: #415f6834;
+  --rc-ink-rgb: 25,47,54;
+  --rc-glass-rgb: 245,250,251;
+  --rc-toolbar-rgb: 239,245,246;
+  --rc-shadow-rgb: 27,49,64;
+  --rc-shadow-strength: .38;
+  --rc-code-bg: #eaf0f1;
+  --rc-editor-bg: var(--snow-paper);
+  --rc-qf-tint-top: 251,253,253;
+  --rc-qf-tint-bottom: 221,234,237;
+  --rc-ink: var(--rc-text-primary);
+  --rc-muted: var(--rc-text-secondary);
+  --rc-subtle: #5d7079;
+  --rc-pane: var(--rc-bg-app);
+  --rc-raised: var(--snow-paper);
+  --rc-recessed: #e4ecee;
+  --rc-line: var(--rc-border);
+  --rc-link: #15635f;
+  --rc-negative: var(--rc-danger);
+  --rc-positive: #1d7159;
+  --rc-warning: #915023;
+  --rc-violet: #3d666c;
+  --rc-dim-rgb: 59,83,94;
+  --rc-layer-rgb: 248,252,253;
+  --rc-shade-rgb: 64,82,91;
+  --rc-glass-well: linear-gradient(160deg,#d6e0e3c9,#e3ebedab);
+  --rc-glass-inset: inset 0 1px 2.5px #2f4b5726, inset 0 0 0 .5px #2337410c, 0 1px 0 #fff9;
+  --rc-glass-face: linear-gradient(154deg,#fff,#f1f7f8 90%);
+  --rc-glass-edge: linear-gradient(145deg,#fff,transparent 48%,#153b4726 73%,#fff9);
+  --rc-glass-shadow: var(--snow-lift);
+  --rc-glass-hover: linear-gradient(155deg,#fffe,#f8fbfbbd);
+  --rc-glass-hover-shadow: inset 0 .5px 0 #fff, 0 1px 2px #24435310, 0 4px 9px -4px #23455330;
+  --rc-glass-marker: var(--snow-pine);
+  --rc-glass-control: var(--rc-glass-face);
+  --rc-glass-row: linear-gradient(155deg,#fff,#f7fbfcf2 68%,#eef5f6);
+}
+
+:root[data-theme="snow"] {
+  *::selection { background: #91bda575; color: var(--rc-ink); }
+
+  .set-shell {
+    --snow-sidebar-width: 240px;
+    .set-panel-stage {
+      :is(.chat-card,.vs-card,.cs-card,.bk-card,.nes-card,.set-plain-card) {
+        border: 1px solid #ffffffac;
+        border-radius: 18px;
+        background: var(--rc-settings-card);
+        box-shadow: var(--rc-settings-shadow);
+      }
+      :is(.chat-input,.cs-input) {
+        background: var(--rc-field-face);
+        border-color: transparent;
+        box-shadow: var(--rc-field-shadow);
+        &:focus { border-color: var(--rc-focus-ring); background: #fff; }
+      }
+      :is(.nes-mode-card,.vs-engine).active {
+        border-color: var(--rc-accent);
+        background: linear-gradient(150deg,#e8f6f3,#f9fcfd);
+        box-shadow: inset 0 0 0 .5px var(--rc-accent),var(--rc-glass-shadow);
+      }
+      .nes-toggle.checked,.na-switch.on,.pill-switch.on,
+      input:checked + :is(.qs-switch-track,.vs-switch-track) {
+        background: var(--snow-action);
+        box-shadow: inset 0 1px 2px #112f3770, 0 1px 0 white;
+      }
+      .nes-status-pill.is-block { color: var(--rc-accent); background: #dcefeb; }
+      :is(.nes-radio,.vs-radio).checked { border-color: var(--rc-accent); }
+      .nes-slider { accent-color: var(--rc-accent); }
+    }
+    .set-body { position: relative; }
+    .snow-drag { position: absolute; inset: 0 0 auto var(--snow-sidebar-width); height: 25px; z-index: 3; }
+    .set-sidebar {
+      width: var(--snow-sidebar-width);
+      background: var(--rc-side-panel) !important;
+      padding: 0 14px;
+      box-shadow: none;
+      gap: 0;
+      overflow: hidden;
+    }
+    @media (max-width: 1080px) {
+      --snow-sidebar-width: 207px;
+      .set-sidebar { padding-inline: 11px; }
+    }
+    .snow-brand { font-size: 19px; font-weight: 650; padding: 23px 11px 10px; }
+    .side-nav-list { flex: 1; min-height: 0; overflow: auto; gap: 2px; padding: 0 2px 10px; scrollbar-width: none; }
+    .snow-group {
+      font-size: 11.5px;
+      color: #526c76;
+      font-weight: 560;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 11px 11px 3px;
+      &::after { content: ''; height: 1px; flex: 1; background: linear-gradient(90deg,#34546422,transparent); }
+    }
+    @media (max-height: 755px) {
+      .snow-brand { padding: 15px 11px 6px; }
+      .snow-group { margin: 6px 12px 1px; }
+    }
+    .set-content { background: var(--snow-desk) !important; }
+    .set-content:not(.appearance-mode) {
+      padding: clamp(25px,4.5vh,46px) clamp(26px, 5vw, 78px);
+      .set-content-inner { max-width: 828px; }
+      .set-crumb-head { padding-bottom: 0; border: 0; margin-bottom: 22px; }
+      .set-crumb {
+        strong { font-size: 26px; color: var(--rc-ink); font-weight: 650; }
+        span { display: none; }
+      }
+    }
+    // 外观页沿用共用布局，补齐缺少的顶栏和侧栏宽差，让主题卡片留在原位。
+    .set-content.appearance-mode {
+      padding-left: calc(var(--set-content-gutter) + var(--set-sidebar-width) - var(--snow-sidebar-width));
+      .set-content-inner { padding-top: var(--set-topbar-height); }
+    }
+    .set-crumb-desc { color: var(--rc-muted); }
+  }
+
+  appearance-setting {
+    .effects {
+      background: var(--rc-settings-card);
+      border-radius: 19px;
+      border: 1px solid #ffffffb8;
+      box-shadow: var(--rc-settings-shadow);
+      padding: 0;
+      button {
+        padding: 14px 24px;
+        gap: 17px;
+        min-height: 79px;
+        position: relative;
+        font-size: 14.5px;
+        font-weight: 560;
+        transition: background .18s ease;
+        &:hover { background: #3e7c780d; }
+        small { font-size: 12.5px; font-weight: 410; line-height: 1.5; }
+      }
+      button + button {
+        border: none !important;
+        &::before { content: ''; position: absolute; inset: 0 24px auto 79px; height: 1px; background: var(--rc-border); }
+      }
+      .snow-effect-icon {
+        display: grid;
+        place-items: center;
+        margin: 0 auto 0 0;
+        flex: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        color: white;
+        background: linear-gradient(150deg,#80c1d3,#42809e 69%,#477591);
+        box-shadow: inset 0 1px 2px #ffffffae, inset 0 -1px 2px #002d4f46, 0 1px 2px #0a32502e, 0 4px 10px -3px #22456246;
+        svg { width: 23px; height: 23px; filter: drop-shadow(0 1px 1px #254a562f); }
+        &[data-effect=spotlight] { background: linear-gradient(150deg,#ffca88,#e18b56 68%,#c57246); }
+        &[data-effect=reduceMotion] { background: linear-gradient(150deg,#7dc9bc,#398e83 70%,#23776b); }
+        + span { flex: 1; }
+      }
+      .track {
+        flex: none;
+        width: 39px;
+        padding: 2px;
+        box-sizing: content-box;
+        border-radius: 16px;
+        background: linear-gradient(180deg,#adbdc4,#c6d2d7);
+        box-shadow: inset 0 1.5px 3px #122c4540, inset 0 0 0 .5px #1c333d28, 0 1px 0 #fff;
+        &::before {
+          width: 21px;
+          height: 21px;
+          background: linear-gradient(160deg,#fff 45%,#ebf1f2);
+          box-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px #2e49511a, 0 1px 3px #16343e66;
+        }
+      }
+      [aria-checked=true] .track {
+        background: linear-gradient(180deg,#227368,#379989);
+        &::before { transform: translateX(18px); }
+      }
+    }
+    @media (max-height: 765px) {
+      .effects button { min-height: 66px; padding-block: 11px; }
+    }
+  }
+}
+
+:root[data-theme="snow"] {
+  // Paper and canvas stay quiet. Keep lens effects on floating controls.
+  app-bookmark {
+    background: var(--snow-desk) !important;
+    .bm-card {
+      border-radius: 16px;
+      background: var(--snow-plate);
+      box-shadow: var(--rc-settings-shadow);
+      border-color: #fff9;
+    }
+    .bm-card-head {
+      background: linear-gradient(110deg,var(--cat-bg), transparent 96%);
+      border-radius: 15px 15px 0 0;
+      border-bottom: 1px solid #2334410d;
+    }
+    .bm-card-body:not(:empty) { padding-top: 9px; }
+    .bm-row .bm-row-favicon {
+      border-radius: 6px;
+      color: color-mix(in srgb, var(--cat-accent), #0c263e 47%);
+    }
+    .bm-card .bm-row {
+      border-radius: 9px;
+      &::before, &::after { content: none; background: none; }
+      .bm-row-domain:only-child { max-width: 100%; }
+      .bm-row-actions { right: 6px; flex: none; padding: 0; }
+
+      &:hover, &[data-row-lit="1"], &:focus-within {
+        background: var(--rc-hover);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+        .bm-row-sub { color: var(--rc-muted); }
+        .bm-row-content {
+          -webkit-mask-image: none;
+          mask-image: none;
+        }
+        // Let the title ellipsize before the buttons, even on narrow cards.
+        .bm-row-actions { position: static; }
+      }
+
+      .bm-row-btn {
+        border-radius: 6px;
+        color: var(--rc-muted);
+        &:hover, &:focus-visible {
+          background: var(--snow-paper);
+          color: var(--snow-pine);
+        }
+        &.is-danger:hover, &.is-danger:focus-visible {
+          background: #fce8e4;
+          color: var(--rc-danger);
+        }
+        &:focus-visible { outline: 1px solid currentColor; }
+      }
+    }
+    .bm-search-box { background: var(--rc-surface); }
+  }
+
+  app-whiteboard {
+    .wb-gallery-main { background: var(--snow-desk); }
+    .wb-gallery-heading { color: var(--rc-ink); font: 700 26px/1.4 var(--snow-serif); }
+    .wb-cat-nav .wb-cat-item {
+      border-radius: 9px;
+      .wb-cat-badge { color: var(--rc-muted); background: transparent; box-shadow: none; }
+      &.active { color: var(--rc-accent); }
+      &.active .wb-cat-badge { color: var(--rc-accent); }
+    }
+    .wb-gallery-empty:has(.wb-empty-note) {
+      padding-top: clamp(70px,15vh,164px);
+      .wb-empty-note { font-size: 16px; font-weight: 550; color: var(--rc-ink); }
+      .wb-create-cta { padding: 8px 18px; }
+      .wb-create-cta:hover { filter: brightness(1.09); }
+      color: var(--rc-muted);
+      &::before {
+        content: '';
+        display: block;
+        width: 180px;
+        height: 93px;
+        margin: 0 auto 8px;
+        background: url('/assets/themes/snow/racoon.webp') center / contain no-repeat;
+        mix-blend-mode: multiply;
+        opacity: .73;
+      }
+    }
+  }
+
+  .vault-app {
+    .vault-sidebar .brand .state { background: #c1e7d488; color: #215d51; }
+    .vault-sidebar .nav-item.active { box-shadow: var(--rc-glass-shadow); background: var(--rc-glass-row); }
+    .vault-sidebar .brand .mark { color: var(--rc-accent); background: var(--rc-hover); }
+    .nav-item.active { color: var(--rc-accent); border-radius: 9px; }
+    vault-canvas .toolbar { background: var(--rc-floating-face); }
+    vault-canvas .lift {
+      // 保持与 drawCard 一致的 4px 留缝、标题中心和首行位置。
+      --raise: 1;
+      left: calc((var(--l) + 120) * var(--vu) - 116 * var(--u));
+      top: calc((var(--t) - var(--raise) + var(--h) / 2) * var(--vu) - (var(--h) / 2 - 4) * var(--u));
+      width: calc(232 * var(--u));
+      min-height: calc((var(--h) - 8) * var(--u));
+      padding-bottom: 0;
+      border-radius: calc(var(--card-radius, 13) * var(--u));
+      color: var(--rc-vault-title);
+      box-shadow: var(--rc-floating-shadow);
+      &.selected { outline: 1px solid rgb(var(--rc-vault-selection)); outline-offset: 1px; }
+      &:has(.vault-card-glass) { box-shadow: none; }
+      .vault-card-glass {
+        --rc-ink-rgb: 248,255,253;
+        --rc-dim-rgb: 239,255,251;
+        border-radius: inherit;
+        color: inherit;
+        box-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px #29435109,
+          0 0 0 .5px rgba(32,61,75,calc(.149 * var(--card-border)));
+        min-height: inherit;
+        &::after {
+          opacity: 1;
+          padding: 0;
+          background: var(--card-light) center / 100% 100% no-repeat;
+          -webkit-mask: none;
+          mask: none;
+        }
+        .glass-content {
+          background: linear-gradient(145deg, #ffffff9c, #ffffff45 48%, #e4f4f418);
+          background-color: var(--lift-tint, transparent);
+          border-radius: inherit;
+          height: auto;
+          min-height: inherit;
+        }
+      }
+      .head {
+        box-sizing: border-box;
+        height: calc(34 * var(--u));
+        padding: calc(6 * var(--u)) calc(8 * var(--u)) 0;
+        &:last-child { padding-top: 0; }
+      }
+      .avatar {
+        width: calc(20 * var(--u));
+        height: calc(20 * var(--u));
+        margin: 0 calc(10 * var(--u)) 0 var(--u);
+        border-radius: calc(7 * var(--u));
+        background: var(--rc-vault-badge);
+        color: var(--rc-vault-badge-ink);
+        font-weight: 500;
+        &:hover, &:focus-visible { color: var(--snow-pine); background: #17695d24; }
+        &:focus-visible { outline-color: var(--snow-pine); }
+      }
+      .title {
+        font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+        font-weight: 600;
+        text-overflow: ellipsis;
+      }
+      .fav { color: var(--rc-vault-star); }
+      .label { margin-left: calc(8 * var(--u)); }
+      .value { padding-right: calc(8 * var(--u)); color: var(--rc-vault-value); }
+      .label, .row.dim .value { color: var(--rc-vault-label); }
+      .row:last-child { padding-bottom: calc(9 * var(--u)); }
+      .row:focus-within .lift-actions { opacity: 1; }
+      .act {
+        color: var(--snow-pine);
+        background: #fff;
+        border-color: #26535536;
+        // 换眼睛图标时保持按钮为命中目标，避免 WebKit 漏发 pointerleave。
+        vault-icon, vault-icon * { pointer-events: none; }
+        &.eye { background: transparent; border-color: transparent; }
+        &:hover, &:focus-visible {
+          color: #fff;
+          background: var(--snow-pine);
+          border-color: var(--snow-pine);
+          opacity: 1;
+        }
+      }
+    }
+  }
+
+  app-root .module-transform-page-container {
+    .main, .tf-page { background: var(--snow-desk); }
+    .tf-page { gap: 21px; }
+    .tf-page .tf-header { border-bottom: 0; align-items: center; padding-bottom: 0; }
+    .tf-page .tf-pane-head { margin: 0 2px 2px; }
+    .tf-page .tf-input-box { border-radius: 9px; background: var(--rc-field-face); box-shadow: var(--rc-field-shadow); }
+    .tf-config-card .tf-seg { background: var(--rc-glass-well); box-shadow: var(--rc-glass-inset); }
+    .tf-config-card .tf-seg button.active { color: var(--rc-accent); background: var(--rc-glass-face); box-shadow: var(--rc-glass-shadow); }
+    .tf-pane:last-child:not(:only-child) .tf-editor-shell racoon-liquid-glass { box-shadow: 0 0 0 1px #2c4d541e, var(--rc-settings-shadow); }
+    .sidebar .brand .mark { background: var(--rc-hover) !important; color: var(--rc-accent) !important; }
+    .sidebar .list .nav-item .nav-ico { color: var(--rc-muted) !important; }
+    .sidebar .list .nav-item.rg-active .nav-ico { color: var(--rc-accent) !important; }
+    .tf-header .tf-title { color: var(--rc-ink); font-size: 23px; font-weight: 650; }
+    .tf-desc { color: var(--rc-muted); }
+    .tf-config-card racoon-liquid-glass,
+    .tf-editor-shell racoon-liquid-glass {
+      --lg-radius: 16px;
+      color: var(--rc-ink);
+      box-shadow: 0 0 0 1px var(--rc-border), var(--rc-settings-shadow);
+    }
+  }
+
+}
+
+:root[data-theme="snow"] {
+  .list-bar .tabs .tabs-segmented .tab-glass-slider { background: var(--snow-paper); box-shadow: var(--snow-lift); }
+  .bm-shell .bm-empty-state:has(.bm-empty-actions)::before {
+    content: '';
+    width: min(310px, 80%);
+    height: 110px;
+    margin: 0 auto 12px;
+    background: url('/assets/themes/snow/alpine.webp') center 57% / cover;
+    mix-blend-mode: multiply;
+    border-radius: 12px;
+  }
+}

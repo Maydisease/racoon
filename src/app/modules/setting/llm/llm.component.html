@@ -1,73 +1,213 @@
 <div class="area llm">
-  <!-- 通用对话大模型配置（OpenAI 兼容，供笔记 AI 体检与后续 AI 能力复用） -->
-  <div class="chat-card">
-    <div class="chat-head">
-      <div>
-        <div class="chat-title">全局通用大模型（OpenAI 兼容接口）</div>
-        <div class="chat-sub">供「笔记 AI 体检」、「密码箱文本导入」等全应用 AI 功能共用，一处配置全局生效；支持 DeepSeek、OpenAI、硅基流动或本地 Ollama（本地地址自动跳过系统代理）。</div>
+  <!-- 1. 全局 AI 功能总开关（默认关闭） -->
+  <div class="chat-card ai-master-card">
+    <div class="ai-master-row">
+      <div class="ai-master-copy">
+        <div class="ai-master-title-row">
+          <span class="chat-title">启用 AI 功能</span>
+          <span class="ai-status-pill" [class.is-on]="aiEnabled" [class.is-ready]="statusPillReady">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>{{ statusPillText }}</span>
+          </span>
+        </div>
+        <div class="chat-sub">
+          默认关闭。关闭后将禁用全应用所有 AI 能力（日报伴读、密码库 AI 文本导入、笔记 AI 清理），点击入口时会弹窗提醒并引导至此开启；开启后也仅在你主动点击时按需触发。
+        </div>
       </div>
-    </div>
 
-    <div class="provider-pills" cardSpotlightGroup>
-      @for (p of providerPresets; track p.label) {
-        <button
-          type="button"
-          racoonGlass
-          variant="button"
-          tone="subtle"
-          size="sm"
-          [active]="chatBaseUrl.trim() === p.baseUrl"
-          (click)="applyProviderPreset(p)"
-        >
-          {{ p.label }}
-        </button>
+      <button
+        type="button"
+        racoonGlass
+        variant="button"
+        [tone]="aiEnabled ? 'primary' : 'default'"
+        size="md"
+        class="ai-switch-btn"
+        [disabled]="switchBusy"
+        [attr.aria-pressed]="aiEnabled"
+        (click)="toggleAiEnabled()"
+      >
+        <span class="sw-dot" [class.is-on]="aiEnabled" aria-hidden="true"></span>
+        <span>{{ aiEnabled ? '已开启' : '已关闭' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 2. 开启后展示统一 AI 引擎列表 -->
+  @if (aiEnabled) {
+    <div class="chat-card ai-engines-card">
+      <div class="chat-head">
+        <div class="chat-title">选择 AI 引擎</div>
+        <div class="chat-sub">所有 AI 能力共享同一引擎心智，切换后立即对日报伴读、密码库文本导入与笔记 AI 清理统一生效。</div>
+      </div>
+
+      <div class="engine-list">
+        @for (engine of engineList; track engine.id) {
+          <div
+            class="engine-item"
+            [class.is-selected]="selectedProvider === engine.id"
+            [class.is-disabled]="!engine.available"
+            (click)="selectEngine(engine)"
+          >
+            <div class="engine-item-head">
+              <div class="engine-radio" [class.is-checked]="selectedProvider === engine.id" aria-hidden="true">
+                @if (selectedProvider === engine.id) {
+                  <span class="engine-radio-dot"></span>
+                }
+              </div>
+
+              <div class="engine-info">
+                <div class="engine-name-row">
+                  <span class="engine-name">{{ engine.name }}</span>
+                  @if (engine.badge) {
+                    <span class="engine-badge" [class.is-soon]="!engine.available">{{ engine.badge }}</span>
+                  }
+                  @if (engine.id === 'codex' && selectedProvider === 'codex') {
+                    @if (codexProbing) {
+                      <span class="codex-state is-probing">检测本机 Codex 中…</span>
+                    } @else if (codexReady) {
+                      <span class="codex-state is-ok">
+                        {{ codexStatus?.account_label || '已就绪' }}
+                        @if (codexStatus?.version) { · {{ codexStatus?.version }} }
+                      </span>
+                    } @else if (codexStatus?.available) {
+                      <span class="codex-state is-warn">已安装但未登录</span>
+                    } @else {
+                      <span class="codex-state is-err">未检测到本机 Codex</span>
+                    }
+                  }
+                </div>
+                <div class="engine-desc">{{ engine.desc }}</div>
+              </div>
+
+              @if (engine.id === 'codex' && selectedProvider === 'codex') {
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  tone="subtle"
+                  size="xs"
+                  [disabled]="codexProbing"
+                  (click)="probeCodex($event)"
+                >
+                  {{ codexProbing ? '检测中…' : '重新检测' }}
+                </button>
+              }
+            </div>
+
+            <!-- Codex 专属详情面板 -->
+            @if (engine.id === 'codex' && selectedProvider === 'codex') {
+              <div class="engine-body" (click)="$event.stopPropagation()">
+                @if (codexProbing) {
+                  <div class="codex-hint">正在检查本机 Codex CLI 安装与登录状态…</div>
+                } @else if (codexReady) {
+                  <div class="codex-ready-grid">
+                    <div class="chat-field">
+                      <label class="chat-label">默认模型</label>
+                      <select
+                        class="chat-input codex-select"
+                        [ngModel]="codexModel"
+                        (ngModelChange)="onCodexModelChange($event)"
+                      >
+                        <option value="">跟随本机 Codex 默认（{{ codexStatus?.default_model || '自动' }}）</option>
+                        @for (m of codexStatus?.models || []; track m.id) {
+                          <option [value]="m.id">{{ m.display_name || m.id }}</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="codex-safe-note">
+                      隔离策略：临时会话（不写入本地历史）、独立空工作目录、禁用 MCP 与工具审批。
+                    </div>
+                  </div>
+                } @else {
+                  <div class="codex-setup-box">
+                    <div class="codex-setup-title">
+                      {{ codexStatus?.available ? '检测到本机已安装 Codex，请先完成登录' : '未在本机检测到 Codex CLI' }}
+                    </div>
+                    <div class="codex-setup-desc">
+                      @if (codexStatus?.available) {
+                        请在终端执行 <code>codex login</code> 完成账号登录后，点击右上角「重新检测」。
+                      } @else {
+                        请在终端安装并登录 Codex CLI：
+                        <code>brew install --cask codex &amp;&amp; codex login</code>
+                        或
+                        <code>npm i -g &#64;openai/codex &amp;&amp; codex login</code>，完成后点击「重新检测」；也可以改选下方的「自定义模型」。
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- 自定义 OpenAI 兼容模型详情面板 -->
+            @if (engine.id === 'custom' && selectedProvider === 'custom') {
+              <div class="engine-body custom-form" (click)="$event.stopPropagation()">
+                <div class="provider-pills" cardSpotlightGroup>
+                  @for (p of providerPresets; track p.label) {
+                    <button
+                      type="button"
+                      racoonGlass
+                      variant="button"
+                      tone="subtle"
+                      size="sm"
+                      [active]="chatBaseUrl.trim() === p.baseUrl"
+                      [attr.aria-pressed]="chatBaseUrl.trim() === p.baseUrl"
+                      (click)="applyProviderPreset(p)"
+                    >
+                      {{ p.label }}
+                    </button>
+                  }
+                </div>
+
+                <div class="chat-field">
+                  <label class="chat-label">Base URL</label>
+                  <input
+                    class="chat-input"
+                    placeholder="https://api.deepseek.com/v1"
+                    [(ngModel)]="chatBaseUrl"
+                  />
+                </div>
+
+                <div class="chat-field">
+                  <label class="chat-label">模型名称（Model）</label>
+                  <input
+                    class="chat-input"
+                    placeholder="deepseek-chat / gpt-4o-mini / qwen2.5:7b"
+                    [(ngModel)]="chatModel"
+                  />
+                </div>
+
+                <div class="chat-field">
+                  <label class="chat-label">
+                    API Key
+                    @if (hasSavedApiKey) {
+                      <span class="saved-tag">已安全保存（{{ apiKeyMasked }}），留空则保持不变</span>
+                    }
+                  </label>
+                  <input
+                    type="password"
+                    class="chat-input"
+                    [placeholder]="hasSavedApiKey ? '留空保持原 Key，或粘贴新 Key 覆盖' : '请输入 API Key（本地 Ollama 可留空）'"
+                    [(ngModel)]="chatApiKeyInput"
+                  />
+                </div>
+
+                <div class="chat-actions" cardSpotlightGroup>
+                  <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chatSaving" (click)="saveChatConfig()">
+                    {{ chatSaving ? '保存中…' : '保存模型配置' }}
+                  </button>
+                  <button type="button" racoonGlass variant="button" tone="default" [disabled]="chatTesting" (click)="testChatConfig()">
+                    {{ chatTesting ? '测试中…' : '测试连接' }}
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      @if (chatMsg) {
+        <div class="chat-msg" [class.error]="chatMsgError">{{ chatMsg }}</div>
       }
     </div>
-
-    <div class="chat-field">
-      <label class="chat-label">Base URL</label>
-      <input
-        class="chat-input"
-        placeholder="https://api.deepseek.com/v1"
-        [(ngModel)]="chatBaseUrl"
-      />
-    </div>
-
-    <div class="chat-field">
-      <label class="chat-label">模型名称（Model）</label>
-      <input
-        class="chat-input"
-        placeholder="deepseek-chat / gpt-4o-mini / qwen2.5:7b"
-        [(ngModel)]="chatModel"
-      />
-    </div>
-
-    <div class="chat-field">
-      <label class="chat-label">
-        API Key
-        @if (hasSavedApiKey) {
-          <span class="saved-tag">已安全保存（{{ apiKeyMasked }}），留空则保持不变</span>
-        }
-      </label>
-      <input
-        type="password"
-        class="chat-input"
-        [placeholder]="hasSavedApiKey ? '留空保持原 Key，或粘贴新 Key 覆盖' : '请输入 API Key（本地 Ollama 可留空）'"
-        [(ngModel)]="chatApiKeyInput"
-      />
-    </div>
-
-    <div class="chat-actions" cardSpotlightGroup>
-      <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chatSaving" (click)="saveChatConfig()">
-        {{ chatSaving ? '保存中…' : '保存模型配置' }}
-      </button>
-      <button type="button" racoonGlass variant="button" tone="default" [disabled]="chatTesting" (click)="testChatConfig()">
-        {{ chatTesting ? '测试中…' : '测试连接' }}
-      </button>
-    </div>
-
-    @if (chatMsg) {
-      <div class="chat-msg" [class.error]="chatMsgError">{{ chatMsg }}</div>
-    }
-  </div>
+  }
 </div>

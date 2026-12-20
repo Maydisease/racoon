@@ -5,7 +5,7 @@ export interface PasswordChar {
   kind: 'letter' | 'digit' | 'symbol';
 }
 
-export const MIN_MASTER_PASSWORD_LENGTH = 8;
+export const MIN_MASTER_PASSWORD_LENGTH = 12;
 
 const AVATAR_HUES = [212, 262, 340, 16, 38, 152, 186, 290];
 
@@ -22,9 +22,9 @@ export function avatarInitial(text: string): string {
   return first ? first.toUpperCase() : '?';
 }
 
-const CARD_COLORS = ['#3E76A8', '#7461A8', '#B2566F', '#B5694A', '#A9862F', '#4B9460', '#17868A', '#8E5A9E'];
+export const CARD_COLORS = ['#3E76A8', '#7461A8', '#B2566F', '#B5694A', '#A9862F', '#4B9460', '#17868A', '#8E5A9E'];
 
-function paletteIndex(text: string): number {
+export function paletteIndex(text: string): number {
   let hash = 0;
   for (const ch of text) {
     hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;

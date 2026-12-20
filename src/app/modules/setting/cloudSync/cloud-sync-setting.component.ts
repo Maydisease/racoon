@@ -754,12 +754,18 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   async setupSyncEncryption(): Promise<void> {
     const pass = this.syncPassInput.trim();
-    if (pass.length < 6) {
-      this.syncSetupError = '云同步主密码至少需要 6 个字符';
-      return;
-    }
-    if (this.syncPassConfirm && this.syncPassConfirm.trim() !== pass) {
-      this.syncSetupError = '两次输入的云同步主密码不一致';
+    const confirm = this.syncPassConfirm.trim();
+    if (confirm) {
+      if (pass.length < 12) {
+        this.syncSetupError = '新建云同步主密码至少需要 12 个字符（已有节点可留空确认栏直接按原密码解锁）';
+        return;
+      }
+      if (confirm !== pass) {
+        this.syncSetupError = '两次输入的云同步主密码不一致';
+        return;
+      }
+    } else if (pass.length < 6) {
+      this.syncSetupError = '云同步主密码至少需要 12 个字符（已有节点请填写原密码）';
       return;
     }
     this.settingUpSync = true;

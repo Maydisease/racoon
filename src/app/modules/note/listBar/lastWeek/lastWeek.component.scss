@@ -1,13 +1,14 @@
+@use '../../../../share/theme/snow-note-list' as snow;
 @use '../../../../share/directives/card-spotlight' as spotlight;
 @import "../../../../../custom-scrollbar";
 
 :host {
   .last-week {
-    background: rgba(0, 0, 0, .08);
-    border-bottom: 1px solid rgba(255, 255, 255, .055);
+    background: rgba(var(--rc-shade-rgb, 0, 0, 0), .08);
+    border-bottom: 1px solid rgba(var(--rc-ink-rgb), .055);
 
     .category {
-      color: #7B8698;
+      color: var(--rc-muted, #7B8698);
       width: 100%;
       height: 32px;
       display: flex;
@@ -19,7 +20,7 @@
       box-sizing: border-box;
 
       .count {
-        color: #5E9EFF;
+        color: var(--rc-link, #5E9EFF);
         margin-left: 6px;
         font-size: 11.5px;
         font-weight: 500;
@@ -39,7 +40,7 @@
         transition: transform .22s ease, background-color .15s ease;
 
         &:hover {
-          background: rgba(255, 255, 255, .07);
+          background: rgba(var(--rc-ink-rgb), .07);
         }
 
         &.open {
@@ -58,7 +59,7 @@
       .empty {
         width: 100%;
         padding: 10px 12px;
-        color: #5E6878;
+        color: var(--rc-subtle, #5E6878);
         font-size: 12px;
         box-sizing: border-box;
       }
@@ -73,8 +74,8 @@
       @include custom-scrollbar();
 
       .list {
-        background: rgba(16, 19, 25, .65);
-        border: 1px solid rgba(255, 255, 255, .06);
+        background: rgba(var(--rc-layer-rgb, 16, 19, 25), .65);
+        border: 1px solid rgba(var(--rc-ink-rgb), .06);
         box-sizing: border-box;
         border-radius: 8px;
         padding: 3px;
@@ -113,10 +114,10 @@
 
           &:hover:not(.active),
           &[data-lit="hover"]:not(.active) {
-            background: linear-gradient(180deg, rgba(255, 255, 255, .072), rgba(255, 255, 255, .03));
+            background: linear-gradient(180deg, rgba(var(--rc-ink-rgb), .072), rgba(var(--rc-ink-rgb), .03));
             box-shadow:
               inset 0 0 0 1px rgba(255, 255, 255, .055),
-              0 3px 10px rgba(0, 0, 0, .22);
+              0 3px 10px rgba(var(--rc-shadow-rgb), calc(.22 * var(--rc-shadow-strength)));
           }
 
           /* 逐像素局部文字受光（仅对距离 ≤ 114px 的近光行启用 text-clip） */
@@ -145,7 +146,7 @@
               line-height: 28px;
               vertical-align: top;
               overflow: hidden;
-              color: #939FB2;
+              color: var(--rc-muted, #939FB2);
               white-space: nowrap;
               text-overflow: ellipsis;
             }
@@ -153,7 +154,7 @@
             &.count {
               position: relative;
               z-index: 1;
-              color: #5E6878;
+              color: var(--rc-subtle, #5E6878);
               margin-left: 8px;
             }
           }
@@ -161,11 +162,11 @@
           &.active {
             background:
               radial-gradient(92px 100% at 0% 50%, rgba(88, 166, 255, .16) 0%, rgba(88, 166, 255, .045) 54%, transparent 100%),
-              linear-gradient(180deg, rgba(255, 255, 255, .088) 0%, rgba(255, 255, 255, .036) 100%);
+              linear-gradient(180deg, rgba(var(--rc-ink-rgb), .088) 0%, rgba(var(--rc-ink-rgb), .036) 100%);
             box-shadow:
               inset 0 1px 0 rgba(255, 255, 255, .15),
               inset 0 0 0 1px rgba(255, 255, 255, .09),
-              0 4px 12px rgba(0, 0, 0, .28);
+              0 4px 12px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength)));
 
             &::before {
               background: radial-gradient(
@@ -178,7 +179,7 @@
             }
 
             span.title {
-              color: #F4F7FC;
+              color: var(--rc-text-primary);
               font-weight: 500;
             }
 
@@ -201,5 +202,14 @@
         }
       }
     }
+  }
+}
+
+:host-context([data-theme="snow"]) .last-week {
+  background: transparent;
+  .wrap .list {
+    background: transparent;
+    border: none;
+    .item { @include snow.row; }
   }
 }

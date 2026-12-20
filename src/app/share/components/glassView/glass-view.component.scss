@@ -39,7 +39,7 @@
   /* 胶囊容器：内凹烟熏玻璃槽，衬托内部浮起的水晶滑块/选中项 */
   &.rg-capsule {
     border-radius: 999px;
-    @include lg.lg-substrate(rgba(11, 13, 18, .38), false);
+    @include lg.lg-substrate(var(--rc-glass-track, rgba(11, 13, 18, .38)), false);
     --rg-rim: linear-gradient(
       160deg,
       rgba(255, 255, 255, .22) 0%,
@@ -68,15 +68,15 @@
     border-radius: 50%;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, .048) 0%,
-      rgba(12, 14, 19, .42) 56%,
-      rgba(255, 255, 255, .026) 100%
+      rgba(var(--rc-ink-rgb), .048) 0%,
+      rgba(var(--rc-layer-rgb, 12, 14, 19), .42) 56%,
+      rgba(var(--rc-ink-rgb), .026) 100%
     );
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .14),
-      inset 0 -1px 1.5px rgba(0, 0, 0, .36),
-      0 1px 1.5px rgba(0, 0, 0, .50),
-      0 5px 14px -5px rgba(0, 0, 0, .42);
+      inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength))),
+      0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.50 * var(--rc-shadow-strength))),
+      0 5px 14px -5px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength)));
     --rg-rim: linear-gradient(
       152deg,
       rgba(255, 255, 255, .36) 0%,
@@ -92,15 +92,15 @@
     border-radius: 12px;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, .034) 0%,
-      rgba(12, 14, 19, .36) 58%,
-      rgba(255, 255, 255, .02) 100%
+      rgba(var(--rc-ink-rgb), .034) 0%,
+      rgba(var(--rc-layer-rgb, 12, 14, 19), .36) 58%,
+      rgba(var(--rc-ink-rgb), .02) 100%
     );
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .09),
-      inset 0 -1px 1.5px rgba(0, 0, 0, .30),
-      0 1px 1.5px rgba(0, 0, 0, .42),
-      0 5px 14px -5px rgba(0, 0, 0, .34);
+      inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.30 * var(--rc-shadow-strength))),
+      0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength))),
+      0 5px 14px -5px rgba(var(--rc-shadow-rgb), calc(.34 * var(--rc-shadow-strength)));
     --rg-rim: linear-gradient(
       156deg,
       rgba(255, 255, 255, .26) 0%,
@@ -155,7 +155,7 @@
     --rg-border-reach: 96px;
     --rg-px: 15px;
     --rg-text-reach: 62px;
-    --rg-text-peak: #FFFFFF;
+    --rg-text-peak: var(--rc-ink, #FFFFFF);
 
     &.rg-size-xs {
       height: 24px;
@@ -191,20 +191,20 @@
 
     /* 默认：深邃黑曜光学镜片（内部通透偏暗 + 锐利对角菲涅尔高光棱） */
     &.rg-tone-default {
-      color: rgba(186, 198, 218, .76);
-      --rg-text-base: rgba(186, 198, 218, .76);
-      --rg-text-mid: rgba(226, 235, 248, .90);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), .76);
+      --rg-text-base: rgba(var(--rc-dim-rgb, 186, 198, 218), .76);
+      --rg-text-mid: rgba(var(--rc-dim-rgb, 226, 235, 248), .90);
       background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, .042) 0%,
-        rgba(12, 14, 19, .38) 56%,
-        rgba(255, 255, 255, .024) 100%
+        rgba(var(--rc-ink-rgb), .042) 0%,
+        rgba(var(--rc-layer-rgb, 12, 14, 19), .38) 56%,
+        rgba(var(--rc-ink-rgb), .024) 100%
       );
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .12),
-        inset 0 -1px 1.5px rgba(0, 0, 0, .36),
-        0 1px 1.5px rgba(0, 0, 0, .52),
-        0 6px 16px -6px rgba(0, 0, 0, .45);
+        inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength))),
+        0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.52 * var(--rc-shadow-strength))),
+        0 6px 16px -6px rgba(var(--rc-shadow-rgb), calc(.45 * var(--rc-shadow-strength)));
       --rg-rim: linear-gradient(
         156deg,
         rgba(255, 255, 255, .34) 0%,
@@ -216,39 +216,39 @@
       );
 
       &:hover:not(.rg-active):not(:disabled) {
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
         background: linear-gradient(
           180deg,
-          rgba(255, 255, 255, .078) 0%,
-          rgba(20, 23, 30, .44) 56%,
-          rgba(255, 255, 255, .046) 100%
+          rgba(var(--rc-ink-rgb), .078) 0%,
+          rgba(var(--rc-layer-rgb, 20, 23, 30), .44) 56%,
+          rgba(var(--rc-ink-rgb), .046) 100%
         );
         box-shadow:
           inset 0 0.5px 0 rgba(255, 255, 255, .18),
-          inset 0 -1px 1.5px rgba(0, 0, 0, .34),
-          0 1px 1.5px rgba(0, 0, 0, .56),
-          0 8px 20px -6px rgba(0, 0, 0, .52);
+          inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.34 * var(--rc-shadow-strength))),
+          0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.56 * var(--rc-shadow-strength))),
+          0 8px 20px -6px rgba(var(--rc-shadow-rgb), calc(.52 * var(--rc-shadow-strength)));
       }
     }
 
     /* 主操作：切面铂金水晶玻璃（无白雾顶球，靠高反差对角光学棱与纵深感体现高级感） */
     &.rg-tone-primary {
-      color: rgba(208, 220, 240, .84);
-      --rg-text-base: rgba(208, 220, 240, .84);
-      --rg-text-mid: rgba(238, 244, 255, .94);
+      color: rgba(var(--rc-dim-rgb, 208, 220, 240), .84);
+      --rg-text-base: rgba(var(--rc-dim-rgb, 208, 220, 240), .84);
+      --rg-text-mid: rgba(var(--rc-dim-rgb, 238, 244, 255), .94);
       font-weight: 560;
       letter-spacing: .005em;
       background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, .105) 0%,
-        rgba(255, 255, 255, .048) 54%,
-        rgba(255, 255, 255, .072) 100%
+        rgba(var(--rc-ink-rgb), .105) 0%,
+        rgba(var(--rc-ink-rgb), .048) 54%,
+        rgba(var(--rc-ink-rgb), .072) 100%
       );
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .32),
-        inset 0 -1px 1.5px rgba(0, 0, 0, .32),
-        0 1px 1.5px rgba(0, 0, 0, .60),
-        0 8px 22px -6px rgba(0, 0, 0, .55);
+        inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength))),
+        0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.60 * var(--rc-shadow-strength))),
+        0 8px 22px -6px rgba(var(--rc-shadow-rgb), calc(.55 * var(--rc-shadow-strength)));
       --rg-rim: linear-gradient(
         156deg,
         rgba(255, 255, 255, .62) 0%,
@@ -260,31 +260,31 @@
       );
 
       &:hover:not(:disabled) {
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
         background: linear-gradient(
           180deg,
-          rgba(255, 255, 255, .148) 0%,
-          rgba(255, 255, 255, .075) 54%,
-          rgba(255, 255, 255, .102) 100%
+          rgba(var(--rc-ink-rgb), .148) 0%,
+          rgba(var(--rc-ink-rgb), .075) 54%,
+          rgba(var(--rc-ink-rgb), .102) 100%
         );
         box-shadow:
           inset 0 0.5px 0 rgba(255, 255, 255, .40),
-          inset 0 -1px 1.5px rgba(0, 0, 0, .30),
-          0 1px 1.5px rgba(0, 0, 0, .64),
-          0 10px 24px -6px rgba(0, 0, 0, .60);
+          inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.30 * var(--rc-shadow-strength))),
+          0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.64 * var(--rc-shadow-strength))),
+          0 10px 24px -6px rgba(var(--rc-shadow-rgb), calc(.60 * var(--rc-shadow-strength)));
       }
     }
 
     /* 轻态辅助：清透薄晶玻璃 */
     &.rg-tone-subtle {
-      color: rgba(176, 188, 208, .72);
-      --rg-text-base: rgba(176, 188, 208, .72);
-      --rg-text-mid: rgba(218, 228, 244, .88);
-      background: rgba(255, 255, 255, .016);
+      color: rgba(var(--rc-dim-rgb, 176, 188, 208), .72);
+      --rg-text-base: rgba(var(--rc-dim-rgb, 176, 188, 208), .72);
+      --rg-text-mid: rgba(var(--rc-dim-rgb, 218, 228, 244), .88);
+      background: rgba(var(--rc-ink-rgb), .016);
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .06),
-        inset 0 -1px 1px rgba(0, 0, 0, .18),
-        0 1px 1px rgba(0, 0, 0, .24),
+        inset 0 -1px 1px rgba(var(--rc-shadow-rgb), calc(.18 * var(--rc-shadow-strength))),
+        0 1px 1px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength))),
         0 4px 10px -6px rgba(0, 0, 0, 0);
       --rg-rim: linear-gradient(
         156deg,
@@ -296,36 +296,36 @@
       );
 
       &:hover:not(.rg-active):not(:disabled) {
-        color: #F4F7FC;
-        background: rgba(255, 255, 255, .045);
+        color: var(--rc-text-primary);
+        background: rgba(var(--rc-ink-rgb), .045);
         box-shadow:
           inset 0 0.5px 0 rgba(255, 255, 255, .12),
-          inset 0 -1px 1px rgba(0, 0, 0, .24),
-          0 1px 1px rgba(0, 0, 0, .36),
-          0 6px 14px -6px rgba(0, 0, 0, .32);
+          inset 0 -1px 1px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength))),
+          0 1px 1px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength))),
+          0 6px 14px -6px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
       }
     }
 
     /* 透明态：适合分段胶囊内部选项或轻操作 */
     &.rg-tone-ghost {
-      color: rgba(184, 196, 216, .62);
-      --rg-text-base: rgba(184, 196, 216, .62);
-      --rg-text-mid: rgba(224, 234, 248, .86);
+      color: rgba(var(--rc-dim-rgb, 184, 196, 216), .62);
+      --rg-text-base: rgba(var(--rc-dim-rgb, 184, 196, 216), .62);
+      --rg-text-mid: rgba(var(--rc-dim-rgb, 224, 234, 248), .86);
       background: transparent;
       box-shadow: none;
       --rg-rim: none;
 
       &:hover:not(.rg-active):not(:disabled) {
-        color: #FFFFFF;
-        background: rgba(255, 255, 255, .05);
+        color: var(--rc-ink, #FFFFFF);
+        background: rgba(var(--rc-ink-rgb), .05);
       }
     }
 
     /* 危险操作：烟熏红晶玻璃 */
     &.rg-tone-danger {
-      color: rgba(255, 192, 202, .76);
-      --rg-text-base: rgba(255, 192, 202, .76);
-      --rg-text-mid: rgba(255, 224, 230, .92);
+      color: var(--rc-negative, rgba(255, 192, 202, .76));
+      --rg-text-base: var(--rc-negative, rgba(255, 192, 202, .76));
+      --rg-text-mid: rgba(var(--rc-dim-rgb, 255, 224, 230), .92);
       background: linear-gradient(
         180deg,
         rgba(244, 63, 94, .20) 0%,
@@ -335,8 +335,8 @@
       box-shadow:
         inset 0 0.5px 0 rgba(255, 205, 214, .26),
         inset 0 -1px 1.5px rgba(42, 0, 14, .38),
-        0 1px 1.5px rgba(0, 0, 0, .50),
-        0 6px 16px -6px rgba(0, 0, 0, .42);
+        0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.50 * var(--rc-shadow-strength))),
+        0 6px 16px -6px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength)));
       --rg-rim: linear-gradient(
         156deg,
         rgba(255, 198, 210, .50) 0%,
@@ -348,7 +348,7 @@
       );
 
       &:hover:not(:disabled) {
-        color: #FFF1F2;
+        color: var(--rc-ink, #FFF1F2);
         background: linear-gradient(
           180deg,
           rgba(244, 63, 94, .28) 0%,
@@ -358,8 +358,8 @@
         box-shadow:
           inset 0 0.5px 0 rgba(255, 224, 230, .36),
           inset 0 -1px 1.5px rgba(42, 0, 14, .36),
-          0 1px 1.5px rgba(0, 0, 0, .54),
-          0 8px 20px -6px rgba(0, 0, 0, .48);
+          0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.54 * var(--rc-shadow-strength))),
+          0 8px 20px -6px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength)));
       }
     }
 
@@ -410,8 +410,8 @@
       background: radial-gradient(
         var(--rg-border-reach) circle at var(--mx, -999px) var(--my, -999px),
         rgba(255, 255, 255, .72) 0%,
-        rgba(214, 232, 255, .28) 38%,
-        rgba(176, 198, 230, .06) 66%,
+        rgba(var(--rc-dim-rgb, 214, 232, 255), .28) 38%,
+        rgba(var(--rc-dim-rgb, 176, 198, 230), .06) 66%,
         transparent 82%
       );
       -webkit-mask:
@@ -453,15 +453,15 @@
     &:hover:not(.rg-active):not(.rg-button):not(:disabled) {
       background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, .062) 0%,
-        rgba(18, 21, 28, .42) 56%,
-        rgba(255, 255, 255, .036) 100%
+        rgba(var(--rc-ink-rgb), .062) 0%,
+        rgba(var(--rc-layer-rgb, 18, 21, 28), .42) 56%,
+        rgba(var(--rc-ink-rgb), .036) 100%
       );
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .14),
-        inset 0 -1px 1.5px rgba(0, 0, 0, .32),
-        0 1px 1.5px rgba(0, 0, 0, .48),
-        0 6px 16px -6px rgba(0, 0, 0, .40);
+        inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength))),
+        0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength))),
+        0 6px 16px -6px rgba(var(--rc-shadow-rgb), calc(.40 * var(--rc-shadow-strength)));
     }
 
     &:active:not(:disabled) {
@@ -474,9 +474,9 @@
   }
 
   &.rg-active {
-    color: #FFFFFF;
-    --rg-text-base: rgba(218, 228, 245, .86);
-    --rg-text-mid: rgba(244, 248, 255, .95);
+    color: var(--rc-ink, #FFFFFF);
+    --rg-text-base: rgba(var(--rc-dim-rgb, 218, 228, 245), .86);
+    --rg-text-mid: rgba(var(--rc-dim-rgb, 244, 248, 255), .95);
 
     &.rg-orb,
     &.rg-capsule,
@@ -527,15 +527,15 @@
   opacity: 0;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, .125) 0%,
-    rgba(255, 255, 255, .055) 56%,
-    rgba(255, 255, 255, .08) 100%
+    rgba(var(--rc-ink-rgb), .125) 0%,
+    rgba(var(--rc-ink-rgb), .055) 56%,
+    rgba(var(--rc-ink-rgb), .08) 100%
   );
   box-shadow:
     inset 0 0.5px 0 rgba(255, 255, 255, .28),
-    inset 0 -1px 1px rgba(0, 0, 0, .28),
-    0 2px 8px rgba(0, 0, 0, .42),
-    0 1px 1px rgba(0, 0, 0, .50);
+    inset 0 -1px 1px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength))),
+    0 2px 8px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength))),
+    0 1px 1px rgba(var(--rc-shadow-rgb), calc(.50 * var(--rc-shadow-strength)));
   will-change: transform, width, opacity;
 
   &::before {
@@ -547,12 +547,12 @@
     pointer-events: none;
     background: linear-gradient(
       156deg,
-      rgba(255, 255, 255, .52) 0%,
-      rgba(226, 238, 255, .15) 18%,
-      rgba(255, 255, 255, .02) 45%,
-      rgba(255, 255, 255, .02) 60%,
-      rgba(220, 234, 255, .12) 84%,
-      rgba(255, 255, 255, .34) 100%
+      rgba(var(--rc-ink-rgb), .52) 0%,
+      rgba(var(--rc-dim-rgb, 226, 238, 255), .15) 18%,
+      rgba(var(--rc-ink-rgb), .02) 45%,
+      rgba(var(--rc-ink-rgb), .02) 60%,
+      rgba(var(--rc-dim-rgb, 220, 234, 255), .12) 84%,
+      rgba(var(--rc-ink-rgb), .34) 100%
     );
     -webkit-mask:
       linear-gradient(#fff 0 0) content-box,
@@ -605,4 +605,63 @@
   background: linear-gradient(180deg, #FFFFFF 0%, rgba(214, 232, 255, .82) 100%);
   box-shadow: 0 0 8px rgba(255, 255, 255, .36);
   transition: opacity .18s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
+}
+
+// Keep the capsule and its slider on separate optical planes. Explicit
+// variant selectors match the specificity of the dark state rules above.
+:host-context([data-scheme="light"]) {
+  &.rg-capsule {
+    background: var(--rc-glass-well);
+    box-shadow: var(--rc-glass-inset);
+    --rg-rim: linear-gradient(158deg, #65788c30, transparent 40%, #ffffffad 90%);
+  }
+
+  .rg-seg-slider, &.rg-pill, &.rg-orb, &.rg-card,
+  &.rg-button.rg-tone-default, &.rg-button.rg-tone-subtle {
+    background: var(--rc-glass-control);
+    box-shadow: var(--rc-glass-shadow);
+    color: var(--rc-text-primary);
+    --rg-rim: var(--rc-glass-edge);
+  }
+  .rg-seg-slider {
+    background: var(--rc-glass-face);
+    &::before { background: var(--rc-glass-edge); }
+  }
+
+  &.rg-button.rg-tone-primary {
+    background: linear-gradient(155deg, #f0f7ff, #dcecff);
+    box-shadow: var(--rc-glass-shadow);
+    --rg-rim: var(--rc-glass-edge);
+    --rg-text-base: var(--rc-link);
+    color: var(--rc-link);
+  }
+
+  &.rg-ghost.rg-active, &.rg-card.rg-active {
+    background: var(--rc-glass-row);
+    box-shadow: var(--rc-glass-shadow);
+    --rg-rim: var(--rc-glass-edge);
+    color: var(--rc-text-primary);
+    .rg-indicator {
+      left: 4px;
+      width: 2.5px;
+      background: var(--rc-glass-marker);
+      box-shadow: 0 .5px 1px #ffffffd9, 0 0 4px #4f68802b;
+    }
+  }
+
+  &.rg-interactive:hover:not(.rg-active):not(.rg-button):not(:disabled),
+  &.rg-button.rg-tone-default:hover:not(.rg-active):not(:disabled),
+  &.rg-button.rg-tone-subtle:hover:not(.rg-active):not(:disabled) {
+    background: var(--rc-glass-hover);
+    box-shadow: var(--rc-glass-hover-shadow);
+    --rg-rim: var(--rc-glass-edge);
+  }
+  &.rg-spotlight::after {
+    background: radial-gradient(var(--rg-border-reach) circle at var(--mx, -999px) var(--my, -999px),
+      #fff 0%, #ffffffad 20%, #7d93ae47 49%, transparent 83%);
+  }
+  &.rg-interactive:focus-visible, &.rg-button:focus-visible {
+    outline: 1.5px solid var(--rc-focus-ring);
+    outline-offset: -2px;
+  }
 }

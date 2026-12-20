@@ -6,13 +6,13 @@
     max-height: 500px;
     display: flex;
     flex-direction: column;
-    background: #27282B;
+    background: var(--rc-pane, #27282B);
     position: relative;
     border-radius: 5px;
     box-sizing: border-box;
     font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
     box-shadow: 0 1px 5px #0000001a, 0 3.6px 13px #00000012, 0 8.4px 23px #0000000f, 0 23px 35px #0000000d;
-    border: 1px solid #030303;
+    border: 1px solid var(--rc-line, #030303);
 
     animation: easy-search-panel-anime .3s forwards;
 
@@ -34,30 +34,30 @@
       left: 1px;
       top: 1px;
       border-radius: 5px;
-      border: 1px solid #595A5D;
+      border: 1px solid var(--rc-line, #595A5D);
       box-sizing: border-box;
     }
 
     > .head {
       width: 100%;
-      color: #FFF;
+      color: var(--rc-ink, #FFF);
       height: 36px;
       line-height: 36px;
       padding: 0 5px 0 10px;
       display: flex;
       box-sizing: border-box;
       border-radius: 5px 5px 0 0;
-      background: RGBA(0, 0, 0, .2);
+      background: rgba(var(--rc-shade-rgb, 0, 0, 0), .2);
       font-size: 14px;
       font-weight: 400;
 
       i {
-        color: #77CC35;
+        color: var(--rc-positive, #77CC35);
         font-style: normal;
       }
 
       .limit-hint {
-        color: #8f939c;
+        color: var(--rc-muted, #8f939c);
         font-size: 12px;
         margin-left: 4px;
       }
@@ -75,7 +75,7 @@
       @include custom-scrollbar();
 
       .empty {
-        color: #999;
+        color: var(--rc-muted, #999);
         padding-top: 5px;
         min-height: 60px;
         box-sizing: border-box;
@@ -83,7 +83,7 @@
 
       .wrap {
         .search-keyword-highlight {
-          color: RGBA(255, 255, 0, .88);
+          color: var(--rc-warning, RGBA(255, 255, 0, .88));
           font-weight: 600;
         }
       }
@@ -95,7 +95,7 @@
         margin-bottom: 5px;
         position: relative;
         cursor: pointer;
-        border-bottom: 1px solid RGBA(255, 255, 255, .1);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), .1);
 
         &:hover {
           background: RGBA(0, 0, 0, .3);
@@ -109,12 +109,12 @@
             position: absolute;
             left: 0;
             top: 0;
-            border: 1px solid RGBA(0, 0, 0, 1);
+            border: 1px solid var(--rc-line, RGBA(0, 0, 0, 1));
           }
         }
 
         .title {
-          color: #ccc;
+          color: var(--rc-ink, #ccc);
           font-size: 16px;
           text-overflow: ellipsis;
           box-sizing: border-box;
@@ -127,7 +127,7 @@
           align-items: center;
 
           .tag {
-            color: #CCC;
+            color: var(--rc-ink, #CCC);
             width: 30px;
             height: 18px;
             margin-left: 30px;
@@ -146,18 +146,18 @@
         }
 
         .content {
-          color: #999;
+          color: var(--rc-muted, #999);
           font-size: 14px;
           padding-left: 60px;
           position: relative;
 
           .tag {
-            color: #CCC;
+            color: var(--rc-ink, #CCC);
             width: 60px;
             height: 18px;
             line-height: 18px;
             text-align: center;
-            background: RGBA(255, 255, 255, .2);
+            background: rgba(var(--rc-ink-rgb), .2);
             font-size: 12px;
             border-radius: 2px;
             font-weight: normal;

@@ -1,3 +1,4 @@
+import {ThemeService} from '../../../../share/theme/theme.service';
 import {
   AfterViewInit,
   ApplicationRef,
@@ -63,10 +64,13 @@ const EMPTY_PLACEHOLDER = 'Start typing your journal entry...';
 const FRAME_BUDGET_MS = 6.5;
 const COLLAPSED_CODE_HEIGHT = 480;
 const MAX_ANIMATED_CODE_HEIGHT = 2600;
-const VIRTUAL_HYDRATE_ABOVE_PX = 1000;
-const VIRTUAL_HYDRATE_BELOW_PX = 1400;
-const VIRTUAL_RECYCLE_DISTANCE_PX = 4000;
-const VIRTUAL_MAX_HYDRATED_SLOTS = 6;
+const VIRTUAL_HYDRATE_ABOVE_PX = 1600;
+const VIRTUAL_HYDRATE_BELOW_PX = 2400;
+const VIRTUAL_FAST_LOOKAHEAD_PX = 4800;
+const VIRTUAL_RECYCLE_DISTANCE_PX = 7000;
+const VIRTUAL_MAX_HYDRATED_SLOTS = 12;
+const VIRTUAL_HARD_MAX_HYDRATED_SLOTS = 20;
+const VIRTUAL_HTML_CACHE_LIMIT = 28;
 const MAX_LIVE_SECTION_EDITORS = 3;
 const MAX_SECTION_WYSIWYG_CHARS = 120_000;
 const SECTION_DEMOTE_DISTANCE_PX = 2400;
@@ -302,8 +306,15 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   private activePlan: PreparedMarkdownRender | null = null;
   private activeSliceIndex = 0;
   private virtualSlots: VirtualSectionSlot[] = [];
+  private hydratedSlotSet = new Set<VirtualSectionSlot>();
+  private virtualSlotHtmlCache = new Map<number, { html: string; hasDeferredCode: boolean; unresolvedLocalImg: boolean }>();
   private virtualHydratedCount = 0;
   private virtualCalibrated = false;
+  private lastScrollViewTop = 0;
+  private lastScrollSampleTs = 0;
+  private scrollVelocityPxPerSec = 0;
+  private scrollDirection: 1 | -1 = 1;
+  private virtualRecycleTimer: any = null;
   private lastMeasuredBodyWidth = 0;
   private bodyResizeObserver?: ResizeObserver;
   private pendingSectionRefDefs = '';
@@ -343,6 +354,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   private lastScrollActivityTs = 0;
 
   constructor(
+    protected readonly theme: ThemeService,
     public r2: Renderer2,
     public cdr: ChangeDetectorRef,
     private zone: NgZone,
@@ -542,7 +554,10 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
         ) {
           return;
         }
-        if (performance.now() - this.lastScrollActivityTs < 80) {
+        if (performance.now() - this.lastScrollActivityTs < 220) {
+          return;
+        }
+        if (ev.movementX === 0 && ev.movementY === 0) {
           return;
         }
         const target = ev.target as HTMLElement | null;
@@ -734,6 +749,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   private cancelProgressiveWork() {
     clearTimeout(this.sectionPromoteTimer);
     this.sectionPromoteTimer = null;
+    clearTimeout(this.virtualRecycleTimer);
+    this.virtualRecycleTimer = null;
     this.destroyAllLiveSectionEditorsOnly();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
@@ -746,8 +763,14 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     this.activePlan = null;
     this.activeSliceIndex = 0;
     this.virtualSlots = [];
+    this.hydratedSlotSet.clear();
+    this.virtualSlotHtmlCache.clear();
     this.virtualHydratedCount = 0;
     this.virtualCalibrated = false;
+    this.lastScrollViewTop = 0;
+    this.lastScrollSampleTs = 0;
+    this.scrollVelocityPxPerSec = 0;
+    this.scrollDirection = 1;
     this.clearVirtualSelectAll();
     this.resetVirtualSearchState();
     this.pendingSectionRefDefs = '';
@@ -988,6 +1011,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     this.pendingSectionRefDefs = refDefs;
     this.pendingSectionImgIndex = nextImgIndex;
     this.virtualSlots = [];
+    this.hydratedSlotSet.clear();
+    this.virtualSlotHtmlCache.clear();
     this.virtualHydratedCount = 0;
 
     const curW = bodyEl.clientWidth || 0;
@@ -1011,7 +1036,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       } else {
         slotEl.style.height = `${estH}px`;
       }
-      this.virtualSlots.push({
+      const slotObj: VirtualSectionSlot = {
         secIdx: i,
         section: sec,
         el: slotEl,
@@ -1020,7 +1045,11 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
         estimatedHeight: estH,
         highlightedSearchToken: 0,
         searchMarks: [],
-      });
+      };
+      if (isFirst) {
+        this.hydratedSlotSet.add(slotObj);
+      }
+      this.virtualSlots.push(slotObj);
       frag.appendChild(slotEl);
     }
 
@@ -1124,22 +1153,48 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     const prevH = slot.el.offsetHeight;
     const slotTop = slot.el.offsetTop;
 
-    const res = this.markdownService.renderStreamSectionSync(
-      slot.section,
-      this.markdown || '',
-      this.pendingSectionRefDefs,
-      this.pendingSectionImgIndex,
-      this.noteId,
-    );
-    this.pendingSectionImgIndex = res.nextImgIndex;
+    const cached = this.virtualSlotHtmlCache.get(slot.secIdx);
+    let html: string;
+    let hasDeferredCode: boolean;
+    let unresolvedLocalImg: boolean;
+    if (cached) {
+      // LRU refresh: 回收后再次滚回时免重新运行 markdown-it 与 highlight.js
+      this.virtualSlotHtmlCache.delete(slot.secIdx);
+      this.virtualSlotHtmlCache.set(slot.secIdx, cached);
+      html = cached.html;
+      hasDeferredCode = cached.hasDeferredCode;
+      unresolvedLocalImg = cached.unresolvedLocalImg;
+    } else {
+      const res = this.markdownService.renderStreamSectionSync(
+        slot.section,
+        this.markdown || '',
+        this.pendingSectionRefDefs,
+        this.pendingSectionImgIndex,
+        this.noteId,
+      );
+      this.pendingSectionImgIndex = res.nextImgIndex;
+      html = res.html;
+      hasDeferredCode = res.hasDeferredCode;
+      unresolvedLocalImg = res.unresolvedLocalImg;
+      if (!unresolvedLocalImg && html.length <= 120_000) {
+        if (this.virtualSlotHtmlCache.size >= VIRTUAL_HTML_CACHE_LIMIT) {
+          const oldest = this.virtualSlotHtmlCache.keys().next().value;
+          if (oldest !== undefined) {
+            this.virtualSlotHtmlCache.delete(oldest);
+          }
+        }
+        this.virtualSlotHtmlCache.set(slot.secIdx, {html, hasDeferredCode, unresolvedLocalImg});
+      }
+    }
 
-    slot.el.innerHTML = res.html;
+    slot.el.innerHTML = html;
     slot.el.style.height = '';
     slot.el.classList.add('is-hydrated');
     slot.hydrated = true;
+    this.hydratedSlotSet.add(slot);
     slot.highlightedSearchToken = 0;
     slot.searchMarks = [];
-    this.virtualHydratedCount++;
+    this.virtualHydratedCount = this.hydratedSlotSet.size;
 
     if (this.virtualSearchActive && this.virtualSearchNeedle && !this.suppressInlineSearchHighlight) {
       this.ensureSlotHighlightedForVirtualSearch(slot);
@@ -1154,7 +1209,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       scroller.scrollTop += delta;
     }
 
-    if (res.unresolvedLocalImg) {
+    if (unresolvedLocalImg) {
       this.markdownService.ensureAssetsForContainer(slot.el).then(() => {
         if (this.renderToken === token && slot.hydrated) {
           this.markdownService.hydrateUnresolvedImagesInDom(slot.el, this.noteId);
@@ -1165,17 +1220,43 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       void this.hydrateLocalDiskImages(slot.el, token);
     }
 
-    if (res.hasDeferredCode && !this.rafId && this.activePlan) {
+    if (hasDeferredCode && !this.rafId && this.activePlan) {
       this.rafId = requestAnimationFrame(() => this.pumpProgressiveWork(token, []));
     }
 
     return delta;
   }
 
-  private recycleFarVirtualSlots(viewTop: number, viewBot: number) {
+  private scheduleDeferredVirtualRecycle(token: number) {
+    clearTimeout(this.virtualRecycleTimer);
+    this.zone.runOutsideAngular(() => {
+      this.virtualRecycleTimer = setTimeout(() => {
+        this.virtualRecycleTimer = null;
+        if (token !== this.renderToken || !this.virtualSlots.length) {
+          return;
+        }
+        const scroller = this.getParentScroller();
+        const bodyEl = this.contentBodyRef?.nativeElement;
+        if (!scroller || !bodyEl) {
+          return;
+        }
+        const bodyRect = bodyEl.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        const viewTop = scrollerRect.top - bodyRect.top;
+        const viewBot = viewTop + scroller.clientHeight;
+        this.recycleFarVirtualSlots(viewTop, viewBot, VIRTUAL_MAX_HYDRATED_SLOTS);
+      }, 180);
+    });
+  }
+
+  private recycleFarVirtualSlots(
+    viewTop: number,
+    viewBot: number,
+    maxKeep = VIRTUAL_MAX_HYDRATED_SLOTS,
+  ) {
     this.demoteFarSectionEditors(viewTop, viewBot);
     if (
-      this.virtualHydratedCount <= VIRTUAL_MAX_HYDRATED_SLOTS ||
+      this.hydratedSlotSet.size <= maxKeep ||
       (this.hasActiveMarks && !this.virtualSearchActive) ||
       this.imageLightboxService.isOpen
     ) {
@@ -1188,12 +1269,12 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     const anchorNode = hasNativeSel ? sel!.anchorNode : null;
     const focusNode = hasNativeSel ? sel!.focusNode : null;
 
-    for (let i = 0; i < this.virtualSlots.length; i++) {
-      if (this.virtualHydratedCount <= VIRTUAL_MAX_HYDRATED_SLOTS) {
-        break;
-      }
-      const slot = this.virtualSlots[i];
+    // 仅遍历已水合集合（O(k), k <= 20），绝不每帧扫描数千个未水合占位槽
+    const candidates: Array<{ slot: VirtualSectionSlot; dist: number; exactH: number }> = [];
+    const viewMid = (viewTop + viewBot) * 0.5;
+    for (const slot of this.hydratedSlotSet) {
       if (!slot.hydrated) {
+        this.hydratedSlotSet.delete(slot);
         continue;
       }
       if (this.virtualSearchActive && slot.secIdx === this.virtualSearchActiveSecIdx) {
@@ -1211,19 +1292,32 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       const top = slot.el.offsetTop;
       const h = slot.el.offsetHeight;
       if (top + h < keepTop || top > keepBot) {
-        // 用实测精确高度回收 DOM：scrollHeight 变化为 0.0px，滚动条纹丝不动
-        const exactH = Math.max(1, h);
-        slot.measuredHeight = exactH;
-        slot.estimatedHeight = exactH;
-        slot.el.style.height = `${exactH}px`;
-        slot.el.innerHTML = '';
-        slot.el.classList.remove('is-hydrated');
-        slot.hydrated = false;
-        slot.highlightedSearchToken = 0;
-        slot.searchMarks = [];
-        this.virtualHydratedCount--;
+        const dist = Math.abs(top + h * 0.5 - viewMid);
+        candidates.push({slot, dist, exactH: Math.max(1, h)});
       }
     }
+    if (!candidates.length) {
+      this.virtualHydratedCount = this.hydratedSlotSet.size;
+      return;
+    }
+    candidates.sort((a, b) => b.dist - a.dist);
+    for (let i = 0; i < candidates.length; i++) {
+      if (this.hydratedSlotSet.size <= maxKeep) {
+        break;
+      }
+      const {slot, exactH} = candidates[i];
+      // 用实测精确高度回收 DOM：scrollHeight 变化为 0.0px，滚动条纹丝不动
+      slot.measuredHeight = exactH;
+      slot.estimatedHeight = exactH;
+      slot.el.style.height = `${exactH}px`;
+      slot.el.innerHTML = '';
+      slot.el.classList.remove('is-hydrated');
+      slot.hydrated = false;
+      slot.highlightedSearchToken = 0;
+      slot.searchMarks = [];
+      this.hydratedSlotSet.delete(slot);
+    }
+    this.virtualHydratedCount = this.hydratedSlotSet.size;
   }
 
   private findFirstSlotIndexAtY(targetY: number): number {
@@ -1251,11 +1345,15 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     }
     this.sectionPumpRafId = requestAnimationFrame(() => {
       this.sectionPumpRafId = 0;
-      this.ensureSectionsForViewport();
+      this.ensureSectionsForViewport(null, true);
     });
   }
 
-  public ensureSectionsForViewport(scroller?: HTMLElement | null) {
+  public get hasVirtualSections(): boolean {
+    return this.virtualSlots.length > 0;
+  }
+
+  public ensureSectionsForViewport(scroller?: HTMLElement | null, fromPump = false) {
     if (!this.virtualSlots.length) {
       return;
     }
@@ -1271,49 +1369,122 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       return;
     }
 
+    const now = performance.now();
     const bodyRect = bodyEl.getBoundingClientRect();
     const scrollerRect = targetScroller.getBoundingClientRect();
     let viewTop = scrollerRect.top - bodyRect.top;
     let viewBot = viewTop + targetScroller.clientHeight;
-    const winTop = Math.max(0, viewTop - VIRTUAL_HYDRATE_ABOVE_PX);
-    const winBot = viewBot + VIRTUAL_HYDRATE_BELOW_PX;
 
-    const startIdx = this.findFirstSlotIndexAtY(winTop);
-    const deadline = performance.now() + 8;
-    let hydratedThisPass = 0;
+    // 追踪实时滚动方向与瞬时速度，为快速甩动/拖拽滚动条动态前瞻预渲染
+    if (!fromPump && this.lastScrollSampleTs > 0) {
+      const dt = Math.max(8, now - this.lastScrollSampleTs);
+      const dy = viewTop - this.lastScrollViewTop;
+      if (Math.abs(dy) >= 2) {
+        this.scrollDirection = dy >= 0 ? 1 : -1;
+        const instantVel = (Math.abs(dy) / dt) * 1000;
+        this.scrollVelocityPxPerSec = this.scrollVelocityPxPerSec * 0.45 + instantVel * 0.55;
+      } else if (dt > 120) {
+        this.scrollVelocityPxPerSec = 0;
+      }
+    }
+    if (!fromPump) {
+      this.lastScrollViewTop = viewTop;
+      this.lastScrollSampleTs = now;
+    }
+
+    const isFastScrolling = this.scrollVelocityPxPerSec > 1600;
+    const aheadPx = isFastScrolling
+      ? Math.min(VIRTUAL_FAST_LOOKAHEAD_PX, Math.round(VIRTUAL_HYDRATE_BELOW_PX + this.scrollVelocityPxPerSec * 0.35))
+      : VIRTUAL_HYDRATE_BELOW_PX;
+
+    // 下滑或停滚时绝不越过 viewTop 去补水合上方屏外槽位，彻底避免停滚后因上方高度差触发 scrollTop += delta 导致滚动条跳动
+    const visTop = this.scrollDirection < 0 && !fromPump ? Math.max(0, viewTop - 240) : Math.max(0, viewTop);
+    const visBot = viewBot + 360;
+    const winTop = Math.max(0, viewTop - aheadPx);
+    const winBot = viewBot + aheadPx;
+
+    const deadline = now + (isFastScrolling ? 10 : 8);
+    let hydratedExtra = 0;
     let needsMore = false;
 
-    for (let i = startIdx; i < this.virtualSlots.length; i++) {
+    // 阶段 1（最高优先级）：先水合当前可见视口内所有槽位，绝不被屏外槽位挤占帧预算
+    const visStart = this.findFirstSlotIndexAtY(visTop);
+    for (let i = visStart; i < this.virtualSlots.length; i++) {
       const slot = this.virtualSlots[i];
       const sTop = slot.el.offsetTop;
-      const sH = slot.el.offsetHeight;
-      if (sTop > winBot) {
+      if (sTop > visBot) {
         break;
       }
       if (slot.hydrated) {
         continue;
       }
-      const inVisibleScreen = sTop + sH >= viewTop - 200 && sTop <= viewBot + 200;
-      if (!inVisibleScreen && (hydratedThisPass >= 2 || performance.now() >= deadline)) {
-        needsMore = true;
-        break;
+      const sH = slot.el.offsetHeight;
+      // 下滑/停滚阶段跳过完全位于视口上方的槽位，避免无谓的 scrollTop 补偿跳动
+      if ((this.scrollDirection >= 0 || fromPump) && sTop + sH <= viewTop + 2) {
+        continue;
       }
       const delta = this.hydrateVirtualSlot(slot, token, targetScroller, viewTop);
       if (delta !== 0 && sTop + sH <= viewTop + 4) {
         viewTop += delta;
         viewBot += delta;
       }
-      hydratedThisPass++;
     }
 
-    this.lastScrollActivityTs = performance.now();
-    this.recycleFarVirtualSlots(viewTop, viewBot);
+    // 阶段 2（单向前瞻）：仅沿当前滚动方向预渲染前方槽位；停滚后的泵帧只前瞻下方（零 scrollTop 变动），不再向视口上方补水合
+    const maxExtraPerFrame = isFastScrolling ? 3 : 2;
+    if (this.scrollDirection >= 0 || fromPump) {
+      const aheadStart = this.findFirstSlotIndexAtY(Math.max(0, viewBot - 60));
+      for (let i = aheadStart; i < this.virtualSlots.length; i++) {
+        const slot = this.virtualSlots[i];
+        const sTop = slot.el.offsetTop;
+        if (sTop > winBot) {
+          break;
+        }
+        if (slot.hydrated) {
+          continue;
+        }
+        if (hydratedExtra >= maxExtraPerFrame || performance.now() >= deadline) {
+          needsMore = true;
+          break;
+        }
+        this.hydrateVirtualSlot(slot, token, targetScroller, viewTop);
+        hydratedExtra++;
+      }
+    } else {
+      const aheadTopIdx = this.findFirstSlotIndexAtY(winTop);
+      for (let i = visStart - 1; i >= aheadTopIdx; i--) {
+        const slot = this.virtualSlots[i];
+        if (slot.hydrated) {
+          continue;
+        }
+        if (hydratedExtra >= maxExtraPerFrame || performance.now() >= deadline) {
+          break;
+        }
+        const sTop = slot.el.offsetTop;
+        const sH = slot.el.offsetHeight;
+        const delta = this.hydrateVirtualSlot(slot, token, targetScroller, viewTop);
+        if (delta !== 0 && sTop + sH <= viewTop + 4) {
+          viewTop += delta;
+          viewBot += delta;
+        }
+        hydratedExtra++;
+      }
+    }
+
+    if (!fromPump) {
+      this.lastScrollActivityTs = performance.now();
+    }
+    if (isFastScrolling) {
+      if (this.hydratedSlotSet.size > VIRTUAL_HARD_MAX_HYDRATED_SLOTS) {
+        this.recycleFarVirtualSlots(viewTop, viewBot, VIRTUAL_HARD_MAX_HYDRATED_SLOTS);
+      }
+      this.scheduleDeferredVirtualRecycle(token);
+    } else {
+      this.recycleFarVirtualSlots(viewTop, viewBot, VIRTUAL_MAX_HYDRATED_SLOTS);
+    }
 
     if (needsMore) {
       this.zone.runOutsideAngular(() => this.scheduleViewportSectionPump(token));
-    }
-    if (this.sectionEditEnabled && !this.readonlyNote && !this.virtualSearchActive) {
-      this.scheduleViewportWysiwygPromotion(110);
     }
   }
 
@@ -3053,9 +3224,12 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     }
 
     const scroller = this.getParentScroller();
+    const bodyEl = this.contentBodyRef?.nativeElement;
     const prevH = slot.el.offsetHeight;
     const slotTop = slot.el.offsetTop;
-    const viewTop = scroller ? scroller.scrollTop : 0;
+    const viewTop = scroller && bodyEl
+      ? scroller.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top
+      : (scroller ? scroller.scrollTop : 0);
     const anchorViewportY =
       opts?.focusCoords?.y ??
       opts?.hoverCoords?.y ??
@@ -3071,7 +3245,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     slot.el.appendChild(mountHost);
     if (!slot.hydrated) {
       slot.hydrated = true;
-      this.virtualHydratedCount++;
+      this.hydratedSlotSet.add(slot);
+      this.virtualHydratedCount = this.hydratedSlotSet.size;
     }
 
     const compRef = this.zone.run(() => {
@@ -3217,7 +3392,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     slot.el.classList.remove('is-editing-section');
     if (rehydrateHtml) {
       slot.hydrated = false;
-      this.virtualHydratedCount = Math.max(0, this.virtualHydratedCount - 1);
+      this.hydratedSlotSet.delete(slot);
+      this.virtualHydratedCount = this.hydratedSlotSet.size;
       const scroller = this.getParentScroller();
       const viewTop = scroller ? scroller.scrollTop : 0;
       this.hydrateVirtualSlot(slot, this.renderToken, scroller, viewTop);
@@ -3230,7 +3406,8 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       slot.hydrated = false;
       slot.highlightedSearchToken = 0;
       slot.searchMarks = [];
-      this.virtualHydratedCount = Math.max(0, this.virtualHydratedCount - 1);
+      this.hydratedSlotSet.delete(slot);
+      this.virtualHydratedCount = this.hydratedSlotSet.size;
     }
   }
 
@@ -3304,6 +3481,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       this.virtualSlots[j].section.endOffset += delta;
     }
 
+    this.virtualSlotHtmlCache.delete(secIdx);
     this.markdown = nextFull;
     const title = this.displayedTitle;
     this.lastRenderedKey =

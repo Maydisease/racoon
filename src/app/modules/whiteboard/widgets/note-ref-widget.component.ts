@@ -141,12 +141,12 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         width: 100%;
         height: 100%;
         border-radius: 10px;
-        background: #1F222A;
-        border: 1px solid rgba(255, 255, 255, .10);
+        background: var(--rc-pane, #1F222A);
+        border: 1px solid rgba(var(--rc-ink-rgb), .10);
         box-shadow:
           inset 0 1px 0 rgba(255, 255, 255, .07),
-          0 12px 30px rgba(0, 0, 0, .38),
-          0 2px 6px rgba(0, 0, 0, .24);
+          0 12px 30px rgba(var(--rc-shadow-rgb), calc(.38 * var(--rc-shadow-strength))),
+          0 2px 6px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength)));
         overflow: hidden;
         contain: strict;
         display: flex;
@@ -157,7 +157,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         transition: border-color .16s ease, box-shadow .16s ease;
       }
       .wb-note-card:hover {
-        border-color: rgba(255, 255, 255, .18);
+        border-color: rgba(var(--rc-ink-rgb), .18);
       }
       :host-context(.wb-node.is-resizing) .wb-note-card {
         box-shadow: none;
@@ -178,7 +178,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
       .note-mini-zoom {
         zoom: 0.54;
         width: 100%;
-        color: #D7DFEC;
+        color: var(--rc-ink, #D7DFEC);
         pointer-events: none;
       }
       .note-sheet-title {
@@ -187,10 +187,10 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         font-weight: 700;
         line-height: 1.3;
         letter-spacing: -0.02em;
-        color: #F4F7FC;
+        color: var(--rc-text-primary);
         margin-bottom: 12px;
         padding-bottom: 10px;
-        border-bottom: 1px solid rgba(255, 255, 255, .075);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), .075);
         word-break: break-word;
       }
       .note-sheet-md {
@@ -200,7 +200,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
       }
       .note-sheet-placeholder {
         font-size: 15px;
-        color: rgba(154, 168, 190, .55);
+        color: rgba(var(--rc-dim-rgb, 154, 168, 190), .55);
         padding: 8px 0;
       }
       .note-sheet-fade {
@@ -209,7 +209,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         right: 0;
         bottom: 0;
         height: 44px;
-        background: linear-gradient(to bottom, rgba(31, 34, 42, 0) 0%, rgba(31, 34, 42, .88) 76%, #1F222A 100%);
+        background: linear-gradient(to bottom, rgba(31, 34, 42, 0) 0%, rgba(var(--rc-layer-rgb, 31, 34, 42), .88) 76%, var(--rc-pane, #1F222A) 100%);
         pointer-events: none;
       }
       .note-hover-dock {
@@ -221,7 +221,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        background: linear-gradient(to top, rgba(16, 18, 24, .72) 0%, rgba(16, 18, 24, .18) 58%, transparent 100%);
+        background: linear-gradient(to top, rgba(var(--rc-layer-rgb, 16, 18, 24), .72) 0%, rgba(var(--rc-layer-rgb, 16, 18, 24), .18) 58%, transparent 100%);
         opacity: 0;
         pointer-events: none;
         transition: opacity .15s ease;
@@ -234,20 +234,20 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         height: 28px;
         padding: 0 4px;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, .16);
-        background: rgba(20, 23, 31, .94);
+        border: 1px solid rgba(var(--rc-ink-rgb), .16);
+        background: rgba(var(--rc-layer-rgb, 20, 23, 31), .94);
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 22px rgba(0, 0, 0, .48);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 8px 22px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength)));
       }
       .note-pill-primary {
         height: 22px;
         padding: 0 9px;
         border-radius: 999px;
         border: none;
-        background: rgba(255, 255, 255, .12);
-        color: #F4F7FC;
+        background: rgba(var(--rc-ink-rgb), .12);
+        color: var(--rc-text-primary);
         font-size: 11px;
         font-weight: 550;
         display: inline-flex;
@@ -268,7 +268,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         width: 1px;
         height: 12px;
         margin: 0 2px;
-        background: rgba(255, 255, 255, .14);
+        background: rgba(var(--rc-ink-rgb), .14);
       }
       .note-pill-ico {
         width: 22px;
@@ -277,7 +277,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         border: none;
         border-radius: 999px;
         background: transparent;
-        color: #C7D2E2;
+        color: var(--rc-ink, #C7D2E2);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -285,8 +285,8 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         transition: background-color .14s ease, color .14s ease;
       }
       .note-pill-ico:hover {
-        background: rgba(255, 255, 255, .14);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), .14);
+        color: var(--rc-ink, #FFFFFF);
       }
       .note-pill-ico svg {
         width: 12.5px;
@@ -303,15 +303,15 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         height: 32px;
         padding: 0 14px;
         border-radius: 999px;
-        border: 1px dashed rgba(255, 255, 255, .24);
-        background: rgba(255, 255, 255, .05);
-        color: #DCE5F2;
+        border: 1px dashed rgba(var(--rc-ink-rgb), .24);
+        background: rgba(var(--rc-ink-rgb), .05);
+        color: var(--rc-ink, #DCE5F2);
         font-size: 12px;
         cursor: pointer;
       }
       .wb-note-pick-cta:hover {
-        background: rgba(255, 255, 255, .12);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), .12);
+        color: var(--rc-ink, #FFFFFF);
       }
     `,
   ],

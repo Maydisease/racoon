@@ -72,7 +72,7 @@ import {APP_VERSION} from '../../../share/app-version';
             racoonGlass
             variant="button"
             tone="subtle"
-            (click)="updater.openExternalUrl(updater.checkResult?.release_url || updater.config?.releases_page_url || 'https://github.com/Maydisease/racoon-releases/releases')"
+            (click)="updater.openExternalUrl(updater.checkResult?.release_url || updater.config?.releases_page_url || 'https://github.com/Maydisease/racoon/releases')"
           >
             <span>发布记录</span>
             <span class="ab-ext" aria-hidden="true">↗</span>
@@ -281,7 +281,7 @@ import {APP_VERSION} from '../../../share/app-version';
       display: flex;
       flex-direction: column;
       gap: 32px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
 
     /* ==================== 顶部品牌主视觉 ==================== */
@@ -334,7 +334,7 @@ import {APP_VERSION} from '../../../share/app-version';
       font-size: 27px;
       font-weight: 650;
       letter-spacing: -0.028em;
-      color: #F8FAFC;
+      color: var(--rc-ink, #F8FAFC);
       line-height: 1.15;
     }
 
@@ -345,9 +345,9 @@ import {APP_VERSION} from '../../../share/app-version';
       height: 23px;
       padding: 0 9px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, .11);
-      background: rgba(255, 255, 255, .055);
-      color: #CBD5E1;
+      border: 1px solid rgba(var(--rc-ink-rgb), .11);
+      background: rgba(var(--rc-ink-rgb), .055);
+      color: var(--rc-ink, #CBD5E1);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
       font-weight: 550;
@@ -358,23 +358,23 @@ import {APP_VERSION} from '../../../share/app-version';
       transition: background .15s ease, border-color .15s ease, color .15s ease;
 
       &:hover {
-        background: rgba(255, 255, 255, .1);
-        border-color: rgba(255, 255, 255, .2);
-        color: #F8FAFC;
+        background: rgba(var(--rc-ink-rgb), .1);
+        border-color: rgba(var(--rc-ink-rgb), .2);
+        color: var(--rc-ink, #F8FAFC);
       }
     }
 
     .ab-copied-dot {
       font-family: inherit;
       font-size: 10.5px;
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
     }
 
     .ab-tagline {
       margin: 0;
       font-size: 13.5px;
       line-height: 1.55;
-      color: rgba(148, 163, 184, .86);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .86);
       letter-spacing: .01em;
     }
 
@@ -415,11 +415,11 @@ import {APP_VERSION} from '../../../share/app-version';
       font-size: 12px;
 
       &.ok {
-        color: #6EE7B7;
+        color: var(--rc-positive, #6EE7B7);
       }
 
       &.err {
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
 
@@ -444,14 +444,14 @@ import {APP_VERSION} from '../../../share/app-version';
       display: flex;
       justify-content: space-between;
       font-size: 11.5px;
-      color: #BFDBFE;
+      color: var(--rc-link, #BFDBFE);
       font-variant-numeric: tabular-nums;
     }
 
     .ab-prog-track {
       height: 4px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, .1);
+      background: rgba(var(--rc-ink-rgb), .1);
       overflow: hidden;
     }
 
@@ -480,7 +480,7 @@ import {APP_VERSION} from '../../../share/app-version';
       font-size: 11.5px;
       font-weight: 600;
       letter-spacing: 0.08em;
-      color: rgba(148, 163, 184, .64);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .64);
     }
 
     .ab-sec-link {
@@ -488,13 +488,13 @@ import {APP_VERSION} from '../../../share/app-version';
       background: transparent;
       padding: 2px 4px;
       font-size: 12px;
-      color: rgba(147, 197, 253, .82);
+      color: var(--rc-link, rgba(147, 197, 253, .82));
       cursor: pointer;
       outline: none;
       transition: color .15s ease;
 
       &:hover {
-        color: #BFDBFE;
+        color: var(--rc-link, #BFDBFE);
       }
     }
 
@@ -502,12 +502,12 @@ import {APP_VERSION} from '../../../share/app-version';
       width: 100%;
       border-collapse: collapse;
       border-spacing: 0;
-      border-top: 1px solid rgba(255, 255, 255, .075);
-      border-bottom: 1px solid rgba(255, 255, 255, .075);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .075);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .075);
       background: transparent;
 
       tr {
-        border-bottom: 1px solid rgba(255, 255, 255, .052);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), .052);
         transition: background .14s ease;
 
         &:last-child {
@@ -515,7 +515,7 @@ import {APP_VERSION} from '../../../share/app-version';
         }
 
         &:hover {
-          background: rgba(255, 255, 255, .022);
+          background: rgba(var(--rc-ink-rgb), .022);
         }
       }
 
@@ -533,13 +533,13 @@ import {APP_VERSION} from '../../../share/app-version';
         width: 148px;
         text-align: left;
         font-weight: 450;
-        color: rgba(148, 163, 184, .78);
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), .78);
         white-space: nowrap;
       }
 
       td {
         text-align: right;
-        color: #E2E8F0;
+        color: var(--rc-ink, #E2E8F0);
       }
     }
 
@@ -551,21 +551,21 @@ import {APP_VERSION} from '../../../share/app-version';
 
     .ab-strong {
       font-weight: 600;
-      color: #F8FAFC;
+      color: var(--rc-ink, #F8FAFC);
     }
 
     .ab-muted {
-      color: rgba(148, 163, 184, .82);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .82);
     }
 
     .ab-muted-bright {
-      color: rgba(203, 213, 225, .88);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), .88);
     }
 
     .ab-sep {
       display: inline-block;
       margin: 0 7px;
-      color: rgba(148, 163, 184, .54);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .54);
     }
 
     .ab-tag {
@@ -577,13 +577,13 @@ import {APP_VERSION} from '../../../share/app-version';
       border-radius: 999px;
       font-size: 11px;
       font-weight: 500;
-      background: rgba(255, 255, 255, .06);
-      color: rgba(203, 213, 225, .85);
+      background: var(--rc-hover);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), .85);
       vertical-align: middle;
 
       &.blue {
         background: rgba(59, 130, 246, .2);
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
 
@@ -596,16 +596,16 @@ import {APP_VERSION} from '../../../share/app-version';
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
-      color: rgba(203, 213, 225, .84);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), .84);
       cursor: pointer;
       outline: none;
 
       &:hover {
-        color: #F8FAFC;
+        color: var(--rc-ink, #F8FAFC);
 
         .ab-path-copy {
           opacity: 1;
-          color: #93C5FD;
+          color: var(--rc-link, #93C5FD);
         }
       }
     }
@@ -620,7 +620,7 @@ import {APP_VERSION} from '../../../share/app-version';
     .ab-path-copy {
       flex-shrink: 0;
       font-size: 11.5px;
-      color: rgba(148, 163, 184, .75);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .75);
       opacity: .72;
       transition: opacity .15s ease, color .15s ease;
     }
@@ -635,7 +635,7 @@ import {APP_VERSION} from '../../../share/app-version';
       gap: 8px;
       flex-wrap: wrap;
       font-size: 11.5px;
-      color: rgba(148, 163, 184, .52);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .52);
       letter-spacing: .015em;
       user-select: none;
     }
@@ -651,14 +651,14 @@ import {APP_VERSION} from '../../../share/app-version';
       margin-top: 14px;
       padding: 12px 14px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, .028);
-      border: 1px solid rgba(255, 255, 255, .07);
+      background: rgba(var(--rc-ink-rgb), .028);
+      border: 1px solid rgba(var(--rc-ink-rgb), .07);
       text-align: left;
     }
     .ab-rn-head {
       font-size: 12px;
       font-weight: 600;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
       margin-bottom: 6px;
     }
     .ab-rn-body {
@@ -668,7 +668,7 @@ import {APP_VERSION} from '../../../share/app-version';
       font-family: inherit;
       font-size: 12px;
       line-height: 1.6;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       max-height: 180px;
       overflow-y: auto;
     }
@@ -677,8 +677,8 @@ import {APP_VERSION} from '../../../share/app-version';
       margin-bottom: 14px;
       padding: 14px 16px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, .024);
-      border: 1px solid rgba(255, 255, 255, .07);
+      background: rgba(var(--rc-ink-rgb), .024);
+      border: 1px solid rgba(var(--rc-ink-rgb), .07);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -694,17 +694,17 @@ import {APP_VERSION} from '../../../share/app-version';
       align-items: stretch;
       gap: 8px;
       padding-top: 12px;
-      border-top: 1px solid rgba(255, 255, 255, .06);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .06);
     }
     .ab-pref-name {
       font-size: 12.8px;
       font-weight: 500;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
     .ab-pref-desc {
       margin-top: 2px;
       font-size: 11.5px;
-      color: rgba(148, 163, 184, .75);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .75);
     }
     .ab-switch {
       position: relative;
@@ -723,7 +723,7 @@ import {APP_VERSION} from '../../../share/app-version';
       position: absolute;
       inset: 0;
       border-radius: 999px;
-      background: rgba(148, 163, 184, .28);
+      background: rgba(var(--rc-dim-rgb, 148, 163, 184), .28);
       transition: background .18s ease;
     }
     .ab-slider::before {
@@ -753,9 +753,9 @@ import {APP_VERSION} from '../../../share/app-version';
       height: 30px;
       padding: 0 10px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, .09);
-      background: rgba(0, 0, 0, .24);
-      color: #E2E8F0;
+      border: 1px solid rgba(var(--rc-ink-rgb), .09);
+      background: rgba(var(--rc-shade-rgb, 0, 0, 0), .24);
+      color: var(--rc-ink, #E2E8F0);
       font-size: 12px;
       outline: none;
     }
@@ -831,7 +831,7 @@ export class AppAboutSettingComponent implements OnInit {
         this.updater.checkResult?.dmg_url ||
         this.updater.checkResult?.release_url ||
         this.updater.config?.releases_page_url ||
-        'https://github.com/Maydisease/racoon-releases/releases';
+        'https://github.com/Maydisease/racoon/releases';
       void this.updater.openExternalUrl(url);
     }
   }

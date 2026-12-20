@@ -1237,20 +1237,10 @@ mod mac {
         glass: &QuickFillGlassStyle,
     ) {
         use cocoa::base::{id, nil, NO, YES};
-        use cocoa::foundation::NSString;
         use objc::{class, msg_send, sel, sel_impl};
 
-        let appearance_name = if glass.appearance == "vibrant_dark" {
-            "NSAppearanceNameVibrantDark"
-        } else {
-            "NSAppearanceNameDarkAqua"
-        };
-        let name = NSString::alloc(nil).init_str(appearance_name);
-        let appearance: id = msg_send![class!(NSAppearance), appearanceNamed: name];
-        let _: () = msg_send![name, release];
-        if appearance != nil {
-            let _: () = msg_send![ns_win, setAppearance: appearance];
-        }
+        use cocoa::foundation::NSString;
+        crate::controller::appearance::apply(win, glass.appearance == "vibrant_dark");
 
         let clear: id = msg_send![class!(NSColor), clearColor];
         let _: () = msg_send![ns_win, setOpaque: NO];

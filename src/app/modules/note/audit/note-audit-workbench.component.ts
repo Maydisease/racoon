@@ -20,6 +20,7 @@ import {ListBarService} from '../listBar/listBar.service';
 import {NoteReaderService} from '../reader/note-reader.service';
 import {DocLoadingMaskComponent} from '../shared/doc-loading-mask/doc-loading-mask.component';
 import {NoteAuditService} from './note-audit.service';
+import {AiGateService} from '../../../share/services/ai-gate.service';
 import {
   AUDIT_DIMENSIONS,
   CATEGORY_META,
@@ -53,7 +54,7 @@ interface UndoToastState {
           <h1 class="wb-title">AI 清理</h1>
           @if (!llmConfigured) {
             <button type="button" class="wb-warn-link" (click)="goToSetting('llm')">
-              未配置模型 · 去设置 ↗
+              AI 未开启或引擎未就绪 · 去设置 ↗
             </button>
           }
         </div>
@@ -557,9 +558,9 @@ interface UndoToastState {
       height: 100%;
       min-width: 0;
       min-height: 0;
-      background: #181B23;
-      color: #E2E8F0;
-      color-scheme: dark;
+      background: var(--rc-pane, #181B23);
+      color: var(--rc-ink, #E2E8F0);
+      color-scheme: inherit;
       font-family: SF Pro SC, SF Pro Text, PingFang SC, -apple-system, BlinkMacSystemFont, sans-serif;
     }
     .wb-shell {
@@ -577,7 +578,7 @@ interface UndoToastState {
       z-index: 12;
       height: 50px;
       padding: 0 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, .06);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .06);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -594,13 +595,13 @@ interface UndoToastState {
       margin: 0;
       font-size: 14.5px;
       font-weight: 600;
-      color: #F1F5F9;
+      color: var(--rc-ink, #F1F5F9);
       letter-spacing: -.01em;
     }
     .wb-warn-link {
       border: none;
       background: rgba(245, 158, 11, .12);
-      color: #FCD34D;
+      color: var(--rc-warning, #FCD34D);
       border-radius: 6px;
       padding: 3px 8px;
       font-size: 11.5px;
@@ -622,15 +623,15 @@ interface UndoToastState {
       height: 28px;
       padding: 0 9px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, .08);
-      background: rgba(255, 255, 255, .03);
-      color: #CBD5E1;
+      border: 1px solid rgba(var(--rc-ink-rgb), .08);
+      background: rgba(var(--rc-ink-rgb), .03);
+      color: var(--rc-ink, #CBD5E1);
       font-size: 12px;
       outline: none;
       cursor: pointer;
     }
     .wb-select:hover:not(:disabled) {
-      border-color: rgba(255, 255, 255, .15);
+      border-color: rgba(var(--rc-ink-rgb), .15);
     }
     .wb-select.mini {
       height: 26px;
@@ -645,9 +646,9 @@ interface UndoToastState {
       height: 28px;
       padding: 0 12px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, .09);
-      background: rgba(255, 255, 255, .04);
-      color: #E2E8F0;
+      border: 1px solid rgba(var(--rc-ink-rgb), .09);
+      background: rgba(var(--rc-ink-rgb), .04);
+      color: var(--rc-ink, #E2E8F0);
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
@@ -655,8 +656,8 @@ interface UndoToastState {
       transition: background .14s ease, border-color .14s ease, color .14s ease;
     }
     .wb-btn:hover:not(:disabled) {
-      background: rgba(255, 255, 255, .09);
-      border-color: rgba(255, 255, 255, .16);
+      background: rgba(var(--rc-ink-rgb), .09);
+      border-color: rgba(var(--rc-ink-rgb), .16);
     }
     .wb-btn:disabled {
       opacity: .42;
@@ -678,7 +679,7 @@ interface UndoToastState {
     .wb-btn.danger {
       background: rgba(244, 63, 94, .14);
       border-color: rgba(244, 63, 94, .32);
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
     }
     .wb-btn.danger:hover:not(:disabled) {
       background: rgba(244, 63, 94, .22);
@@ -694,16 +695,16 @@ interface UndoToastState {
     .wb-btn.ghost {
       background: transparent;
       border-color: transparent;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .wb-btn.ghost:hover:not(:disabled) {
-      background: rgba(255, 255, 255, .06);
-      color: #E2E8F0;
+      background: var(--rc-hover);
+      color: var(--rc-ink, #E2E8F0);
     }
     .wb-btn.protect-active {
       background: rgba(16, 185, 129, .14);
       border-color: rgba(16, 185, 129, .3);
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
     }
     .wb-icon-btn {
       width: 28px;
@@ -711,7 +712,7 @@ interface UndoToastState {
       border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -723,16 +724,16 @@ interface UndoToastState {
       height: 15px;
     }
     .wb-icon-btn:hover {
-      background: rgba(255, 255, 255, .06);
-      color: #E2E8F0;
+      background: var(--rc-hover);
+      color: var(--rc-ink, #E2E8F0);
     }
 
     /* 极简扫描进度细条 */
     .wb-progress {
       position: relative;
       padding: 7px 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, .06);
-      background: rgba(255, 255, 255, .018);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .06);
+      background: rgba(var(--rc-ink-rgb), .018);
       flex-shrink: 0;
     }
     .wb-progress.has-err {
@@ -750,7 +751,7 @@ interface UndoToastState {
       align-items: center;
       gap: 8px;
       min-width: 0;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
     .p-dot {
       width: 6px;
@@ -770,11 +771,11 @@ interface UndoToastState {
       white-space: nowrap;
     }
     .p-title {
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       margin-left: 4px;
     }
     .p-err {
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -788,17 +789,17 @@ interface UndoToastState {
     }
     .p-eta {
       font-size: 11.5px;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
     }
     .p-pct {
       font-size: 12px;
       font-weight: 600;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
     }
     .p-link {
       border: none;
       background: transparent;
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       font-size: 11.5px;
       cursor: pointer;
       padding: 0;
@@ -809,14 +810,14 @@ interface UndoToastState {
     .p-dismiss {
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 15px;
       line-height: 1;
       cursor: pointer;
       padding: 0 2px;
     }
     .p-dismiss:hover {
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
     .p-track {
       position: absolute;
@@ -824,7 +825,7 @@ interface UndoToastState {
       right: 0;
       bottom: 0;
       height: 2px;
-      background: rgba(255, 255, 255, .04);
+      background: rgba(var(--rc-ink-rgb), .04);
     }
     .p-fill {
       height: 100%;
@@ -845,8 +846,8 @@ interface UndoToastState {
       display: flex;
       flex-direction: column;
       min-height: 0;
-      border-right: 1px solid rgba(255, 255, 255, .06);
-      background: rgba(0, 0, 0, .08);
+      border-right: 1px solid rgba(var(--rc-ink-rgb), .06);
+      background: rgba(var(--rc-shade-rgb, 0, 0, 0), .08);
     }
     .wl-tabs {
       display: flex;
@@ -855,7 +856,7 @@ interface UndoToastState {
       gap: 4px;
       padding: 0 12px;
       height: 38px;
-      border-bottom: 1px solid rgba(255, 255, 255, .06);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .06);
       overflow-x: auto;
       scrollbar-width: none;
       flex-shrink: 0;
@@ -872,7 +873,7 @@ interface UndoToastState {
       padding: 0 2px;
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 11.5px;
       font-weight: 500;
       white-space: nowrap;
@@ -881,10 +882,10 @@ interface UndoToastState {
       transition: color .14s ease;
     }
     .wl-tab:hover {
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
     .wl-tab.active {
-      color: #F8FAFC;
+      color: var(--rc-ink, #F8FAFC);
     }
     .wl-tab.active::after {
       content: '';
@@ -900,13 +901,13 @@ interface UndoToastState {
       font-style: normal;
       font-size: 10.5px;
       font-variant-numeric: tabular-nums;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
     }
     .wl-tab.active .cnt {
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .wl-tab .cnt.rose {
-      color: #FB7185;
+      color: var(--rc-negative, #FB7185);
       font-weight: 600;
     }
 
@@ -923,14 +924,14 @@ interface UndoToastState {
       height: 26px;
       padding: 0 9px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, .07);
-      background: rgba(255, 255, 255, .025);
-      color: #E2E8F0;
+      border: 1px solid rgba(var(--rc-ink-rgb), .07);
+      background: rgba(var(--rc-ink-rgb), .025);
+      color: var(--rc-ink, #E2E8F0);
       font-size: 12px;
       outline: none;
     }
     .wl-search::placeholder {
-      color: #475569;
+      color: var(--rc-subtle, #475569);
     }
     .wl-search:focus {
       border-color: rgba(59, 130, 246, .45);
@@ -941,15 +942,15 @@ interface UndoToastState {
       border-radius: 6px;
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 11.5px;
       cursor: pointer;
       flex-shrink: 0;
     }
     .wl-sel-all:hover,
     .wl-sel-all.active {
-      color: #E2E8F0;
-      background: rgba(255, 255, 255, .06);
+      color: var(--rc-ink, #E2E8F0);
+      background: var(--rc-hover);
     }
 
     .wl-list {
@@ -975,12 +976,12 @@ interface UndoToastState {
     }
     .wl-list::-webkit-scrollbar-thumb,
     .wr-content::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, .14);
+      background: rgba(var(--rc-ink-rgb), .14);
       border-radius: 999px;
     }
     .wl-list::-webkit-scrollbar-thumb:hover,
     .wr-content::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, .26);
+      background: rgba(var(--rc-ink-rgb), .26);
     }
     .wl-list::-webkit-scrollbar-corner,
     .wr-content::-webkit-scrollbar-corner {
@@ -989,7 +990,7 @@ interface UndoToastState {
     .wl-empty {
       padding: 48px 18px;
       text-align: center;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -998,14 +999,14 @@ interface UndoToastState {
     .wl-empty .e-title {
       font-size: 13px;
       font-weight: 500;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .wl-empty .e-title.clean-ok {
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
     }
     .wl-empty .e-sub {
       font-size: 11.5px;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
     }
 
     .wl-item {
@@ -1018,7 +1019,7 @@ interface UndoToastState {
       transition: background .12s ease;
     }
     .wl-item:hover {
-      background: rgba(255, 255, 255, .04);
+      background: rgba(var(--rc-ink-rgb), .04);
     }
     .wl-item.active {
       background: rgba(59, 130, 246, .13);
@@ -1056,7 +1057,7 @@ interface UndoToastState {
       opacity: 1;
     }
     .lock-ic {
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       display: inline-flex;
       opacity: .65;
     }
@@ -1077,13 +1078,13 @@ interface UndoToastState {
     .wi-title {
       font-size: 12.8px;
       font-weight: 500;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .wl-item.active .wi-title {
-      color: #F8FAFC;
+      color: var(--rc-ink, #F8FAFC);
     }
     .wi-score {
       font-size: 11.5px;
@@ -1091,27 +1092,27 @@ interface UndoToastState {
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
-    .wi-score.cleanup { color: #FB7185; }
-    .wi-score.review { color: #FBBF24; }
-    .wi-score.keep { color: #34D399; }
-    .wi-score.protected { color: #A78BFA; }
+    .wi-score.cleanup { color: var(--rc-negative, #FB7185); }
+    .wi-score.review { color: var(--rc-warning, #FBBF24); }
+    .wi-score.keep { color: var(--rc-positive, #34D399); }
+    .wi-score.protected { color: var(--rc-violet, #A78BFA); }
 
     .wi-verdict {
       font-size: 11.5px;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       line-height: 1.4;
     }
     .wl-item.active .wi-verdict {
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
 
     .wl-bulk {
       padding: 9px 12px;
-      border-top: 1px solid rgba(255, 255, 255, .07);
-      background: rgba(15, 18, 25, .85);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .07);
+      background: rgba(var(--rc-layer-rgb, 15, 18, 25), .85);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1120,7 +1121,7 @@ interface UndoToastState {
     }
     .bulk-cnt {
       font-size: 12px;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
     .bulk-btns {
       display: flex;
@@ -1149,12 +1150,12 @@ interface UndoToastState {
       margin: 0;
       font-size: 15px;
       font-weight: 600;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
     .wr-empty p {
       margin: 0 0 6px;
       font-size: 12.5px;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       max-width: 360px;
       line-height: 1.6;
     }
@@ -1166,7 +1167,7 @@ interface UndoToastState {
     /* 精简审阅头（两行结构） */
     .wr-head {
       padding: 14px 24px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, .06);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .06);
       display: flex;
       flex-direction: column;
       gap: 9px;
@@ -1182,7 +1183,7 @@ interface UndoToastState {
       margin: 0;
       font-size: 16.5px;
       font-weight: 600;
-      color: #F8FAFC;
+      color: var(--rc-ink, #F8FAFC);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1196,14 +1197,14 @@ interface UndoToastState {
     }
     .seg-group {
       display: inline-flex;
-      background: rgba(255, 255, 255, .04);
+      background: rgba(var(--rc-ink-rgb), .04);
       border-radius: 6px;
       padding: 2px;
     }
     .seg-btn {
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 11.5px;
       padding: 3px 9px;
       border-radius: 4px;
@@ -1211,20 +1212,20 @@ interface UndoToastState {
       transition: background .12s ease, color .12s ease;
     }
     .seg-btn.active {
-      background: rgba(255, 255, 255, .1);
-      color: #F1F5F9;
+      background: rgba(var(--rc-ink-rgb), .1);
+      color: var(--rc-ink, #F1F5F9);
     }
     .wb-link-act {
       border: none;
       background: transparent;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       font-size: 12px;
       padding: 3px 4px;
       cursor: pointer;
       transition: color .12s ease;
     }
     .wb-link-act:hover:not(:disabled) {
-      color: #F1F5F9;
+      color: var(--rc-ink, #F1F5F9);
     }
     .wb-link-act:disabled {
       opacity: .4;
@@ -1249,35 +1250,35 @@ interface UndoToastState {
     }
     .wr-score-tag.cleanup {
       background: rgba(244, 63, 94, .14);
-      color: #FDA4AF;
+      color: var(--rc-negative, #FDA4AF);
     }
     .wr-score-tag.review {
       background: rgba(245, 158, 11, .14);
-      color: #FCD34D;
+      color: var(--rc-warning, #FCD34D);
     }
     .wr-score-tag.keep {
       background: rgba(16, 185, 129, .14);
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
     }
     .wr-score-tag.protected {
       background: rgba(139, 92, 246, .14);
-      color: #C4B5FD;
+      color: var(--rc-violet, #C4B5FD);
     }
     .wr-score-tag.unscanned {
-      background: rgba(148, 163, 184, .12);
-      color: #94A3B8;
+      background: rgba(var(--rc-dim-rgb, 148, 163, 184), .12);
+      color: var(--rc-muted, #94A3B8);
     }
     .wr-verdict-text {
       flex: 1;
       min-width: 0;
       font-size: 12.5px;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
       line-height: 1.5;
     }
     .wr-dup-link {
       border: none;
       background: rgba(245, 158, 11, .12);
-      color: #FCD34D;
+      color: var(--rc-warning, #FCD34D);
       border-radius: 5px;
       padding: 2px 8px;
       font-size: 11.5px;
@@ -1293,14 +1294,14 @@ interface UndoToastState {
       gap: 3px;
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 11.5px;
       padding: 2px 4px;
       cursor: pointer;
       flex-shrink: 0;
     }
     .wr-detail-toggle:hover {
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
     .dt-chev {
       width: 12px;
@@ -1316,8 +1317,8 @@ interface UndoToastState {
       margin-top: 2px;
       padding: 10px 12px;
       border-radius: 8px;
-      background: rgba(255, 255, 255, .025);
-      border: 1px solid rgba(255, 255, 255, .06);
+      background: rgba(var(--rc-ink-rgb), .025);
+      border: 1px solid rgba(var(--rc-ink-rgb), .06);
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -1328,10 +1329,10 @@ interface UndoToastState {
       flex-wrap: wrap;
       gap: 6px;
       font-size: 11.5px;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .wrd-stale {
-      color: #FCD34D;
+      color: var(--rc-warning, #FCD34D);
     }
     .wrd-dims {
       display: grid;
@@ -1343,7 +1344,7 @@ interface UndoToastState {
       align-items: center;
       gap: 8px;
       font-size: 11.5px;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .d-cell span {
       width: 52px;
@@ -1353,7 +1354,7 @@ interface UndoToastState {
       flex: 1;
       height: 3px;
       border-radius: 2px;
-      background: rgba(255, 255, 255, .08);
+      background: rgba(var(--rc-ink-rgb), .08);
       overflow: hidden;
     }
     .d-cell b {
@@ -1367,7 +1368,7 @@ interface UndoToastState {
       font-variant-numeric: tabular-nums;
       width: 24px;
       text-align: right;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
 
     /* 正文审阅区 */
@@ -1386,7 +1387,7 @@ interface UndoToastState {
       padding: 22px 32px 48px;
       font-size: 14px;
       line-height: 1.75;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
       user-select: text;
       scrollbar-color: rgba(255, 255, 255, .14) transparent;
       scrollbar-width: thin;
@@ -1410,11 +1411,11 @@ interface UndoToastState {
       margin: 0 auto;
       padding: 64px 20px;
       text-align: center;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
     }
     .bn-title {
       font-size: 14px;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       margin-bottom: 6px;
     }
     .bn-sub {
@@ -1429,10 +1430,10 @@ interface UndoToastState {
       gap: 10px;
       padding: 8px 12px;
       border-radius: 7px;
-      background: rgba(255, 255, 255, .03);
-      border: 1px solid rgba(255, 255, 255, .07);
+      background: rgba(var(--rc-ink-rgb), .03);
+      border: 1px solid rgba(var(--rc-ink-rgb), .07);
       font-size: 12px;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
     }
     .wrl-actions {
       display: flex;
@@ -1447,14 +1448,14 @@ interface UndoToastState {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12.5px;
       line-height: 1.65;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
 
     /* 极简底部决策栏 */
     .wr-decision {
       height: 52px;
       padding: 0 24px;
-      border-top: 1px solid rgba(255, 255, 255, .06);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), .06);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1471,7 +1472,7 @@ interface UndoToastState {
       align-items: center;
       gap: 5px;
       font-size: 12px;
-      color: #A78BFA;
+      color: var(--rc-violet, #A78BFA);
       padding-right: 4px;
     }
     .wd-keys {
@@ -1479,7 +1480,7 @@ interface UndoToastState {
       align-items: center;
       gap: 12px;
       font-size: 11px;
-      color: rgba(148, 163, 184, .45);
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .45);
       user-select: none;
     }
 
@@ -1495,16 +1496,16 @@ interface UndoToastState {
       gap: 12px;
       padding: 8px 14px;
       border-radius: 9px;
-      background: #0F131B;
-      border: 1px solid rgba(255, 255, 255, .12);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
+      background: var(--rc-recessed, #0F131B);
+      border: 1px solid rgba(var(--rc-ink-rgb), .12);
+      box-shadow: 0 10px 28px rgba(var(--rc-shadow-rgb), calc(.45 * var(--rc-shadow-strength)));
       font-size: 12.5px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
     .undo-btn {
       border: none;
       background: rgba(59, 130, 246, .18);
-      color: #93C5FD;
+      color: var(--rc-link, #93C5FD);
       border-radius: 5px;
       padding: 3px 9px;
       font-size: 12px;
@@ -1517,14 +1518,14 @@ interface UndoToastState {
     .undo-close {
       border: none;
       background: transparent;
-      color: #64748B;
+      color: var(--rc-subtle, #64748B);
       font-size: 15px;
       line-height: 1;
       cursor: pointer;
       padding: 0 2px;
     }
     .undo-close:hover {
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
     }
   `],
 })
@@ -1571,6 +1572,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
 
   constructor(
     private auditService: NoteAuditService,
+    private aiGate: AiGateService,
     private noteService: NoteService,
     private listBarService: ListBarService,
     private appService: AppService,
@@ -1973,13 +1975,17 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     }
   }
 
-  startScan(force: boolean): void {
+  async startScan(force: boolean): Promise<void> {
+    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force, scope: this.scanScope});
   }
 
-  retryFailed(): void {
+  async retryFailed(): Promise<void> {
     if (!this.failedHashes.length) return;
+    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force: true, onlyNoteHashes: [...this.failedHashes]});
   }
@@ -1988,7 +1994,9 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     void this.auditService.cancelScan();
   }
 
-  rescanSingle(entry: NoteAuditScoredEntry): void {
+  async rescanSingle(entry: NoteAuditScoredEntry): Promise<void> {
+    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force: true, onlyNoteHashes: [entry.noteHash]});
   }

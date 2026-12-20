@@ -1,13 +1,13 @@
 @import "../../../custom-scrollbar";
 
-$v-bg: #1E1F22;
-$v-panel: #2B2D30;
-$v-raised: #33363A;
-$v-line: rgba(0, 0, 0, .55);
-$v-hairline: rgba(255, 255, 255, .07);
-$v-text: #D5D7DB;
-$v-text-dim: #9A9DA3;
-$v-text-faint: #6B6F76;
+$v-bg: var(--rc-bg-app);
+$v-panel: var(--rc-raised, #2B2D30);
+$v-raised: var(--rc-raised, #33363A);
+$v-line: var(--rc-line, rgba(0, 0, 0, .55));
+$v-hairline: rgba(var(--rc-ink-rgb), .07);
+$v-text: var(--rc-ink, #D5D7DB);
+$v-text-dim: var(--rc-muted, #9A9DA3);
+$v-text-faint: var(--rc-subtle, #6B6F76);
 $v-accent: #539BF5;
 $v-accent-solid: #2E51BC;
 $v-ok: #8DDB8C;
@@ -43,11 +43,11 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
 @mixin v-canvas-glass($shadow) {
-  background: linear-gradient(180deg, rgba(50, 53, 60, .62), rgba(34, 36, 41, .62));
+  background: var(--rc-floating-face, linear-gradient(180deg, rgba(50, 53, 60, .62), rgba(34, 36, 41, .62)));
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1),
-    inset 0 1px 0 rgba(255, 255, 255, .08), $shadow;
+  box-shadow: var(--rc-floating-shadow, inset 0 0 0 1px rgba(255, 255, 255, .1),
+    inset 0 1px 0 rgba(255, 255, 255, .08), $shadow);
 }
 
 @mixin v-input {
@@ -57,8 +57,9 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   color: $v-text;
   outline: none;
   border-radius: 5px;
-  background: rgba(0, 0, 0, .18);
-  border: 1px solid rgba(255, 255, 255, .1);
+  background: var(--rc-field-face, rgba(var(--rc-shade-rgb, 0, 0, 0), .18));
+  box-shadow: var(--rc-field-shadow, none);
+  border: 1px solid rgba(var(--rc-ink-rgb), .1);
   transition: border-color .15s, background .15s, box-shadow .15s;
   user-select: text;
   -webkit-user-select: text;
@@ -68,12 +69,12 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   }
 
   &:hover {
-    border-color: rgba(255, 255, 255, .18);
+    border-color: rgba(var(--rc-ink-rgb), .18);
   }
 
   &:focus {
     border-color: $v-accent;
-    background: rgba(0, 0, 0, .28);
+    background: var(--rc-field-face, rgba(0, 0, 0, .28));
     box-shadow: 0 0 0 3px rgba($v-accent, .16);
   }
 }
@@ -90,12 +91,12 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   transition: color .15s, background .15s;
 
   &:hover {
-    color: $v-accent;
+    color: var(--rc-link, $v-accent);
     background: rgba($v-accent, .14);
   }
 
   &.danger:hover {
-    color: $v-danger;
+    color: var(--rc-negative, $v-danger);
     background: rgba($v-danger, .14);
   }
 
@@ -115,12 +116,12 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   white-space: nowrap;
   border-radius: 5px;
   color: $v-text;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .1);
+  background: var(--rc-hover);
+  border: 1px solid rgba(var(--rc-ink-rgb), .1);
   transition: color .15s, background .15s, border-color .15s, opacity .15s;
 
   &:hover {
-    color: $v-accent;
+    color: var(--rc-link, $v-accent);
     border-color: rgba($v-accent, .6);
     background: rgba($v-accent, .14);
   }
@@ -128,7 +129,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   &.primary {
     color: #FFF;
     background: $v-accent-solid;
-    border-color: rgba(255, 255, 255, .14);
+    border-color: rgba(var(--rc-ink-rgb), .14);
 
     &:hover {
       background: lighten($v-accent-solid, 6%);
@@ -136,7 +137,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   }
 
   &.danger {
-    color: #FFD9D6;
+    color: var(--rc-ink, #FFD9D6);
     background: rgba($v-danger, .28);
     border-color: rgba($v-danger, .5);
 
@@ -174,11 +175,11 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   }
 
   .digit {
-    color: $v-accent;
+    color: var(--rc-link, $v-accent);
   }
 
   .symbol {
-    color: $v-warn;
+    color: var(--rc-warning, $v-warn);
   }
 }
 
@@ -192,8 +193,8 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   overflow-y: auto;
   background:
     radial-gradient(900px 520px at 50% 38%, rgba($v-accent, .09), transparent 70%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 40px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(0deg, rgba(var(--rc-ink-rgb), .018) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, rgba(var(--rc-ink-rgb), .018) 0 1px, transparent 1px 40px),
     $v-bg;
 
   .card {
@@ -201,9 +202,9 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
     margin: 30px 0;
     padding: 34px 36px 30px;
     border-radius: 10px;
-    background: rgba($v-panel, .92);
-    border: 1px solid rgba(0, 0, 0, .7);
-    box-shadow: 0 0 0 1px $v-hairline inset, 0 24px 60px rgba(0, 0, 0, .45);
+    background: rgba(var(--rc-layer-rgb, 43, 45, 48), .92);
+    border: 1px solid var(--rc-line, rgba(0, 0, 0, .7));
+    box-shadow: 0 0 0 1px $v-hairline inset, 0 24px 60px rgba(var(--rc-shadow-rgb), calc(.45 * var(--rc-shadow-strength)));
     animation: v-card-in .35s cubic-bezier(.2, .8, .2, 1) both;
   }
 
@@ -211,7 +212,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
     font-size: 20px;
     font-weight: 600;
     text-align: center;
-    color: #F0F1F3;
+    color: var(--rc-ink, #F0F1F3);
   }
 
   .lead {
@@ -250,7 +251,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
     line-height: 20px;
     font-size: 13px;
     text-align: center;
-    color: $v-danger;
+    color: var(--rc-negative, $v-danger);
   }
 
   .link {
@@ -260,7 +261,7 @@ $v-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
     color: $v-text-dim;
 
     button {
-      color: $v-accent;
+      color: var(--rc-link, $v-accent);
 
       &:hover {
         text-decoration: underline;

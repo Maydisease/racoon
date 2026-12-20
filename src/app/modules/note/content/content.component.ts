@@ -1,3 +1,4 @@
+import {editorTheme} from '../../../share/theme/monaco-theme';
 import {AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import type * as monaco from "monaco-editor";
 import {NgZone} from '@angular/core';
@@ -187,6 +188,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   private activeMaskOwned = false;
   private deferredMaskTimer: any = null;
   private scrollRafId = 0;
+  private scrollUiSettleTimer: any = null;
+  private lastScrollUiSyncTs = 0;
   private lastScrollTop = 0;
   private scrollDirAccum = 0;
   private editorLastScrollTop = 0;
@@ -815,21 +818,84 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.zone.runOutsideAngular(() => {
+      const findInnerVerticalScroller = (target: EventTarget | null, dy: number): HTMLElement | null => {
+        let el = target instanceof HTMLElement ? target : null;
+        while (el && el !== scroller) {
+          if (el.scrollHeight > el.clientHeight + 2) {
+            const ovY = getComputedStyle(el).overflowY;
+            if (ovY === 'auto' || ovY === 'scroll' || ovY === 'overlay') {
+              if ((dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) || (dy < 0 && el.scrollTop > 1)) {
+                return el;
+              }
+            }
+          }
+          el = el.parentElement;
+        }
+        return null;
+      };
+      let lastWheelSyncTop = -1;
+      const onWheel = (event: WheelEvent) => {
+        // WKWebView 的异步溢出滚动（ScrollingTreeOverflowScrollingNodeMac）在超大虚拟文档快速滚轮/触控板甩动时，
+        // GPU 合成器会抢先移动旧瓦片导致底部出现整条未绘制截断区（甚至把表格拦腰切开）。
+        // 仅在大文档虚拟分节模式下改为非被动同步滚轮：同帧更新 scrollTop 并即时水合视口，
+        // 让 WebKit 在绘制完成后原子提交帧，彻底消除底部留白与截断。
+        if (!this.markdownCompRef?.hasVirtualSections) {
+          return;
+        }
+        if (event.ctrlKey || event.metaKey || event.deltaY === 0) {
+          return;
+        }
+        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+          return;
+        }
+        let dy = event.deltaY;
+        if (event.deltaMode === 1) {
+          dy *= 32;
+        } else if (event.deltaMode === 2) {
+          dy *= scroller.clientHeight || 600;
+        }
+        if (findInnerVerticalScroller(event.target, dy)) {
+          return;
+        }
+        event.preventDefault();
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const nextTop = Math.max(0, Math.min(maxScroll, scroller.scrollTop + dy));
+        if (nextTop !== scroller.scrollTop) {
+          scroller.scrollTop = nextTop;
+          this.markdownCompRef.ensureSectionsForViewport(scroller);
+          lastWheelSyncTop = scroller.scrollTop;
+          if (!this.scrollRafId) {
+            this.scrollRafId = requestAnimationFrame(() => {
+              this.scrollRafId = 0;
+              this.syncScrollMetrics(true);
+            });
+          }
+        }
+      };
       const onScroll = () => {
+        // 跳过由同步 onWheel 刚刚水合过的同位置 scroll 回声，避免干扰速度估算或重复触发水合
+        if (lastWheelSyncTop >= 0 && Math.abs(scroller.scrollTop - lastWheelSyncTop) < 1) {
+          lastWheelSyncTop = -1;
+        } else {
+          lastWheelSyncTop = -1;
+          this.markdownCompRef?.ensureSectionsForViewport(scroller);
+        }
         if (this.scrollRafId) {
           return;
         }
         this.scrollRafId = requestAnimationFrame(() => {
           this.scrollRafId = 0;
-          this.syncScrollMetrics();
+          this.syncScrollMetrics(true);
         });
       };
       const onWinResize = () => {
         this.editor?.layout();
       };
+      scroller.addEventListener('wheel', onWheel, {passive: false});
       scroller.addEventListener('scroll', onScroll, {passive: true});
       window.addEventListener('resize', onWinResize, {passive: true});
       this.unbindPreviewScroll = () => {
+        scroller.removeEventListener('wheel', onWheel);
         scroller.removeEventListener('scroll', onScroll);
         window.removeEventListener('resize', onWinResize);
       };
@@ -840,7 +906,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  private syncScrollMetrics(skipHydrate = false) {
+  private syncScrollMetrics(skipHydrate = false, forceUiSync = false) {
     const scroller = this.previewContainerRef?.nativeElement;
     if (!scroller) {
       return;
@@ -861,6 +927,21 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const delta = scrollTop - this.lastScrollTop;
     this.lastScrollTop = scrollTop;
+
+    const now = performance.now();
+    // 高速滚动期间跳过 getActiveTocId DOM 扫描与每帧全应用 Angular 脏检查（进度条已由上方 GPU transform 60fps 同步），
+    // 节流至 >=120ms 且停滚 130ms 后补齐最终状态，彻底释放主线程给 WKWebView 瓦片光栅化
+    if (!forceUiSync && (Math.abs(delta) > 90 || now - this.lastScrollUiSyncTs < 120)) {
+      clearTimeout(this.scrollUiSettleTimer);
+      this.scrollUiSettleTimer = setTimeout(() => {
+        this.scrollUiSettleTimer = null;
+        this.syncScrollMetrics(true, true);
+      }, 130);
+      return;
+    }
+    clearTimeout(this.scrollUiSettleTimer);
+    this.scrollUiSettleTimer = null;
+    this.lastScrollUiSyncTs = now;
 
     let nextAutoHide = this.noteService.isTopBarAutoHidden;
     if (scrollTop <= 48) {
@@ -1308,8 +1389,6 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       });
 
-      monaco.editor.setTheme('myCustomTheme');
-
       const initialContent = this.noteItem?.content ?? '';
       this.editorSyncedNoteId = this.noteItem?.id ?? null;
       this.editorSyncedContent = initialContent;
@@ -1317,7 +1396,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.editor = monaco.editor.create(this.editorContainer.nativeElement, {
         value: initialContent,
         language: 'markdown',
-        theme: 'myCustomTheme',
+        theme: editorTheme(monaco, 'myCustomTheme'),
         dragAndDrop: true,
         wordWrap: "on",
         renderWhitespace: 'none',
@@ -1920,6 +1999,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       cancelAnimationFrame(this.scrollRafId);
       this.scrollRafId = 0;
     }
+    clearTimeout(this.scrollUiSettleTimer);
+    this.scrollUiSettleTimer = null;
     this.unbindPreviewScroll?.();
     this.unbindEditorPaste?.();
     this.unbindMonacoSlashListeners?.();

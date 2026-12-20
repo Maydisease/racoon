@@ -163,6 +163,9 @@ fn setup_initialises_once() {
     assert!(!vault.path().exists(), "probing must not create the vault file");
 
     assert!(matches!(setup(&vault.path(), "short", false, TEST_KDF, NOW), Err(VaultError::Invalid(_))));
+    assert!(matches!(setup(&vault.path(), "Ab1!cdefghi", false, TEST_KDF, NOW), Err(VaultError::Invalid(_))));
+    assert!(matches!(setup(&vault.path(), "123456789012", false, TEST_KDF, NOW), Err(VaultError::Invalid(_))));
+    assert!(matches!(setup(&vault.path(), "aaaaaaaaaaaa", false, TEST_KDF, NOW), Err(VaultError::Invalid(_))));
     assert!(!is_initialized(&vault.path()).unwrap());
 
     let (_, recovery) = setup(&vault.path(), MASTER, false, TEST_KDF, NOW).unwrap();

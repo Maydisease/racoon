@@ -6,8 +6,8 @@
     border-radius: 5px;
     position: relative;
     overflow: hidden;
-    background: RGBA(50, 50, 50, 0.8);
-    box-shadow: 0 2px 3px RGBA(0, 0, 0, 0.3);
+    background: rgba(var(--rc-layer-rgb, 50, 50, 50), 0.8);
+    box-shadow: 0 2px 3px rgba(var(--rc-shadow-rgb), calc(0.3 * var(--rc-shadow-strength)));
 
     &:before {
       content: "";
@@ -18,7 +18,7 @@
       top: 0;
       pointer-events: none;
       border-radius: 5px;
-      border: 1px solid RGBA(255, 255, 255, .05);
+      border: 1px solid rgba(var(--rc-ink-rgb), .05);
     }
 
     .head,
@@ -41,7 +41,7 @@
     }
 
     .head {
-      background: RGBA(0, 0, 0, 0.2);
+      background: rgba(var(--rc-shade-rgb, 0, 0, 0), 0.2);
 
       .column {
         padding: 8px 10px;
@@ -58,17 +58,17 @@
 
       .row {
         .column {
-          color: #777;
+          color: var(--rc-subtle, #777);
 
           &.action {
             cursor: pointer;
-            color: RGBA(83, 155, 245, .5);
+            color: var(--rc-link, RGBA(83, 155, 245, .5));
 
             span {
               margin-right: 10px;
 
               &:hover {
-                color: RGBA(83, 155, 245, .8);
+                color: var(--rc-link, RGBA(83, 155, 245, .8));
               }
             }
           }
@@ -82,14 +82,14 @@
         }
 
         &:nth-child(even) {
-          background: RGBA(255, 255, 255, .015);
+          background: rgba(var(--rc-ink-rgb), .015);
         }
 
         &:hover {
           background: RGBA(83, 155, 245, 0.2);
 
           .column:not(.action) {
-            color: #CCC;
+            color: var(--rc-ink, #CCC);
           }
         }
       }

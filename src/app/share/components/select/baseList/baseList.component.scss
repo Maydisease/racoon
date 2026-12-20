@@ -1,74 +1,115 @@
+@use '../../../styles/liquid-glass' as lg;
+
 :host {
+  display: block;
+
   .select-base-list {
-    border-radius: 5px;
-    background: #333;
-    padding: 4px;
     position: relative;
+    min-width: 118px;
+    max-width: 240px;
+    max-height: 268px;
+    overflow-y: auto;
+    padding: 5px;
+    border-radius: 14px;
     box-sizing: border-box;
-    font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
-    box-shadow: 0 1px 4px RGBA(0, 0, 0, .3);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: linear-gradient(
+      180deg,
+      rgba(var(--rc-layer-rgb, 28, 32, 42), .82) 0%,
+      rgba(var(--rc-layer-rgb, 16, 19, 26), .88) 100%
+    );
+    @include lg.lg-frosted-backdrop;
+    @include lg.lg-diagonal-rim(.36, .20, .02);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, .14),
+      0 0 0 0.5px rgba(var(--rc-shadow-rgb), calc(.72 * var(--rc-shadow-strength))),
+      0 14px 36px -6px rgba(var(--rc-shadow-rgb), calc(.58 * var(--rc-shadow-strength))),
+      0 4px 12px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+    animation: lg-select-pop-in 120ms cubic-bezier(.22, 1, .36, 1);
+
+    &::before {
+      z-index: 4;
+    }
 
     .menu-item {
+      position: relative;
+      z-index: 2;
       width: 100%;
-      height: 28px;
-      padding: 0 10px;
-      cursor: pointer;
-      background: none;
+      min-height: 30px;
+      padding: 0 10px 0 12px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
       outline: none;
-      border-radius: 3px;
-      text-align: left;
+      cursor: pointer;
       box-sizing: border-box;
       display: flex;
       align-items: center;
-      position: relative;
-      color: RGBA(255, 255, 255, .6);
-
-      &:before {
-        content: "";
-        width: 3px;
-        height: 12px;
-        position: absolute;
-        left: 2px;
-        top: 8px;
-        border-radius: 2px;
-        display: block;
-        background: RGBA(83, 155, 245, 0);
-      }
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      color: rgba(var(--rc-dim-rgb, 212, 222, 238), .80);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 450;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      transition: background-color .14s ease, color .14s ease, box-shadow .14s ease;
 
       &.disabled {
         pointer-events: none;
-        color: #999;
+        opacity: .42;
       }
 
-      span {
-        font-size: 14px;
-        font-weight: 400;
+      .item-label {
+        flex: 1 1 auto;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
-      &.active {
-        color: RGBA(83, 155, 245, 1);
+      .item-check {
+        width: 13px;
+        height: 13px;
+        flex: 0 0 13px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--rc-positive, #6ee7b7);
 
-        &:before {
-          background: RGBA(83, 155, 245, 1);
+        svg {
+          width: 13px;
+          height: 13px;
+          display: block;
         }
       }
 
-      &:not(.active):hover {
-        color: RGBA(255, 255, 255, 1);
-        background: RGBA(83, 155, 245, .6);
+      &:hover:not(.active),
+      &:focus-visible:not(.active) {
+        color: var(--rc-ink, #FFFFFF);
+        background: rgba(var(--rc-ink-rgb), .085);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .14);
       }
-    }
 
-    .line {
-      width: calc(100% - 10px);
-      height: 1px;
-      margin: 3px 5px;
-      background: #4B4C4F;
-
-      &:last-child {
-        display: none;
+      &.active {
+        color: var(--rc-ink, #FFFFFF);
+        font-weight: 540;
+        @include lg.lg-active-pill;
       }
     }
   }
+}
 
+@keyframes lg-select-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(.97);
+  }
 }

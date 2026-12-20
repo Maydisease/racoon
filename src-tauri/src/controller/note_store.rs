@@ -106,6 +106,13 @@ pub async fn note_store_get_all_files(hashes: Option<Vec<String>>) -> Result<Vec
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn note_store_get_all_file_summaries() -> Result<Vec<NoteFileDto>, String> {
+    tauri::async_runtime::spawn_blocking(note_store::get_all_file_summaries)
+        .await
+        .map_err(|e| format!("读取笔记附件摘要线程执行失败: {}", e))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn note_store_get_file(id: i64) -> Result<Option<NoteFileDto>, String> {
     note_store::get_file(id)
 }

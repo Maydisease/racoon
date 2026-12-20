@@ -85,12 +85,13 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       box-sizing: border-box;
       padding: 20px 22px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--rc-settings-card, rgba(var(--rc-ink-rgb), 0.035));
+      box-shadow: var(--rc-settings-shadow, none);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.09);
       display: flex;
       flex-direction: column;
       gap: 16px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
 
     .mdr-head {
@@ -103,14 +104,14 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
     .mdr-title {
       font-size: 15px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       margin-bottom: 5px;
     }
 
     .mdr-sub {
       font-size: 12.5px;
       line-height: 1.55;
-      color: rgba(203, 213, 225, 0.68);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.68);
     }
 
     .mdr-status-pill {
@@ -123,9 +124,9 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       gap: 6px;
       font-size: 11.5px;
       font-weight: 500;
-      color: #CBD5E1;
-      background: rgba(148, 163, 184, 0.12);
-      border: 1px solid rgba(148, 163, 184, 0.24);
+      color: var(--rc-ink, #CBD5E1);
+      background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.12);
+      border: 1px solid rgba(var(--rc-dim-rgb, 148, 163, 184), 0.24);
 
       .dot {
         width: 6px;
@@ -135,7 +136,7 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       }
 
       &.ok {
-        color: #86EFAC;
+        color: var(--rc-positive, #86EFAC);
         background: rgba(34, 197, 94, 0.14);
         border-color: rgba(74, 222, 128, 0.34);
 
@@ -148,8 +149,8 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
     .mdr-meta-box {
       padding: 12px 14px;
       border-radius: 10px;
-      background: rgba(15, 19, 27, 0.48);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(var(--rc-layer-rgb, 15, 19, 27), 0.48);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.07);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -163,20 +164,20 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       font-size: 12.5px;
 
       .label {
-        color: rgba(148, 163, 184, 0.84);
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.84);
       }
 
       .value {
-        color: #E2E8F0;
+        color: var(--rc-ink, #E2E8F0);
 
         &.mono {
           font-family: ui-monospace, "SF Mono", Menlo, monospace;
           font-size: 12px;
-          color: #93C5FD;
+          color: var(--rc-link, #93C5FD);
         }
 
         &.warn {
-          color: #FCD34D;
+          color: var(--rc-warning, #FCD34D);
         }
       }
     }
@@ -194,40 +195,40 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       font-size: 12.5px;
       background: rgba(34, 197, 94, 0.12);
       border: 1px solid rgba(74, 222, 128, 0.28);
-      color: #BBF7D0;
+      color: var(--rc-positive, #BBF7D0);
 
       &.error {
         background: rgba(239, 68, 68, 0.12);
         border-color: rgba(248, 113, 113, 0.34);
-        color: #FECACA;
+        color: var(--rc-ink, #FECACA);
       }
     }
 
     .mdr-tips {
       padding: 12px 14px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(var(--rc-ink-rgb), 0.025);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.06);
       font-size: 12px;
       line-height: 1.7;
-      color: rgba(186, 198, 216, 0.78);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 216), 0.78);
       display: flex;
       flex-direction: column;
       gap: 4px;
 
       .tip-title {
         font-weight: 600;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
         margin-bottom: 2px;
       }
 
       code {
         padding: 1px 5px;
         border-radius: 4px;
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(var(--rc-ink-rgb), 0.08);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 11.5px;
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
       }
     }
   `],

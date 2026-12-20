@@ -1,3 +1,5 @@
+import {ThemeService} from '../../../share/theme/theme.service';
+import {Subscription} from 'rxjs';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -542,6 +544,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   private isDestroyed = false;
 
   constructor(
+    private theme: ThemeService,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
     private router: Router,
@@ -638,7 +641,22 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
   }
 
+  private themeSubscription?: Subscription;
+  private gridDot = '';
+  private distantGridDot = '';
+  private lodSurface?: string;
+  private lodText?: string;
+
   ngAfterViewInit(): void {
+    this.themeSubscription = this.theme.theme$.subscribe(() => {
+      const style = getComputedStyle(document.documentElement);
+      this.gridDot = style.getPropertyValue('--rc-wb-dot').trim();
+      this.distantGridDot = style.getPropertyValue('--rc-wb-dot-far').trim();
+      this.lodSurface = style.getPropertyValue('--rc-raised').trim() || undefined;
+      this.lodText = style.getPropertyValue('--rc-ink').trim() || undefined;
+      this.gridBitmap = null;
+      this.requestCanvasFrame(true, true, true);
+    });
     const stage = this.stageRef.nativeElement;
     this.zone.runOutsideAngular(() => {
       stage.addEventListener('wheel', this.boundWheel, {passive: false});
@@ -739,6 +757,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
   ngOnDestroy(): void {
     this.isDestroyed = true;
+    this.themeSubscription?.unsubscribe();
     this.isDragOverFile = false;
     this.imageLightboxService.close(this);
     this.cancelCameraAnimation();
@@ -1078,14 +1097,17 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     };
 
     const threshold = this.inCanvasLodMode ? DOM_EXIT_LOD : DOM_ENTER_LOD;
-    const inView = this.spatial.queryRect(vpRect, Math.max(DOM_ENTER_LOD, DOM_EXIT_LOD) + 2);
+    const fitsEntireBoardInDom = this.doc.nodes.length <= DOM_ENTER_LOD;
+    const inView = fitsEntireBoardInDom
+      ? this.doc.nodes
+      : this.spatial.queryRect(vpRect, Math.max(DOM_ENTER_LOD, DOM_EXIT_LOD) + 2);
     const prevLod = this.inCanvasLodMode;
     const keepLodDuringZoom =
+      !fitsEntireBoardInDom &&
       this.isZoomingActive &&
-      this.doc.nodes.length > DOM_ENTER_LOD &&
       (prevLod || this.viewport.zoom < 0.65);
-    const fastScrollLod = this.isFastScrolling && this.doc.nodes.length > 24;
-    const overBudget = inView.length > threshold || keepLodDuringZoom || fastScrollLod;
+    const fastScrollLod = !fitsEntireBoardInDom && this.isFastScrolling;
+    const overBudget = !fitsEntireBoardInDom && (inView.length > threshold || keepLodDuringZoom || fastScrollLod);
     this.inCanvasLodMode = overBudget;
 
     let nextDomNodes: WhiteboardNode[];
@@ -1412,6 +1434,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
             dpr,
             culledNodes,
             culledEdges,
+            this.lodSurface,
+            this.lodText,
           );
           if (hasLiveEdges) {
             drawLiveEdgesLayer(wctx, this.liveDragEdges, this.viewport, dpr, false, this.stageWidth, this.stageHeight);
@@ -1518,7 +1542,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         const sctx = strip.getContext('2d');
         if (!sctx) return;
         sctx.clearRect(0, 0, stripWidth, stripHeight);
-        sctx.fillStyle = zoom < 0.45 ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.135)';
+        sctx.fillStyle = zoom < 0.45 ? this.distantGridDot : this.gridDot;
         for (let x = radius; x < stripWidth; x += step) {
           sctx.beginPath();
           sctx.arc(x, stripHeight / 2, radius, 0, Math.PI * 2);
@@ -1598,7 +1622,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       const normSpeed = (movePx * 16.67) / dt;
       this.panVelocityPx = this.panVelocityPx * 0.45 + normSpeed * 0.55;
 
-      if (!this.isFastScrolling && this.panVelocityPx > 44 && this.doc.nodes.length > 24) {
+      if (!this.isFastScrolling && this.panVelocityPx > 44 && this.doc.nodes.length > DOM_ENTER_LOD) {
         this.isFastScrolling = true;
         const enteredLod = this.reconcileVisibleDom(false);
         if (enteredLod) {

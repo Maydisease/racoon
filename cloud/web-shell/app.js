@@ -10,7 +10,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.43.1',
+    serverVersion: '2.44.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -210,7 +210,64 @@
     return false;
   }
   window.copyText = copyText;
-  window.copySecret = async function copySecret(str) { return copyText(str, '已复制密码'); };
+  const SECRET_CLIPBOARD_TTL_MS = 30000;
+  let secretClipboardTimer = null;
+  let secretClipboardDueAt = 0;
+  let lastCopiedSecret = '';
+
+  async function tryClearSecretClipboard() {
+    if (!lastCopiedSecret) return false;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function' || !window.isSecureContext) {
+      return false;
+    }
+    if (document.visibilityState !== 'visible' || (typeof document.hasFocus === 'function' && !document.hasFocus())) {
+      return false;
+    }
+    try {
+      let shouldClear = true;
+      if (typeof navigator.clipboard.readText === 'function') {
+        try {
+          const current = await navigator.clipboard.readText();
+          if (current && current !== lastCopiedSecret) {
+            shouldClear = false;
+          }
+        } catch {}
+      }
+      if (shouldClear) {
+        await navigator.clipboard.writeText('');
+        showToast('已自动清理剪贴板中的密码');
+      }
+      lastCopiedSecret = '';
+      secretClipboardDueAt = 0;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function onSecretClipboardResume() {
+    if (secretClipboardDueAt > 0 && Date.now() >= secretClipboardDueAt) {
+      void tryClearSecretClipboard();
+    }
+  }
+  window.addEventListener('focus', onSecretClipboardResume);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') onSecretClipboardResume();
+  });
+
+  window.copySecret = async function copySecret(str) {
+    const ok = await copyText(str, '已复制密码（30 秒后自动清理，切到后台受浏览器限制）');
+    if (ok) {
+      lastCopiedSecret = str == null ? '' : String(str);
+      secretClipboardDueAt = Date.now() + SECRET_CLIPBOARD_TTL_MS;
+      if (secretClipboardTimer) clearTimeout(secretClipboardTimer);
+      secretClipboardTimer = setTimeout(() => {
+        secretClipboardTimer = null;
+        void tryClearSecretClipboard();
+      }, SECRET_CLIPBOARD_TTL_MS);
+    }
+    return ok;
+  };
 
   function touchActivity() { state.lastActivity = Date.now(); }
   ['click', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, touchActivity, { passive: true }));

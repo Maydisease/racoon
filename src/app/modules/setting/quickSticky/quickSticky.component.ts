@@ -68,12 +68,13 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
       box-sizing: border-box;
       padding: 20px 22px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--rc-settings-card, rgba(var(--rc-ink-rgb), 0.035));
+      box-shadow: var(--rc-settings-shadow, none);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.09);
       display: flex;
       flex-direction: column;
       gap: 18px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
 
     .qs-set-head {
@@ -86,14 +87,14 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
     .qs-set-title {
       font-size: 15px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       margin-bottom: 5px;
     }
 
     .qs-set-sub {
       font-size: 12.5px;
       line-height: 1.55;
-      color: rgba(203, 213, 225, 0.68);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.68);
     }
 
     .qs-switch {
@@ -112,7 +113,7 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
         width: 40px;
         height: 22px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
+        background: rgba(var(--rc-ink-rgb), 0.16);
         transition: background 0.18s ease;
         position: relative;
 
@@ -125,7 +126,7 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
           height: 18px;
           border-radius: 50%;
           background: #FFFFFF;
-          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+          box-shadow: 0 2px 5px rgba(var(--rc-shadow-rgb), calc(0.35 * var(--rc-shadow-strength)));
           transition: transform 0.18s ease;
         }
       }
@@ -146,13 +147,13 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
       gap: 14px;
       flex-wrap: wrap;
       padding-top: 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), 0.07);
     }
 
     .qs-set-label {
       font-size: 13px;
       font-weight: 500;
-      color: #D7E0EE;
+      color: var(--rc-ink, #D7E0EE);
     }
 
     .qs-set-controls {
@@ -167,9 +168,9 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
       height: 34px;
       padding: 0 12px;
       border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(13, 15, 20, 0.55);
-      color: #F4F7FC;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
+      background: rgba(var(--rc-layer-rgb, 13, 15, 20), 0.55);
+      color: var(--rc-text-primary);
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
@@ -195,27 +196,27 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
 
     .qs-rec-hint {
       font-size: 12px;
-      color: #F6CF72;
+      color: var(--rc-warning, #F6CF72);
     }
 
     .qs-rec-val {
       font-size: 13px;
       font-weight: 600;
       letter-spacing: 0.04em;
-      color: #FCE8B2;
+      color: var(--rc-warning, #FCE8B2);
     }
 
     .qs-rec-raw {
       font-size: 11px;
-      color: rgba(186, 198, 218, 0.55);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), 0.55);
     }
 
     .qs-set-msg {
       font-size: 12px;
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
 
       &.error {
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
   `],

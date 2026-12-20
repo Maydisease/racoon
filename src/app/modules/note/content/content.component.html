@@ -203,8 +203,11 @@
 <ng-template
   cdkConnectedOverlay
   [cdkConnectedOverlayOffsetY]="10"
+  [cdkConnectedOverlayHasBackdrop]="true"
+  cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
   [cdkConnectedOverlayOrigin]="activeDiffOrigin || fallbackDiffTrigger"
   [cdkConnectedOverlayOpen]="isOpenDiffContentPanel"
+  (backdropClick)="isOpenDiffContentPanel = false"
 >
   <diff-content-panel
     #diffContentPanelRef

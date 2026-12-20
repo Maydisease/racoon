@@ -40,7 +40,7 @@ const PARALLEL_MIN_ITEMS: usize = 2_000;
 // The Touch ID secret is 256 random bits, so the slot needs no password stretching; a minimal KDF keeps the slot format shared.
 const TOUCH_ID_KDF: KdfParams = KdfParams { m_kib: 8, t: 1, p: 1 };
 const FORMAT_VERSION: &str = "1";
-const MIN_MASTER_PASSWORD_CHARS: usize = 8;
+const MIN_MASTER_PASSWORD_CHARS: usize = 12;
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_TEXT_BYTES: usize = 64 * 1024;
 const MAX_LIST_LEN: usize = 50;
@@ -117,6 +117,9 @@ pub fn unlock_touch_id(path: &Path, secret: &[u8], domain_state: &[u8]) -> Vault
 fn validate_master_password(password: &str) -> VaultResult<()> {
     if password.chars().count() < MIN_MASTER_PASSWORD_CHARS {
         return Err(VaultError::invalid(format!("主密码至少需要 {MIN_MASTER_PASSWORD_CHARS} 个字符")));
+    }
+    if u8::from(zxcvbn::zxcvbn(password, &[]).score()) < 2 {
+        return Err(VaultError::invalid("主密码过于常见或简单，请使用更复杂的短语或混合字符"));
     }
     Ok(())
 }

@@ -418,6 +418,9 @@ export class NoteAuditService {
   ): Promise<void> {
     try {
       await this.ensureInitialized();
+      if (!this.settings$.value.enableHabitLearning) {
+        return;
+      }
       const hash = this.noteKey(note);
       const existing = this.entries$.value.find((e) => e.noteHash === hash);
       const res = existing?.result || this.resultsByHash.get(hash) || null;

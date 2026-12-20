@@ -16,7 +16,7 @@
       left: 0;
       top: 0;
       border-radius: 5px;
-      border: 1px solid #57606a;
+      border: 1px solid var(--rc-line, #57606a);
     }
 
     .wrap {
@@ -50,20 +50,20 @@
       }
 
       .tab {
-        color: #999;
+        color: var(--rc-muted, #999);
         cursor: pointer;
         font-family: Arial, sans-serif;
         padding: 4px 12px;
         border-top: 1px solid RGBA(83, 155, 245, 0);
         border-bottom: 1px solid RGBA(83, 155, 245, 0);
-        border-left: 1px solid #57606a;
+        border-left: 1px solid var(--rc-line, #57606a);
 
         &:hover {
           background: RGBA(83, 155, 245, .2);
         }
 
         &.active {
-          color: RGBA(83, 155, 245, 1);
+          color: var(--rc-link, RGBA(83, 155, 245, 1));
           border: 1px solid RGBA(83, 155, 245, 1);
           background: RGBA(83, 155, 245, .3);
 

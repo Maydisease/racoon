@@ -1,6 +1,6 @@
 {
   "name": "chrome-for-racoon",
-  "version": "2.43.1",
+  "version": "2.44.0",
   "license": "Apache-2.0",
   "scripts": {
     "ng": "ng",
@@ -54,7 +54,7 @@
     "highlight.js": "^11.9.0",
     "lowlight": "^3.1.0",
     "mark.js": "^8.11.1",
-    "markdown-it": "^14.0.0",
+    "markdown-it": "^14.3.4",
     "markdown-it-task-lists": "^2.1.1",
     "md5": "^2.3.0",
     "monaco-editor": "0.52.0",
@@ -68,6 +68,7 @@
     "style-loader": "^3.3.4",
     "tauri-plugin-clipboard-api": "^0.6.0",
     "tauri-plugin-context-menu": "^0.7.0",
+    "three": "0.180.0",
     "tslib": "^2.3.0",
     "turndown": "^7.2.0",
     "turndown-plugin-gfm": "^1.0.2",

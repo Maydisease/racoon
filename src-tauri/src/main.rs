@@ -545,7 +545,8 @@ fn main() {
         .manage(services::voice::VoiceSessionManager::new())
         .manage(services::note_audit::NoteAuditScanState::default())
         .manage(services::note_audit::NoteAuditHabitWorkerState::default())
-        .manage(services::md_reader::MdReaderState::default());
+        .manage(services::md_reader::MdReaderState::default())
+        .manage(services::codex_harness::CodexHarnessState::default());
     utils::startup_trace::mark("rust.builder_ready", serde_json::json!({}));
 
     let _ = app.setup(|app| {
@@ -566,41 +567,17 @@ fn main() {
         }
 
         let main_window = app.get_window("MAIN").unwrap();
+        controller::appearance::init(&main_window);
 
         #[cfg(target_os = "macos")]
         {
             #[allow(unexpected_cfgs)]
             if let Ok(ns_win) = main_window.ns_window() {
                 use cocoa::base::{id, nil, YES};
-                use cocoa::foundation::NSString;
                 use objc::{class, msg_send, sel, sel_impl};
                 unsafe {
                     let ns_win = ns_win as id;
-                    let name = NSString::alloc(nil).init_str("NSAppearanceNameDarkAqua");
-                    let appearance: id = msg_send![class!(NSAppearance), appearanceNamed: name];
-                    let _: () = msg_send![name, release];
-                    if appearance != nil {
-                        let _: () = msg_send![ns_win, setAppearance: appearance];
-                    }
-                    let bg: id = msg_send![
-                        class!(NSColor),
-                        colorWithSRGBRed: 35.0_f64 / 255.0
-                        green: 39.0_f64 / 255.0
-                        blue: 50.0_f64 / 255.0
-                        alpha: 1.0_f64
-                    ];
-                    let content_view: id = msg_send![ns_win, contentView];
-                    let webview = find_wkwebview(content_view);
-                    if bg != nil {
-                        let _: () = msg_send![ns_win, setBackgroundColor: bg];
-                        if webview != nil {
-                            let responds: cocoa::base::BOOL =
-                                msg_send![webview, respondsToSelector: sel!(setUnderPageBackgroundColor:)];
-                            if responds != cocoa::base::NO {
-                                let _: () = msg_send![webview, setUnderPageBackgroundColor: bg];
-                            }
-                        }
-                    }
+                    let webview = find_wkwebview(msg_send![ns_win, contentView]);
                     if webview != nil {
                         let responds_gestures: cocoa::base::BOOL = msg_send![
                             webview,
@@ -806,6 +783,8 @@ fn main() {
             controller::note::note_delete_ctrl,
             controller::note::note_batch_add_ctrl,
             controller::note::note_generate_vector_ctrl,
+            controller::appearance::appearance_get_ctrl,
+            controller::appearance::appearance_set_ctrl,
             controller::config::update_config_ctrl,
             controller::config::get_config_ctrl,
             controller::vault::vault_status,
@@ -984,6 +963,7 @@ fn main() {
             controller::note_store::note_store_delete_note,
             controller::note_store::note_store_dedup_trash,
             controller::note_store::note_store_get_all_files,
+            controller::note_store::note_store_get_all_file_summaries,
             controller::note_store::note_store_get_file,
             controller::note_store::note_store_add_file,
             controller::note_store::note_store_update_file,
@@ -1008,6 +988,12 @@ fn main() {
             controller::news::news_revoke_agent,
             controller::news::news_list_reports,
             controller::news::news_resolve_report,
+            controller::codex::codex_harness_status,
+            controller::codex::codex_harness_probe,
+            controller::codex::codex_news_start_thread,
+            controller::codex::codex_news_send_turn,
+            controller::codex::codex_news_interrupt,
+            controller::codex::codex_news_close_thread,
             controller::note_store::note_store_add_image_config,
             controller::note_store::note_store_update_image_config,
             controller::note_store::note_store_delete_image_config,
@@ -1091,6 +1077,7 @@ fn main() {
                     services::cloud_sync::collab::leave_all_rooms();
                     // Graceful exit safety capture: no-op (<5ms) when nothing changed since last backup
                     let _ = services::backup::run_stable_auto_backup_if_changed("退出前自动补备", true);
+                    app.state::<services::codex_harness::CodexHarnessState>().shutdown_blocking();
                     app.state::<services::vault::state::VaultState>().lock();
                 }
                 _ => {}

@@ -132,9 +132,9 @@ mdCard.use(taskLists, {enabled: false});
       display: flex;
       flex-direction: column;
       border-radius: 14px;
-      background: linear-gradient(180deg, #252831 0%, #1F222A 100%);
-      border: 1px solid rgba(255, 255, 255, .11);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .07);
+      background: linear-gradient(180deg, var(--rc-raised, #252831) 0%, var(--rc-pane, #1F222A) 100%);
+      border: 1px solid rgba(var(--rc-ink-rgb), .11);
+      box-shadow: 0 12px 30px rgba(var(--rc-shadow-rgb), calc(.38 * var(--rc-shadow-strength))), inset 0 1px 0 rgba(255, 255, 255, .07);
       overflow: hidden;
       box-sizing: border-box;
     }
@@ -144,8 +144,8 @@ mdCard.use(taskLists, {enabled: false});
       gap: 8px;
       padding: 10px 12px 9px;
       border-top: 3px solid #5CB8F6;
-      border-bottom: 1px solid rgba(255, 255, 255, .07);
-      background: rgba(255, 255, 255, .025);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .07);
+      background: rgba(var(--rc-ink-rgb), .025);
       flex-shrink: 0;
     }
     .wb-md-dot {
@@ -159,7 +159,7 @@ mdCard.use(taskLists, {enabled: false});
       min-width: 0;
       font-size: 13px;
       font-weight: 600;
-      color: #ECF1F8;
+      color: var(--rc-ink, #ECF1F8);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -167,11 +167,11 @@ mdCard.use(taskLists, {enabled: false});
     .wb-md-title-input {
       flex: 1;
       min-width: 0;
-      background: rgba(255, 255, 255, .06);
-      border: 1px solid rgba(255, 255, 255, .14);
+      background: var(--rc-hover);
+      border: 1px solid rgba(var(--rc-ink-rgb), .14);
       border-radius: 6px;
       padding: 2px 7px;
-      color: #F1F5FA;
+      color: var(--rc-ink, #F1F5FA);
       font-size: 13px;
       font-weight: 600;
       outline: none;
@@ -181,16 +181,16 @@ mdCard.use(taskLists, {enabled: false});
       height: 22px;
       padding: 0 8px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      background: rgba(255, 255, 255, .05);
-      color: #B9C4D6;
+      border: 1px solid rgba(var(--rc-ink-rgb), .1);
+      background: rgba(var(--rc-ink-rgb), .05);
+      color: var(--rc-ink, #B9C4D6);
       font-size: 11px;
       cursor: pointer;
       transition: background .15s ease, color .15s ease;
     }
     .wb-md-toggle:hover {
-      background: rgba(255, 255, 255, .12);
-      color: #F3F6FB;
+      background: rgba(var(--rc-ink-rgb), .12);
+      color: var(--rc-ink, #F3F6FB);
     }
     .wb-md-editor {
       flex: 1;
@@ -198,8 +198,8 @@ mdCard.use(taskLists, {enabled: false});
       resize: none;
       border: none;
       outline: none;
-      background: rgba(13, 15, 20, .42);
-      color: #DCE5F2;
+      background: rgba(var(--rc-layer-rgb, 13, 15, 20), .42);
+      color: var(--rc-ink, #DCE5F2);
       padding: 12px 14px;
       font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
       font-size: 12.5px;
@@ -214,7 +214,7 @@ mdCard.use(taskLists, {enabled: false});
       overflow-y: auto;
       contain: strict;
       padding: 12px 15px 14px;
-      color: #D7E0EE;
+      color: var(--rc-ink, #D7E0EE);
       font-size: 13px;
       line-height: 1.62;
       word-break: break-word;
@@ -228,7 +228,7 @@ mdCard.use(taskLists, {enabled: false});
       border-radius: 7px;
       border: 1px solid rgba(92, 184, 246, .32);
       background: rgba(92, 184, 246, .12);
-      color: #A5D8FF;
+      color: var(--rc-link, #A5D8FF);
       font-size: 11.5px;
       cursor: pointer;
 
@@ -243,7 +243,7 @@ mdCard.use(taskLists, {enabled: false});
     .wb-md-content ::ng-deep {
       h1, h2, h3, h4 {
         margin: 0.55em 0 0.35em;
-        color: #F2F6FC;
+        color: var(--rc-ink, #F2F6FC);
         font-weight: 650;
         line-height: 1.32;
       }
@@ -259,39 +259,39 @@ mdCard.use(taskLists, {enabled: false});
         margin: 0.5em 0;
         padding: 4px 10px;
         border-left: 3px solid rgba(92, 184, 246, .55);
-        background: rgba(255, 255, 255, .03);
-        color: #A8B6CC;
+        background: rgba(var(--rc-ink-rgb), .03);
+        color: var(--rc-muted, #A8B6CC);
         border-radius: 0 6px 6px 0;
       }
       code {
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 0.9em;
-        background: rgba(255, 255, 255, .08);
+        background: rgba(var(--rc-ink-rgb), .08);
         padding: 1px 5px;
         border-radius: 4px;
-        color: #F5C77E;
+        color: var(--rc-warning, #F5C77E);
       }
       pre.wb-md-pre {
         margin: 0.55em 0;
         padding: 9px 11px;
         border-radius: 8px;
-        background: rgba(12, 14, 19, .7);
-        border: 1px solid rgba(255, 255, 255, .08);
+        background: rgba(var(--rc-layer-rgb, 12, 14, 19), .7);
+        border: 1px solid rgba(var(--rc-ink-rgb), .08);
         overflow-x: auto;
       }
       pre.wb-md-pre code {
         background: transparent;
         padding: 0;
-        color: #DCE5F2;
+        color: var(--rc-ink, #DCE5F2);
       }
       a {
-        color: #6DBBF8;
+        color: var(--rc-link, #6DBBF8);
         text-decoration: underline;
         text-underline-offset: 2px;
       }
       hr {
         border: none;
-        border-top: 1px solid rgba(255, 255, 255, .1);
+        border-top: 1px solid rgba(var(--rc-ink-rgb), .1);
         margin: 0.7em 0;
       }
       table {
@@ -301,13 +301,13 @@ mdCard.use(taskLists, {enabled: false});
         margin: 0.5em 0;
       }
       th, td {
-        border: 1px solid rgba(255, 255, 255, .1);
+        border: 1px solid rgba(var(--rc-ink-rgb), .1);
         padding: 4px 7px;
         text-align: left;
       }
       th {
-        background: rgba(255, 255, 255, .05);
-        color: #EFF4FB;
+        background: rgba(var(--rc-ink-rgb), .05);
+        color: var(--rc-ink, #EFF4FB);
       }
       .task-list-item {
         list-style: none;

@@ -59,8 +59,8 @@ import {MarkdownSearchOverview, SEARCH_OVERVIEW_BINS} from '../../content/markdo
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
-      background: rgba(12, 15, 22, .74);
-      border-left: 1px solid rgba(255, 255, 255, .12);
+      background: rgba(var(--rc-layer-rgb, 12, 15, 22), .74);
+      border-left: 1px solid rgba(var(--rc-ink-rgb), .12);
       transition: opacity .16s ease, background-color .16s ease, border-color .16s ease;
 
       &.is-active {
@@ -70,7 +70,7 @@ import {MarkdownSearchOverview, SEARCH_OVERVIEW_BINS} from '../../content/markdo
 
       &:hover,
       &.is-dragging {
-        background: rgba(12, 15, 22, .88);
+        background: rgba(var(--rc-layer-rgb, 12, 15, 22), .88);
         border-left-color: rgba(255, 174, 53, .34);
       }
 
@@ -98,14 +98,14 @@ import {MarkdownSearchOverview, SEARCH_OVERVIEW_BINS} from '../../content/markdo
       gap: 6px;
       white-space: nowrap;
       pointer-events: none;
-      background: rgba(17, 20, 28, .92);
+      background: rgba(var(--rc-layer-rgb, 17, 20, 28), .92);
       backdrop-filter: blur(16px) saturate(150%);
       -webkit-backdrop-filter: blur(16px) saturate(150%);
-      border: 1px solid rgba(255, 255, 255, .12);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, .44);
+      border: 1px solid rgba(var(--rc-ink-rgb), .12);
+      box-shadow: 0 8px 24px rgba(var(--rc-shadow-rgb), calc(.44 * var(--rc-shadow-strength)));
       font-family: ui-monospace, "SF Mono", Menlo, -apple-system, sans-serif;
       font-size: 11px;
-      color: #CBD5E1;
+      color: var(--rc-ink, #CBD5E1);
       will-change: transform;
 
       .smt-dot {
@@ -118,7 +118,7 @@ import {MarkdownSearchOverview, SEARCH_OVERVIEW_BINS} from '../../content/markdo
 
       &.is-match {
         border-color: rgba(255, 174, 53, .38);
-        color: #FFE4B5;
+        color: var(--rc-warning, #FFE4B5);
 
         .smt-dot {
           background: #FFAE35;

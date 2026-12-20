@@ -10,7 +10,7 @@
     display: flex;
     overflow: hidden;
     box-sizing: border-box;
-    background: #1B1D22;
+    background: var(--rc-bg-panel);
     position: relative;
 
     .sidebar-shell {
@@ -57,8 +57,8 @@
       min-width: var(--sb-inner-w, var(--sb-w, 260px));
       height: 100%;
       box-sizing: border-box;
-      background: #1D1F25;
-      border-right: 1px solid rgba(255, 255, 255, .065);
+      background: var(--rc-side-panel, #1D1F25);
+      border-right: 1px solid rgba(var(--rc-ink-rgb), .065);
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
@@ -76,7 +76,7 @@
         display: flex;
         align-items: center;
         gap: 9px;
-        border-bottom: 1px solid rgba(255, 255, 255, .055);
+        border-bottom: 1px solid rgba(var(--rc-ink-rgb), .055);
 
         .mark,
         .name,
@@ -93,7 +93,7 @@
           justify-content: center;
           border-radius: 7px;
           background: rgba(167, 139, 250, .14);
-          color: #C4B5FD;
+          color: var(--rc-violet, #C4B5FD);
           border: 1px solid rgba(167, 139, 250, .24);
 
           svg {
@@ -108,7 +108,7 @@
           min-width: 0;
           font-size: 14px;
           font-weight: 600;
-          color: #ECEFF4;
+          color: var(--rc-ink, #ECEFF4);
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -124,7 +124,7 @@
           font-size: 10.5px;
           font-weight: 600;
           font-family: ui-monospace, "SF Mono", Menlo, monospace;
-          color: rgba(196, 181, 253, .85);
+          color: var(--rc-violet, rgba(196, 181, 253, .85));
           background: rgba(167, 139, 250, .10);
         }
       }
@@ -146,7 +146,7 @@
           font-size: 11px;
           font-weight: 600;
           letter-spacing: 0.04em;
-          color: rgba(148, 163, 184, .52);
+          color: rgba(var(--rc-dim-rgb, 148, 163, 184), .52);
           white-space: nowrap;
 
           &:first-child {
@@ -162,7 +162,7 @@
           display: flex;
           align-items: center;
           gap: 9px;
-          color: rgba(188, 198, 214, .78);
+          color: rgba(var(--rc-dim-rgb, 188, 198, 214), .78);
           font-family: inherit;
           font-size: 12.5px;
           font-weight: 500;
@@ -176,7 +176,7 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            color: rgba(164, 178, 200, .62);
+            color: rgba(var(--rc-dim-rgb, 164, 178, 200), .62);
             transition: color .16s ease;
 
             svg {
@@ -207,19 +207,19 @@
           }
 
           &:hover:not(.rg-active) {
-            color: #F4F7FC;
+            color: var(--rc-text-primary);
 
             .nav-ico {
-              color: rgba(214, 224, 240, .9);
+              color: rgba(var(--rc-dim-rgb, 214, 224, 240), .9);
             }
           }
 
           &.rg-active {
-            color: #FFFFFF;
+            color: var(--rc-ink, #FFFFFF);
             font-weight: 560;
 
             .nav-ico {
-              color: #C4B5FD;
+              color: var(--rc-violet, #C4B5FD);
             }
           }
         }
@@ -231,7 +231,7 @@
       min-width: 0;
       height: 100%;
       position: relative;
-      background: #1B1D22;
+      background: var(--rc-bg-panel);
       overflow: hidden;
 
       .main-top-drag {
@@ -244,4 +244,16 @@
       }
     }
   }
+}
+
+:host-context([data-scheme="light"]) .module-transform-page-container .sidebar .list {
+  .group-title { color: #586b80; }
+  .nav-item:not(:hover):not(.rg-active) { color: var(--rc-text-secondary); }
+  // Keep the glass rim lit without bleaching the hovered and neighbouring labels.
+  .nav-item[data-text-lit="1"] .nav-label {
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+  .nav-item .nav-ico { color: #506277; }
+  .nav-item.rg-active .nav-ico { color: #344760; }
 }

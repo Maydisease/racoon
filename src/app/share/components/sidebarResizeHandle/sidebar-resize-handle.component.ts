@@ -111,7 +111,7 @@ const PROXIMITY_REACH = 136;
       transform: translate3d(0, -999px, 0) scale(.5, .75);
       background: radial-gradient(
         ellipse 100% 50% at 100% 50%,
-        rgba(214, 232, 255, .145) 0%,
+        rgba(var(--rc-dim-rgb, 214, 232, 255), .145) 0%,
         rgba(176, 206, 248, .068) 36%,
         rgba(138, 174, 226, .020) 68%,
         transparent 100%
@@ -131,8 +131,8 @@ const PROXIMITY_REACH = 136;
       transform: translate3d(0, -999px, 0) scale(.3, .5);
       background: radial-gradient(
         ellipse 100% 50% at 100% 50%,
-        rgba(255, 252, 246, .28) 0%,
-        rgba(202, 224, 255, .125) 40%,
+        rgba(var(--rc-dim-rgb, 255, 252, 246), .28) 0%,
+        rgba(var(--rc-dim-rgb, 202, 224, 255), .125) 40%,
         rgba(156, 192, 244, .028) 76%,
         transparent 100%
       );
@@ -153,9 +153,9 @@ const PROXIMITY_REACH = 136;
         180deg,
         transparent 0%,
         rgba(176, 204, 244, .12) 16%,
-        rgba(214, 232, 255, .44) 36%,
+        rgba(var(--rc-dim-rgb, 214, 232, 255), .44) 36%,
         rgba(255, 252, 245, .86) 50%,
-        rgba(214, 232, 255, .44) 64%,
+        rgba(var(--rc-dim-rgb, 214, 232, 255), .44) 64%,
         rgba(176, 204, 244, .12) 84%,
         transparent 100%
       );

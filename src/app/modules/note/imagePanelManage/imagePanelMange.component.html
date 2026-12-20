@@ -1,68 +1,195 @@
 <div class="easy-component-image-manage" cdkDrag cdkDragBoundary="body">
-  <file-drop (uploadFileEvent)="uploadFileHandle($event)">
-    <div class="head" cdkDragHandle>
-      <span>Images</span>
-      <span class="total" [hidden]="fileList.length === 0">Total <i>{{ fileList.length }}</i></span>
-      <span class="upload">
-        <b>Upload</b>
-        <input type="file" accept="image/*" multiple (change)="manualUploadHandle($event)"/>
-      </span>
-      <span class="spacer"></span>
-      <span>
-      <easy-icon (click)="closeEvent.emit()" [size]="14" type="close" [padding]="8"></easy-icon>
-    </span>
-    </div>
-    <div class="list">
-
-      <div class="empty" [hidden]="fileList.length">No image to display...</div>
-      <div class="wrap" [hidden]="!fileList.length">
-        <div
-          class="item"
-          *ngFor="let item of fileList"
-          [cdkContextMenuTriggerFor]="context_menu"
-          (contextmenu)="contextMenuHandle(item)"
-          [class.context-active]="selectedItem?.id === item.id"
-        >
-          <div class="pic">
-            <img [src]="item.url" (dragstart)="dragstartHandle(item, $event)"/>
+  <racoon-liquid-glass kind="card" class="im-liquid-glass">
+    <file-drop (uploadFileEvent)="uploadFileHandle($event)">
+      <div class="im-shell">
+        <header class="im-head" cdkDragHandle>
+          <div class="im-title-group">
+            <span class="im-title">图片库</span>
+            @if (fileList.length > 0) {
+              <span class="im-count">{{ fileList.length }}</span>
+            }
           </div>
-          <div class="info">
-            <p class="title">{{ item.name }}</p>
-            <p class="size">{{ item.data.size | prettyBytes }}</p>
-            <div class="action">
-              @if (isContentEdit) {
-                <div class="action-btn">
-                  <easy-button
-                    (onConfirm)="insertHandle(item)"
-                    [size]="BUTTON_SIZE.small" [padding]="0"
-                  >
-                    <easy-icon type="plus" color="#FFF" [padding]="0"></easy-icon>
-                  </easy-button>
-                </div>
-              }
-              <div class="action-btn delete">
-                <easy-button
-                  [secTip]="'确定删除这张图片？'"
-                  (onConfirm)="deleteHandle(item.id)"
-                  [size]="BUTTON_SIZE.small"
-                  [padding]="0"
+
+          <div class="im-head-actions" (mousedown)="$event.stopPropagation()">
+            <input
+              #fileInputRef
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              (change)="manualUploadHandle($event)"
+            />
+            <button
+              type="button"
+              racoonGlass
+              variant="button"
+              tone="primary"
+              size="xs"
+              class="im-upload-btn"
+              (click)="fileInputRef.click()"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 10.5V3.5M5.2 6.2 8 3.4l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3 11.2v.8A1.5 1.5 0 0 0 4.5 13.5h7a1.5 1.5 0 0 0 1.5-1.5v-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <span>上传</span>
+            </button>
+
+            <button
+              type="button"
+              racoonGlass
+              variant="orb"
+              [interactive]="true"
+              class="im-close-btn"
+              title="关闭图片库"
+              aria-label="关闭图片库"
+              (click)="closeEvent.emit()"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        @if (fileList.length > 0) {
+          <div class="im-search-wrap">
+            <div class="im-search-box">
+              <svg class="im-search-ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="7.2" cy="7.2" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <path d="m10.7 10.7 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <input
+                type="text"
+                class="im-search-input"
+                placeholder="搜索图片名称…"
+                [(ngModel)]="searchKeyword"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              @if (searchKeyword) {
+                <button
+                  type="button"
+                  class="im-search-clear"
+                  aria-label="清空搜索"
+                  (click)="clearSearch()"
                 >
-                  <easy-icon
-                    type="delete"
-                    color="#FFF"
-                    [padding]="0"
-                  ></easy-icon>
-                </easy-button>
-              </div>
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M5 5 11 11M11 5 5 11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              }
             </div>
           </div>
+        }
+
+        <div class="im-body">
+          @if (loading) {
+            <div class="im-empty">
+              <span class="im-empty-sub">正在加载图片库…</span>
+            </div>
+          } @else if (fileList.length === 0) {
+            <div class="im-empty">
+              <div class="im-empty-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                  <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/>
+                  <path d="m4.5 17 4.8-4.8 3.6 3.6 2.8-2.8 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="im-empty-title">暂无图片</div>
+              <div class="im-empty-sub">点击右上角上传，或直接拖入图片到此处</div>
+            </div>
+          } @else if (filteredList.length === 0) {
+            <div class="im-empty">
+              <div class="im-empty-title">未找到匹配图片</div>
+              <div class="im-empty-sub">换个文件名关键词试试</div>
+            </div>
+          } @else {
+            <div class="im-list">
+              <div
+                class="im-item"
+                *ngFor="let item of filteredList; trackBy: trackByFileId"
+                [cdkContextMenuTriggerFor]="context_menu"
+                (contextmenu)="contextMenuHandle(item.file)"
+                [class.context-active]="selectedItem?.id === item.file.id"
+                [class.confirm-active]="confirmingId === item.file.id"
+              >
+                <div
+                  class="im-thumb"
+                  title="点击查看大图，或拖拽到笔记插入"
+                  (click)="previewHandle(item, $event)"
+                >
+                  <img
+                    [src]="item.thumbUrl"
+                    [alt]="item.file.name || '图片'"
+                    loading="lazy"
+                    decoding="async"
+                    (dragstart)="dragstartHandle(item.file, $event)"
+                  />
+                </div>
+
+                <div class="im-meta">
+                  <div class="im-name" [title]="item.file.name">{{ item.file.name || '未命名图片' }}</div>
+                  <div class="im-sub">
+                    <span class="im-ext">{{ item.extLabel }}</span>
+                    <span class="im-size">{{ item.sizeBytes | prettyBytes }}</span>
+                    @if (item.dateLabel) {
+                      <span class="im-dot" aria-hidden="true">·</span>
+                      <span class="im-date">{{ item.dateLabel }}</span>
+                    }
+                  </div>
+                </div>
+
+                <div class="im-actions">
+                  @if (isContentEdit) {
+                    <button
+                      type="button"
+                      racoonGlass
+                      variant="orb"
+                      [interactive]="true"
+                      class="im-act-btn is-insert"
+                      [popHover]="'插入到当前笔记'"
+                      aria-label="插入到当前笔记"
+                      (click)="insertHandle(item.file, $event)"
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                      </svg>
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    racoonGlass
+                    variant="orb"
+                    [interactive]="true"
+                    class="im-act-btn is-delete"
+                    [popHover]="'删除图片'"
+                    [popConfirm]="'确定永久删除这张图片？'"
+                    popConfirmOk="删除"
+                    [popConfirmDanger]="true"
+                    aria-label="删除图片"
+                    (click)="$event.stopPropagation()"
+                    (popConfirmOpen)="confirmingId = $event ? (item.file.id ?? null) : (confirmingId === item.file.id ? null : confirmingId)"
+                    (confirmHandle)="deleteHandle(item.file.id)"
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3.2 4.5h9.6M6.2 4.5V3.4A.9.9 0 0 1 7.1 2.5h1.8a.9.9 0 0 1 .9.9v1.1M4.8 4.5l.5 8.1a1 1 0 0 0 1 .9h3.4a1 1 0 0 0 1-.9l.5-8.1" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
         </div>
+
+        <footer class="im-foot">
+          <span>支持拖入上传 · 点击缩略图预览 · 拖拽至正文插入</span>
+        </footer>
       </div>
-
-    </div>
-  </file-drop>
+    </file-drop>
+  </racoon-liquid-glass>
 </div>
-
 
 <ng-template #context_menu>
   <context-menu (menuPanelCloseEvent)="menuPanelCloseEventHandle()" [menuData]="$any(contextMenuConfig)"/>

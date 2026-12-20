@@ -110,9 +110,9 @@ function hashText(str: string): string {
       display: flex;
       flex-direction: column;
       border-radius: 14px;
-      background: #171921;
-      border: 1px solid rgba(255, 255, 255, .11);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .06);
+      background: var(--rc-pane, #171921);
+      border: 1px solid rgba(var(--rc-ink-rgb), .11);
+      box-shadow: 0 12px 32px rgba(var(--rc-shadow-rgb), calc(.44 * var(--rc-shadow-strength))), inset 0 1px 0 rgba(255, 255, 255, .06);
       overflow: hidden;
       box-sizing: border-box;
     }
@@ -122,8 +122,8 @@ function hashText(str: string): string {
       gap: 7px;
       padding: 8px 10px;
       border-top: 3px solid #A78BFA;
-      border-bottom: 1px solid rgba(255, 255, 255, .07);
-      background: rgba(255, 255, 255, .025);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .07);
+      background: rgba(var(--rc-ink-rgb), .025);
       flex-shrink: 0;
     }
     .wb-code-lights {
@@ -134,7 +134,7 @@ function hashText(str: string): string {
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: rgba(255, 255, 255, .18);
+        background: rgba(var(--rc-ink-rgb), .18);
       }
     }
     .wb-code-title {
@@ -142,7 +142,7 @@ function hashText(str: string): string {
       min-width: 0;
       font-size: 12.5px;
       font-weight: 600;
-      color: #E5ECF7;
+      color: var(--rc-ink, #E5ECF7);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -150,11 +150,11 @@ function hashText(str: string): string {
     .wb-code-title-input {
       flex: 1;
       min-width: 0;
-      background: rgba(255, 255, 255, .07);
-      border: 1px solid rgba(255, 255, 255, .16);
+      background: rgba(var(--rc-ink-rgb), .07);
+      border: 1px solid rgba(var(--rc-ink-rgb), .16);
       border-radius: 5px;
       padding: 2px 6px;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       font-size: 12px;
       outline: none;
       user-select: text;
@@ -166,15 +166,15 @@ function hashText(str: string): string {
       padding: 1px 6px;
       border-radius: 5px;
       background: rgba(167, 139, 250, .14);
-      color: #C9B8FF;
+      color: var(--rc-violet, #C9B8FF);
       text-transform: lowercase;
     }
     .wb-code-lang-select {
       height: 22px;
       border-radius: 5px;
-      border: 1px solid rgba(255, 255, 255, .14);
-      background: #222632;
-      color: #DCE5F2;
+      border: 1px solid rgba(var(--rc-ink-rgb), .14);
+      background: var(--rc-pane, #222632);
+      color: var(--rc-ink, #DCE5F2);
       font-size: 11px;
       outline: none;
     }
@@ -182,15 +182,15 @@ function hashText(str: string): string {
       height: 22px;
       padding: 0 7px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      background: rgba(255, 255, 255, .05);
-      color: #B9C4D6;
+      border: 1px solid rgba(var(--rc-ink-rgb), .1);
+      background: rgba(var(--rc-ink-rgb), .05);
+      color: var(--rc-ink, #B9C4D6);
       font-size: 11px;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, .13);
-        color: #F8FAFC;
+        background: rgba(var(--rc-ink-rgb), .13);
+        color: var(--rc-ink, #F8FAFC);
       }
     }
     .wb-code-editor {
@@ -199,8 +199,8 @@ function hashText(str: string): string {
       resize: none;
       border: none;
       outline: none;
-      background: #13151C;
-      color: #E2E8F0;
+      background: var(--rc-recessed, #13151C);
+      color: var(--rc-ink, #E2E8F0);
       padding: 12px 14px;
       font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
       font-size: 12.5px;
@@ -220,7 +220,7 @@ function hashText(str: string): string {
       font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
       font-size: 12.5px;
       line-height: 1.58;
-      color: #DCE5F2;
+      color: var(--rc-ink, #DCE5F2);
       user-select: text;
       -webkit-user-select: text;
 
@@ -230,7 +230,7 @@ function hashText(str: string): string {
       }
     }
     .wb-code-tail {
-      color: #C7D4E8;
+      color: var(--rc-ink, #C7D4E8);
     }
     .wb-code-more {
       display: block;
@@ -239,7 +239,7 @@ function hashText(str: string): string {
       border-radius: 7px;
       border: 1px solid rgba(167, 139, 250, .3);
       background: rgba(167, 139, 250, .12);
-      color: #D7C9FF;
+      color: var(--rc-ink, #D7C9FF);
       font-size: 11.5px;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
       cursor: pointer;

@@ -260,9 +260,9 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         width: 100%;
         height: 100%;
         border-radius: 13px;
-        background: linear-gradient(165deg, #222634 0%, #191D27 100%);
-        border: 1px solid rgba(255, 255, 255, .11);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .07);
+        background: linear-gradient(165deg, var(--rc-pane, #222634) 0%, var(--rc-pane, #191D27) 100%);
+        border: 1px solid rgba(var(--rc-ink-rgb), .11);
+        box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength))), inset 0 1px 0 rgba(255, 255, 255, .07);
         overflow: hidden;
         contain: strict;
         display: flex;
@@ -273,23 +273,23 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       }
       .wb-file-card.is-pdf-reader {
         border-radius: 10px;
-        background: #181B22;
-        border: 1px solid rgba(255, 255, 255, .12);
+        background: var(--rc-pane, #181B22);
+        border: 1px solid rgba(var(--rc-ink-rgb), .12);
         box-shadow:
-          0 12px 30px rgba(0, 0, 0, .42),
-          0 2px 6px rgba(0, 0, 0, .24);
+          0 12px 30px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength))),
+          0 2px 6px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength)));
         transition: border-color .16s ease;
       }
       .wb-file-card.is-pdf-reader:hover {
-        border-color: rgba(255, 255, 255, .22);
+        border-color: rgba(var(--rc-ink-rgb), .22);
       }
       /* 拖拽调整节点尺寸期间关闭大半径高斯阴影与悬停层，确保 WKWebView 稳定 60-120fps */
       :host-context(.wb-node.is-resizing) .wb-file-card {
-        background: #181B22;
+        background: var(--rc-pane, #181B22);
         box-shadow: none;
       }
       :host-context(.wb-node.is-resizing) .pdf-mini-stage {
-        background: #181B22;
+        background: var(--rc-pane, #181B22);
       }
       :host-context(.wb-node.is-resizing) .pdf-mini-cover {
         will-change: transform;
@@ -322,9 +322,9 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         width: 44px;
         height: 44px;
         border-radius: 10px;
-        background: color-mix(in srgb, var(--accent, #5CB8F6) 16%, rgba(16, 19, 27, 0.72));
+        background: color-mix(in srgb, var(--accent, #5CB8F6) 16%, rgba(var(--rc-layer-rgb, 16, 19, 27), 0.72));
         border: 1px solid color-mix(in srgb, var(--accent, #5CB8F6) 34%, transparent);
-        color: var(--accent, #5CB8F6);
+        color: var(--accent, var(--rc-link, #5CB8F6));
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -364,7 +364,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       .file-name {
         font-size: 13.5px;
         font-weight: 600;
-        color: #F0F5FC;
+        color: var(--rc-ink, #F0F5FC);
         line-height: 1.3;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -375,7 +375,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         align-items: center;
         gap: 5px;
         font-size: 11px;
-        color: rgba(176, 192, 218, .66);
+        color: rgba(var(--rc-dim-rgb, 176, 192, 218), .66);
         min-width: 0;
       }
       .file-size {
@@ -395,7 +395,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       }
       .file-note {
         font-size: 12px;
-        color: rgba(214, 224, 240, .78);
+        color: rgba(var(--rc-dim-rgb, 214, 224, 240), .78);
         line-height: 1.4;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -404,7 +404,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       }
       .file-err {
         font-size: 11px;
-        color: #FCA5A5;
+        color: var(--rc-negative, #FCA5A5);
         background: rgba(239, 68, 68, .14);
         border: 1px solid rgba(248, 113, 113, .28);
         border-radius: 6px;
@@ -420,9 +420,9 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         height: 26px;
         padding: 0 9px;
         border-radius: 7px;
-        border: 1px solid rgba(255, 255, 255, .1);
-        background: rgba(255, 255, 255, .05);
-        color: #D7E2F1;
+        border: 1px solid rgba(var(--rc-ink-rgb), .1);
+        background: rgba(var(--rc-ink-rgb), .05);
+        color: var(--rc-ink, #D7E2F1);
         font-size: 11.5px;
         font-weight: 500;
         display: inline-flex;
@@ -433,17 +433,17 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         transition: background .14s ease, border-color .14s ease, color .14s ease;
       }
       .file-act-btn:hover {
-        background: rgba(255, 255, 255, .11);
-        border-color: rgba(255, 255, 255, .2);
-        color: #FFF;
+        background: rgba(var(--rc-ink-rgb), .11);
+        border-color: rgba(var(--rc-ink-rgb), .2);
+        color: var(--rc-ink, #FFF);
       }
       .file-act-btn.primary {
-        background: color-mix(in srgb, var(--accent, #5CB8F6) 18%, rgba(255, 255, 255, .05));
+        background: color-mix(in srgb, var(--accent, #5CB8F6) 18%, rgba(var(--rc-ink-rgb), .05));
         border-color: color-mix(in srgb, var(--accent, #5CB8F6) 40%, transparent);
-        color: #F3F8FF;
+        color: var(--rc-ink, #F3F8FF);
       }
       .file-act-btn.primary:hover {
-        background: color-mix(in srgb, var(--accent, #5CB8F6) 30%, rgba(255, 255, 255, .08));
+        background: color-mix(in srgb, var(--accent, #5CB8F6) 30%, rgba(var(--rc-ink-rgb), .08));
       }
       .file-act-btn.icon-only {
         width: 26px;
@@ -467,9 +467,9 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         height: 28px;
         padding: 0 9px;
         border-radius: 6px;
-        border: 1px solid rgba(255, 255, 255, .12);
-        background: rgba(11, 14, 20, .55);
-        color: #EFF4FC;
+        border: 1px solid rgba(var(--rc-ink-rgb), .12);
+        background: rgba(var(--rc-layer-rgb, 11, 14, 20), .55);
+        color: var(--rc-ink, #EFF4FC);
         font-size: 12.5px;
         outline: none;
       }
@@ -490,7 +490,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         border-radius: 6px;
         border: none;
         background: rgba(56, 139, 253, .85);
-        color: #FFF;
+        color: var(--rc-ink, #FFF);
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
@@ -508,7 +508,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         position: relative;
         flex: 1;
         min-height: 80px;
-        background: #181B22;
+        background: var(--rc-pane, #181B22);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -528,7 +528,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         flex-direction: column;
         align-items: center;
         gap: 6px;
-        color: rgba(226, 232, 240, .6);
+        color: rgba(var(--rc-dim-rgb, 226, 232, 240), .6);
         font-size: 11px;
         font-weight: 600;
       }
@@ -545,7 +545,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        background: linear-gradient(to top, rgba(12, 14, 20, .62) 0%, rgba(12, 14, 20, .14) 56%, transparent 100%);
+        background: linear-gradient(to top, rgba(var(--rc-layer-rgb, 12, 14, 20), .62) 0%, rgba(var(--rc-layer-rgb, 12, 14, 20), .14) 56%, transparent 100%);
         opacity: 0;
         pointer-events: none;
         transition: opacity .15s ease;
@@ -562,18 +562,18 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         border: none;
         background: linear-gradient(
           180deg,
-          rgba(255, 255, 255, .06) 0%,
-          rgba(16, 18, 24, .82) 56%,
-          rgba(255, 255, 255, .026) 100%
+          var(--rc-hover) 0%,
+          rgba(var(--rc-layer-rgb, 16, 18, 24), .82) 56%,
+          rgba(var(--rc-ink-rgb), .026) 100%
         );
         display: inline-flex;
         align-items: center;
         gap: 2px;
         box-shadow:
           inset 0 0.5px 0 rgba(255, 255, 255, .20),
-          inset 0 -1px 1.5px rgba(0, 0, 0, .36),
-          0 10px 24px rgba(0, 0, 0, .52),
-          0 1px 1.5px rgba(0, 0, 0, .50);
+          inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength))),
+          0 10px 24px rgba(var(--rc-shadow-rgb), calc(.52 * var(--rc-shadow-strength))),
+          0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.50 * var(--rc-shadow-strength)));
       }
       .pdf-stage-bar::before {
         content: "";
@@ -584,12 +584,12 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         pointer-events: none;
         background: linear-gradient(
           156deg,
-          rgba(255, 255, 255, .44) 0%,
-          rgba(224, 236, 255, .14) 18%,
-          rgba(255, 255, 255, .02) 45%,
-          rgba(255, 255, 255, .02) 60%,
-          rgba(220, 234, 255, .10) 84%,
-          rgba(255, 255, 255, .28) 100%
+          rgba(var(--rc-ink-rgb), .44) 0%,
+          rgba(var(--rc-dim-rgb, 224, 236, 255), .14) 18%,
+          rgba(var(--rc-ink-rgb), .02) 45%,
+          rgba(var(--rc-ink-rgb), .02) 60%,
+          rgba(var(--rc-dim-rgb, 220, 234, 255), .10) 84%,
+          rgba(var(--rc-ink-rgb), .28) 100%
         );
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor;
@@ -600,15 +600,15 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         width: 1px;
         height: 12px;
         margin: 0 2px;
-        background: rgba(255, 255, 255, .14);
+        background: rgba(var(--rc-ink-rgb), .14);
       }
       .pdf-open-pill {
         height: 22px;
         padding: 0 9px;
         border-radius: 999px;
         border: none;
-        background: rgba(255, 255, 255, .12);
-        color: #F4F7FC;
+        background: rgba(var(--rc-ink-rgb), .12);
+        color: var(--rc-text-primary);
         font-size: 11px;
         font-weight: 550;
         display: inline-flex;
@@ -632,7 +632,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         border: none;
         border-radius: 999px;
         background: transparent;
-        color: #C7D2E2;
+        color: var(--rc-ink, #C7D2E2);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -640,8 +640,8 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         transition: background-color .14s ease, color .14s ease;
       }
       .pdf-bar-ico:hover {
-        background: rgba(255, 255, 255, .14);
-        color: #FFFFFF;
+        background: rgba(var(--rc-ink-rgb), .14);
+        color: var(--rc-ink, #FFFFFF);
       }
       .pdf-bar-ico svg {
         width: 12.5px;
@@ -654,13 +654,13 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         border: none;
         border-radius: 999px;
         background: transparent;
-        color: #E2E8F0;
+        color: var(--rc-ink, #E2E8F0);
         font-size: 13px;
         line-height: 1;
         cursor: pointer;
       }
       .pdf-step-btn:hover:not(:disabled) {
-        background: rgba(255, 255, 255, .14);
+        background: rgba(var(--rc-ink-rgb), .14);
       }
       .pdf-step-btn:disabled {
         opacity: .3;
@@ -668,7 +668,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       }
       .pdf-step-txt {
         padding: 0 2px;
-        color: #CBD5E1;
+        color: var(--rc-ink, #CBD5E1);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 10px;
         font-variant-numeric: tabular-nums;
@@ -678,8 +678,8 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         flex-shrink: 0;
         height: 30px;
         padding: 0 11px;
-        border-top: 1px solid rgba(255, 255, 255, .07);
-        background: #1B1E26;
+        border-top: 1px solid rgba(var(--rc-ink-rgb), .07);
+        background: var(--rc-pane, #1B1E26);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -690,7 +690,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         min-width: 0;
         font-size: 11.5px;
         font-weight: 500;
-        color: rgba(232, 238, 248, .86);
+        color: rgba(var(--rc-dim-rgb, 232, 238, 248), .86);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -699,7 +699,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         flex-shrink: 0;
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 10px;
-        color: rgba(154, 168, 190, .62);
+        color: rgba(var(--rc-dim-rgb, 154, 168, 190), .62);
         font-variant-numeric: tabular-nums;
       }
     `,

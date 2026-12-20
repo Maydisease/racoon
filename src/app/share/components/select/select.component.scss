@@ -1,61 +1,27 @@
 :host {
-  display: contents;
+  display: inline-flex;
+  vertical-align: middle;
 
   .easy-component-select {
-    border: 1px solid #030303;
-    display: inline-flex;
-    align-items: center;
-    background: #333;
-    overflow: hidden;
-    position: relative;
-    border-radius: 5px;
-    color: #999;
-    cursor: pointer;
-    padding: 0 10px;
-    box-sizing: border-box;
-    vertical-align: top;
-    box-shadow: 0 1px 4px RGBA(0, 0, 0, .3);
-    font-family: SF Pro SC, SF Pro Text, SF Pro Icons, AOS Icons, PingFang SC, Helvetica Neue, Helvetica, Arial, sans-serif;
+    min-width: 78px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
 
-    .label {
-      height: 28px;
-      display: flex;
-      align-items: center;
+  .select-text {
+    white-space: nowrap;
+  }
 
-      .text {
-        font-size: 14px;
-      }
+  .select-chevron {
+    width: 11px;
+    height: 11px;
+    flex: none;
+    opacity: 0.72;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
 
-      &.medium {
-        height: 22px;
-      }
-
-      &.small {
-        height: 16px;
-      }
-
-      .icon {
-        margin-left: 5px;
-        transition: all, .3s;
-
-        &.active {
-          transform: rotateZ(-180deg);
-        }
-      }
-    }
-
-
-    &:hover {
-      color: RGBA(83, 155, 245, 1);
-      background: RGBA(83, 155, 245, .2);
-      border: 1px solid RGBA(83, 155, 245, .6);
-      border-image-slice: 1;
-    }
-
-    &.active {
-      color: RGBA(83, 155, 245, 1);
-      background: RGBA(83, 155, 245, .2);
-      border: 1px solid RGBA(83, 155, 245, .6);
+    &.is-open {
+      transform: rotate(180deg);
+      opacity: 0.96;
     }
   }
 }

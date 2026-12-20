@@ -1,22 +1,22 @@
 :host {
   display: block;
   --lg-radius: 14px;
-  --tf-focus-line: #ffffff52;
-  --tf-focus-glow: #ffffff0a;
+  --tf-focus-line: rgba(var(--rc-ink-rgb), .32);
+  --tf-focus-glow: rgba(var(--rc-ink-rgb), .04);
 }
 
 racoon-liquid-glass {
   height: 100%;
-  box-shadow: 0 1px 2px #0003, 0 4px 12px #0000000a;
+  box-shadow: 0 1px 2px rgba(var(--rc-shadow-rgb), calc(0.2 * var(--rc-shadow-strength))), 0 4px 12px #0000000a;
 
   // Keep specular reflections subtle across large, text-heavy surfaces.
   &::before {
     background:
-      radial-gradient(210px circle at var(--lg-x, -300px) var(--lg-y, -300px), #ffffff0a, transparent),
-      linear-gradient(155deg, #ffffff09, transparent 38%, #ffffff03);
+      radial-gradient(210px circle at var(--lg-x, -300px) var(--lg-y, -300px), rgba(var(--rc-ink-rgb), 0.0392), transparent),
+      linear-gradient(155deg, rgba(var(--rc-ink-rgb), 0.0353), transparent 38%, rgba(var(--rc-ink-rgb), 0.0118));
   }
   &::after {
-    background: linear-gradient(150deg, #fff, #ffffff52 26%, #ffffff36 63%, #ffffffc4);
+    background: linear-gradient(150deg, #fff, rgba(var(--rc-ink-rgb), 0.3216) 26%, rgba(var(--rc-ink-rgb), 0.2118) 63%, #ffffffc4);
   }
 }
 
@@ -45,9 +45,14 @@ racoon-liquid-glass {
 
   // The shell supplies focus indication outside the glass rim.
   .monaco-editor { outline: none; }
-  .editor-placeholder { color: #909bad; }
-  .monaco-editor .line-numbers:not(.active-line-number) { color: #8894a8; }
+  .editor-placeholder { color: var(--rc-muted, #909bad); }
+  .monaco-editor .line-numbers:not(.active-line-number) { color: var(--rc-muted, #8894a8); }
   &.focus, &:focus-within { box-shadow: 0 0 0 1px var(--tf-focus-line), 0 0 0 3px var(--tf-focus-glow); }
   &.success { box-shadow: 0 0 0 1px #34d39999; }
   &.fail { box-shadow: 0 0 0 1px #f43f5eb3; }
+}
+
+:host-context([data-scheme="light"]) racoon-liquid-glass {
+  &::before { background: linear-gradient(150deg, #ffffff35, transparent); }
+  &::after { background: var(--rc-glass-edge); }
 }

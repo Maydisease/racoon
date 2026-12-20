@@ -33,7 +33,7 @@
     .heading {
       font-size: 16px;
       font-weight: 600;
-      color: #F0F1F3;
+      color: var(--rc-ink, #F0F1F3);
       pointer-events: none;
     }
 
@@ -65,13 +65,13 @@
       display: flex;
       align-items: center;
       gap: 14px;
-      color: $v-warn;
+      color: var(--rc-warning, $v-warn);
     }
 
     .verdict-title {
       font-size: 16px;
       font-weight: 600;
-      color: #F0F1F3;
+      color: var(--rc-ink, #F0F1F3);
     }
 
     .verdict-sub {
@@ -85,7 +85,7 @@
       border-color: rgba($v-ok, .28);
 
       .verdict {
-        color: $v-ok;
+        color: var(--rc-positive, $v-ok);
       }
     }
 
@@ -117,11 +117,11 @@
       }
 
       &.bad .number {
-        color: $v-danger;
+        color: var(--rc-negative, $v-danger);
       }
 
       &.warn .number {
-        color: $v-warn;
+        color: var(--rc-warning, $v-warn);
       }
     }
   }
@@ -132,7 +132,7 @@
     .section-title {
       font-size: 14px;
       font-weight: 600;
-      color: #F0F1F3;
+      color: var(--rc-ink, #F0F1F3);
     }
 
     .section-desc {
@@ -146,13 +146,13 @@
     margin-bottom: 10px;
     overflow: hidden;
     border-radius: 8px;
-    background: rgba(255, 255, 255, .028);
+    background: rgba(var(--rc-ink-rgb), .028);
     border: 1px solid $v-hairline;
 
     .group-title {
       padding: 8px 14px;
       font-size: 12px;
-      color: $v-danger;
+      color: var(--rc-negative, $v-danger);
       background: rgba($v-danger, .07);
       border-bottom: 1px solid $v-hairline;
     }
@@ -173,8 +173,8 @@
     }
 
     &:hover {
-      color: $v-accent;
-      background: rgba(255, 255, 255, .04);
+      color: var(--rc-link, $v-accent);
+      background: rgba(var(--rc-ink-rgb), .04);
     }
 
     .avatar {
@@ -186,7 +186,7 @@
       justify-content: center;
       font-size: 13px;
       font-weight: 600;
-      color: #FFF;
+      color: var(--rc-ink, #FFF);
       border-radius: 7px;
     }
 
@@ -201,7 +201,7 @@
       }
 
       .title {
-        color: #EDEEF0;
+        color: var(--rc-ink, #EDEEF0);
       }
 
       .sub {
@@ -218,12 +218,12 @@
       border-radius: 10px;
 
       &.bad {
-        color: $v-danger;
+        color: var(--rc-negative, $v-danger);
         background: rgba($v-danger, .12);
       }
 
       &.warn {
-        color: $v-warn;
+        color: var(--rc-warning, $v-warn);
         background: rgba($v-warn, .12);
       }
     }

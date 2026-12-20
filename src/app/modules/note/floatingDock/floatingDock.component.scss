@@ -96,15 +96,15 @@
   &.rg-capsule {
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, .072) 0%,
-      rgba(30, 33, 40, .62) 52%,
-      rgba(255, 255, 255, .042) 100%
+      rgba(var(--rc-ink-rgb), .072) 0%,
+      rgba(var(--rc-layer-rgb, 30, 33, 40), .62) 52%,
+      rgba(var(--rc-ink-rgb), .042) 100%
     );
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .24),
-      inset 0 -1px 1.5px rgba(0, 0, 0, .32),
-      0 1px 1.5px rgba(0, 0, 0, .54),
-      0 10px 24px -8px rgba(0, 0, 0, .52);
+      inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength))),
+      0 1px 1.5px rgba(var(--rc-shadow-rgb), calc(.54 * var(--rc-shadow-strength))),
+      0 10px 24px -8px rgba(var(--rc-shadow-rgb), calc(.52 * var(--rc-shadow-strength)));
     --rg-rim: linear-gradient(
       156deg,
       rgba(255, 255, 255, .46) 0%,
@@ -132,21 +132,21 @@
     transform: translate3d(0, -2px, 0) scale(1.034);
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, .105) 0%,
-      rgba(36, 40, 50, .70) 52%,
-      rgba(255, 255, 255, .06) 100%
+      rgba(var(--rc-ink-rgb), .105) 0%,
+      rgba(var(--rc-layer-rgb, 36, 40, 50), .70) 52%,
+      var(--rc-hover) 100%
     );
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .32),
-      inset 0 -1px 1.5px rgba(0, 0, 0, .34),
-      0 20px 44px -6px rgba(0, 0, 0, .62),
-      0 2px 8px rgba(0, 0, 0, .36);
+      inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.34 * var(--rc-shadow-strength))),
+      0 20px 44px -6px rgba(var(--rc-shadow-rgb), calc(.62 * var(--rc-shadow-strength))),
+      0 2px 8px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength)));
   }
 
   &.snap-landed {
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .28),
-      0 14px 36px rgba(0, 0, 0, .48),
+      0 14px 36px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength))),
       0 0 22px rgba(255, 255, 255, .12);
   }
 
@@ -160,7 +160,7 @@
     border-radius: 999px;
     border: none;
     background: transparent;
-    color: rgba(235, 235, 245, .48);
+    color: rgba(var(--rc-dim-rgb, 235, 235, 245), .48);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -198,7 +198,7 @@
     }
 
     &:hover {
-      color: rgba(255, 255, 255, .90);
+      color: rgba(var(--rc-ink-rgb), .90);
       background: transparent;
       box-shadow: none;
 
@@ -209,7 +209,7 @@
 
     &.active {
       cursor: grabbing;
-      color: #FFFFFF;
+      color: var(--rc-ink, #FFFFFF);
       background: transparent;
       box-shadow: none;
 
@@ -225,7 +225,7 @@
     }
 
     &.snapping {
-      color: rgba(255, 255, 255, .92);
+      color: rgba(var(--rc-ink-rgb), .92);
 
       .grip-dots {
         transform: rotate(0deg) scale(.92);
@@ -241,7 +241,7 @@
     width: 1px;
     height: 14px;
     margin: 0 2px;
-    background: rgba(255, 255, 255, .11);
+    background: rgba(var(--rc-ink-rgb), .11);
     flex-shrink: 0;
   }
 
@@ -253,8 +253,8 @@
     box-sizing: border-box;
     border-radius: 50%;
     border: none;
-    background: rgba(255, 255, 255, .06);
-    color: rgba(235, 235, 245, .72);
+    background: var(--rc-hover);
+    color: rgba(var(--rc-dim-rgb, 235, 235, 245), .72);
     box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .12);
     display: inline-flex;
     align-items: center;
@@ -272,27 +272,27 @@
     }
 
     &:hover {
-      color: #FFFFFF;
-      background: rgba(255, 255, 255, .13);
+      color: var(--rc-ink, #FFFFFF);
+      background: rgba(var(--rc-ink-rgb), .13);
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .24),
-        0 2px 8px rgba(0, 0, 0, .18);
+        0 2px 8px rgba(var(--rc-shadow-rgb), calc(.18 * var(--rc-shadow-strength)));
     }
 
     &:active {
       transform: scale(.92);
-      background: rgba(255, 255, 255, .20);
+      background: rgba(var(--rc-ink-rgb), .20);
     }
 
     &.create-btn {
-      color: #FFFFFF;
-      background: rgba(255, 255, 255, .14);
+      color: var(--rc-ink, #FFFFFF);
+      background: rgba(var(--rc-ink-rgb), .14);
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .26),
-        0 2px 8px rgba(0, 0, 0, .2);
+        0 2px 8px rgba(var(--rc-shadow-rgb), calc(.2 * var(--rc-shadow-strength)));
 
       &:hover {
-        background: rgba(255, 255, 255, .20);
+        background: rgba(var(--rc-ink-rgb), .20);
       }
     }
   }
@@ -304,12 +304,12 @@
     padding: 0 11px;
     border-radius: 999px;
     border: none;
-    background: rgba(255, 255, 255, .13);
+    background: rgba(var(--rc-ink-rgb), .13);
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, .10),
       inset 0 0.5px 0 rgba(255, 255, 255, .24),
-      0 2px 8px rgba(0, 0, 0, .18);
-    color: rgba(255, 255, 255, .92);
+      0 2px 8px rgba(var(--rc-shadow-rgb), calc(.18 * var(--rc-shadow-strength)));
+    color: rgba(var(--rc-ink-rgb), .92);
     font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
     font-size: 12px;
     font-weight: 500;
@@ -336,11 +336,11 @@
     }
 
     &:hover {
-      background: rgba(255, 255, 255, .19);
+      background: rgba(var(--rc-ink-rgb), .19);
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .32),
-        0 3px 10px rgba(0, 0, 0, .22);
-      color: #FFFFFF;
+        0 3px 10px rgba(var(--rc-shadow-rgb), calc(.22 * var(--rc-shadow-strength)));
+      color: var(--rc-ink, #FFFFFF);
     }
 
     &:active {
@@ -358,7 +358,7 @@
     grid-template-columns: 1fr 1fr;
     align-items: center;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, .04);
+    background: rgba(var(--rc-ink-rgb), .04);
     box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, .08);
 
     &.is-3col {
@@ -395,11 +395,11 @@
       border-radius: 999px;
       box-sizing: border-box;
       pointer-events: none;
-      background: rgba(255, 255, 255, .14);
+      background: rgba(var(--rc-ink-rgb), .14);
       border: none;
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .26),
-        0 2px 8px rgba(0, 0, 0, .2);
+        0 2px 8px rgba(var(--rc-shadow-rgb), calc(.2 * var(--rc-shadow-strength)));
       transform: translate3d(0, 0, 0);
       transition: transform .28s cubic-bezier(.22, 1, .36, 1);
       will-change: transform;
@@ -417,7 +417,7 @@
       border-radius: 999px;
       border: none;
       background: transparent;
-      color: rgba(235, 235, 245, .58);
+      color: rgba(var(--rc-dim-rgb, 235, 235, 245), .58);
       font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
       font-size: 12px;
       font-weight: 500;
@@ -438,7 +438,7 @@
       }
 
       &:hover:not(.active) {
-        color: rgba(255, 255, 255, .86);
+        color: rgba(var(--rc-ink-rgb), .86);
       }
 
       &:active {
@@ -446,7 +446,7 @@
       }
 
       &.active {
-        color: #FFFFFF;
+        color: var(--rc-ink, #FFFFFF);
         font-weight: 600;
       }
     }
@@ -469,7 +469,7 @@
     border: none;
     overflow: hidden;
     background: transparent;
-    color: rgba(235, 235, 245, .64);
+    color: rgba(var(--rc-dim-rgb, 235, 235, 245), .64);
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -533,40 +533,40 @@
     }
 
     &:hover {
-      color: #FFFFFF;
-      background: rgba(255, 255, 255, .055);
+      color: var(--rc-ink, #FFFFFF);
+      background: rgba(var(--rc-ink-rgb), .055);
       box-shadow:
         inset 0 0 0 1px rgba(255, 255, 255, .06),
         inset 0 0.5px 0 rgba(255, 255, 255, .14),
-        0 2px 6px rgba(0, 0, 0, .14);
+        0 2px 6px rgba(var(--rc-shadow-rgb), calc(.14 * var(--rc-shadow-strength)));
     }
 
     &:active {
       transform: scale(.92);
-      background: rgba(255, 255, 255, .18);
+      background: rgba(var(--rc-ink-rgb), .18);
     }
 
     &.active,
     &.zen-btn.active {
-      color: #FFFFFF;
+      color: var(--rc-ink, #FFFFFF);
       background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, .13) 0%,
-        rgba(255, 255, 255, .06) 56%,
-        rgba(255, 255, 255, .085) 100%
+        rgba(var(--rc-ink-rgb), .13) 0%,
+        var(--rc-hover) 56%,
+        rgba(var(--rc-ink-rgb), .085) 100%
       );
       box-shadow:
         inset 0 0.5px 0 rgba(255, 255, 255, .28),
-        inset 0 -1px 1px rgba(0, 0, 0, .28),
-        0 2px 8px rgba(0, 0, 0, .38),
-        0 1px 1px rgba(0, 0, 0, .48);
+        inset 0 -1px 1px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength))),
+        0 2px 8px rgba(var(--rc-shadow-rgb), calc(.38 * var(--rc-shadow-strength))),
+        0 1px 1px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength)));
 
       &:hover {
         background: linear-gradient(
           180deg,
-          rgba(255, 255, 255, .17) 0%,
-          rgba(255, 255, 255, .085) 56%,
-          rgba(255, 255, 255, .11) 100%
+          rgba(var(--rc-ink-rgb), .17) 0%,
+          rgba(var(--rc-ink-rgb), .085) 56%,
+          rgba(var(--rc-ink-rgb), .11) 100%
         );
       }
     }
@@ -583,7 +583,7 @@
       }
 
       &:hover {
-        color: rgba(235, 235, 245, .64);
+        color: rgba(var(--rc-dim-rgb, 235, 235, 245), .64);
         background: transparent;
         box-shadow: none;
       }
@@ -642,9 +642,9 @@
         padding: 0 7px;
         border-radius: 999px;
         border: none;
-        background: rgba(255, 255, 255, .10);
+        background: rgba(var(--rc-ink-rgb), .10);
         box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .18);
-        color: rgba(235, 235, 245, .74);
+        color: rgba(var(--rc-dim-rgb, 235, 235, 245), .74);
         font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
         font-size: 10.5px;
         font-weight: 600;
@@ -653,8 +653,8 @@
         outline: none;
 
         &.is-content {
-          color: #FFFFFF;
-          background: rgba(255, 255, 255, .18);
+          color: var(--rc-ink, #FFFFFF);
+          background: rgba(var(--rc-ink-rgb), .18);
           box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .30);
         }
       }
@@ -666,12 +666,12 @@
         border: none;
         outline: none;
         background: transparent;
-        color: #F4F6FA;
+        color: var(--rc-ink, #F4F6FA);
         font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
         font-size: 12.5px;
 
         &::placeholder {
-          color: rgba(235, 235, 245, .38);
+          color: rgba(var(--rc-dim-rgb, 235, 235, 245), .38);
         }
       }
 
@@ -680,7 +680,7 @@
         padding: 0 6px;
         border-radius: 999px;
         background: rgba(126, 231, 135, .14);
-        color: #7EE787;
+        color: var(--rc-positive, #7EE787);
         font-family: ui-monospace, "SF Mono", Menlo, monospace;
         font-size: 10.5px;
         font-variant-numeric: tabular-nums;
@@ -689,7 +689,7 @@
         flex-shrink: 0;
 
         &.no-match {
-          color: #FF8E88;
+          color: var(--rc-negative, #FF8E88);
           background: rgba(248, 81, 73, .16);
         }
       }
@@ -702,8 +702,8 @@
         line-height: 0;
         border-radius: 50%;
         border: none;
-        background: rgba(255, 255, 255, .09);
-        color: rgba(235, 235, 245, .72);
+        background: rgba(var(--rc-ink-rgb), .09);
+        color: rgba(var(--rc-dim-rgb, 235, 235, 245), .72);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -718,8 +718,8 @@
         }
 
         &:hover {
-          color: #FFF;
-          background: rgba(255, 255, 255, .18);
+          color: var(--rc-ink, #FFF);
+          background: rgba(var(--rc-ink-rgb), .18);
         }
 
         &:disabled {
@@ -732,9 +732,9 @@
 
     &.expanded {
       width: clamp(224px, 24vw, 292px);
-      background: rgba(14, 14, 18, .36);
-      border-color: rgba(255, 255, 255, .16);
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24);
+      background: rgba(var(--rc-layer-rgb, 14, 14, 18), .36);
+      border-color: rgba(var(--rc-ink-rgb), .16);
+      box-shadow: inset 0 1px 2px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength)));
 
       .search-trigger {
         opacity: 0;

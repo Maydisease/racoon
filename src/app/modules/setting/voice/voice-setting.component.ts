@@ -276,14 +276,15 @@ import {
       display: flex;
       flex-direction: column;
       gap: 14px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
 
     .vs-card {
       padding: 16px 18px;
       border-radius: 10px;
-      background: #25272C;
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: var(--rc-settings-card, #25272C);
+      box-shadow: var(--rc-settings-shadow, none);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.07);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -299,13 +300,13 @@ import {
     .vs-sec-label {
       font-size: 13px;
       font-weight: 600;
-      color: rgba(241, 245, 249, 0.92);
+      color: rgba(var(--rc-dim-rgb, 241, 245, 249), 0.92);
       letter-spacing: 0.01em;
     }
 
     .vs-sec-hint {
       font-size: 11.5px;
-      color: rgba(186, 198, 218, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), 0.56);
     }
 
     .vs-engines {
@@ -317,8 +318,8 @@ import {
     .vs-engine {
       padding: 12px 13px;
       border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      background: rgba(17, 19, 24, 0.55);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.09);
+      background: rgba(var(--rc-layer-rgb, 17, 19, 24), 0.55);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -327,7 +328,7 @@ import {
       transition: border-color .15s ease, background .15s ease;
 
       &:hover {
-        border-color: rgba(255, 255, 255, 0.18);
+        border-color: rgba(var(--rc-ink-rgb), 0.18);
       }
 
       &.active {
@@ -345,7 +346,7 @@ import {
 
     .vs-eng-sub {
       font-size: 11.5px;
-      color: rgba(186, 198, 218, 0.62);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), 0.62);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -355,7 +356,7 @@ import {
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      border: 1.5px solid rgba(203, 213, 225, 0.42);
+      border: 1.5px solid rgba(var(--rc-dim-rgb, 203, 213, 225), 0.42);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -376,7 +377,7 @@ import {
     .vs-eng-title {
       font-size: 13px;
       font-weight: 600;
-      color: #F3F7FD;
+      color: var(--rc-ink, #F3F7FD);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -387,14 +388,14 @@ import {
       font-size: 10.5px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.14);
-      color: rgba(203, 213, 225, 0.8);
+      background: rgba(var(--rc-dim-rgb, 148, 163, 184), 0.14);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.8);
       white-space: nowrap;
       flex-shrink: 0;
 
       &.ready {
         background: rgba(52, 211, 153, 0.15);
-        color: #6EE7B7;
+        color: var(--rc-positive, #6EE7B7);
       }
     }
 
@@ -422,7 +423,7 @@ import {
     .vs-prog-bar {
       height: 5px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(var(--rc-ink-rgb), 0.1);
       overflow: hidden;
     }
 
@@ -438,7 +439,7 @@ import {
       align-items: center;
       justify-content: space-between;
       font-size: 11px;
-      color: rgba(186, 204, 232, 0.78);
+      color: rgba(var(--rc-dim-rgb, 186, 204, 232), 0.78);
       font-variant-numeric: tabular-nums;
     }
 
@@ -450,13 +451,13 @@ import {
       cursor: pointer;
 
       &.danger {
-        color: #FCA5A5;
+        color: var(--rc-negative, #FCA5A5);
       }
     }
 
     .vs-row {
       padding-top: 12px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid rgba(var(--rc-ink-rgb), 0.06);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -472,12 +473,12 @@ import {
 
     .vs-row-label {
       font-size: 13px;
-      color: #DCE6F5;
+      color: var(--rc-ink, #DCE6F5);
     }
 
     .vs-row-hint {
       font-size: 11.5px;
-      color: rgba(186, 198, 218, 0.56);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), 0.56);
     }
 
     .vs-switch {
@@ -496,7 +497,7 @@ import {
         width: 36px;
         height: 20px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
+        background: rgba(var(--rc-ink-rgb), 0.16);
         transition: background 0.18s ease;
         position: relative;
 
@@ -527,12 +528,12 @@ import {
       font-size: 12px;
       background: rgba(52, 211, 153, 0.1);
       border: 1px solid rgba(52, 211, 153, 0.24);
-      color: #A7F3D0;
+      color: var(--rc-positive, #A7F3D0);
 
       &.error {
         background: rgba(248, 113, 113, 0.11);
         border-color: rgba(248, 113, 113, 0.28);
-        color: #FECACA;
+        color: var(--rc-ink, #FECACA);
       }
     }
 
@@ -553,8 +554,8 @@ import {
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      color: rgba(203, 213, 225, 0.78);
+      background: rgba(var(--rc-ink-rgb), 0.06);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.78);
     }
 
     .vs-test-right {
@@ -594,22 +595,22 @@ import {
       min-height: 76px;
       padding: 12px 14px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      background: rgba(15, 17, 22, 0.6);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.06);
+      background: rgba(var(--rc-layer-rgb, 15, 17, 22), 0.6);
       font-size: 13.5px;
       line-height: 1.65;
-      color: #F3F7FD;
+      color: var(--rc-ink, #F3F7FD);
       white-space: pre-wrap;
       word-break: break-word;
 
       &.empty {
-        color: rgba(164, 180, 206, 0.42);
+        color: rgba(var(--rc-dim-rgb, 164, 180, 206), 0.42);
         font-size: 12.5px;
       }
     }
 
     .vs-partial {
-      color: rgba(147, 197, 253, 0.78);
+      color: var(--rc-link, rgba(147, 197, 253, 0.78));
     }
   `],
 })

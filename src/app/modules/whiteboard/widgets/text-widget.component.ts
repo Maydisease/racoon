@@ -36,7 +36,7 @@ const TEXT_PREVIEW_CHUNK = 9000;
           rows="1"
           [style.font-size.px]="node.data.fontSize || 18"
           [style.font-weight]="node.data.fontWeight === 'bold' ? 700 : 450"
-          [style.color]="node.data.color || '#EDF2FA'"
+          [style.color]="node.data.color || 'var(--rc-ink, #EDF2FA)'"
           [style.text-align]="node.data.align || 'left'"
           [value]="node.data.text || ''"
           placeholder="输入文本..."
@@ -54,7 +54,7 @@ const TEXT_PREVIEW_CHUNK = 9000;
           [class.empty]="!node.data.text"
           [style.font-size.px]="node.data.fontSize || 18"
           [style.font-weight]="node.data.fontWeight === 'bold' ? 700 : 450"
-          [style.color]="node.data.color || '#EDF2FA'"
+          [style.color]="node.data.color || 'var(--rc-ink, #EDF2FA)'"
           [style.text-align]="node.data.align || 'left'"
           (scroll)="onViewScroll($event)"
         >{{ displayText }}</div>

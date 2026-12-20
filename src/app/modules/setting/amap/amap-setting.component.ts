@@ -78,12 +78,13 @@ import {AmapService} from '../../whiteboard/amap.service';
       box-sizing: border-box;
       padding: 20px 22px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--rc-settings-card, rgba(var(--rc-ink-rgb), 0.035));
+      box-shadow: var(--rc-settings-shadow, none);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.09);
       display: flex;
       flex-direction: column;
       gap: 16px;
-      color: #E2E8F0;
+      color: var(--rc-ink, #E2E8F0);
     }
     .amap-set-head {
       display: flex;
@@ -94,25 +95,25 @@ import {AmapService} from '../../whiteboard/amap.service';
     .amap-set-title {
       font-size: 15px;
       font-weight: 600;
-      color: #F4F7FC;
+      color: var(--rc-text-primary);
       margin-bottom: 5px;
     }
     .amap-set-sub {
       font-size: 12.5px;
       line-height: 1.55;
-      color: rgba(203, 213, 225, 0.68);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.68);
     }
     .amap-guide {
       padding: 11px 14px;
       border-radius: 10px;
-      background: rgba(15, 19, 27, 0.48);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(var(--rc-layer-rgb, 15, 19, 27), 0.48);
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.07);
       font-size: 12px;
       line-height: 1.7;
-      color: rgba(203, 213, 225, 0.78);
+      color: rgba(var(--rc-dim-rgb, 203, 213, 225), 0.78);
 
       strong {
-        color: #93C5FD;
+        color: var(--rc-link, #93C5FD);
         font-weight: 600;
       }
     }
@@ -124,15 +125,15 @@ import {AmapService} from '../../whiteboard/amap.service';
     .amap-label {
       font-size: 12.5px;
       font-weight: 500;
-      color: #D7E0EE;
+      color: var(--rc-ink, #D7E0EE);
     }
     .amap-input {
       height: 36px;
       padding: 0 12px;
       border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      background: rgba(13, 15, 20, 0.58);
-      color: #F4F7FC;
+      border: 1px solid rgba(var(--rc-ink-rgb), 0.13);
+      background: rgba(var(--rc-layer-rgb, 13, 15, 20), 0.58);
+      color: var(--rc-text-primary);
       font-size: 13px;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
       outline: none;
@@ -150,10 +151,10 @@ import {AmapService} from '../../whiteboard/amap.service';
     }
     .amap-msg {
       font-size: 12px;
-      color: #6EE7B7;
+      color: var(--rc-positive, #6EE7B7);
 
       &.error {
-        color: #FDA4AF;
+        color: var(--rc-negative, #FDA4AF);
       }
     }
   `],
@@ -209,8 +210,8 @@ export class AmapSettingComponent implements OnInit {
     this.cdr.markForCheck();
     try {
       await this.amapService.saveConfig(this.key, this.securityJsCode);
-      await this.amapService.loadSdk();
-      this.message = '高德地图 JS API 2.0 加载成功，白板地图节点已就绪';
+      await this.amapService.probeSdk();
+      this.message = '高德地图 JS API 2.0 沙箱加载成功，白板地图节点已就绪';
       this.isError = false;
     } catch (err: any) {
       this.message = String(err?.message || err || 'SDK 加载失败');

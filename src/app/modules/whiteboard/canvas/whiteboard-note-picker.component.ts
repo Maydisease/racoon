@@ -54,7 +54,7 @@ export interface PickedNotePayload {
     .wb-np-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(10, 12, 16, .64);
+      background: rgba(var(--rc-layer-rgb, 10, 12, 16), .64);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       display: flex;
@@ -69,9 +69,9 @@ export interface PickedNotePayload {
       display: flex;
       flex-direction: column;
       border-radius: 16px;
-      background: #21242C;
-      border: 1px solid rgba(255, 255, 255, .13);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, .58);
+      background: var(--rc-pane, #21242C);
+      border: 1px solid rgba(var(--rc-ink-rgb), .13);
+      box-shadow: 0 24px 64px rgba(var(--rc-shadow-rgb), calc(.58 * var(--rc-shadow-strength)));
       overflow: hidden;
     }
     .wb-np-header {
@@ -79,12 +79,12 @@ export interface PickedNotePayload {
       align-items: center;
       justify-content: space-between;
       padding: 13px 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, .08);
+      border-bottom: 1px solid rgba(var(--rc-ink-rgb), .08);
     }
     .wb-np-title {
       font-size: 14px;
       font-weight: 600;
-      color: #F0F4FA;
+      color: var(--rc-ink, #F0F4FA);
     }
     .wb-np-close {
       width: 26px;
@@ -92,14 +92,14 @@ export interface PickedNotePayload {
       border-radius: 7px;
       border: none;
       background: transparent;
-      color: #94A3B8;
+      color: var(--rc-muted, #94A3B8);
       font-size: 18px;
       line-height: 1;
       cursor: pointer;
 
       &:hover {
-        background: rgba(255, 255, 255, .1);
-        color: #F8FAFC;
+        background: rgba(var(--rc-ink-rgb), .1);
+        color: var(--rc-ink, #F8FAFC);
       }
     }
     .wb-np-search-wrap {
@@ -110,9 +110,9 @@ export interface PickedNotePayload {
       height: 36px;
       padding: 0 12px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, .12);
-      background: rgba(14, 16, 22, .65);
-      color: #EEF3FA;
+      border: 1px solid rgba(var(--rc-ink-rgb), .12);
+      background: rgba(var(--rc-layer-rgb, 14, 16, 22), .65);
+      color: var(--rc-ink, #EEF3FA);
       font-size: 13px;
       outline: none;
       box-sizing: border-box;
@@ -157,7 +157,7 @@ export interface PickedNotePayload {
     .wb-np-item-title {
       font-size: 13.5px;
       font-weight: 600;
-      color: #EDF2FA;
+      color: var(--rc-ink, #EDF2FA);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -165,11 +165,11 @@ export interface PickedNotePayload {
     .wb-np-item-date {
       flex-shrink: 0;
       font-size: 11px;
-      color: rgba(186, 198, 218, .52);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), .52);
     }
     .wb-np-item-excerpt {
       font-size: 12px;
-      color: rgba(186, 198, 218, .68);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), .68);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -178,7 +178,7 @@ export interface PickedNotePayload {
       padding: 36px 16px;
       text-align: center;
       font-size: 13px;
-      color: rgba(186, 198, 218, .5);
+      color: rgba(var(--rc-dim-rgb, 186, 198, 218), .5);
     }
   `],
 })

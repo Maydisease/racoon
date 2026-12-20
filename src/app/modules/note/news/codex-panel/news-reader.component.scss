@@ -1,0 +1,93 @@
+racoon-news-reader {
+  display: block;
+  position: relative;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  .reader-poster, .reader-landscape, .reader-figure, .reader-scene, .reading-plates {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .reader-figure, .reader-poster {
+    mask-image: linear-gradient(black 95%, transparent);
+  }
+
+  .reader-landscape {
+    opacity: 0;
+    canvas { display: block; position: absolute; }
+  }
+
+  .reader-figure { visibility: hidden; }
+  &.reader-loading, &.reader-ready {
+    .reader-landscape { opacity: 1; }
+  }
+  &.reader-ready .reader-figure { visibility: visible; }
+
+  .reader-scene {
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    &.resting { opacity: 0; }
+    &:focus { outline: none; }
+  }
+  &:has(.reader-scene:focus-visible) { outline: 1px dashed #746958; outline-offset: 2px; }
+
+  .reading-plates {
+    overflow: clip;
+    canvas, .plane, .haze { position: absolute; pointer-events: none; }
+    canvas { display: block; }
+    .plane { will-change: transform; }
+    .haze {
+      overflow: hidden;
+      mask-image: linear-gradient(transparent, #000 48%, #000 97%, transparent);
+      canvas { top: 0; left: 0; width: 100%; height: 200%; will-change: transform; }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  racoon-news-reader {
+    // The sun, mountain and birds stay in the finished print. Slide them
+    // behind the shoulder as the reader appears, without a second image.
+    .reader-landscape {
+      transform-origin: 81% 31%;
+      transform: translate3d(-31%, 16%, 0) scale(1.24);
+    }
+
+    &.reader-loading .reader-landscape { transition: opacity 260ms ease-out; }
+    &.reader-loading, &.reader-ready {
+      .reader-sun { animation: readerSunrise 680ms cubic-bezier(.19,.68,.27,1) backwards; }
+      .reader-birds { animation: readerFlight 1.15s ease-out backwards; }
+    }
+
+    &.reader-ready {
+      .reader-landscape {
+        transform: none;
+        transition: transform 590ms cubic-bezier(.25,.72,.22,1), opacity 260ms ease;
+      }
+      .reader-figure {
+        animation: readerImpression 520ms cubic-bezier(.2,.76,.23,1) 110ms backwards;
+      }
+    }
+
+    // Reopening a mounted scene needs only a brief fade, without replaying sunrise.
+    .paper-stage.is-opening-reader & { opacity: 0; }
+    .paper-stage.has-codex-dock:not(.is-opening-reader) & { transition: opacity 260ms ease-out; }
+    racoon-reader-fallback { animation: readerImpression 380ms ease-out; }
+  }
+}
+@keyframes readerSunrise {
+  from { transform: translateY(48%); opacity: 0; }
+}
+@keyframes readerFlight {
+  from { transform: translate(-15%, 10%); opacity: .4; }
+  62% { transform: translate(-4%, -6%); }
+}
+@keyframes readerImpression {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+}

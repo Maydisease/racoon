@@ -5,19 +5,19 @@
   }
 
   .easy-component-button {
-    border: 1px solid #111;
+    border: 1px solid var(--rc-line, #111);
     display: inline-flex;
     align-items: center;
-    background: #333;
+    background: var(--rc-raised, #333);
     overflow: hidden;
     position: relative;
     border-radius: 3px;
-    color: #999;
+    color: var(--rc-muted, #999);
     cursor: pointer;
     padding: 0 10px;
     box-sizing: border-box;
     vertical-align: top;
-    box-shadow: 0 1px 4px RGBA(0, 0, 0, .3);
+    box-shadow: 0 1px 4px rgba(var(--rc-shadow-rgb), calc(.3 * var(--rc-shadow-strength)));
 
     &.is-loading {
       pointer-events: none;
@@ -30,7 +30,7 @@
         left: 0;
         top: 0;
         animation: loop-loading-anime 1s linear infinite;
-        background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.1));
+        background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(var(--rc-ink-rgb), 0.1));
         @keyframes loop-loading-anime {
           0% {
             transform: translateX(-100%);
@@ -64,12 +64,12 @@
       top: 1px;
       border-radius: 3px;
       pointer-events: none;
-      border: 1px solid RGBA(255, 255, 255, .05);
+      border: 1px solid rgba(var(--rc-ink-rgb), .05);
     }
 
     &.danger {
       background: RGBA(255, 0, 0, .3);
-      border: 1px solid RGBA(255, 255, 255, .1);
+      border: 1px solid rgba(var(--rc-ink-rgb), .1);
 
       &::before {
         border: 1px solid RGBA(255, 255, 255, 0);
@@ -77,14 +77,14 @@
 
       &:not(.active):hover,
       &:not(.disable):hover {
-        color: #ccc;
+        color: var(--rc-ink, #ccc);
         background: RGBA(255, 0, 0, .5);
-        border: 1px solid RGBA(255, 255, 255, .2);
+        border: 1px solid rgba(var(--rc-ink-rgb), .2);
       }
     }
 
     &.primary {
-      color: #CCC;
+      color: var(--rc-ink, #CCC);
       background: #2E51BC;
 
       &:hover {
@@ -95,9 +95,9 @@
 
     &.disable {
       cursor: default;
-      color: #555;
+      color: var(--rc-subtle, #555);
       pointer-events: none;
-      background: #333;
+      background: var(--rc-raised, #333);
       border: 1px solid RGBA(255, 255, 255, 0);
 
       &::before {
@@ -105,8 +105,8 @@
       }
 
       &:hover {
-        color: #555;
-        background: #333;
+        color: var(--rc-subtle, #555);
+        background: var(--rc-raised, #333);
         border: 1px solid RGBA(255, 255, 255, 0);
       }
     }
@@ -126,14 +126,14 @@
     }
 
     &:hover {
-      color: RGBA(83, 155, 245, 1);
+      color: var(--rc-link, RGBA(83, 155, 245, 1));
       background: RGBA(83, 155, 245, .2);
       border: 1px solid RGBA(83, 155, 245, .6);
       border-image-slice: 1;
     }
 
     &.active {
-      color: RGBA(83, 155, 245, 1);
+      color: var(--rc-link, RGBA(83, 155, 245, 1));
       background: RGBA(83, 155, 245, .2);
       border: 1px solid RGBA(83, 155, 245, .6);
     }

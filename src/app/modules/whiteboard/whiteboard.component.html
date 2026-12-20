@@ -278,7 +278,7 @@
           cardSpotlightGroup
           [spotlightDisabled]="galleryLayout !== 'grid' || transitionPhase !== 'idle'"
         >
-          <h1 class="wb-gallery-heading" [style.color]="categoryAccent">{{ categoryTitle }}</h1>
+          <h1 class="wb-gallery-heading" [style.--category-accent]="categoryAccent">{{ categoryTitle }}</h1>
 
           @if (loading) {
             <div class="wb-gallery-empty">正在加载看板…</div>

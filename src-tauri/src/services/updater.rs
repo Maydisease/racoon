@@ -15,11 +15,12 @@ use tauri::{AppHandle, Manager};
 
 use crate::services::app_db;
 
-pub const RELEASE_REPO: &str = "Maydisease/racoon-releases";
+pub const RELEASE_REPO: &str = "Maydisease/racoon";
+const OFFICIAL_RELEASE_REPOS: &[&str] = &["Maydisease/racoon", "Maydisease/racoon-releases"];
 pub const DEFAULT_MANIFEST_URL: &str =
-    "https://github.com/Maydisease/racoon-releases/releases/latest/download/latest.json";
+    "https://github.com/Maydisease/racoon/releases/latest/download/latest.json";
 pub const DEFAULT_RELEASES_PAGE: &str =
-    "https://github.com/Maydisease/racoon-releases/releases";
+    "https://github.com/Maydisease/racoon/releases";
 /// 32-byte raw Ed25519 public key used to verify release archive SHA-256 digests signed by GitHub Actions.
 pub const UPDATE_SIGNING_PUBKEY_HEX: &str =
     "e5d2ba33bb3a2e9f9760d6e071a96f7e9be25856216bbed44bb7429438c4b77a";
@@ -190,8 +191,12 @@ fn is_official_release_url(raw: &str) -> bool {
         return false;
     }
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
-    let expected_prefix = format!("/{}/releases/", RELEASE_REPO.to_ascii_lowercase());
-    host == "github.com" && u.path().to_ascii_lowercase().starts_with(&expected_prefix)
+    let path_lower = u.path().to_ascii_lowercase();
+    host == "github.com"
+        && OFFICIAL_RELEASE_REPOS.iter().any(|repo| {
+            let expected_prefix = format!("/{}/releases/", repo.to_ascii_lowercase());
+            path_lower.starts_with(&expected_prefix)
+        })
 }
 
 fn canonical_manifest_payload(
@@ -229,11 +234,15 @@ fn verify_manifest_entry(
     if !rel_url.is_empty() && !is_official_release_url(rel_url) {
         return Err("更新清单中的发布页地址不在官方发布仓库内，已拒绝".to_string());
     }
-    if let Some(msig) = entry.manifest_sig.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let payload = canonical_manifest_payload(&manifest.version, platform, entry, rel_url);
-        verify_ed25519_sig(payload.as_bytes(), msig)
-            .map_err(|_| "更新清单 Ed25519 签名校验未通过，疑似被篡改或重放".to_string())?;
-    }
+    let msig = entry
+        .manifest_sig
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "更新清单缺少 Ed25519 签名（manifest_sig），已拒绝更新".to_string())?;
+    let payload = canonical_manifest_payload(&manifest.version, platform, entry, rel_url);
+    verify_ed25519_sig(payload.as_bytes(), msig)
+        .map_err(|_| "更新清单 Ed25519 签名校验未通过，疑似被篡改或重放".to_string())?;
     Ok(())
 }
 
@@ -919,5 +928,45 @@ mod tests {
         let sig = kp.sign(&msg);
         let verifier = UnparsedPublicKey::new(&ED25519, kp.public_key().as_ref());
         assert!(verifier.verify(&msg, sig.as_ref()).is_ok());
+    }
+
+    #[test]
+    fn verify_manifest_entry_requires_non_empty_manifest_sig() {
+        assert!(is_official_release_url(
+            "https://github.com/Maydisease/racoon/releases/download/v2.43.2/racoon_2.43.2_aarch64.dmg"
+        ));
+        assert!(is_official_release_url(
+            "https://github.com/Maydisease/racoon-releases/releases/download/v2.43.1/racoon_2.43.1_aarch64.dmg"
+        ));
+        assert!(!is_official_release_url(
+            "https://github.com/OtherUser/racoon/releases/download/v2.43.2/racoon.dmg"
+        ));
+
+        let mut entry = ReleasePlatformEntry {
+            url: "https://github.com/Maydisease/racoon/releases/download/v2.43.2/racoon_2.43.2_aarch64.app.tar.gz".into(),
+            dmg_url: None,
+            sha256: "0".repeat(64),
+            size: 1024,
+            ed25519_sig: base64::engine::general_purpose::STANDARD.encode([1u8; 64]),
+            manifest_sig: None,
+        };
+        let manifest = ReleaseManifest {
+            version: "2.43.2".into(),
+            pub_date: "2026-12-15T00:00:00Z".into(),
+            notes: String::new(),
+            release_url: "https://github.com/Maydisease/racoon/releases/tag/v2.43.2".into(),
+            platforms: std::collections::HashMap::new(),
+        };
+        // Missing manifest_sig must be rejected (no silent downgrade).
+        let err = verify_manifest_entry(&manifest, "darwin-aarch64", &entry).unwrap_err();
+        assert!(err.contains("manifest_sig"), "{err}");
+
+        // Blank manifest_sig must also be rejected.
+        entry.manifest_sig = Some("   ".into());
+        assert!(verify_manifest_entry(&manifest, "darwin-aarch64", &entry).is_err());
+
+        // Forged manifest_sig must be rejected.
+        entry.manifest_sig = Some(base64::engine::general_purpose::STANDARD.encode([0u8; 64]));
+        assert!(verify_manifest_entry(&manifest, "darwin-aarch64", &entry).is_err());
     }
 }

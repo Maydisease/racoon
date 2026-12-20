@@ -32,7 +32,7 @@
         }
       }
     }
-    @if (!vault.status.unlocked || vault.unlocking) {
+    @if (!vault.desktopGate && (!vault.status.unlocked || vault.unlocking)) {
       <vault-lock [class.unlock-overlay]="vault.status.unlocked"/>
     }
   }

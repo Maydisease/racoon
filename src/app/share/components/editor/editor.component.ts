@@ -1,3 +1,4 @@
+import {editorTheme} from '../../theme/monaco-theme';
 import {Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild} from '@angular/core';
 import type * as monaco from "monaco-editor";
 import {listen, TauriEvent, UnlistenFn} from "@tauri-apps/api/event";
@@ -146,7 +147,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     const showLineNumbers = this.lineNumbers || this.isDiffMode;
     const options: IStandaloneEditorConstructionOptions = {
       value: this.content,
-      theme: 'easyEditorTheme',
+      theme: editorTheme(monaco, 'easyEditorTheme'),
       dragAndDrop: true,
       automaticLayout: true,
       wordWrap: "on",

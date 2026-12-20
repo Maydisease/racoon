@@ -10,6 +10,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import {CdkDragDrop} from '@angular/cdk/drag-drop';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {VaultService} from '../vault/vault.service';
 import {MenuDataItem} from '../../share/components/contextMenu/contextMenu.component';
 import {
   BOOKMARK_COLOR_OPTIONS,
@@ -173,10 +175,27 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
     public service: BookmarkService,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,
+    vault: VaultService,
   ) {
     // Synchronously compute exact column count BEFORE first render so entering
     // from another module never flashes 4 cols -> 6 cols.
     this.masonryColumnCount = this.computeColumnCount(this.measureInitialBoardWidth());
+    // 锁定仍会清除书签缓存。路由保留后需要在重新解锁时主动装载，并恢复原滚动位置。
+    let scrollTop: number | undefined;
+    vault.unlockedChange.pipe(takeUntilDestroyed()).subscribe(unlocked => {
+      const board = this.boardWrapRef?.nativeElement;
+      if (!board) return;
+      if (!unlocked) {
+        scrollTop ??= board.scrollTop;
+        this.cachedMasonryKey = '';
+      } else if (scrollTop !== undefined) {
+        const top = scrollTop;
+        scrollTop = undefined;
+        void this.service.ensureLoaded().then(() => requestAnimationFrame(() => {
+          if (board.isConnected && vault.status?.unlocked) board.scrollTop = top;
+        }));
+      }
+    });
   }
 
   ngOnInit(): void {

@@ -1,3 +1,4 @@
+import {ThemeService} from '../../share/theme/theme.service';
 import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren} from '@angular/core';
 import {ActivatedRoute} from '@angular/router';
 import {Subscription} from 'rxjs';
@@ -9,10 +10,12 @@ import {NoteAuditService} from '../note/audit/note-audit.service';
 import {CloudSyncApi} from './cloudSync/cloud-sync.api';
 import {AppUpdaterService} from './updater/app-updater.service';
 import {VaultService} from '../vault/vault.service';
+import {AiGateService} from '../../share/services/ai-gate.service';
 
 export type SettingModuleKey = 'common' | 'note' | 'whiteboard' | 'vault' | 'about';
 
 export type SettingItemKey =
+  | 'appearance'
   | 'security'
   | 'llm'
   | 'cloud_sync'
@@ -32,6 +35,7 @@ export interface SettingSubItem {
   key: SettingItemKey;
   label: string;
   desc: string;
+  navDesc?: string;
   icon: SettingItemKey;
 }
 
@@ -60,11 +64,12 @@ export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
     {
       key: 'common',
       label: '通用',
-      summary: '应用全局安全锁定、AI 模型、云同步与数据备份',
+      summary: '外观、安全锁定、AI 助手、云同步与数据备份',
       items: [
-        {key: 'security', label: '安全与锁定', desc: '应用自动锁定、Touch ID、主密码与恢复密钥', icon: 'security'},
-        {key: 'llm', label: 'AI 大模型', desc: '全局对话模型与向量接口', icon: 'llm'},
-        {key: 'cloud_sync', label: '云同步与 Web 版', desc: 'Cloudflare 一键部署与跨端加密同步', icon: 'cloud_sync'},
+        {key: 'appearance', label: '外观', desc: '主题风格与界面效果', icon: 'appearance'},
+        {key: 'security', navDesc: '自动锁定与解锁方式', label: '安全与锁定', desc: '应用自动锁定、Touch ID、主密码与恢复密钥', icon: 'security'},
+        {key: 'llm', label: 'AI 助手', navDesc: '总开关、Codex 与自定义模型', desc: '全局 AI 功能总开关、本机 Codex 与自定义模型配置', icon: 'llm'},
+        {key: 'cloud_sync', navDesc: '部署与跨端加密同步', label: '云同步与 Web 版', desc: 'Cloudflare 一键部署与跨端加密同步', icon: 'cloud_sync'},
         {key: 'backup', label: '数据备份', desc: '完整备份与本地恢复', icon: 'backup'},
       ],
     },
@@ -73,10 +78,10 @@ export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
       label: '笔记',
       summary: '笔记编辑器模式、阅读器、质量评估与标签整理',
       items: [
-        {key: 'note_editor', label: '编辑器模式', desc: 'Block 所见即所得 / 传统 Monaco 编辑器', icon: 'note_editor'},
-        {key: 'md_reader', label: 'Markdown 阅读器', desc: '默认 .md 打开方式与沉浸阅读', icon: 'md_reader'},
+        {key: 'note_editor', navDesc: '所见即所得与源码编辑', label: '编辑器模式', desc: 'Block 所见即所得 / 传统 Monaco 编辑器', icon: 'note_editor'},
+        {key: 'md_reader', navDesc: '打开方式与沉浸阅读', label: 'Markdown 阅读器', desc: '默认 .md 打开方式与沉浸阅读', icon: 'md_reader'},
         {key: 'note_audit', label: 'AI 质量体检', desc: '多维权重滑杆、保护与习惯', icon: 'note_audit'},
-        {key: 'news', label: 'AI 新闻简报', desc: '兴趣画像、多 AI 推送源与阅后即焚接入', icon: 'news'},
+        {key: 'news', navDesc: '兴趣、推送源与接入方式', label: 'AI 新闻简报', desc: '兴趣画像、多 AI 推送源与阅后即焚接入', icon: 'news'},
         {key: 'tags', label: '智能标签', desc: '笔记向量索引与标签生成', icon: 'tags'},
       ],
     },
@@ -124,12 +129,14 @@ export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
   private subs = new Subscription();
 
   constructor(
+    public readonly theme: ThemeService,
     public listService: ListBarService,
     public outputService: OutputService,
     public markdownService: MarkdownService,
     public appUpdater: AppUpdaterService,
     private vaultService: VaultService,
     private noteAuditService: NoteAuditService,
+    private aiGate: AiGateService,
     private activatedRoute: ActivatedRoute,
     private cdr: ChangeDetectorRef,
   ) {}
@@ -177,6 +184,14 @@ export class SettingComponent implements OnInit, AfterViewInit, OnDestroy {
         this.llmConfigured = ok;
       })
     );
+    this.subs.add(
+      this.aiGate.config$.subscribe((cfg) => {
+        if (cfg) {
+          this.llmConfigured = !!(cfg.enabled && cfg.configured);
+        }
+      })
+    );
+    void this.aiGate.refreshConfig();
 
     this.subs.add(
       this.activatedRoute.queryParams.subscribe((params) => {

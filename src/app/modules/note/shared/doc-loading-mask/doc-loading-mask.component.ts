@@ -143,7 +143,7 @@ let nextDocMaskUid = 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(24, 27, 35, 0.84);
+      background: rgba(var(--rc-layer-rgb, 24, 27, 35), 0.84);
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -166,12 +166,12 @@ let nextDocMaskUid = 0;
       max-width: min(420px, calc(100% - 48px));
       padding: 22px 30px 20px;
       border-radius: 18px;
-      background: linear-gradient(180deg, rgba(30, 35, 48, 0.92) 0%, rgba(22, 26, 36, 0.94) 100%);
+      background: linear-gradient(180deg, rgba(var(--rc-layer-rgb, 30, 35, 48), 0.92) 0%, rgba(var(--rc-layer-rgb, 22, 26, 36), 0.94) 100%);
       border: 1px solid rgba(147, 197, 253, 0.16);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        0 20px 52px rgba(0, 0, 0, 0.48),
-        0 0 0 0.5px rgba(0, 0, 0, 0.36);
+        0 20px 52px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength))),
+        0 0 0 0.5px rgba(var(--rc-shadow-rgb), calc(0.36 * var(--rc-shadow-strength)));
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -280,7 +280,7 @@ let nextDocMaskUid = 0;
     .dlm-label {
       font-size: 13.5px;
       font-weight: 550;
-      color: #E8F0FC;
+      color: var(--rc-ink, #E8F0FC);
       letter-spacing: 0.01em;
       max-width: 100%;
       overflow: hidden;
@@ -290,7 +290,7 @@ let nextDocMaskUid = 0;
 
     .dlm-sub {
       font-size: 11.5px;
-      color: #8292AA;
+      color: var(--rc-muted, #8292AA);
       letter-spacing: 0.02em;
     }
 

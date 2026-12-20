@@ -39,7 +39,7 @@
       justify-content: center;
 
       &:hover {
-        background: RGBA(0, 0, 0, .2);
+        background: rgba(var(--rc-shade-rgb, 0, 0, 0), .2);
       }
 
       .action {
@@ -52,21 +52,21 @@
         align-items: center;
         font-size: 18px;
         position: relative;
-        color: RGBA(255, 255, 255, .8);
+        color: rgba(var(--rc-ink-rgb), .8);
 
         > span {
           cursor: pointer;
-          color: RGBA(255, 255, 255, .6);
+          color: rgba(var(--rc-ink-rgb), .6);
         }
 
         &.heading {
           &[aria-expanded="true"] {
-            background: RGBA(255, 255, 255, .2);
+            background: rgba(var(--rc-ink-rgb), .2);
           }
         }
 
         &:not(.clear-hover):hover {
-          background: RGBA(255, 255, 255, .2);
+          background: rgba(var(--rc-ink-rgb), .2);
         }
 
         &:before {
@@ -76,7 +76,7 @@
           position: absolute;
           right: -5px;
           top: 5px;
-          background: RGBA(255, 255, 255, .2);
+          background: rgba(var(--rc-ink-rgb), .2);
         }
 
         &:first-child {
@@ -92,7 +92,7 @@
       .line {
         width: 1px;
         height: 25px;
-        background: #555;
+        background: var(--rc-raised, #555);
       }
     }
   }
@@ -105,12 +105,12 @@
   margin-top: 5px;
   flex-direction: column;
   align-items: center;
-  background: #333;
+  background: var(--rc-raised, #333);
   position: relative;
   border-radius: 3px;
   overflow: hidden;
   box-sizing: border-box;
-  box-shadow: 0 2px 3px RGBA(0, 0, 0, .5);
+  box-shadow: 0 2px 3px rgba(var(--rc-shadow-rgb), calc(.5 * var(--rc-shadow-strength)));
   animation: editor-dropdown-menu-list-anime .3s forwards;
 
   @keyframes editor-dropdown-menu-list-anime {
@@ -142,7 +142,7 @@
     width: 100%;
     height: 32px;
     font-size: 16px;
-    color: #999;
+    color: var(--rc-muted, #999);
     outline: none;
     background: none;
     border: none;
@@ -151,8 +151,8 @@
     justify-content: center;
 
     &:hover {
-      color: #ccc;
-      background: RGBA(255, 255, 255, .1);
+      color: var(--rc-ink, #ccc);
+      background: rgba(var(--rc-ink-rgb), .1);
     }
   }
 }

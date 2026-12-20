@@ -18,3 +18,5 @@ pub mod cloud_sync;
 pub mod backup;
 pub mod updater;
 pub mod news;
+pub mod codex;
+pub mod appearance;

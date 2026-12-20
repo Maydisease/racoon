@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://*.amap.com https://*.autonavi.com https://*.opnavi.com https://*.alicdn.com; style-src 'unsafe-inline' https://*.amap.com https://*.autonavi.com; img-src data: blob: https://*.amap.com https://*.autonavi.com https://*.opnavi.com https://*.alicdn.com; font-src data: https://*.amap.com https://*.autonavi.com; connect-src https://*.amap.com https://*.autonavi.com https://*.opnavi.com https://*.alicdn.com; worker-src blob:;"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Racoon Sandboxed AMap Frame</title>
+  <style>
+    html, body, #map {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #181C24;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .amap-logo, .amap-copyright {
+      opacity: 0.38 !important;
+      pointer-events: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    (function () {
+      'use strict';
+
+      let bridgeToken = '';
+      let AMapRef = null;
+      let map = null;
+      let satelliteLayer = null;
+      let roadNetLayer = null;
+      let trafficLayer = null;
+      let geocoder = null;
+      let placeSearch = null;
+      let appliedStyle = '';
+      let appliedTraffic = false;
+      let suppressViewportEmitUntil = 0;
+      let viewportTimer = null;
+      let editing = false;
+      let drawTool = 'pan';
+
+      const markerOverlays = new Map();
+      const pathOverlays = new Map();
+      let draftOverlay = null;
+      let draftVertexOverlays = [];
+
+      const STYLE_MAP = {
+        dark: 'amap://styles/dark',
+        normal: 'amap://styles/normal',
+        whitesmoke: 'amap://styles/whitesmoke',
+      };
+
+      function post(type, payload) {
+        if (!bridgeToken) return;
+        try {
+          window.parent.postMessage({ __racoonAmapSandbox: true, bridgeToken, type, payload }, '*');
+        } catch {}
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function sanitizeColor(raw, fallback) {
+        const s = String(raw || '').trim();
+        return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
+      }
+
+      function validCenter(center) {
+        if (Array.isArray(center) && center.length === 2 && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
+          return [center[0], center[1]];
+        }
+        return [116.397428, 39.90923];
+      }
+
+      function resolveAmapStyle(style) {
+        return STYLE_MAP[style] || 'amap://styles/dark';
+      }
+
+      function buildPinHtml(mk, index, active) {
+        const color = sanitizeColor(mk.color, '#EF4444');
+        const title = escapeHtml(String(mk.title || ('标记 ' + (index + 1))).slice(0, 18));
+        const ring = active
+          ? 'box-shadow:0 0 0 3px rgba(96,165,250,0.65),0 4px 12px rgba(0,0,0,0.5);'
+          : 'box-shadow:0 3px 10px rgba(0,0,0,0.45);';
+        return (
+          '<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">' +
+            '<div style="padding:2px 7px;margin-bottom:4px;border-radius:6px;background:rgba(16,20,28,0.88);border:1px solid rgba(255,255,255,0.16);color:#F1F5F9;font-size:11px;font-weight:500;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,0.4);">' +
+              title +
+            '</div>' +
+            '<div style="width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:' + color + ';border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;' + ring + '">' +
+              '<span style="transform:rotate(45deg);color:#FFFFFF;font-size:10.5px;font-weight:700;line-height:1;">' + (index + 1) + '</span>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function loadPlugins(plugins) {
+        return new Promise((resolve) => {
+          if (!AMapRef || typeof AMapRef.plugin !== 'function') {
+            resolve();
+            return;
+          }
+          AMapRef.plugin(plugins, () => resolve());
+        });
+      }
+
+      function loadSdk(key, securityJsCode) {
+        return new Promise((resolve, reject) => {
+          if (!key) {
+            reject(new Error('尚未配置高德地图 Key'));
+            return;
+          }
+          window._AMapSecurityConfig = securityJsCode ? { securityJsCode: securityJsCode } : {};
+          if (window.AMap && typeof window.AMap.Map === 'function') {
+            resolve(window.AMap);
+            return;
+          }
+          const cbName = '__racoonAmapSandboxCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          const timeoutId = window.setTimeout(() => {
+            cleanup();
+            reject(new Error('高德地图脚本加载超时，请检查网络或 Key 是否有效'));
+          }, 15000);
+          function cleanup() {
+            window.clearTimeout(timeoutId);
+            try { delete window[cbName]; } catch { window[cbName] = undefined; }
+          }
+          window[cbName] = function () {
+            cleanup();
+            if (window.AMap) {
+              resolve(window.AMap);
+            } else {
+              reject(new Error('高德地图 SDK 初始化失败，请确认使用「Web端(JS API)」类型 Key'));
+            }
+          };
+          const script = document.createElement('script');
+          script.type = 'text/javascript';
+          script.async = true;
+          script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key) + '&callback=' + cbName;
+          script.onerror = function () {
+            cleanup();
+            script.remove();
+            reject(new Error('无法加载高德地图脚本（请检查网络与 Key 配置）'));
+          };
+          document.head.appendChild(script);
+        });
+      }
+
+      function scheduleViewportEmit() {
+        if (!map || Date.now() < suppressViewportEmitUntil) return;
+        if (viewportTimer) clearTimeout(viewportTimer);
+        viewportTimer = setTimeout(() => {
+          viewportTimer = null;
+          if (!map) return;
+          const c = map.getCenter();
+          const z = map.getZoom();
+          if (!c || !Number.isFinite(c.lng) || !Number.isFinite(c.lat) || !Number.isFinite(z)) return;
+          post('viewport', {
+            lng: Math.round(c.lng * 1e6) / 1e6,
+            lat: Math.round(c.lat * 1e6) / 1e6,
+            zoom: Math.round(z * 100) / 100,
+          });
+        }, 200);
+      }
+
+      function applyStyleAndLayers(mapStyle, showTraffic) {
+        if (!map || !AMapRef) return;
+        const desiredStyle = mapStyle || 'dark';
+        const desiredTraffic = Boolean(showTraffic);
+
+        if (appliedStyle !== desiredStyle) {
+          appliedStyle = desiredStyle;
+          if (desiredStyle === 'satellite') {
+            if (!satelliteLayer && AMapRef.TileLayer && AMapRef.TileLayer.Satellite) {
+              satelliteLayer = new AMapRef.TileLayer.Satellite();
+              map.add(satelliteLayer);
+            } else if (satelliteLayer && satelliteLayer.show) {
+              satelliteLayer.show();
+            }
+            if (!roadNetLayer && AMapRef.TileLayer && AMapRef.TileLayer.RoadNet) {
+              roadNetLayer = new AMapRef.TileLayer.RoadNet();
+              map.add(roadNetLayer);
+            } else if (roadNetLayer && roadNetLayer.show) {
+              roadNetLayer.show();
+            }
+          } else {
+            if (satelliteLayer && satelliteLayer.hide) satelliteLayer.hide();
+            if (roadNetLayer && roadNetLayer.hide) roadNetLayer.hide();
+            map.setMapStyle(resolveAmapStyle(desiredStyle));
+          }
+        }
+
+        if (appliedTraffic !== desiredTraffic) {
+          appliedTraffic = desiredTraffic;
+          if (desiredTraffic) {
+            if (!trafficLayer && AMapRef.TileLayer && AMapRef.TileLayer.Traffic) {
+              trafficLayer = new AMapRef.TileLayer.Traffic({ zIndex: 10 });
+              map.add(trafficLayer);
+            } else if (trafficLayer && trafficLayer.show) {
+              trafficLayer.show();
+            }
+          } else if (trafficLayer && trafficLayer.hide) {
+            trafficLayer.hide();
+          }
+        }
+      }
+
+      function syncMarkers(markers, selectedMarkerId, isEditing) {
+        if (!map || !AMapRef) return;
+        const list = Array.isArray(markers) ? markers : [];
+        const keepIds = new Set(list.map((m) => m.id));
+        for (const [id, overlay] of Array.from(markerOverlays.entries())) {
+          if (!keepIds.has(id)) {
+            try { map.remove(overlay); } catch {}
+            markerOverlays.delete(id);
+          }
+        }
+        list.forEach((mk, idx) => {
+          const html = buildPinHtml(mk, idx, selectedMarkerId === mk.id);
+          const existing = markerOverlays.get(mk.id);
+          if (existing) {
+            existing.setPosition([mk.lng, mk.lat]);
+            existing.setContent(html);
+            existing.setDraggable(Boolean(isEditing));
+          } else {
+            const marker = new AMapRef.Marker({
+              position: [mk.lng, mk.lat],
+              content: html,
+              offset: new AMapRef.Pixel(0, 0),
+              draggable: Boolean(isEditing),
+              cursor: 'pointer',
+              zIndex: 120,
+            });
+            marker.on('click', () => {
+              post('marker_click', { id: mk.id });
+            });
+            marker.on('dragend', (ev) => {
+              const pos = (ev && ev.lnglat) || (marker.getPosition && marker.getPosition());
+              if (!pos || !Number.isFinite(pos.lng) || !Number.isFinite(pos.lat)) return;
+              post('marker_dragend', {
+                id: mk.id,
+                lng: Math.round(pos.lng * 1e6) / 1e6,
+                lat: Math.round(pos.lat * 1e6) / 1e6,
+              });
+            });
+            map.add(marker);
+            markerOverlays.set(mk.id, marker);
+          }
+        });
+      }
+
+      function syncPaths(paths) {
+        if (!map || !AMapRef) return;
+        const list = Array.isArray(paths) ? paths : [];
+        const keepIds = new Set(list.map((p) => p.id));
+        for (const [id, overlay] of Array.from(pathOverlays.entries())) {
+          if (!keepIds.has(id)) {
+            try { map.remove(overlay); } catch {}
+            pathOverlays.delete(id);
+          }
+        }
+        for (const pt of list) {
+          if (!Array.isArray(pt.points) || pt.points.length < 2) continue;
+          const color = sanitizeColor(pt.color, '#3B82F6');
+          const existing = pathOverlays.get(pt.id);
+          if (existing) {
+            existing.setPath(pt.points);
+            existing.setOptions(pt.kind === 'polygon' ? { strokeColor: color, fillColor: color } : { strokeColor: color });
+          } else {
+            const overlay = pt.kind === 'polygon'
+              ? new AMapRef.Polygon({
+                  path: pt.points,
+                  strokeColor: color,
+                  strokeWeight: 2.5,
+                  fillColor: color,
+                  fillOpacity: 0.2,
+                  zIndex: 90,
+                })
+              : new AMapRef.Polyline({
+                  path: pt.points,
+                  strokeColor: color,
+                  strokeWeight: 3.5,
+                  lineJoin: 'round',
+                  lineCap: 'round',
+                  showDir: true,
+                  zIndex: 95,
+                });
+            map.add(overlay);
+            pathOverlays.set(pt.id, overlay);
+          }
+        }
+      }
+
+      function clearDraftOverlays() {
+        if (map) {
+          if (draftOverlay) {
+            try { map.remove(draftOverlay); } catch {}
+          }
+          if (draftVertexOverlays.length) {
+            try { map.remove(draftVertexOverlays); } catch {}
+          }
+        }
+        draftOverlay = null;
+        draftVertexOverlays = [];
+      }
+
+      function syncDraftOverlays(points, tool, color) {
+        clearDraftOverlays();
+        if (!map || !AMapRef || !Array.isArray(points) || !points.length) return;
+        const safeColor = sanitizeColor(color, '#3B82F6');
+        for (const pt of points) {
+          const dot = new AMapRef.CircleMarker({
+            center: pt,
+            radius: 4.5,
+            strokeColor: '#FFFFFF',
+            strokeWeight: 1.5,
+            fillColor: safeColor,
+            fillOpacity: 1,
+            zIndex: 140,
+          });
+          map.add(dot);
+          draftVertexOverlays.push(dot);
+        }
+        if (points.length >= 2) {
+          if (tool === 'polygon' && points.length >= 3) {
+            draftOverlay = new AMapRef.Polygon({
+              path: points,
+              strokeColor: safeColor,
+              strokeWeight: 2.5,
+              strokeStyle: 'dashed',
+              fillColor: safeColor,
+              fillOpacity: 0.22,
+              zIndex: 110,
+            });
+          } else {
+            draftOverlay = new AMapRef.Polyline({
+              path: points,
+              strokeColor: safeColor,
+              strokeWeight: 3,
+              strokeStyle: 'dashed',
+              lineJoin: 'round',
+              lineCap: 'round',
+              zIndex: 110,
+            });
+          }
+          map.add(draftOverlay);
+        }
+      }
+
+      function applyState(st) {
+        if (!map || !AMapRef || !st) return;
+        editing = Boolean(st.editing);
+        drawTool = st.drawTool || 'pan';
+        applyStyleAndLayers(st.mapStyle, st.showTraffic);
+
+        const desiredCenter = validCenter(st.center);
+        const desiredZoom = typeof st.zoom === 'number' ? st.zoom : 12;
+        const cur = map.getCenter();
+        const curZoom = map.getZoom();
+        if (
+          cur &&
+          (Math.abs(cur.lng - desiredCenter[0]) > 1e-4 ||
+            Math.abs(cur.lat - desiredCenter[1]) > 1e-4 ||
+            Math.abs(curZoom - desiredZoom) > 0.12)
+        ) {
+          suppressViewportEmitUntil = Date.now() + 360;
+          map.setZoomAndCenter(desiredZoom, desiredCenter, true);
+        }
+        syncMarkers(st.markers, st.selectedMarkerId || null, editing);
+        syncPaths(st.paths);
+        syncDraftOverlays(st.draftPoints, drawTool, st.activeColor);
+      }
+
+      function destroyMap() {
+        clearDraftOverlays();
+        markerOverlays.clear();
+        pathOverlays.clear();
+        satelliteLayer = null;
+        roadNetLayer = null;
+        trafficLayer = null;
+        geocoder = null;
+        placeSearch = null;
+        if (map) {
+          try { map.destroy(); } catch {}
+          map = null;
+        }
+      }
+
+      async function handleInit(payload) {
+        try {
+          destroyMap();
+          const AMap = await loadSdk(payload.key, payload.securityJsCode || '');
+          AMapRef = AMap;
+          const center = validCenter(payload.state && payload.state.center);
+          const zoom = payload.state && typeof payload.state.zoom === 'number' ? payload.state.zoom : 12;
+          map = new AMap.Map('map', {
+            viewMode: '2D',
+            center: center,
+            zoom: zoom,
+            resizeEnable: true,
+            doubleClickZoom: false,
+            mapStyle: resolveAmapStyle(payload.state && payload.state.mapStyle),
+          });
+          appliedStyle = '';
+          appliedTraffic = false;
+          map.on('moveend', scheduleViewportEmit);
+          map.on('zoomend', scheduleViewportEmit);
+          map.on('click', (ev) => {
+            if (!editing || drawTool === 'pan') return;
+            const pos = ev && ev.lnglat;
+            if (!pos || !Number.isFinite(pos.lng) || !Number.isFinite(pos.lat)) return;
+            post('map_click', {
+              lng: Math.round(pos.lng * 1e6) / 1e6,
+              lat: Math.round(pos.lat * 1e6) / 1e6,
+            });
+          });
+          map.on('dblclick', (ev) => {
+            if (!editing || (drawTool !== 'polyline' && drawTool !== 'polygon')) return;
+            const pos = ev && ev.lnglat;
+            post('map_dblclick', pos ? {
+              lng: Math.round(pos.lng * 1e6) / 1e6,
+              lat: Math.round(pos.lat * 1e6) / 1e6,
+            } : {});
+          });
+
+          if (payload.state) {
+            applyState(payload.state);
+          }
+          post('ready', {});
+          void loadPlugins(['AMap.PlaceSearch', 'AMap.Geocoder']);
+        } catch (err) {
+          post('error', { message: String((err && err.message) || err || '高德地图加载失败') });
+        }
+      }
+
+      async function handleSearch(payload) {
+        const reqId = payload.reqId;
+        const q = String(payload.query || '').trim();
+        if (!q || !AMapRef || !map) {
+          post('search_result', { reqId, items: [], error: '地图未就绪' });
+          return;
+        }
+        await loadPlugins(['AMap.PlaceSearch', 'AMap.Geocoder']);
+        if (!AMapRef.PlaceSearch) {
+          post('search_result', { reqId, items: [], error: '搜索插件未就绪' });
+          return;
+        }
+        if (!placeSearch) {
+          placeSearch = new AMapRef.PlaceSearch({ pageSize: 6, pageIndex: 1 });
+        }
+        placeSearch.search(q, (status, result) => {
+          if (status === 'complete' && result && result.poiList && result.poiList.pois && result.poiList.pois.length) {
+            const items = result.poiList.pois
+              .filter((p) => p && p.location)
+              .map((p) => ({
+                name: p.name || q,
+                address: [p.cityname, p.adname, p.address].filter(Boolean).join(' '),
+                lng: Math.round(p.location.lng * 1e6) / 1e6,
+                lat: Math.round(p.location.lat * 1e6) / 1e6,
+              }));
+            post('search_result', { reqId, items, error: '' });
+          } else if (status === 'error') {
+            post('search_result', { reqId, items: [], error: 'error' });
+          } else {
+            post('search_result', { reqId, items: [], error: 'empty' });
+          }
+        });
+      }
+
+      async function handleRegeo(payload) {
+        if (!AMapRef || !payload) return;
+        await loadPlugins(['AMap.Geocoder']);
+        if (!AMapRef.Geocoder) return;
+        if (!geocoder) {
+          geocoder = new AMapRef.Geocoder({ radius: 300, extensions: 'all' });
+        }
+        geocoder.getAddress([payload.lng, payload.lat], (status, result) => {
+          if (status !== 'complete') return;
+          const regeo = result && result.regeocode;
+          const poiName = (regeo && regeo.pois && regeo.pois[0] && regeo.pois[0].name)
+            || (regeo && regeo.aois && regeo.aois[0] && regeo.aois[0].name);
+          const road = regeo && regeo.addressComponent && regeo.addressComponent.street;
+          const formatted = regeo && regeo.formattedAddress;
+          const niceName = String(poiName || road || formatted || '').trim();
+          if (niceName) {
+            post('regeo_result', { markerId: payload.markerId, defaultTitle: payload.defaultTitle, name: niceName });
+          }
+        });
+      }
+
+      async function handleProbe(payload) {
+        try {
+          await loadSdk(payload.key, payload.securityJsCode || '');
+          post('probe_ok', {});
+        } catch (err) {
+          post('error', { message: String((err && err.message) || err || '高德地图 SDK 加载失败') });
+        }
+      }
+
+      window.addEventListener('message', (event) => {
+        if (event.source !== window.parent) return;
+        const msg = event.data;
+        if (!msg || !msg.__racoonAmapHost) return;
+        if (msg.type === 'init') {
+          bridgeToken = String(msg.bridgeToken || '');
+          void handleInit(msg.payload || {});
+          return;
+        }
+        if (msg.type === 'probe') {
+          bridgeToken = String(msg.bridgeToken || '');
+          void handleProbe(msg.payload || {});
+          return;
+        }
+        if (!bridgeToken || msg.bridgeToken !== bridgeToken) return;
+        switch (msg.type) {
+          case 'sync':
+            applyState(msg.payload);
+            break;
+          case 'resize':
+            if (map && map.resize) {
+              try { map.resize(); } catch {}
+            }
+            break;
+          case 'focus_point':
+            if (map && msg.payload) {
+              const targetZoom = Math.max(map.getZoom() || 12, msg.payload.minZoom || 14);
+              map.setZoomAndCenter(targetZoom, [msg.payload.lng, msg.payload.lat], false);
+            }
+            break;
+          case 'focus_path':
+            if (map && msg.payload && msg.payload.id) {
+              const ov = pathOverlays.get(msg.payload.id);
+              if (ov) map.setFitView([ov], false, [44, 44, 44, 44]);
+            }
+            break;
+          case 'fit_all':
+            if (map) {
+              const all = Array.from(markerOverlays.values()).concat(Array.from(pathOverlays.values()));
+              if (all.length) map.setFitView(all, false, [48, 48, 48, 48]);
+            }
+            break;
+          case 'search':
+            void handleSearch(msg.payload || {});
+            break;
+          case 'regeo':
+            void handleRegeo(msg.payload || {});
+            break;
+          case 'destroy':
+            destroyMap();
+            break;
+        }
+      });
+
+      window.parent.postMessage({ __racoonAmapSandbox: true, type: 'boot' }, '*');
+    })();
+  </script>
+</body>
+</html>

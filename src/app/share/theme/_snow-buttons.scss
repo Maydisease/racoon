@@ -1,0 +1,200 @@
+// 描边取自左栏笔记本、白板和书签。色块与底边分开，按下时保留轮廓。
+:root[data-theme="snow"] {
+  --snow-key-pine: #287769;
+  --snow-key-edge: #194e45;
+  --snow-key-ink: #254653;
+  --snow-key-mint: #d7eee6;
+  --snow-key-selected: #38786b;
+  --snow-key-width: 1px;
+  --snow-key-radius: 16px;
+
+  // 保持原组件的四档高度与点击区域，描边向内画。分段按钮共用滑块。
+  // 日报工具栏沿用 racoonGlass 的胶囊面和切面追光，与侧栏的「＋」一致。
+  .rg-button.rg-interactive:where(:not(.desk-top-btn)), .bm-btn, .bm-tool.bm-tool-primary,
+  vault-canvas .toolbar .tool.primary, .wb-create-cta {
+    --key-face: #fffefa;
+    --key-over: #eef7f4;
+    --key-ink: var(--snow-key-ink);
+    --key-stroke: #607c85;
+    --key-foot: var(--key-stroke);
+    --key-shine: #fff;
+    --key-depth: 2px;
+    background: var(--key-face) !important;
+    color: var(--key-ink) !important;
+    border: 0;
+    border-radius: var(--snow-key-radius);
+    font-weight: 580;
+    text-shadow: none;
+    box-shadow: inset 0 0 0 var(--snow-key-width) var(--key-stroke),
+      inset 0 3px var(--key-shine), 0 var(--key-depth) var(--key-foot) !important;
+    transition: background-color .12s ease, color .12s ease;
+    &.rg-size-xs, &.rg-size-sm { --key-depth: 1px; }
+
+    &.rg-tone-primary, &.bm-btn-primary, &.bm-tool-primary, &.tool.primary, &.wb-create-cta {
+      --key-face: var(--snow-key-pine);
+      --key-over: #226e61;
+      --key-ink: #fffef6;
+      --key-stroke: var(--snow-key-edge);
+      --key-shine: #60a498;
+      font-weight: 630;
+    }
+    &.rg-tone-danger, &.bm-btn-danger {
+      --key-face: #ffede3;
+      --key-over: #ffdeca;
+      --key-ink: #8e3724;
+      --key-stroke: #a14c32;
+      --key-foot: #934630;
+      --key-shine: #fff9ee;
+    }
+    &.rg-tone-subtle {
+      --key-stroke: #819da4;
+      --key-face: #f5f9f9;
+      --key-over: #e4f0ef;
+      --key-shine: transparent;
+      --key-foot: transparent;
+      font-weight: 520;
+    }
+    &.rg-tone-ghost, &.bm-btn-ghost {
+      --key-stroke: transparent;
+      --key-face: transparent;
+      --key-shine: transparent;
+      --key-foot: transparent;
+      --key-over: #224b5310;
+    }
+    &.rg-active {
+      --key-face: var(--snow-key-mint);
+      --key-over: #cbe7dc;
+      --key-ink: #155248;
+      --key-stroke: var(--snow-key-selected);
+      --key-foot: transparent;
+      --key-shine: transparent;
+      font-weight: 630;
+    }
+    &:hover:not(:disabled) { background: var(--key-over) !important; }
+    &:focus-visible { outline: 2px solid #236c66; outline-offset: 3px; }
+    &:active:not(:disabled) {
+      --key-depth: 0px;
+      --key-shine: transparent;
+      transform: translateY(1px);
+    }
+    &:disabled {
+      --key-face: #e9eeee;
+      --key-stroke: #b9c9cc;
+      --key-ink: #62767c;
+      --key-foot: transparent;
+      --key-shine: transparent;
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  // 追光只落在玻璃边缘，文字和图标保持同色。
+  .rg-button:where(:not(.desk-top-btn)), .set-shell .side-nav-item.rg-ghost {
+    &::before, &::after { display: none; }
+  }
+  .rg-button, .set-shell .side-nav-item.rg-ghost {
+    .rg-btn-label {
+      background-image: none !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+  }
+
+  .rg-capsule.rg-segmented {
+    background: #e9f0f1;
+    box-shadow: inset 0 0 0 var(--snow-key-width) #afc1c4;
+    border-radius: var(--snow-key-radius);
+    &::before, .rg-seg-slider::before { display: none; }
+    .rg-seg-slider {
+      border-radius: calc(var(--snow-key-radius) - 3px);
+      background: var(--snow-key-mint);
+      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-selected);
+    }
+    > .rg-button.rg-interactive {
+      --key-face: transparent;
+      --key-over: #274e5110;
+      box-shadow: none !important;
+      &:focus-visible { outline-offset: -2px; }
+      &:active { transform: none; }
+    }
+  }
+
+  .set-shell .side-nav-list .side-nav-item.rg-ghost {
+    flex: none;
+    height: clamp(34px,4.4vh,40px);
+    min-height: 0;
+    padding: 0 11px;
+    gap: 10px;
+    border-radius: var(--snow-key-radius);
+    color: #233f47;
+    box-shadow: none;
+    transition: background-color .12s;
+    .nav-desc, .rg-indicator { display: none; }
+    .nav-label { font-size: 13.5px; color: inherit; font-weight: 510; }
+    .nav-ico {
+      width: 23px;
+      height: 23px;
+      background: none !important;
+      box-shadow: none !important;
+      svg { width: 22px; height: 22px; }
+    }
+    .nav-status-dot {
+      margin-left: auto;
+      background: #f4bc60;
+      box-shadow: 0 0 0 1px #996333;
+      &.ok { background: #68bea0; box-shadow: 0 0 0 1px #256454; }
+    }
+    &:hover:not(.active) { background: #fbfefcd9; box-shadow: none; }
+    &.active {
+      background: var(--snow-key-mint);
+      color: #174f45;
+      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-selected);
+      .nav-label { font-weight: 650; }
+    }
+    &:focus-visible { outline: 2px solid var(--snow-key-edge); outline-offset: -2px; }
+    &:active:not(:disabled) { transform: none; background: #c5e5da; }
+    @media (max-height: 755px) { height: 30px; }
+  }
+
+  .set-shell .chat-card {
+    .chat-actions {
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 2px;
+      .rg-tone-primary { min-width: 110px; }
+      .rg-tone-default { min-width: 84px; }
+    }
+    .provider-pills .rg-button { font-weight: 570; }
+    // 固定勾号的位置，切换提供商时相邻选项保持原位。
+    .provider-pills .rg-btn-label {
+      gap: 5px;
+      padding-inline: 9px 12px;
+      &::before {
+        content: '';
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1.25px #839da2;
+      }
+    }
+    .provider-pills .rg-active .rg-btn-label::before {
+      height: 6px;
+      border-radius: 0;
+      box-shadow: inset 2px -2px #21695a;
+      transform: translateY(-1px) rotate(-45deg);
+    }
+  }
+
+  &.flat-controls {
+    .rg-button.rg-interactive:where(:not(.desk-top-btn)), .rg-segmented .rg-seg-slider, .bm-btn, .bm-tool.bm-tool-primary,
+    vault-canvas .toolbar .tool.primary, .wb-create-cta,
+    .set-shell .side-nav-item.rg-ghost.active {
+      box-shadow: none !important;
+      outline: var(--snow-key-width) solid var(--key-stroke, var(--snow-key-selected));
+      outline-offset: -1px;
+      &:focus-visible { outline: 2px solid var(--snow-key-edge); outline-offset: -2px; }
+    }
+    .rg-capsule.rg-segmented > .rg-button:not(:focus-visible) { outline: 0; }
+    .rg-capsule.rg-segmented > .rg-button.rg-active { background: transparent !important; }
+    .set-shell .side-nav-item.rg-ghost.active { background: var(--snow-key-mint) !important; }
+  }
+}

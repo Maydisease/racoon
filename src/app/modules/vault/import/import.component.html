@@ -118,14 +118,14 @@
           @if (apiConfigured === false && !organizing && !paused && !reviews.length) {
             <button type="button" class="config-hint" (click)="vault.openImportSettings()">
               <vault-icon name="alert" [size]="12"/>
-              <span>未配置 API Key · 去设置</span>
+              <span>AI 引擎未就绪 · 去设置</span>
             </button>
           } @else if (paused) {
             <span class="lock-hint">已暂停，原文已锁定 · <button type="button" class="inline-link" [disabled]="stopping" (click)="stop()">重填</button></span>
           } @else if (reviews.length && !organizing) {
             <span class="lock-hint">核对中，原文已锁定 · <button type="button" class="inline-link" [disabled]="stopping" (click)="stop()">重新编辑</button></span>
           } @else {
-            <span>整理时将输入发送到配置的 API</span>
+            <span>{{ apiIsLocal ? '本机模型 · 仅在本机离线整理' : (isCodexProvider ? 'Codex 引擎 · 经本机 Codex 沙盒整理' : (apiHostLabel ? ('远程 API · 将发送至 ' + apiHostLabel) : '整理时将输入发送到配置的 AI 引擎')) }}</span>
           }
           <button class="primary" type="submit" [disabled]="busy || overLimit || !text.trim() || (!paused && reviews.length > 0)">
             <vault-icon [name]="organizing ? 'clock' : 'zap'" [size]="13"/>

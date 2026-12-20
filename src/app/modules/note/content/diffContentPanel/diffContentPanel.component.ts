@@ -1,10 +1,10 @@
-import {Component, EventEmitter, Input, OnInit, Output} from '@angular/core';
-import {Router} from "@angular/router";
-import {ListBarService} from "../../listBar/listBar.service";
-import {db, NoteItem} from "../../../../share/services/db.service";
-import {HashUtil} from "../../../../share/utils/hash.util";
-import {Invoke} from "../../../../share/services/invokeInterface.service";
-import {MarkdownService} from "../../../../share/services/markdown.service";
+import {ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output} from '@angular/core';
+import {Router} from '@angular/router';
+import {ListBarService} from '../../listBar/listBar.service';
+import {db, NoteItem} from '../../../../share/services/db.service';
+import {Invoke} from '../../../../share/services/invokeInterface.service';
+import {MarkdownService} from '../../../../share/services/markdown.service';
+import {LiquidGlassScene} from '../../../../share/components/liquidGlass/liquid-glass.component';
 
 export interface DiffContentTargetDataItem {
   id: number;
@@ -16,95 +16,137 @@ export interface DiffContentTargetDataItem {
 enum DATA_STATE {
   INIT,
   EXIST,
-  EMPTY
+  EMPTY,
 }
 
 export type DiffContentTargetData = DiffContentTargetDataItem[];
 
+const MAX_DIFF_SOURCE_CHARS = 12000;
+
 @Component({
   selector: 'diff-content-panel',
+  providers: [LiquidGlassScene],
   templateUrl: 'diffContentPanel.component.html',
-  styleUrls: ['./diffContentPanel.component.scss']
+  styleUrls: ['./diffContentPanel.component.scss'],
 })
-
-export class DiffContentPanelComponent implements OnInit {
-
+export class DiffContentPanelComponent implements OnInit, OnDestroy {
   @Input('noteItem') noteItem: NoteItem | null = null;
   @Input('target') targetData: DiffContentTargetDataItem[] = [];
-  @Output('closeEvent') closeEvent = new EventEmitter();
+  @Output('closeEvent') closeEvent = new EventEmitter<void>();
 
-  public dataState = 0;
+  public dataState = DATA_STATE.INIT;
   public diffList: DiffContentTargetDataItem[] = [];
+
+  private destroyed = false;
 
   constructor(
     public markdownService: MarkdownService,
     public listBarService: ListBarService,
     public router: Router,
+    private cdr: ChangeDetectorRef,
+    glass: LiquidGlassScene,
   ) {
+    // 复用登录/解锁页与图片库同款 WebGL2 磨砂液态玻璃场景参数
+    glass.bindSurface('#1c1d20');
+    glass.set({tint: 3, rim: 27, width: 8, angle: 326});
+    glass.setRenderer('webgl');
   }
 
-  ngOnInit() {
-    this.diffTask();
+  ngOnInit(): void {
+    void this.diffTask();
   }
 
-  goToHandle(id: number) {
+  ngOnDestroy(): void {
+    this.destroyed = true;
+  }
+
+  goToHandle(id: number): void {
     this.listBarService.jumpNoteDetail(id, true).then(() => {
       this.closeEvent.emit();
     });
   }
 
-  async diffTask() {
-
-
+  async diffTask(): Promise<void> {
     this.dataState = DATA_STATE.INIT;
-    const noteListAll = (await db.getAll('note'));
-    const noteList = noteListAll.filter((item) => item.id !== this.noteItem?.id && !item.isDelete);
-    const keyByNote = new Map<string, NoteItem>();
-    const payload = {
-      current: this.markdownService.getPlaintext(this.noteItem!.content),
-      target: noteList.map((item) => {
-        // 严禁修改已有笔记的 hash（hash 是跨端云同步/协同/标签/访问统计的唯一不可变主键）
-        const key = (item.hash || '').trim() || `note-id-${item.id}`;
-        keyByNote.set(key, item);
-        return {
-          hash: key,
-          content: this.markdownService.getPlaintext(item.content)
-        }
-      })
-    };
-
     this.diffList = [];
-    const response = await Invoke.send<any, { hash: string, score: number }[]>('search_content_diff_ctrl', payload);
-    const [err, data] = response;
-    let list = (data || []).map((item) => {
-      const findItem = keyByNote.get(item.hash);
-      return {
-        id: findItem?.id!,
-        hash: item.hash,
-        score: Number((item.score * 100).toFixed(2)),
-        title: findItem?.title!,
-      }
-    }).filter((item) => {
-      return Boolean(item.id) && item.score >= 55
-    }).sort((aItem, bItem) => {
-      return bItem.score - aItem.score
-    });
+    this.cdr.markForCheck();
 
-    if (list.length > 10) {
-      list = list.splice(0, 10);
-    }
-    this.diffList = list;
-
-    if (list.length) {
-      this.dataState = DATA_STATE.EXIST;
-    } else {
+    if (!this.noteItem) {
       this.dataState = DATA_STATE.EMPTY;
+      this.cdr.markForCheck();
+      return;
     }
 
+    try {
+      // 使用截断摘要接口避免把 20MB 超大文档与 Yjs 状态搬入 WebView 主线程
+      const noteListAll = await db.getNoteAuditInputs();
+      if (this.destroyed) {
+        return;
+      }
 
-    console.log('list::', list)
+      const noteList = noteListAll.filter((item) => item.id !== this.noteItem?.id && !item.isDelete);
+      if (!noteList.length) {
+        this.dataState = DATA_STATE.EMPTY;
+        this.cdr.markForCheck();
+        return;
+      }
+
+      const keyByNote = new Map<string, NoteItem>();
+      const rawCurrent = this.noteItem.content || '';
+      const cappedCurrent =
+        rawCurrent.length > MAX_DIFF_SOURCE_CHARS
+          ? rawCurrent.slice(0, 8000) + '\n\n' + rawCurrent.slice(-2000)
+          : rawCurrent;
+
+      const payload = {
+        current: this.markdownService.getPlaintext(cappedCurrent),
+        target: noteList.map((item) => {
+          // 严禁修改已有笔记的 hash（hash 是跨端云同步/协同/标签/访问统计的唯一不可变主键）
+          const key = (item.hash || '').trim() || `note-id-${item.id}`;
+          keyByNote.set(key, item);
+          return {
+            hash: key,
+            content: this.markdownService.getPlaintext(item.content || ''),
+          };
+        }),
+      };
+
+      const [, data] = await Invoke.send<any, {hash: string; score: number}[]>(
+        'search_content_diff_ctrl',
+        payload,
+      );
+      if (this.destroyed) {
+        return;
+      }
+
+      let list = (data || [])
+        .map((item) => {
+          const findItem = keyByNote.get(item.hash);
+          return {
+            id: findItem?.id ?? 0,
+            hash: item.hash,
+            score: Number((item.score * 100).toFixed(2)),
+            title: findItem?.title || '未命名笔记',
+          };
+        })
+        .filter((item) => Boolean(item.id) && item.score >= 55)
+        .sort((aItem, bItem) => bItem.score - aItem.score);
+
+      if (list.length > 10) {
+        list = list.slice(0, 10);
+      }
+
+      this.diffList = list;
+      this.dataState = list.length ? DATA_STATE.EXIST : DATA_STATE.EMPTY;
+      this.cdr.markForCheck();
+    } catch {
+      if (!this.destroyed) {
+        this.diffList = [];
+        this.dataState = DATA_STATE.EMPTY;
+        this.cdr.markForCheck();
+      }
+    }
   }
 
   protected readonly DATA_STATE = DATA_STATE;
-  protected readonly Date = Date;
 }

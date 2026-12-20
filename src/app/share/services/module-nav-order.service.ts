@@ -1,5 +1,6 @@
-import {Injectable} from '@angular/core';
+import {computed, inject, Injectable, signal} from '@angular/core';
 import {environment} from '../../../environments/environment';
+import {ThemeService} from '../theme/theme.service';
 
 export type MainModuleId = 'note' | 'whiteboard' | 'bookmark' | 'transform' | 'vault' | 'com';
 
@@ -67,27 +68,21 @@ function readStoredOrderIds(): MainModuleId[] {
   return result;
 }
 
-/**
- * 同步读取当前排在第一位的模块路由（用于应用启动时的默认路由跳转）。
- */
-export function getDefaultModuleRoute(): string {
-  const ids = readStoredOrderIds();
-  const first = ids[0] ? MODULE_MAP.get(ids[0]) : undefined;
-  return first?.route || 'note';
-}
-
 @Injectable({providedIn: 'root'})
 export class ModuleNavOrderService {
-  private orderedIds: MainModuleId[] = readStoredOrderIds();
+  private readonly theme = inject(ThemeService);
+  private readonly orderedIds = signal(readStoredOrderIds());
 
-  getModules(): MainModuleNavItem[] {
-    return this.orderedIds
+  // 默认启动、导航渲染和拖动排序共用同一份可见列表。
+  readonly modules = computed(() => {
+    const showDev = this.theme.preferences().mode !== 'snow';
+    return this.orderedIds()
       .map((id) => MODULE_MAP.get(id))
-      .filter((m): m is MainModuleNavItem => !!m);
-  }
+      .filter((m): m is MainModuleNavItem => !!m && (showDev || !m.devOnly));
+  });
 
   getDefaultModule(): MainModuleNavItem {
-    return this.getModules()[0] || ALL_MODULES[0];
+    return this.modules()[0] || ALL_MODULES[0];
   }
 
   reorder(
@@ -99,7 +94,8 @@ export class ModuleNavOrderService {
     defaultChanged: boolean;
     defaultModule: MainModuleNavItem;
   } {
-    const len = this.orderedIds.length;
+    const visible = this.modules();
+    const len = visible.length;
     if (
       fromIndex < 0 ||
       fromIndex >= len ||
@@ -107,35 +103,34 @@ export class ModuleNavOrderService {
       toIndex >= len ||
       fromIndex === toIndex
     ) {
-      const modules = this.getModules();
       return {
-        modules,
+        modules: visible,
         changed: false,
         defaultChanged: false,
-        defaultModule: modules[0] || ALL_MODULES[0],
+        defaultModule: this.getDefaultModule(),
       };
     }
 
-    const prevFirst = this.orderedIds[0];
-    const next = [...this.orderedIds];
+    const next = visible.map(m => m.id);
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
-    this.orderedIds = next;
+    // 只重排可见位置，切换回其他主题时保留开发入口原有的槽位。
+    let index = 0;
+    this.orderedIds.update(ids => ids.map(id => next.includes(id) ? next[index++] : id));
     this.persist();
 
-    const modules = this.getModules();
     return {
-      modules,
+      modules: this.modules(),
       changed: true,
-      defaultChanged: this.orderedIds[0] !== prevFirst,
-      defaultModule: modules[0] || ALL_MODULES[0],
+      defaultChanged: next[0] !== visible[0].id,
+      defaultModule: this.getDefaultModule(),
     };
   }
 
   private persist(): void {
     if (typeof localStorage === 'undefined') return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.orderedIds));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.orderedIds()));
     } catch {
       // ignore storage quota errors
     }

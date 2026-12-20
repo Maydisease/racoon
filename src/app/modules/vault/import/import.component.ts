@@ -1,10 +1,14 @@
 import {ChangeDetectorRef, Component, ElementRef, Input, NgZone, OnDestroy, QueryList, ViewChild, ViewChildren} from '@angular/core';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
+import {dialog} from '@tauri-apps/api';
 import {v4 as uuid} from 'uuid';
 import {ImportDraft, ImportReview, ItemInput, ItemSummary, toVaultError, VaultApi} from '../vault.api';
 import {VaultCanvasComponent} from '../canvas/canvas.component';
 import {VaultService} from '../vault.service';
 import {avatarInitial, cardColor} from '../vault.util';
+import {AiGateService} from '../../../share/services/ai-gate.service';
+
+const CODEX_CANONICAL_ORIGIN = 'https://codex.openai.com';
 
 const MAX_SOURCE_BYTES = 512 * 1024;
 const UTF8_SAFE_CHAR_LIMIT = Math.floor(MAX_SOURCE_BYTES / 3);
@@ -41,6 +45,7 @@ interface ImportRun {
   done: boolean;
   review: number | null;
   draftIds: Set<string>;
+  remoteConsentOrigin: string | null;
 }
 
 function normalizeUrlKey(raw: string): string {
@@ -91,6 +96,8 @@ export class VaultImportComponent implements OnDestroy {
   text = '';
   overLimit = false;
   apiConfigured: boolean | null = null;
+  apiBaseUrl = '';
+  apiIsLocal = false;
   drafts: ImportDraft[] = [];
   organizing = false;
   stopping = false;
@@ -123,6 +130,7 @@ export class VaultImportComponent implements OnDestroy {
 
   constructor(
     public vault: VaultService,
+    private aiGate: AiGateService,
     private host: ElementRef<HTMLElement>,
     private changes: ChangeDetectorRef,
     private zone: NgZone,
@@ -272,6 +280,12 @@ export class VaultImportComponent implements OnDestroy {
       this.autoOpenedForSelection = false;
     }
     const opening = !this.open;
+    if (opening && !programmatic && !this.selectionMode) {
+      const ok = await this.aiGate.ensureEnabled('密码库 AI 文本导入');
+      if (!ok || this.destroyed || this.open || this.moving) {
+        return;
+      }
+    }
     if (opening) {
       void this.refreshApiConfig();
     }
@@ -395,7 +409,16 @@ export class VaultImportComponent implements OnDestroy {
     if (this.busy || this.overLimit || !this.text.trim() || (this.run?.done && this.reviews.length > 0)) {
       return;
     }
+    const aiReady = await this.aiGate.ensureEnabled('密码库 AI 文本导入');
+    if (!aiReady || this.destroyed) {
+      return;
+    }
     if (this.paused && this.run) {
+      const consent = await this.confirmRemoteImportIfNeeded(this.run.remoteConsentOrigin);
+      if (!consent.allowed || !this.run) {
+        return;
+      }
+      this.run.remoteConsentOrigin = consent.consentOrigin;
       await this.process(this.run, false);
       return;
     }
@@ -404,6 +427,13 @@ export class VaultImportComponent implements OnDestroy {
     if (!sessionId) {
       return;
     }
+
+    // Explicit second confirmation before sending plaintext credentials to any remote (non-loopback) AI endpoint.
+    const consent = await this.confirmRemoteImportIfNeeded();
+    if (!consent.allowed) {
+      return;
+    }
+
     this.stopping = true;
     await this.releaseRun();
     this.stopping = false;
@@ -415,7 +445,14 @@ export class VaultImportComponent implements OnDestroy {
     this.generated = 0;
     this.reviews = [];
     const run: ImportRun = {
-      id: uuid(), sessionId, revision: 0, started: false, done: false, review: null, draftIds: new Set(),
+      id: uuid(),
+      sessionId,
+      revision: 0,
+      started: false,
+      done: false,
+      review: null,
+      draftIds: new Set(),
+      remoteConsentOrigin: consent.consentOrigin,
     };
     this.run = run;
     await this.process(run, false);
@@ -425,6 +462,11 @@ export class VaultImportComponent implements OnDestroy {
     if (this.busy || !this.run?.done) {
       return;
     }
+    const consent = await this.confirmRemoteImportIfNeeded(this.run.remoteConsentOrigin);
+    if (!consent.allowed || !this.run) {
+      return;
+    }
+    this.run.remoteConsentOrigin = consent.consentOrigin;
     this.run.review = review.id;
     this.run.done = false;
     await this.process(this.run, true);
@@ -462,11 +504,82 @@ export class VaultImportComponent implements OnDestroy {
     }
   }
 
+  private isLoopbackUrl(raw: string): boolean {
+    try {
+      const host = new URL(raw.trim()).hostname.toLowerCase();
+      return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+    } catch {
+      return false;
+    }
+  }
+
+  get isCodexProvider(): boolean {
+    return this.apiBaseUrl.trim() === CODEX_CANONICAL_ORIGIN;
+  }
+
+  get apiHostLabel(): string {
+    if (this.isCodexProvider) {
+      return '本机 Codex (OpenAI)';
+    }
+    try {
+      return new URL(this.apiBaseUrl.trim()).host;
+    } catch {
+      return this.apiBaseUrl.trim();
+    }
+  }
+
+  private async confirmRemoteImportIfNeeded(
+    existingConsentOrigin?: string | null,
+  ): Promise<{ allowed: boolean; consentOrigin: string | null }> {
+    try {
+      const settings = await VaultApi.deepSeekSettings();
+      if (!this.destroyed) {
+        this.apiConfigured = settings.configured;
+        this.apiBaseUrl = settings.base_url || '';
+        this.apiIsLocal = this.isLoopbackUrl(this.apiBaseUrl);
+      }
+      if (!settings.configured) {
+        return {allowed: true, consentOrigin: null};
+      }
+      if (this.isLoopbackUrl(settings.base_url || '')) {
+        return {allowed: true, consentOrigin: null};
+      }
+      const parsed = new URL(settings.base_url.trim());
+      const origin = parsed.origin;
+      if (existingConsentOrigin && existingConsentOrigin === origin) {
+        return {allowed: true, consentOrigin: origin};
+      }
+      const isCodex = origin === CODEX_CANONICAL_ORIGIN;
+      const host = isCodex ? '本机 Codex CLI（经 OpenAI 接口处理）' : (parsed.host || settings.base_url);
+      const model = settings.model || (isCodex ? 'Codex 默认模型' : '未指定模型');
+      const confirmed = await dialog.confirm(
+        isCodex
+          ? `即将把你粘贴的原始文本（可能含账号、密码、2FA 密钥）交给本机 Codex 隔离沙盒整理（数据将经 Codex 发送至 OpenAI 模型服务）：\n\n目标引擎：${host}\n使用模型：${model}\n\n如希望完全离线，可在「设置 → AI 助手」切换为本地 Ollama。确认继续整理吗？`
+          : `即将把你粘贴的原始文本（可能含账号、密码、2FA 密钥）加密传输至远程模型服务：\n\n目标主机：${host}\n使用模型：${model}\n\n建议优先配置本机模型（如 Ollama）以实现完全离线整理。确认继续发送到该远程服务吗？`,
+        {title: '发送敏感文本至 AI 引擎确认', type: 'warning', okLabel: '确认发送', cancelLabel: '取消'},
+      );
+      return confirmed
+        ? {allowed: true, consentOrigin: origin}
+        : {allowed: false, consentOrigin: null};
+    } catch {
+      // Fail-closed: never send plaintext vault text when settings or confirmation dialog fail.
+      if (!this.destroyed) {
+        this.notice = {
+          tone: 'error',
+          text: '无法确认远程模型授权，已安全中止发送',
+        };
+      }
+      return {allowed: false, consentOrigin: null};
+    }
+  }
+
   private async refreshApiConfig() {
     try {
       const settings = await VaultApi.deepSeekSettings();
       if (!this.destroyed) {
         this.apiConfigured = settings.configured;
+        this.apiBaseUrl = settings.base_url || '';
+        this.apiIsLocal = this.isLoopbackUrl(this.apiBaseUrl);
       }
     } catch {
       // Session lock or read errors are handled when invoking import commands.
@@ -510,7 +623,7 @@ export class VaultImportComponent implements OnDestroy {
     this.rechecking = isRecheck;
     try {
       if (!run.started) {
-        await VaultApi.startImport(run.sessionId, run.id, this.text);
+        await VaultApi.startImport(run.sessionId, run.id, this.text, run.remoteConsentOrigin);
         if (!this.isCurrent(run)) {
           return;
         }
@@ -519,7 +632,13 @@ export class VaultImportComponent implements OnDestroy {
       }
       while (this.isCurrent(run) && !run.done) {
         this.startWaiting();
-        const result = await VaultApi.advanceImport(run.sessionId, run.id, run.revision, run.review);
+        const result = await VaultApi.advanceImport(
+          run.sessionId,
+          run.id,
+          run.revision,
+          run.review,
+          run.remoteConsentOrigin,
+        );
         if (!this.isCurrent(run)) {
           return;
         }

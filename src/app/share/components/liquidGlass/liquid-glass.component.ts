@@ -1,3 +1,5 @@
+import {ThemeService} from '../../theme/theme.service';
+import {Subscription} from 'rxjs';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, Injectable, Input,
   NgZone, OnChanges, OnDestroy, ViewChild, inject,
@@ -13,7 +15,18 @@ export class LiquidGlassScene implements OnDestroy {
   readonly get = this.engine.get;
   readonly setRenderer = this.engine.setRenderer;
   readonly getRenderer = this.engine.getRenderer;
+  private readonly theme = inject(ThemeService);
+  private palette?: Subscription;
   readonly color = this.engine.color;
+  readonly solidPane = this.engine.solidPane;
+
+  bindSurface(dark: string) {
+    this.palette?.unsubscribe();
+    this.palette = this.theme.theme$.subscribe(theme => {
+      const surface = theme.id === 'snow' ? '#fbfdfc' : dark;
+      this.zone.runOutsideAngular(() => this.engine.color(surface));
+    });
+  }
   readonly image = this.engine.image;
   readonly refresh = this.engine.refresh;
 
@@ -22,6 +35,7 @@ export class LiquidGlassScene implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.palette?.unsubscribe();
     this.engine.destroy();
   }
 }

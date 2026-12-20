@@ -20,6 +20,7 @@ use super::Session;
 
 const META_DEEPSEEK: &str = "deepseek";
 const DEFAULT_MODEL: &str = "deepseek-v4-flash";
+const CODEX_CANONICAL_ORIGIN: &str = "https://codex.openai.com";
 const DEFAULT_BASE_URL: &str = "https://api.deepseek.com/v1";
 // Limits the model's answer text. Raw SSE framing is several times larger, so it gets its own cap.
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
@@ -231,6 +232,25 @@ fn default_system_prompt() -> String {
     PROMPT.into()
 }
 
+fn is_loopback_host(url: &Url) -> bool {
+    match url.host_str().map(|h| h.to_ascii_lowercase()) {
+        Some(h) => matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]"),
+        None => false,
+    }
+}
+
+fn same_origin(a: &str, b: &str) -> bool {
+    let Ok(ua) = Url::parse(a.trim()) else {
+        return false;
+    };
+    let Ok(ub) = Url::parse(b.trim()) else {
+        return false;
+    };
+    ua.scheme() == ub.scheme()
+        && ua.host_str().map(|h| h.to_ascii_lowercase()) == ub.host_str().map(|h| h.to_ascii_lowercase())
+        && ua.port_or_known_default() == ub.port_or_known_default()
+}
+
 fn parse_base_url(value: &str) -> VaultResult<Url> {
     let url = Url::parse(value.trim()).map_err(|_| VaultError::invalid("请输入有效的 API 地址"))?;
     if !matches!(url.scheme(), "http" | "https")
@@ -242,6 +262,11 @@ fn parse_base_url(value: &str) -> VaultResult<Url> {
     {
         return Err(VaultError::invalid(
             "API 地址须为不含认证信息、查询参数或片段的 HTTP(S) 地址",
+        ));
+    }
+    if url.scheme() == "http" && !is_loopback_host(&url) {
+        return Err(VaultError::invalid(
+            "非本机 API 地址必须使用 https:// 加密连接，禁止明文 HTTP 传输凭据",
         ));
     }
     Ok(url)
@@ -314,16 +339,15 @@ pub fn sync_legacy_to_global(conn: &Connection, session: &Session) {
     let Ok(global) = crate::model::note_audit::load_llm_config() else {
         return;
     };
-    if crate::model::note_audit::is_llm_configured(&global) {
+    if crate::model::note_audit::is_custom_llm_configured(&global) {
         return;
     }
     if let Ok(Some(legacy)) = credentials(conn, session) {
         if !legacy.api_key.trim().is_empty() && !legacy.base_url.trim().is_empty() && !legacy.model.trim().is_empty() {
-            let migrated = crate::model::note_audit::NoteLlmConfigStored {
-                base_url: legacy.base_url.clone(),
-                api_key: legacy.api_key.clone(),
-                model: legacy.model.clone(),
-            };
+            let mut migrated = global;
+            migrated.base_url = legacy.base_url.clone();
+            migrated.api_key = legacy.api_key.clone();
+            migrated.model = legacy.model.clone();
             let _ = crate::model::note_audit::save_llm_config(&migrated);
         }
     }
@@ -335,17 +359,31 @@ pub fn settings(conn: &Connection, session: &Session) -> VaultResult<Settings> {
         sync_legacy_to_global(conn, session);
         let global = crate::model::note_audit::load_llm_config().unwrap_or_default();
         let configured = crate::model::note_audit::is_llm_configured(&global);
+        let provider = crate::model::note_audit::normalize_provider(&global.provider);
+        let (base_url, model) = if provider == "codex" {
+            let m = if global.codex_model.trim().is_empty() {
+                "Codex (默认模型)".to_string()
+            } else {
+                global.codex_model.trim().to_string()
+            };
+            (CODEX_CANONICAL_ORIGIN.to_string(), m)
+        } else {
+            (
+                if global.base_url.trim().is_empty() {
+                    default_base_url()
+                } else {
+                    global.base_url
+                },
+                if global.model.trim().is_empty() {
+                    DEFAULT_MODEL.into()
+                } else {
+                    global.model
+                },
+            )
+        };
         return Ok(Settings {
-            base_url: if global.base_url.trim().is_empty() {
-                default_base_url()
-            } else {
-                global.base_url
-            },
-            model: if global.model.trim().is_empty() {
-                DEFAULT_MODEL.into()
-            } else {
-                global.model
-            },
+            base_url,
+            model,
             system_prompt: saved
                 .as_ref()
                 .map_or_else(default_system_prompt, |value| value.system_prompt.clone()),
@@ -383,6 +421,7 @@ pub fn save_settings(
     if crate::model::note_audit::has_global_db_path() {
         sync_legacy_to_global(conn, session);
         let mut global = crate::model::note_audit::load_llm_config().unwrap_or_default();
+        let prev_base_url = global.base_url.clone();
         if !base_url.trim().is_empty() {
             global.base_url = parse_base_url(&base_url)?
                 .as_str()
@@ -406,6 +445,9 @@ pub fn save_settings(
                 return Err(VaultError::invalid("请输入有效的 API Key"));
             }
             global.api_key = trimmed.into();
+        } else if !same_origin(&prev_base_url, &global.base_url) {
+            // Never reuse the old provider's API key when switching to a different host/origin.
+            global.api_key.clear();
         }
         crate::model::note_audit::save_llm_config(&global).map_err(|_| VaultError::Internal)?;
 
@@ -442,7 +484,14 @@ pub fn save_settings(
         return Err(VaultError::invalid("请输入有效的 DeepSeek 模型名称"));
     }
     let mut saved = if api_key.trim().is_empty() {
-        credentials(conn, session)?.ok_or_else(|| VaultError::invalid("请输入 DeepSeek API Key"))?
+        let existing =
+            credentials(conn, session)?.ok_or_else(|| VaultError::invalid("请输入 DeepSeek API Key"))?;
+        if !same_origin(&existing.base_url, &base_url) {
+            return Err(VaultError::invalid(
+                "修改 API 地址主机后，请重新输入对应的 API Key",
+            ));
+        }
+        existing
     } else {
         let trimmed = api_key.trim();
         if trimmed.len() > 512 || !trimmed.bytes().all(|b| b.is_ascii_graphic()) {
@@ -652,9 +701,14 @@ const TIMEOUTS: Timeouts = Timeouts {
     total: Duration::from_secs(240),
 };
 
+enum ProviderBackend {
+    Http(reqwest::Client),
+    Codex,
+}
+
 pub(crate) struct Provider {
     credentials: Credentials,
-    client: reqwest::Client,
+    backend: ProviderBackend,
     timeouts: Timeouts,
 }
 
@@ -663,20 +717,53 @@ impl Provider {
         if crate::model::note_audit::has_global_db_path() {
             sync_legacy_to_global(conn, session);
             let global = crate::model::note_audit::load_llm_config().unwrap_or_default();
-            if !crate::model::note_audit::is_llm_configured(&global) {
-                return Err(VaultError::invalid("尚未配置大模型，请先前往「设置 → LLM」填写"));
+            if !global.enabled {
+                return Err(VaultError::invalid(
+                    "AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关并选择引擎",
+                ));
             }
             let prompt = credentials(conn, session)?
                 .map(|c| c.system_prompt.clone())
                 .filter(|p| !p.trim().is_empty())
                 .unwrap_or_else(default_system_prompt);
-            let creds = Credentials {
-                base_url: global.base_url,
-                model: global.model,
-                api_key: global.api_key,
-                system_prompt: prompt,
-            };
-            return Self::new(creds, TIMEOUTS);
+            match crate::model::note_audit::normalize_provider(&global.provider).as_str() {
+                "codex" => {
+                    if crate::services::codex_harness::find_codex_binary().is_none() {
+                        return Err(VaultError::invalid(
+                            "未检测到本机 Codex CLI，请前往「设置 → AI 助手」检查安装或切换自定义模型",
+                        ));
+                    }
+                    return Ok(Self {
+                        credentials: Credentials {
+                            base_url: CODEX_CANONICAL_ORIGIN.to_string(),
+                            model: global.codex_model,
+                            api_key: String::new(),
+                            system_prompt: prompt,
+                        },
+                        backend: ProviderBackend::Codex,
+                        timeouts: TIMEOUTS,
+                    });
+                }
+                "custom" => {
+                    if !crate::model::note_audit::is_custom_llm_configured(&global) {
+                        return Err(VaultError::invalid(
+                            "自定义模型尚未配置完整，请先前往「设置 → AI 助手」填写",
+                        ));
+                    }
+                    let creds = Credentials {
+                        base_url: global.base_url,
+                        model: global.model,
+                        api_key: global.api_key,
+                        system_prompt: prompt,
+                    };
+                    return Self::new(creds, TIMEOUTS);
+                }
+                _ => {
+                    return Err(VaultError::invalid(
+                        "当前所选 AI 引擎暂未支持，请前往「设置 → AI 助手」选择 Codex 或自定义模型",
+                    ));
+                }
+            }
         }
         let credentials = credentials(conn, session)?.ok_or_else(|| {
             VaultError::invalid("尚未配置 API Key，请先前往设置填写")
@@ -694,9 +781,28 @@ impl Provider {
         let client = builder.build().map_err(transport_error)?;
         Ok(Self {
             credentials,
-            client,
+            backend: ProviderBackend::Http(client),
             timeouts,
         })
+    }
+
+    /// Enforces backend-side consent before any vault text is dispatched to a non-loopback AI host.
+    /// Loopback endpoints (`localhost`, `127.0.0.1`, `::1`) are always permitted offline; any remote
+    /// endpoint requires an explicit origin token matching the live configured provider origin so
+    /// switching endpoints mid-session or bypassing the UI confirmation cannot leak credentials.
+    pub(crate) fn verify_remote_consent(&self, consented_origin: Option<&str>) -> VaultResult<()> {
+        let url = parse_base_url(&self.credentials.base_url)?;
+        if is_loopback_host(&url) {
+            return Ok(());
+        }
+        let expected = url.origin().ascii_serialization();
+        match consented_origin.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(given) if same_origin(given, &expected) => Ok(()),
+            _ => Err(VaultError::invalid(format!(
+                "向远程模型服务（{}）发送敏感文本需要明确授权；如刚切换模型地址，请重新确认",
+                url.host_str().unwrap_or(&expected)
+            ))),
+        }
     }
 
     #[cfg(test)]
@@ -708,11 +814,13 @@ impl Provider {
                 api_key: "test-only".into(),
                 system_prompt: default_system_prompt(),
             },
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(Policy::none())
-                .build()
-                .unwrap(),
+            backend: ProviderBackend::Http(
+                reqwest::Client::builder()
+                    .no_proxy()
+                    .redirect(Policy::none())
+                    .build()
+                    .unwrap(),
+            ),
             timeouts: TIMEOUTS,
         }
     }
@@ -724,8 +832,39 @@ impl Provider {
         progress: &(dyn Fn(usize) + Sync),
     ) -> VaultResult<BatchResult> {
         let timeouts = self.timeouts;
+        if matches!(self.backend, ProviderBackend::Codex) {
+            let dev_prompt = format!(
+                "{}\n\nExtraction preferences:\n{}\n\nSecurity constraint: never invoke local shell/file/MCP tools; return ONLY the requested JSON object.",
+                PROTOCOL,
+                migrated_prompt(&self.credentials.system_prompt)
+            );
+            let model_opt = {
+                let m = self.credentials.model.trim();
+                if m.is_empty() { None } else { Some(m) }
+            };
+            let raw = Zeroizing::new(
+                crate::services::codex_harness::complete_ephemeral_text(
+                    &dev_prompt,
+                    text,
+                    model_opt,
+                    timeouts.idle,
+                    timeouts.total,
+                    Some(progress),
+                )
+                .await
+                .map_err(|_| VaultError::invalid("Codex 整理文本失败，请检查本机 Codex 登录状态后重试"))?,
+            );
+            return match Extraction::parse(&raw) {
+                Some(extraction) => Ok(BatchResult::Output(extraction)),
+                None => Ok(BatchResult::Invalid),
+            };
+        }
+
+        let ProviderBackend::Http(ref client) = self.backend else {
+            unreachable!();
+        };
         let started = Instant::now();
-        let request = completion_request(&self.client, &self.credentials, text)?;
+        let request = completion_request(client, &self.credentials, text)?;
         let mut response = tokio::time::timeout(timeouts.headers, request.send())
             .await
             .map_err(|_| timeout_error())?
@@ -977,7 +1116,7 @@ mod tests {
     fn quick_provider(base_url: String) -> Provider {
         let mut provider = Provider::for_test(base_url);
         // reqwest follows the macOS system proxy, which may not pass loopback through.
-        provider.client = reqwest::Client::builder().no_proxy().build().unwrap();
+        provider.backend = ProviderBackend::Http(reqwest::Client::builder().no_proxy().build().unwrap());
         provider.timeouts = Timeouts {
             headers: Duration::from_secs(5),
             idle: Duration::from_millis(400),
@@ -1067,11 +1206,12 @@ mod tests {
             "https://api.deepseek.com/v1/chat/completions"
         );
         assert_eq!(
-            chat_endpoint("http://example.test:28000/v1/")
+            chat_endpoint("http://127.0.0.1:28000/v1/")
                 .unwrap()
                 .as_str(),
-            "http://example.test:28000/v1/chat/completions"
+            "http://127.0.0.1:28000/v1/chat/completions"
         );
+        assert!(chat_endpoint("http://example.test:28000/v1/").is_err());
         assert_eq!(
             chat_endpoint("https://example.test/api/v3")
                 .unwrap()
@@ -1111,21 +1251,47 @@ mod tests {
         assert_eq!(loaded.api_key, "sk-vault-secret-key-987654");
         assert_eq!(loaded.system_prompt, PROMPT);
 
-        // Updating model/base_url with blank api_key preserves existing encrypted api_key.
+        // Updating model/path on the SAME origin with blank api_key preserves existing encrypted api_key.
         let updated = save_settings(
             &conn,
             &session,
-            "https://example.test/v1/".into(),
+            "https://api.deepseek.com/v2/".into(),
             "deepseek-v4-flash".into(),
             Zeroizing::new(String::new()),
             "自定义规则".into(),
         )
         .unwrap();
         assert!(updated.configured);
-        assert_eq!(updated.base_url, "https://example.test/v1");
+        assert_eq!(updated.base_url, "https://api.deepseek.com/v2");
         let after = credentials(&conn, &session).unwrap().unwrap();
         assert_eq!(after.api_key, "sk-vault-secret-key-987654");
         assert_eq!(after.system_prompt, "自定义规则");
+
+        // Changing host/origin with blank api_key MUST be rejected so old key is never sent to another provider.
+        assert!(save_settings(
+            &conn,
+            &session,
+            "https://other-provider.test/v1/".into(),
+            "deepseek-v4-flash".into(),
+            Zeroizing::new(String::new()),
+            "自定义规则".into(),
+        )
+        .is_err());
+
+        // Plaintext HTTP to a remote host MUST be rejected; loopback HTTP and remote HTTPS are allowed.
+        assert!(parse_base_url("http://remote.example.test/v1").is_err());
+        assert!(parse_base_url("http://127.0.0.1:11434/v1").is_ok());
+        assert!(parse_base_url("http://localhost:11434/v1").is_ok());
+        assert!(parse_base_url("https://api.deepseek.com/v1").is_ok());
+
+        // Backend remote-consent enforcement: remote endpoints require exact origin match; loopback never requires it.
+        let remote_provider = Provider::for_test("https://api.deepseek.com/v1".into());
+        assert!(remote_provider.verify_remote_consent(None).is_err());
+        assert!(remote_provider.verify_remote_consent(Some("")).is_err());
+        assert!(remote_provider.verify_remote_consent(Some("https://other.example.com")).is_err());
+        assert!(remote_provider.verify_remote_consent(Some("https://api.deepseek.com")).is_ok());
+        let local_provider = Provider::for_test("http://127.0.0.1:11434/v1".into());
+        assert!(local_provider.verify_remote_consent(None).is_ok());
 
         // Nothing readable is written to disk.
         let raw = std::fs::read(&db_path).unwrap();

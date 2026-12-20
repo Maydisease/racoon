@@ -33,13 +33,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: $v-accent;
+    color: var(--rc-link, $v-accent);
     border-radius: 16px;
     background: rgba($v-accent, .12);
     border: 1px solid rgba($v-accent, .35);
 
     &.ok {
-      color: $v-ok;
+      color: var(--rc-positive, $v-ok);
       background: rgba($v-ok, .1);
       border-color: rgba($v-ok, .35);
     }
@@ -66,7 +66,7 @@
   }
 
   .message.soft {
-    color: $v-warn;
+    color: var(--rc-warning, $v-warn);
   }
 
   .facts {
@@ -102,7 +102,7 @@
     grid-template-columns: repeat(4, 1fr);
     gap: 10px 8px;
     border-radius: 8px;
-    background: rgba(0, 0, 0, .28);
+    background: var(--rc-glass-track, rgba(0, 0, 0, .28));
     border: 1px dashed rgba($v-ok, .45);
 
     span {
@@ -111,7 +111,7 @@
       font-weight: 600;
       letter-spacing: .12em;
       text-align: center;
-      color: #F0F1F3;
+      color: var(--rc-ink, #F0F1F3);
       user-select: text;
       -webkit-user-select: text;
     }

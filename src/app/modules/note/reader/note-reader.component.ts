@@ -86,6 +86,8 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private subs = new Subscription();
   private scrollRafId = 0;
+  private scrollUiSettleTimer: any = null;
+  private lastScrollUiSyncTs = 0;
   private lastScrollTop = 0;
   private scrollDirAccum = 0;
   private unbindPreviewScroll?: () => void;
@@ -152,17 +154,75 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.zone.runOutsideAngular(() => {
       if (scroller) {
+        const findInnerVerticalScroller = (target: EventTarget | null, dy: number): HTMLElement | null => {
+          let el = target instanceof HTMLElement ? target : null;
+          while (el && el !== scroller) {
+            if (el.scrollHeight > el.clientHeight + 2) {
+              const ovY = getComputedStyle(el).overflowY;
+              if (ovY === 'auto' || ovY === 'scroll' || ovY === 'overlay') {
+                if ((dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) || (dy < 0 && el.scrollTop > 1)) {
+                  return el;
+                }
+              }
+            }
+            el = el.parentElement;
+          }
+          return null;
+        };
+        let lastWheelSyncTop = -1;
+        const onWheel = (event: WheelEvent) => {
+          if (!this.markdownCompRef?.hasVirtualSections) {
+            return;
+          }
+          if (event.ctrlKey || event.metaKey || event.deltaY === 0) {
+            return;
+          }
+          if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+            return;
+          }
+          let dy = event.deltaY;
+          if (event.deltaMode === 1) {
+            dy *= 32;
+          } else if (event.deltaMode === 2) {
+            dy *= scroller.clientHeight || 600;
+          }
+          if (findInnerVerticalScroller(event.target, dy)) {
+            return;
+          }
+          event.preventDefault();
+          const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+          const nextTop = Math.max(0, Math.min(maxScroll, scroller.scrollTop + dy));
+          if (nextTop !== scroller.scrollTop) {
+            scroller.scrollTop = nextTop;
+            this.markdownCompRef.ensureSectionsForViewport(scroller);
+            lastWheelSyncTop = scroller.scrollTop;
+            if (!this.scrollRafId) {
+              this.scrollRafId = requestAnimationFrame(() => {
+                this.scrollRafId = 0;
+                this.syncScrollMetrics(true);
+              });
+            }
+          }
+        };
         const onScroll = () => {
+          if (lastWheelSyncTop >= 0 && Math.abs(scroller.scrollTop - lastWheelSyncTop) < 1) {
+            lastWheelSyncTop = -1;
+          } else {
+            lastWheelSyncTop = -1;
+            this.markdownCompRef?.ensureSectionsForViewport(scroller);
+          }
           if (this.scrollRafId) {
             return;
           }
           this.scrollRafId = requestAnimationFrame(() => {
             this.scrollRafId = 0;
-            this.syncScrollMetrics();
+            this.syncScrollMetrics(true);
           });
         };
+        scroller.addEventListener('wheel', onWheel, {passive: false});
         scroller.addEventListener('scroll', onScroll, {passive: true});
         this.unbindPreviewScroll = () => {
+          scroller.removeEventListener('wheel', onWheel);
           scroller.removeEventListener('scroll', onScroll);
         };
         requestAnimationFrame(() => this.syncScrollMetrics());
@@ -211,6 +271,8 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       cancelAnimationFrame(this.scrollRafId);
       this.scrollRafId = 0;
     }
+    clearTimeout(this.scrollUiSettleTimer);
+    this.scrollUiSettleTimer = null;
     this.unbindPreviewScroll?.();
     this.unbindPointerMove?.();
     this.subs.unsubscribe();
@@ -381,7 +443,7 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private syncScrollMetrics(skipHydrate = false): void {
+  private syncScrollMetrics(skipHydrate = false, forceUiSync = false): void {
     const scroller = this.previewContainerRef?.nativeElement;
     if (!scroller) {
       return;
@@ -402,6 +464,19 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const delta = scrollTop - this.lastScrollTop;
     this.lastScrollTop = scrollTop;
+
+    const now = performance.now();
+    if (!forceUiSync && (Math.abs(delta) > 90 || now - this.lastScrollUiSyncTs < 120)) {
+      clearTimeout(this.scrollUiSettleTimer);
+      this.scrollUiSettleTimer = setTimeout(() => {
+        this.scrollUiSettleTimer = null;
+        this.syncScrollMetrics(true, true);
+      }, 130);
+      return;
+    }
+    clearTimeout(this.scrollUiSettleTimer);
+    this.scrollUiSettleTimer = null;
+    this.lastScrollUiSyncTs = now;
 
     let nextAutoHide = this.isDockAutoHidden;
     if (scrollTop <= 48) {
