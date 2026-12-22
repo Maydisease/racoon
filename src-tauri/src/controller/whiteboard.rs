@@ -91,21 +91,21 @@ fn set_webview_display_refresh(
 pub async fn whiteboard_list() -> Result<Vec<WhiteboardSummary>, String> {
     tauri::async_runtime::spawn_blocking(whiteboard::list_boards)
         .await
-        .map_err(|e| format!("读取白板列表任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取白板列表任务异常: {}", "讀取白板列表任務異常: {}", "Load whiteboards task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_get(id: String) -> Result<WhiteboardRecord, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::get_board(&id))
         .await
-        .map_err(|e| format!("读取白板详情任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取白板详情任务异常: {}", "讀取白板詳情任務異常: {}", "Load whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_create(title: Option<String>) -> Result<WhiteboardRecord, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::create_board(title))
         .await
-        .map_err(|e| format!("新建白板任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("新建白板任务异常: {}", "新建白板任務異常: {}", "Create whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -128,35 +128,35 @@ pub async fn whiteboard_save(
         )
     })
     .await
-    .map_err(|e| format!("保存白板任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("保存白板任务异常: {}", "儲存白板任務異常: {}", "Save whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_rename(id: String, title: String) -> Result<WhiteboardSummary, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::rename_board(&id, &title))
         .await
-        .map_err(|e| format!("重命名白板任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("重命名白板任务异常: {}", "重新命名白板任務異常: {}", "Rename whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_set_pinned(id: String, pinned: bool) -> Result<WhiteboardSummary, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::set_pinned(&id, pinned))
         .await
-        .map_err(|e| format!("置顶白板任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("置顶白板任务异常: {}", "置頂白板任務異常: {}", "Pin whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_duplicate(id: String) -> Result<WhiteboardRecord, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::duplicate_board(&id))
         .await
-        .map_err(|e| format!("复制白板任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("复制白板任务异常: {}", "複製白板任務異常: {}", "Duplicate whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_delete(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::delete_board(&id))
         .await
-        .map_err(|e| format!("删除白板任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("删除白板任务异常: {}", "刪除白板任務異常: {}", "Delete whiteboard task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -166,7 +166,7 @@ pub async fn whiteboard_save_asset(
 ) -> Result<WhiteboardAssetMeta, String> {
     let meta = tauri::async_runtime::spawn_blocking(move || whiteboard::save_asset(&base64, &ext))
         .await
-        .map_err(|e| format!("保存白板图片任务异常: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("保存白板图片任务异常: {}", "儲存白板圖片任務異常: {}", "Save whiteboard asset task failed: {}", e))??;
 
     // Silently index OCR text in the background only for raster images (skip PDF/docs/archives/SVG/audio)
     let aid = meta.asset_id.clone();
@@ -191,21 +191,21 @@ pub async fn whiteboard_save_asset(
 pub async fn whiteboard_read_asset(asset_id: String) -> Result<WhiteboardAssetData, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::read_asset(&asset_id))
         .await
-        .map_err(|e| format!("读取白板图片任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取白板图片任务异常: {}", "讀取白板圖片任務異常: {}", "Read whiteboard asset task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_gc_assets() -> Result<WhiteboardGcResult, String> {
     tauri::async_runtime::spawn_blocking(whiteboard::gc_orphan_assets)
         .await
-        .map_err(|e| format!("清理白板资源任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("清理白板资源任务异常: {}", "清理白板資源任務異常: {}", "Clean whiteboard assets task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_get_quick_sticky_board() -> Result<WhiteboardRecord, String> {
     tauri::async_runtime::spawn_blocking(whiteboard::ensure_quick_sticky_board)
         .await
-        .map_err(|e| format!("读取随手便签白板失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取随手便签白板失败: {}", "讀取隨手便籤白板失敗: {}", "Failed to load Quick Sticky board: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -221,7 +221,7 @@ pub async fn quick_sticky_spawn(
 pub async fn quick_sticky_list_nodes() -> Result<Vec<QuickStickyNodeSummary>, String> {
     tauri::async_runtime::spawn_blocking(whiteboard::list_quick_sticky_nodes)
         .await
-        .map_err(|e| format!("读取便签列表失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取便签列表失败: {}", "讀取便籤列表失敗: {}", "Failed to load sticky notes: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -243,7 +243,7 @@ pub async fn quick_sticky_open_main_app(
 pub async fn quick_sticky_get_node(node_id: String) -> Result<Option<QuickStickyNodeData>, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::get_quick_sticky_node(&node_id))
         .await
-        .map_err(|e| format!("读取随手便签失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取随手便签失败: {}", "讀取隨手便籤失敗: {}", "Failed to load sticky note: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -261,7 +261,7 @@ pub async fn quick_sticky_upsert(
         whiteboard::upsert_quick_sticky_node(&nid, &text, &color, font_size, attachments, voice_clips)
     })
     .await
-    .map_err(|e| format!("保存随手便签失败: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("保存随手便签失败: {}", "儲存隨手便籤失敗: {}", "Failed to save sticky note: {}", e))??;
 
     let _ = app.emit_all(
         "WHITEBOARD_QUICK_STICKY_UPDATED",
@@ -285,7 +285,7 @@ pub async fn quick_sticky_delete_node(
         whiteboard::delete_quick_sticky_node(&nid)
     })
     .await
-    .map_err(|e| format!("删除随手便签失败: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("删除随手便签失败: {}", "刪除隨手便籤失敗: {}", "Failed to delete sticky note: {}", e))??;
 
     let _ = app.emit_all(
         "WHITEBOARD_QUICK_STICKY_UPDATED",
@@ -309,7 +309,7 @@ pub async fn quick_sticky_set_always_on_top(window: Window, pinned: bool) -> Res
 pub async fn quick_sticky_get_shortcut() -> Result<QuickStickyShortcutConfig, String> {
     tauri::async_runtime::spawn_blocking(quick_sticky::get_shortcut_settings)
         .await
-        .map_err(|e| format!("读取随手便签快捷键失败: {}", e))
+        .map_err(|e| crate::tr_fmt!("读取随手便签快捷键失败: {}", "讀取隨手便籤快捷鍵失敗: {}", "Failed to read Quick Sticky shortcut: {}", e))
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -325,14 +325,14 @@ pub async fn quick_sticky_set_shortcut(
 pub async fn whiteboard_search_global(query: String) -> Result<Vec<WhiteboardSearchHit>, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::search_global(&query))
         .await
-        .map_err(|e| format!("全局搜索白板失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("全局搜索白板失败: {}", "全域搜尋白板失敗: {}", "Global whiteboard search failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_ocr_asset(asset_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::ensure_asset_ocr(&asset_id))
         .await
-        .map_err(|e| format!("识别图片文字失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("识别图片文字失败: {}", "辨識圖片文字失敗: {}", "Image OCR failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -340,7 +340,7 @@ pub async fn whiteboard_index_missing_ocr(limit: Option<usize>) -> Result<usize,
     let cap = limit.unwrap_or(12).clamp(1, 50);
     tauri::async_runtime::spawn_blocking(move || whiteboard::index_missing_ocr(cap))
         .await
-        .map_err(|e| format!("后台索引图片文字失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("后台索引图片文字失败: {}", "背景索引圖片文字失敗: {}", "Background OCR indexing failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -362,7 +362,7 @@ pub async fn whiteboard_transfer_nodes(
         )
     })
     .await
-    .map_err(|e| format!("迁移白板节点失败: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("迁移白板节点失败: {}", "遷移白板節點失敗: {}", "Failed to transfer whiteboard nodes: {}", e))??;
 
     if touches_quick_sticky {
         let _ = app.emit_all(
@@ -382,7 +382,7 @@ pub async fn whiteboard_list_snapshots(
 ) -> Result<Vec<WhiteboardSnapshotSummary>, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::list_snapshots(&board_id))
         .await
-        .map_err(|e| format!("读取历史快照失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取历史快照失败: {}", "讀取歷史快照失敗: {}", "Failed to load snapshots: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -392,7 +392,7 @@ pub async fn whiteboard_create_snapshot(
 ) -> Result<WhiteboardSnapshotSummary, String> {
     tauri::async_runtime::spawn_blocking(move || whiteboard::create_snapshot(&board_id, label))
         .await
-        .map_err(|e| format!("创建历史快照失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("创建历史快照失败: {}", "建立歷史快照失敗: {}", "Failed to create snapshot: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -404,7 +404,7 @@ pub async fn whiteboard_restore_snapshot(
         whiteboard::restore_snapshot(&board_id, &snapshot_id)
     })
     .await
-    .map_err(|e| format!("恢复历史快照失败: {}", e))?
+    .map_err(|e| crate::tr_fmt!("恢复历史快照失败: {}", "復原歷史快照失敗: {}", "Failed to restore snapshot: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -416,7 +416,7 @@ pub async fn whiteboard_export_package(
         whiteboard::export_board_package(&board_id, &PathBuf::from(&file_path))
     })
     .await
-    .map_err(|e| format!("导出看板备份包失败: {}", e))?
+    .map_err(|e| crate::tr_fmt!("导出看板备份包失败: {}", "匯出白板備份套件失敗: {}", "Failed to export board package: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -425,7 +425,7 @@ pub async fn whiteboard_import_package(file_path: String) -> Result<WhiteboardRe
         whiteboard::import_board_package(&PathBuf::from(&file_path))
     })
     .await
-    .map_err(|e| format!("导入看板备份包失败: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("导入看板备份包失败: {}", "匯入白板備份套件失敗: {}", "Failed to import board package: {}", e))??;
 
     // Background Vision OCR indexing for imported images
     if !imported_assets.is_empty() {
@@ -502,11 +502,11 @@ fn is_blocked_ssrf_ip(ip: std::net::IpAddr) -> bool {
 
 fn validate_safe_external_url(url: &reqwest::Url) -> Result<(), String> {
     if url.scheme() != "http" && url.scheme() != "https" {
-        return Err("仅支持 http/https 链接".to_string());
+        return Err(crate::tr!("仅支持 http/https 链接", "僅支援 http/https 連結", "Only http/https links are supported").to_string());
     }
     let host = url
         .host_str()
-        .ok_or_else(|| "网址缺少有效主机名".to_string())?
+        .ok_or_else(|| crate::tr!("网址缺少有效主机名", "網址缺少有效主機名稱", "URL is missing a valid hostname").to_string())?
         .trim()
         .trim_end_matches('.')
         .to_ascii_lowercase();
@@ -515,18 +515,18 @@ fn validate_safe_external_url(url: &reqwest::Url) -> Result<(), String> {
         || host.ends_with(".localhost")
         || host == "metadata.google.internal"
     {
-        return Err("出于安全考虑，拒绝访问本机或云元数据地址".to_string());
+        return Err(crate::tr!("出于安全考虑，拒绝访问本机或云元数据地址", "基於安全考量，拒絕存取本機或雲端中繼資料位址", "For security, access to localhost or cloud metadata addresses is denied").to_string());
     }
     if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
         if is_blocked_ssrf_ip(ip) {
-            return Err("出于安全考虑，拒绝访问本机环回或链路本地地址".to_string());
+            return Err(crate::tr!("出于安全考虑，拒绝访问本机环回或链路本地地址", "基於安全考量，拒絕存取本機迴路或連結本機位址", "For security, access to loopback or link-local addresses is denied").to_string());
         }
     }
     let port = url.port_or_known_default().unwrap_or(80);
     if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)) {
         for sa in addrs {
             if is_blocked_ssrf_ip(sa.ip()) {
-                return Err("目标域名解析到了受限的本机/元数据地址，已拒绝访问".to_string());
+                return Err(crate::tr!("目标域名解析到了受限的本机/元数据地址，已拒绝访问", "目標網域解析到了受限的本機/中繼資料位址，已拒絕存取", "Target domain resolved to a restricted local/metadata address; access denied").to_string());
             }
         }
     }
@@ -536,7 +536,7 @@ fn validate_safe_external_url(url: &reqwest::Url) -> Result<(), String> {
 fn ssrf_safe_redirect_policy(max_hops: usize) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() >= max_hops {
-            return attempt.error("重定向次数过多");
+            return attempt.error(crate::tr!("重定向次数过多", "重新導向次數過多", "Too many redirects"));
         }
         if let Err(msg) = validate_safe_external_url(attempt.url()) {
             return attempt.error(msg);
@@ -564,7 +564,7 @@ async fn read_response_capped(mut resp: reqwest::Response, max_bytes: usize) -> 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_fetch_link_meta(url: String) -> Result<WhiteboardLinkMeta, String> {
     let trimmed = url.trim();
-    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| crate::tr!("网址格式无效", "網址格式無效", "Invalid URL format").to_string())?;
     validate_safe_external_url(&parsed)?;
 
     let client = reqwest::Client::builder()
@@ -572,16 +572,16 @@ pub async fn whiteboard_fetch_link_meta(url: String) -> Result<WhiteboardLinkMet
         .redirect(ssrf_safe_redirect_policy(4))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
         .build()
-        .map_err(|e| format!("初始化网络客户端失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("初始化网络客户端失败: {}", "初始化網路用戶端失敗: {}", "Failed to initialize HTTP client: {}", e))?;
 
     let resp = client
         .get(parsed)
         .send()
         .await
-        .map_err(|e| format!("请求链接失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("请求链接失败: {}", "請求連結失敗: {}", "Failed to fetch link: {}", e))?;
 
     if !resp.status().is_success() {
-        return Err(format!("页面返回状态码 {}", resp.status()));
+        return Err(crate::tr_fmt!("页面返回状态码 {}", "頁面回傳狀態碼 {}", "Page returned status {}", resp.status()));
     }
 
     let bytes = read_response_capped(resp, 256 * 1024).await;
@@ -650,7 +650,7 @@ fn check_frame_block_reason(headers: &reqwest::header::HeaderMap) -> Option<Stri
                     let tokens: Vec<&str> = rest.split_whitespace().collect();
                     let allows_any = tokens.iter().any(|t| *t == "*" || *t == "https:" || *t == "http:");
                     if !allows_any {
-                        return Some("CSP frame-ancestors 限制".to_string());
+                        return Some(crate::tr!("CSP frame-ancestors 限制", "CSP frame-ancestors 限制", "Restricted by CSP frame-ancestors").to_string());
                     }
                 }
             }
@@ -662,7 +662,7 @@ fn check_frame_block_reason(headers: &reqwest::header::HeaderMap) -> Option<Stri
 #[tauri::command(rename_all = "snake_case")]
 pub async fn whiteboard_inspect_embed_url(url: String) -> Result<WhiteboardEmbedProbe, String> {
     let trimmed = url.trim();
-    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| crate::tr!("网址格式无效", "網址格式無效", "Invalid URL format").to_string())?;
     validate_safe_external_url(&parsed)?;
 
     let client = reqwest::Client::builder()
@@ -670,13 +670,13 @@ pub async fn whiteboard_inspect_embed_url(url: String) -> Result<WhiteboardEmbed
         .redirect(ssrf_safe_redirect_policy(5))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
         .build()
-        .map_err(|e| format!("初始化网络客户端失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("初始化网络客户端失败: {}", "初始化網路用戶端失敗: {}", "Failed to initialize HTTP client: {}", e))?;
 
     let resp = client
         .get(parsed)
         .send()
         .await
-        .map_err(|e| format!("无法访问该网址: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("无法访问该网址: {}", "無法存取該網址: {}", "Failed to access URL: {}", e))?;
 
     let final_url = resp.url().to_string();
     let base_parsed = resp.url().clone();
@@ -752,18 +752,18 @@ pub fn whiteboard_open_web_window(
     title: Option<String>,
 ) -> Result<(), String> {
     let trimmed = url.trim();
-    let req_parsed = reqwest::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    let req_parsed = reqwest::Url::parse(trimmed).map_err(|_| crate::tr!("网址格式无效", "網址格式無效", "Invalid URL format").to_string())?;
     validate_safe_external_url(&req_parsed)?;
-    let parsed = tauri::Url::parse(trimmed).map_err(|_| "网址格式无效".to_string())?;
+    let parsed = tauri::Url::parse(trimmed).map_err(|_| crate::tr!("网址格式无效", "網址格式無效", "Invalid URL format").to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err("仅支持打开 http/https 网页".to_string());
+        return Err(crate::tr!("仅支持打开 http/https 网页", "僅支援開啟 http/https 網頁", "Only http/https webpages are supported").to_string());
     }
 
     let label = format!("wb-web-{}", &uuid::Uuid::new_v4().to_string()[..8]);
     let win_title = title
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| parsed.host_str().unwrap_or("网页预览").to_string());
+        .unwrap_or_else(|| parsed.host_str().unwrap_or(crate::tr!("网页预览", "網頁預覽", "Web Preview")).to_string());
 
     tauri::WindowBuilder::new(&app, label, tauri::WindowUrl::External(parsed))
         .title(win_title)
@@ -772,7 +772,7 @@ pub fn whiteboard_open_web_window(
         .resizable(true)
         .center()
         .build()
-        .map_err(|e| format!("打开独立网页窗口失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("打开独立网页窗口失败: {}", "開啟獨立網頁視窗失敗: {}", "Failed to open web window: {}", e))?;
 
     Ok(())
 }
@@ -792,7 +792,7 @@ pub struct WhiteboardLocalFileMeta {
 pub fn whiteboard_stat_local_file(path: String) -> Result<WhiteboardLocalFileMeta, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("文件路径不能为空".to_string());
+        return Err(crate::tr!("文件路径不能为空", "檔案路徑不能為空", "File path cannot be empty").to_string());
     }
     let p = std::path::Path::new(trimmed);
     let name = p
@@ -828,11 +828,11 @@ pub fn whiteboard_stat_local_file(path: String) -> Result<WhiteboardLocalFileMet
 pub fn whiteboard_quicklook_file(path: String) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("文件路径不能为空".to_string());
+        return Err(crate::tr!("文件路径不能为空", "檔案路徑不能為空", "File path cannot be empty").to_string());
     }
     let canonical = std::path::Path::new(trimmed)
         .canonicalize()
-        .map_err(|_| "原文件不存在或已被移动".to_string())?;
+        .map_err(|_| crate::tr!("原文件不存在或已被移动", "原檔案不存在或已被移動", "Original file does not exist or has been moved").to_string())?;
     #[cfg(target_os = "macos")]
     {
         use std::process::{Command, Stdio};
@@ -842,7 +842,7 @@ pub fn whiteboard_quicklook_file(path: String) -> Result<(), String> {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
-                .map_err(|e| format!("打开文件夹失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("打开文件夹失败: {}", "開啟資料夾失敗: {}", "Failed to open folder: {}", e))?;
         } else {
             Command::new("/usr/bin/qlmanage")
                 .arg("-p")
@@ -850,13 +850,13 @@ pub fn whiteboard_quicklook_file(path: String) -> Result<(), String> {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
-                .map_err(|e| format!("启动 QuickLook 预览失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("启动 QuickLook 预览失败: {}", "啟動 QuickLook 預覽失敗: {}", "Failed to launch QuickLook preview: {}", e))?;
         }
         Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {
-        Err("当前系统暂不支持 QuickLook 预览".to_string())
+        Err(crate::tr!("当前系统暂不支持 QuickLook 预览", "目前系統暫不支援 QuickLook 預覽", "QuickLook preview is not supported on this OS").to_string())
     }
 }
 
@@ -903,11 +903,11 @@ fn is_dangerous_executable_path(path: &std::path::Path) -> bool {
 pub fn whiteboard_open_local_file(path: String, reveal_in_finder: bool) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("文件路径不能为空".to_string());
+        return Err(crate::tr!("文件路径不能为空", "檔案路徑不能為空", "File path cannot be empty").to_string());
     }
     let canonical = std::path::Path::new(trimmed)
         .canonicalize()
-        .map_err(|_| "原文件不存在或已被移动".to_string())?;
+        .map_err(|_| crate::tr!("原文件不存在或已被移动", "原檔案不存在或已被移動", "Original file does not exist or has been moved").to_string())?;
     #[cfg(target_os = "macos")]
     {
         use std::process::{Command, Stdio};
@@ -920,13 +920,13 @@ pub fn whiteboard_open_local_file(path: String, reveal_in_finder: bool) -> Resul
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("打开文件失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("打开文件失败: {}", "開啟檔案失敗: {}", "Failed to open file: {}", e))?;
         Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = reveal_in_finder;
-        Err("当前系统暂不支持此操作".to_string())
+        Err(crate::tr!("当前系统暂不支持此操作", "目前系統暫不支援此操作", "This action is not supported on this OS").to_string())
     }
 }
 
@@ -956,7 +956,7 @@ fn materialize_asset_preview_file(
     display_name: Option<&str>,
 ) -> Result<std::path::PathBuf, String> {
     if !whiteboard::is_safe_asset_id(asset_id) {
-        return Err("非法附件标识".to_string());
+        return Err(crate::tr!("非法附件标识", "無效的附件識別碼", "Invalid attachment ID").to_string());
     }
     let bytes = whiteboard::read_asset_raw_bytes(asset_id)?;
     let prefix = asset_id
@@ -977,7 +977,7 @@ fn materialize_asset_preview_file(
     #[cfg(not(unix))]
     {
         std::fs::create_dir_all(&item_dir)
-            .map_err(|e| format!("创建预览临时目录失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("创建预览临时目录失败: {}", "建立預覽暫存目錄失敗: {}", "Failed to create preview temp directory: {}", e))?;
     }
     let filename = sanitize_preview_filename(display_name, asset_id);
     let target = item_dir.join(filename);
@@ -986,7 +986,7 @@ fn materialize_asset_preview_file(
         Err(_) => true,
     };
     if needs_write {
-        std::fs::write(&target, &bytes).map_err(|e| format!("写入预览临时文件失败: {}", e))?;
+        std::fs::write(&target, &bytes).map_err(|e| crate::tr_fmt!("写入预览临时文件失败: {}", "寫入預覽暫存檔案失敗: {}", "Failed to write preview temp file: {}", e))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1021,7 +1021,7 @@ pub async fn whiteboard_pdf_inspect(
         crate::services::pdf_render::inspect_whiteboard_pdf(asset_id.as_deref(), path.as_deref())
     })
     .await
-    .map_err(|e| format!("解析 PDF 任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("解析 PDF 任务异常: {}", "解析 PDF 任務異常: {}", "PDF inspect task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1040,7 +1040,7 @@ pub async fn whiteboard_pdf_prefetch(
         )
     })
     .await
-    .map_err(|e| format!("预渲染 PDF 页面任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("预渲染 PDF 页面任务异常: {}", "預算繪 PDF 頁面任務異常: {}", "PDF prefetch task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1071,7 +1071,7 @@ pub async fn whiteboard_pdf_render_page(
         })
     })
     .await
-    .map_err(|e| format!("渲染 PDF 页面任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("渲染 PDF 页面任务异常: {}", "算繪 PDF 頁面任務異常: {}", "PDF page render task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1080,15 +1080,15 @@ pub fn whiteboard_import_local_image(path: String) -> Result<WhiteboardAssetMeta
     let trimmed = path.trim();
     let p = std::path::Path::new(trimmed);
     if !p.is_file() {
-        return Err("图片文件不存在".to_string());
+        return Err(crate::tr!("图片文件不存在", "圖片檔案不存在", "Image file does not exist").to_string());
     }
-    let meta_fs = std::fs::metadata(p).map_err(|e| format!("读取图片信息失败: {}", e))?;
+    let meta_fs = std::fs::metadata(p).map_err(|e| crate::tr_fmt!("读取图片信息失败: {}", "讀取圖片資訊失敗: {}", "Failed to read image metadata: {}", e))?;
     if meta_fs.len() > 30 * 1024 * 1024 {
-        return Err("单张图片大小不能超过 30 MB".to_string());
+        return Err(crate::tr!("单张图片大小不能超过 30 MB", "單張圖片大小不能超過 30 MB", "Single image size cannot exceed 30 MB").to_string());
     }
-    let bytes = std::fs::read(p).map_err(|e| format!("读取图片失败: {}", e))?;
+    let bytes = std::fs::read(p).map_err(|e| crate::tr_fmt!("读取图片失败: {}", "讀取圖片失敗: {}", "Failed to read image: {}", e))?;
     let detected = image::guess_format(&bytes)
-        .map_err(|_| "所选文件不是有效的位图图片格式，已拒绝导入".to_string())?;
+        .map_err(|_| crate::tr!("所选文件不是有效的位图图片格式，已拒绝导入", "所選檔案不是有效的點陣圖片格式，已拒絕匯入", "Selected file is not a valid raster image format; import rejected").to_string())?;
     let ext = match detected {
         image::ImageFormat::Png => "png",
         image::ImageFormat::Jpeg => "jpg",
@@ -1098,7 +1098,7 @@ pub fn whiteboard_import_local_image(path: String) -> Result<WhiteboardAssetMeta
         image::ImageFormat::Ico => "ico",
         image::ImageFormat::Tiff => "tiff",
         image::ImageFormat::Avif => "avif",
-        _ => return Err("不支持的图片格式".to_string()),
+        _ => return Err(crate::tr!("不支持的图片格式", "不支援的圖片格式", "Unsupported image format").to_string()),
     };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let meta = whiteboard::save_asset(&b64, ext)?;
@@ -1118,7 +1118,7 @@ pub async fn whiteboard_migrate_flowcharts(
         flowchart_migration::migrate_all_flowcharts(overwrite)
     })
     .await
-    .map_err(|e| format!("迁移旧流程图任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("迁移旧流程图任务异常: {}", "遷移舊流程圖任務異常: {}", "Flowchart migration task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1136,7 +1136,7 @@ pub fn whiteboard_apply_collab_upsert(
 ) -> Result<bool, String> {
     let clean_id = id.trim().to_string();
     if clean_id.is_empty() {
-        return Err("无效白板 ID".to_string());
+        return Err(crate::tr!("无效白板 ID", "無效的白板 ID", "Invalid whiteboard ID").to_string());
     }
     let existing = whiteboard::get_board(&clean_id).ok();
     let now = chrono::Utc::now().timestamp_millis();
@@ -1155,7 +1155,7 @@ pub fn whiteboard_apply_collab_upsert(
     let rec = WhiteboardRecord {
         id: clean_id.clone(),
         title: if title.trim().is_empty() {
-            existing.as_ref().map(|b| b.title.clone()).unwrap_or_else(|| "未命名".to_string())
+            existing.as_ref().map(|b| b.title.clone()).unwrap_or_else(|| crate::tr!("未命名", "未命名", "Untitled").to_string())
         } else {
             title.trim().to_string()
         },

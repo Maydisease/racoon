@@ -1,21 +1,21 @@
 <div #overlayHostRef class="md-reader-overlay-host" [class.is-fullscreen]="isFullscreen">
-  <!-- 顶部窗口拖拽条（保持原生 macOS 标题栏拖拽体验） -->
+  <!-- Top window drag strip -->
   <div class="reader-drag-strip" data-tauri-drag-region></div>
 
-  <!-- 左上角返回应用按钮（紧邻红绿灯右侧，点击无损回到原页面现场） -->
+  <!-- Top-left return button -->
   <button
     *ngIf="!isLightboxOpen"
     type="button"
     class="reader-back-btn"
     [class.is-fullscreen]="isFullscreen"
-    [popHover]="'Esc · 返回原页面（保留当前状态）'"
+    [popHover]="'note.reader.backHover' | t"
     (click)="returnToApp()"
-    aria-label="返回应用"
+    [attr.aria-label]="'note.reader.backApp' | t"
   >
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M9.75 3.5 5.25 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <span>{{ returnLabel }}</span>
+    <span>{{ returnLabelKey | t }}</span>
   </button>
 
   <div class="reader-wrap">
@@ -24,7 +24,7 @@
       <div #progressTipRef class="reading-progress-tip"></div>
     </div>
 
-    <!-- 多文档同时打开时的轻量化切换条（单文档时自动隐藏，保持纯粹沉浸） -->
+    <!-- Lightweight multi-document tab bar -->
     <div class="reader-tabs-bar" *ngIf="docs.length > 1">
       <div class="reader-tabs-inner">
         <button
@@ -37,7 +37,7 @@
         >
           <span class="reader-tab-dot"></span>
           <span class="reader-tab-title">{{ doc.fileName }}</span>
-          <span class="reader-tab-close" (click)="closeDoc(doc.id, $event)" aria-label="关闭文档">×</span>
+          <span class="reader-tab-close" (click)="closeDoc(doc.id, $event)" [attr.aria-label]="'note.reader.closeDocAria' | t">×</span>
         </button>
       </div>
     </div>
@@ -78,7 +78,7 @@
         <div class="toc-panel">
           <div class="toc-panel-head">
             <span class="toc-title">
-              目录大纲<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
+              {{ 'note.toc.title' | t }}<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
             </span>
             <span class="toc-percent">{{ readingPercentLabel }}</span>
           </div>
@@ -122,9 +122,9 @@
             </ng-template>
           </div>
           <div class="toc-panel-foot" *ngIf="isTocVirtualized">
-            <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">顶部</button>
-            <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">定位当前</button>
-            <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">底部</button>
+            <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">{{ 'note.toc.top' | t }}</button>
+            <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">{{ 'note.toc.current' | t }}</button>
+            <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">{{ 'note.toc.bottom' | t }}</button>
           </div>
         </div>
       </aside>
@@ -171,9 +171,9 @@
                   <path d="M8.5 12h7M8.5 15.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                 </svg>
               </div>
-              <div class="reader-empty-title">Markdown 沉浸式阅读器</div>
-              <div class="reader-empty-desc">将任意 .md 文件拖放到窗口任意位置，或在访达中双击打开；默认只读沉浸阅读，保存到笔记后即可编辑。</div>
-              <button type="button" class="reader-empty-btn" (click)="pickLocalFile()">选择本地 Markdown 文件</button>
+              <div class="reader-empty-title">{{ 'note.reader.emptyTitle' | t }}</div>
+              <div class="reader-empty-desc">{{ 'note.reader.emptyDesc' | t }}</div>
+              <button type="button" class="reader-empty-btn" (click)="pickLocalFile()">{{ 'note.reader.pickBtn' | t }}</button>
             </div>
           </div>
         </ng-template>
@@ -181,7 +181,7 @@
     </div>
   </div>
 
-  <!-- 底部居中悬浮阅读胶囊栏（独立隔离，不影响底层应用状态） -->
+  <!-- Bottom centered floating reader dock -->
   <div
     class="reader-dock-wrap"
     [class.is-hidden]="isDockHidden"
@@ -191,34 +191,34 @@
     <div class="reader-dock">
       <span
         class="reader-dock-badge"
-        [popHover]="'阅读器模式默认只读\n保存到笔记后即可编辑'"
+        [popHover]="'note.reader.readonlyHover' | t"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <rect x="3.25" y="7" width="9.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.35"/>
           <path d="M5.25 7V5.25a2.75 2.75 0 0 1 5.5 0V7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
         </svg>
-        <span>只读</span>
+        <span>{{ 'note.reader.readonly' | t }}</span>
       </span>
 
       <button
         type="button"
         class="reader-save-btn"
         [disabled]="!activeDoc || isSaving"
-        [popHover]="'⌘ + S\n保存到笔记，保存后即可编辑'"
+        [popHover]="'note.reader.saveHover' | t"
         (click)="saveCurrentToNote()"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3.5 2.75A1.25 1.25 0 0 1 4.75 1.5h6.5a1.25 1.25 0 0 1 1.25 1.25v11.5L8 11.35l-4.5 2.9V2.75Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
         </svg>
-        <span>{{ isSaving ? '保存中…' : '保存到笔记' }}</span>
+        <span>{{ (isSaving ? 'common.saving' : 'note.reader.saveBtn') | t }}</span>
       </button>
 
       <button
         type="button"
         class="dock-icon-btn"
-        [popHover]="'打开其他本地 Markdown 文件'"
+        [popHover]="'note.reader.openOtherHover' | t"
         (click)="pickLocalFile()"
-        aria-label="打开本地 Markdown"
+        [attr.aria-label]="'note.reader.openOtherAria' | t"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M2.25 4.25a1.5 1.5 0 0 1 1.5-1.5h2.6l1.35 1.4h4.55a1.5 1.5 0 0 1 1.5 1.5v6.1a1.5 1.5 0 0 1-1.5 1.5h-8.5a1.5 1.5 0 0 1-1.5-1.5v-7.5Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
@@ -227,15 +227,15 @@
 
       <span class="dock-divider"></span>
 
-      <!-- 独立本文搜索 -->
+      <!-- Isolated in-document search -->
       <div class="reader-search" [class.expanded]="isSearchOpen">
         <button
           type="button"
           class="dock-icon-btn search-trigger"
           [tabIndex]="isSearchOpen ? -1 : 0"
-          [popHover]="'⌘ + F\n在本文档中搜索'"
+          [popHover]="'note.reader.searchHover' | t"
           (click)="openSearch()"
-          aria-label="本文搜索"
+          [attr.aria-label]="'note.reader.searchAria' | t"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7.25" cy="7.25" r="4" fill="none" stroke="currentColor" stroke-width="1.45"/>
@@ -247,7 +247,7 @@
           <input
             #readerSearchInputRef
             type="text"
-            placeholder="搜索本文内容..."
+            [placeholder]="'note.reader.searchPlaceholder' | t"
             [tabIndex]="isSearchOpen ? 0 : -1"
             (compositionstart)="onSearchCompositionStart()"
             (compositionend)="onSearchCompositionEnd($event)"
@@ -262,10 +262,10 @@
               type="button"
               class="search-step-btn"
               [disabled]="searchTotal === 0"
-              [popHover]="'⇧ + Enter · 上一处'"
+              [popHover]="'note.dock.prevMatchHover' | t"
               (mousedown)="$event.preventDefault()"
               (click)="stepSearch(-1)"
-              aria-label="上一处匹配"
+              [attr.aria-label]="'note.dock.prevMatchAria' | t"
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 7.75 6 4.25l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -275,10 +275,10 @@
               type="button"
               class="search-step-btn"
               [disabled]="searchTotal === 0"
-              [popHover]="'Enter · 下一处'"
+              [popHover]="'note.dock.nextMatchHover' | t"
               (mousedown)="$event.preventDefault()"
               (click)="stepSearch(1)"
-              aria-label="下一处匹配"
+              [attr.aria-label]="'note.dock.nextMatchAria' | t"
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -291,7 +291,7 @@
             [tabIndex]="isSearchOpen ? 0 : -1"
             (mousedown)="$event.preventDefault()"
             (click)="clearOrCloseSearch()"
-            aria-label="清空或收起搜索"
+            [attr.aria-label]="'note.dock.clearSearchAria' | t"
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
@@ -306,9 +306,9 @@
         type="button"
         class="dock-icon-btn"
         [class.active]="noteService.readingWidth === 'wide'"
-        [popHover]="noteService.readingWidth === 'wide' ? '当前：宽屏版心（点击切换标准版心）' : '当前：标准版心（点击切换宽屏版心）'"
+        [popHover]="(noteService.readingWidth === 'wide' ? 'note.dock.widthWideHover' : 'note.dock.widthStdHover') | t"
         (click)="noteService.toggleReadingWidth()"
-        aria-label="切换阅读版心"
+        [attr.aria-label]="'note.reader.widthAria' | t"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M2.5 8h11M5.25 5.25 2.5 8l2.75 2.75M10.75 5.25 13.5 8l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -318,9 +318,9 @@
       <button
         type="button"
         class="dock-icon-btn reader-exit-btn"
-        [popHover]="'Esc · ' + returnLabel"
+        [popHover]="'Esc · ' + (returnLabelKey | t)"
         (click)="returnToApp()"
-        aria-label="返回应用"
+        [attr.aria-label]="'note.reader.backApp' | t"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4.25 4.25 11.75 11.75M11.75 4.25 4.25 11.75" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>

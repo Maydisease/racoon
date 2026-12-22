@@ -90,7 +90,7 @@ fn build_state_bundle(worker: &NoteAuditHabitWorkerState) -> Result<NoteAuditSta
     let llm_configured = note_audit::is_llm_configured(&llm);
     let llm_model = if llm.provider.eq_ignore_ascii_case("codex") {
         if llm.codex_model.trim().is_empty() {
-            "Codex (默认模型)".to_string()
+            crate::tr!("Codex (默认模型)", "Codex (預設模型)", "Codex (Default Model)").to_string()
         } else {
             format!("Codex · {}", llm.codex_model.trim())
         }
@@ -219,7 +219,12 @@ pub async fn note_audit_test_llm(input: NoteLlmConfigInput) -> Result<String, St
     } else if !prev.api_key.trim().is_empty() {
         // Never send the stored API key to a different origin than the one it was saved for
         if !same_origin(&prev.base_url, &target_url) {
-            return Err("修改 Base URL 主机后，请重新输入对应的 API Key 再测试连接".to_string());
+            return Err(crate::tr!(
+                "修改 Base URL 主机后，请重新输入对应的 API Key 再测试连接",
+                "修改 Base URL 主機後，請重新輸入對應的 API Key 再測試連線",
+                "After changing the Base URL host, please re-enter the matching API Key before testing the connection"
+            )
+            .to_string());
         }
         prev.api_key
     } else {
@@ -245,7 +250,10 @@ pub async fn note_audit_start_scan(
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut guard = state.cancel_flag.lock().map_err(|_| "状态锁异常".to_string())?;
+        let mut guard = state
+            .cancel_flag
+            .lock()
+            .map_err(|_| crate::tr!("状态锁异常", "狀態鎖異常", "State lock error").to_string())?;
         if let Some(prev) = guard.take() {
             prev.store(true, Ordering::Relaxed);
         }
@@ -260,7 +268,10 @@ pub async fn note_audit_start_scan(
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn note_audit_cancel_scan(state: State<'_, NoteAuditScanState>) -> Result<(), String> {
-    let mut guard = state.cancel_flag.lock().map_err(|_| "状态锁异常".to_string())?;
+    let mut guard = state
+        .cancel_flag
+        .lock()
+        .map_err(|_| crate::tr!("状态锁异常", "狀態鎖異常", "State lock error").to_string())?;
     if let Some(flag) = guard.take() {
         flag.store(true, Ordering::Relaxed);
     }
@@ -287,7 +298,7 @@ pub fn note_audit_set_protected(
         let raw_body = raw_content.unwrap_or_default();
         let local = audit_svc::inspect_note_locally(&raw_title, &raw_body);
         let safe_title: String = if local.is_pure_credential {
-            "[已保护敏感凭据]".to_string()
+            crate::tr!("[已保护敏感凭据]", "[已保護敏感憑證]", "[Protected Sensitive Credential]").to_string()
         } else {
             audit_svc::redact_text(&raw_title).chars().take(48).collect()
         };
@@ -340,7 +351,14 @@ pub fn note_audit_set_protected(
             verdict_hint: existing
                 .as_ref()
                 .map(|r| r.verdict.clone())
-                .unwrap_or_else(|| "用户手动设为保护资产".to_string()),
+                .unwrap_or_else(|| {
+                    crate::tr!(
+                        "用户手动设为保护资产",
+                        "使用者手動設為受保護資產",
+                        "Manually protected by user"
+                    )
+                    .to_string()
+                }),
             content_excerpt: safe_excerpt,
             raw_content: None,
             already_audited: has_llm_res,
@@ -381,20 +399,38 @@ pub fn note_audit_record_feedback(
 
     let mut needs_llm_eval = false;
     if local.is_pure_credential {
-        input.title_hint = "[已保护敏感凭据]".to_string();
+        input.title_hint = crate::tr!(
+            "[已保护敏感凭据]",
+            "[已保護敏感憑證]",
+            "[Protected Sensitive Credential]"
+        )
+        .to_string();
         input.category = "credential".to_string();
         input.irreplaceability = 98;
         input.reusability = 90;
         input.signal = 92;
         input.longevity = 88;
         input.content_excerpt = String::new();
-        input.verdict_hint = "含敏感凭据，仅本地记录（绝不上传云端）".to_string();
+        input.verdict_hint = crate::tr!(
+            "含敏感凭据，仅本地记录（绝不上传云端）",
+            "含敏感憑證，僅本機記錄（絕不上傳雲端）",
+            "Contains sensitive credentials; recorded locally only (never uploaded)"
+        )
+        .to_string();
         input.eval_status = Some("local".to_string());
         let _ = note_audit::insert_habit_log(
             "skip",
             "skipped",
-            "敏感凭据本地隔离",
-            "检测到敏感凭据，仅做本地安全记录，未上传云端模型",
+            crate::tr!(
+                "敏感凭据本地隔离",
+                "敏感憑證本機隔離",
+                "Sensitive credentials isolated locally"
+            ),
+            crate::tr!(
+                "检测到敏感凭据，仅做本地安全记录，未上传云端模型",
+                "偵測到敏感憑證，僅做本機安全記錄，未上傳雲端模型",
+                "Sensitive credentials detected; recorded safely on device without uploading to cloud AI"
+            ),
             "local-dlp",
             0,
         );
@@ -406,13 +442,27 @@ pub fn note_audit_record_feedback(
         input.signal = 8;
         input.longevity = 10;
         input.content_excerpt = String::new();
-        input.verdict_hint = "空白或占位废稿，本地秒判（0 Token）".to_string();
+        input.verdict_hint = crate::tr!(
+            "空白或占位废稿，本地秒判（0 Token）",
+            "空白或佔位廢稿，本機秒判（0 Token）",
+            "Empty or placeholder draft; classified locally (0 tokens)"
+        )
+        .to_string();
         input.eval_status = Some("local".to_string());
         let _ = note_audit::insert_habit_log(
             "sample_eval",
             "done",
-            &format!("本地秒判「{}」", input.title_hint),
-            "空白或占位废稿，0 Token 直接记为「空废噪声」样本",
+            &crate::tr_fmt!(
+                "本地秒判「{}」",
+                "本機秒判「{}」",
+                "Classified locally: \"{}\"",
+                input.title_hint
+            ),
+            crate::tr!(
+                "空白或占位废稿，0 Token 直接记为「空废噪声」样本",
+                "空白或佔位廢稿，0 Token 直接記為「空廢雜訊」樣本",
+                "Empty or placeholder draft; recorded as junk sample locally (0 tokens)"
+            ),
             "local-fast",
             0,
         );
@@ -429,7 +479,12 @@ pub fn note_audit_record_feedback(
         if !input.already_audited && !raw_content.trim().is_empty() {
             needs_llm_eval = true;
             input.eval_status = Some("pending".to_string());
-            input.verdict_hint = "等待后台 AI 静默分析内容特征…".to_string();
+            input.verdict_hint = crate::tr!(
+                "等待后台 AI 静默分析内容特征…",
+                "等待背景 AI 靜默分析內容特徵…",
+                "Waiting for background AI content analysis…"
+            )
+            .to_string();
         } else if input.already_audited {
             input.eval_status = Some("llm".to_string());
         } else {

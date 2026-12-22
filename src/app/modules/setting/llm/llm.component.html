@@ -1,17 +1,20 @@
+@if (initializing) {
+  <racoon-loader mode="page" [label]="'setting.llm.loading' | t" />
+} @else {
 <div class="area llm">
   <!-- 1. 全局 AI 功能总开关（默认关闭） -->
-  <div class="chat-card ai-master-card">
+  <div data-setting="setting.llm.masterTitle" class="chat-card ai-master-card">
     <div class="ai-master-row">
       <div class="ai-master-copy">
         <div class="ai-master-title-row">
-          <span class="chat-title">启用 AI 功能</span>
+          <span class="chat-title">{{ 'setting.llm.masterTitle' | t }}</span>
           <span class="ai-status-pill" [class.is-on]="aiEnabled" [class.is-ready]="statusPillReady">
             <span class="pill-dot" aria-hidden="true"></span>
             <span>{{ statusPillText }}</span>
           </span>
         </div>
         <div class="chat-sub">
-          默认关闭。关闭后将禁用全应用所有 AI 能力（日报伴读、密码库 AI 文本导入、笔记 AI 清理），点击入口时会弹窗提醒并引导至此开启；开启后也仅在你主动点击时按需触发。
+          {{ 'setting.llm.masterSub' | t }}
         </div>
       </div>
 
@@ -24,10 +27,11 @@
         class="ai-switch-btn"
         [disabled]="switchBusy"
         [attr.aria-pressed]="aiEnabled"
+        [busy]="switchBusy && !switchingEngine"
         (click)="toggleAiEnabled()"
       >
         <span class="sw-dot" [class.is-on]="aiEnabled" aria-hidden="true"></span>
-        <span>{{ aiEnabled ? '已开启' : '已关闭' }}</span>
+        <span>{{ (aiEnabled ? 'setting.llm.stateOn' : 'setting.llm.stateOff') | t }}</span>
       </button>
     </div>
   </div>
@@ -35,14 +39,14 @@
   <!-- 2. 开启后展示统一 AI 引擎列表 -->
   @if (aiEnabled) {
     <div class="chat-card ai-engines-card">
-      <div class="chat-head">
-        <div class="chat-title">选择 AI 引擎</div>
-        <div class="chat-sub">所有 AI 能力共享同一引擎心智，切换后立即对日报伴读、密码库文本导入与笔记 AI 清理统一生效。</div>
+      <div data-setting="setting.llm.selectEngineTitle" class="chat-head">
+        <div class="chat-title">{{ 'setting.llm.selectEngineTitle' | t }}</div>
+        <div class="chat-sub">{{ 'setting.llm.selectEngineSub' | t }}</div>
       </div>
 
       <div class="engine-list">
         @for (engine of engineList; track engine.id) {
-          <div
+          <div [attr.data-setting]="engine.id === 'codex' ? 'setting.search.codex' : engine.id === 'custom' ? 'setting.llm.engine.custom.name' : null"
             class="engine-item"
             [class.is-selected]="selectedProvider === engine.id"
             [class.is-disabled]="!engine.available"
@@ -57,26 +61,27 @@
 
               <div class="engine-info">
                 <div class="engine-name-row">
-                  <span class="engine-name">{{ engine.name }}</span>
-                  @if (engine.badge) {
-                    <span class="engine-badge" [class.is-soon]="!engine.available">{{ engine.badge }}</span>
+                  @if (switchingEngine === engine.id) { <racoon-loader [label]="'setting.llm.switchingEngine' | t" /> }
+                <span class="engine-name">{{ engine.nameKey ? (engine.nameKey | t) : engine.name }}</span>
+                  @if (engine.badgeKey || engine.badge) {
+                    <span class="engine-badge" [class.is-soon]="!engine.available">{{ engine.badgeKey ? (engine.badgeKey | t) : engine.badge }}</span>
                   }
                   @if (engine.id === 'codex' && selectedProvider === 'codex') {
                     @if (codexProbing) {
-                      <span class="codex-state is-probing">检测本机 Codex 中…</span>
+                      <span class="codex-state is-probing">{{ 'setting.llm.codex.probing' | t }}</span>
                     } @else if (codexReady) {
                       <span class="codex-state is-ok">
-                        {{ codexStatus?.account_label || '已就绪' }}
+                        {{ codexStatus?.account_label || ('setting.llm.codex.ready' | t) }}
                         @if (codexStatus?.version) { · {{ codexStatus?.version }} }
                       </span>
                     } @else if (codexStatus?.available) {
-                      <span class="codex-state is-warn">已安装但未登录</span>
+                      <span class="codex-state is-warn">{{ 'setting.llm.codex.notLoggedIn' | t }}</span>
                     } @else {
-                      <span class="codex-state is-err">未检测到本机 Codex</span>
+                      <span class="codex-state is-err">{{ 'setting.llm.codex.notFound' | t }}</span>
                     }
                   }
                 </div>
-                <div class="engine-desc">{{ engine.desc }}</div>
+                <div class="engine-desc">{{ engine.descKey | t }}</div>
               </div>
 
               @if (engine.id === 'codex' && selectedProvider === 'codex') {
@@ -87,9 +92,10 @@
                   tone="subtle"
                   size="xs"
                   [disabled]="codexProbing"
+                  [busy]="codexProbing"
                   (click)="probeCodex($event)"
                 >
-                  {{ codexProbing ? '检测中…' : '重新检测' }}
+                  {{ 'setting.llm.codex.reprobe' | t }}
                 </button>
               }
             </div>
@@ -98,39 +104,40 @@
             @if (engine.id === 'codex' && selectedProvider === 'codex') {
               <div class="engine-body" (click)="$event.stopPropagation()">
                 @if (codexProbing) {
-                  <div class="codex-hint">正在检查本机 Codex CLI 安装与登录状态…</div>
+                  <div class="codex-hint">{{ 'setting.llm.codex.probingHint' | t }}</div>
                 } @else if (codexReady) {
                   <div class="codex-ready-grid">
-                    <div class="chat-field">
-                      <label class="chat-label">默认模型</label>
+                    <div data-setting="setting.llm.codex.defaultModelLabel" class="chat-field">
+                      <label class="chat-label">{{ 'setting.llm.codex.defaultModelLabel' | t }} @if (savingModel) { <racoon-loader [label]="'setting.llm.codex.savingModel' | t" /> }</label>
                       <select
                         class="chat-input codex-select"
+                        [disabled]="savingModel"
                         [ngModel]="codexModel"
                         (ngModelChange)="onCodexModelChange($event)"
                       >
-                        <option value="">跟随本机 Codex 默认（{{ codexStatus?.default_model || '自动' }}）</option>
+                        <option value="">{{ 'setting.llm.codex.followDefault' | t:{ model: codexStatus?.default_model || ('setting.llm.codex.auto' | t) } }}</option>
                         @for (m of codexStatus?.models || []; track m.id) {
                           <option [value]="m.id">{{ m.display_name || m.id }}</option>
                         }
                       </select>
                     </div>
                     <div class="codex-safe-note">
-                      隔离策略：临时会话（不写入本地历史）、独立空工作目录、禁用 MCP 与工具审批。
+                      {{ 'setting.llm.codex.safeNote' | t }}
                     </div>
                   </div>
                 } @else {
                   <div class="codex-setup-box">
                     <div class="codex-setup-title">
-                      {{ codexStatus?.available ? '检测到本机已安装 Codex，请先完成登录' : '未在本机检测到 Codex CLI' }}
+                      {{ (codexStatus?.available ? 'setting.llm.codex.setupNeedLogin' : 'setting.llm.codex.setupNotFound') | t }}
                     </div>
                     <div class="codex-setup-desc">
                       @if (codexStatus?.available) {
-                        请在终端执行 <code>codex login</code> 完成账号登录后，点击右上角「重新检测」。
+                        {{ 'setting.llm.codex.loginGuidePrefix' | t }}<code>codex login</code>{{ 'setting.llm.codex.loginGuideSuffix' | t }}
                       } @else {
-                        请在终端安装并登录 Codex CLI：
+                        {{ 'setting.llm.codex.installGuide1' | t }}
                         <code>brew install --cask codex &amp;&amp; codex login</code>
-                        或
-                        <code>npm i -g &#64;openai/codex &amp;&amp; codex login</code>，完成后点击「重新检测」；也可以改选下方的「自定义模型」。
+                        {{ 'setting.llm.codex.installGuideOr' | t }}
+                        <code>npm i -g &#64;openai/codex &amp;&amp; codex login</code>{{ 'setting.llm.codex.installGuide2' | t }}
                       }
                     </div>
                   </div>
@@ -142,7 +149,7 @@
             @if (engine.id === 'custom' && selectedProvider === 'custom') {
               <div class="engine-body custom-form" (click)="$event.stopPropagation()">
                 <div class="provider-pills" cardSpotlightGroup>
-                  @for (p of providerPresets; track p.label) {
+                  @for (p of providerPresets; track p.id) {
                     <button
                       type="button"
                       racoonGlass
@@ -153,12 +160,12 @@
                       [attr.aria-pressed]="chatBaseUrl.trim() === p.baseUrl"
                       (click)="applyProviderPreset(p)"
                     >
-                      {{ p.label }}
+                      {{ p.labelKey ? (p.labelKey | t) : p.label }}
                     </button>
                   }
                 </div>
 
-                <div class="chat-field">
+                <div data-setting="setting.search.baseUrl" class="chat-field">
                   <label class="chat-label">Base URL</label>
                   <input
                     class="chat-input"
@@ -167,8 +174,8 @@
                   />
                 </div>
 
-                <div class="chat-field">
-                  <label class="chat-label">模型名称（Model）</label>
+                <div data-setting="setting.llm.custom.modelLabel" class="chat-field">
+                  <label class="chat-label">{{ 'setting.llm.custom.modelLabel' | t }}</label>
                   <input
                     class="chat-input"
                     placeholder="deepseek-chat / gpt-4o-mini / qwen2.5:7b"
@@ -176,27 +183,27 @@
                   />
                 </div>
 
-                <div class="chat-field">
+                <div data-setting="setting.search.apiKey" class="chat-field">
                   <label class="chat-label">
                     API Key
                     @if (hasSavedApiKey) {
-                      <span class="saved-tag">已安全保存（{{ apiKeyMasked }}），留空则保持不变</span>
+                      <span class="saved-tag">{{ 'setting.llm.custom.savedKeyHint' | t:{ masked: apiKeyMasked } }}</span>
                     }
                   </label>
                   <input
                     type="password"
                     class="chat-input"
-                    [placeholder]="hasSavedApiKey ? '留空保持原 Key，或粘贴新 Key 覆盖' : '请输入 API Key（本地 Ollama 可留空）'"
+                    [placeholder]="(hasSavedApiKey ? 'setting.llm.custom.apiKeyPlaceholderSaved' : 'setting.llm.custom.apiKeyPlaceholderEmpty') | t"
                     [(ngModel)]="chatApiKeyInput"
                   />
                 </div>
 
                 <div class="chat-actions" cardSpotlightGroup>
-                  <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chatSaving" (click)="saveChatConfig()">
-                    {{ chatSaving ? '保存中…' : '保存模型配置' }}
+                  <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chatSaving" [busy]="chatSaving" (click)="saveChatConfig()">
+                    {{ 'setting.llm.custom.saveBtn' | t }}
                   </button>
-                  <button type="button" racoonGlass variant="button" tone="default" [disabled]="chatTesting" (click)="testChatConfig()">
-                    {{ chatTesting ? '测试中…' : '测试连接' }}
+                  <button data-setting="setting.llm.custom.testBtn" type="button" racoonGlass variant="button" tone="default" [disabled]="chatTesting" [busy]="chatTesting" (click)="testChatConfig()">
+                    {{ 'setting.llm.custom.testBtn' | t }}
                   </button>
                 </div>
               </div>
@@ -211,3 +218,4 @@
     </div>
   }
 </div>
+}

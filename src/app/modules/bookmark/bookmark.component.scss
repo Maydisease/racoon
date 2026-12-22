@@ -964,7 +964,6 @@
   --bm-actions-step: 0ms;
 }
 
-:host-context(.reduce-motion) { @include instant-bookmark-actions; }
 @media (prefers-reduced-motion: reduce) {
   :host { @include instant-bookmark-actions; }
 }

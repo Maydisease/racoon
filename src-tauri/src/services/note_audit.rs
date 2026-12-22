@@ -271,14 +271,14 @@ pub fn redact_text(input: &str) -> String {
 
 fn build_http_client(base_url: &str, timeout_secs: u64) -> Result<reqwest::Client, String> {
     let parsed = Url::parse(base_url.trim())
-        .map_err(|_| "无效的模型 Base URL，请填写合法的 https:// 地址".to_string())?;
+        .map_err(|_| crate::tr!("无效的模型 Base URL，请填写合法的 https:// 地址", "無效的模型 Base URL，請填寫合法的 https:// 位址", "Invalid model Base URL. Please enter a valid https:// URL.").to_string())?;
     let host = parsed.host_str().map(|h| h.to_lowercase()).unwrap_or_default();
     let is_local = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]";
     match parsed.scheme() {
         "https" => {}
         "http" if is_local => {}
         _ => {
-            return Err("非本机模型服务必须使用 https:// 加密连接".to_string());
+            return Err(crate::tr!("非本机模型服务必须使用 https:// 加密连接", "非本機模型服務必須使用 https:// 加密連線", "Non-local model services must use https:// encryption").to_string());
         }
     }
 
@@ -291,7 +291,7 @@ fn build_http_client(base_url: &str, timeout_secs: u64) -> Result<reqwest::Clien
     }
     builder
         .build()
-        .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))
+        .map_err(|e| crate::tr_fmt!("初始化 HTTP 客户端失败: {}", "初始化 HTTP 用戶端失敗: {}", "Failed to initialize HTTP client: {}", e))
 }
 
 fn chat_completions_url(base_url: &str) -> String {
@@ -313,7 +313,7 @@ async fn invoke_audit_llm(
     max_tokens: u32,
 ) -> Result<String, String> {
     if !llm_cfg.enabled {
-        return Err("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关".to_string());
+        return Err(crate::tr!("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关", "AI 功能尚未開啟，請先前往「設定 → AI 助手」開啟開關", "AI features are not enabled. Turn them on in Settings -> AI Assistant.").to_string());
     }
     if note_audit::normalize_provider(&llm_cfg.provider) == "codex" {
         let model_opt = {
@@ -335,7 +335,7 @@ async fn invoke_audit_llm(
         return Ok(raw.to_string());
     }
     if !note_audit::is_custom_llm_configured(llm_cfg) {
-        return Err("自定义模型尚未配置完整，请先前往「设置 → AI 助手」补全".to_string());
+        return Err(crate::tr!("自定义模型尚未配置完整，请先前往「设置 → AI 助手」补全", "自訂模型尚未設定完整，請先前往「設定 → AI 助手」補全", "Custom model configuration is incomplete. Please configure it in Settings -> AI Assistant.").to_string());
     }
     let url = chat_completions_url(&llm_cfg.base_url);
     let client = build_http_client(&llm_cfg.base_url, 60)?;
@@ -354,27 +354,27 @@ async fn invoke_audit_llm(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("请求大模型失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("请求大模型失败: {}", "請求大模型失敗: {}", "Model request failed: {}", e))?;
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
         let brief: String = body.chars().take(180).collect();
-        return Err(format!("大模型 HTTP {}: {}", status.as_u16(), brief));
+        return Err(crate::tr_fmt!("大模型 HTTP {}: {}", "大模型 HTTP {}: {}", "Model HTTP {}: {}", status.as_u16(), brief));
     }
     let root: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("解析响应 JSON 失败: {e}"))?;
+        serde_json::from_str(&body).map_err(|e| crate::tr_fmt!("解析响应 JSON 失败: {}", "解析回應 JSON 失敗: {}", "Failed to parse response JSON: {}", e))?;
     root["choices"][0]["message"]["content"]
         .as_str()
         .map(str::to_string)
-        .ok_or_else(|| "大模型未返回有效文本".to_string())
+        .ok_or_else(|| crate::tr!("大模型未返回有效文本", "大模型未回傳有效文字", "Model did not return valid text").to_string())
 }
 
 pub async fn test_llm_connection(cfg: &NoteLlmConfigStored) -> Result<String, String> {
     if cfg.base_url.trim().is_empty() {
-        return Err("请先填写 Base URL".to_string());
+        return Err(crate::tr!("请先填写 Base URL", "請先填寫 Base URL", "Please enter a Base URL first").to_string());
     }
     if cfg.model.trim().is_empty() {
-        return Err("请先填写模型名称".to_string());
+        return Err(crate::tr!("请先填写模型名称", "請先填寫模型名稱", "Please enter a model name first").to_string());
     }
     let url = chat_completions_url(&cfg.base_url);
     let client = build_http_client(&cfg.base_url, 25)?;
@@ -393,46 +393,46 @@ pub async fn test_llm_connection(cfg: &NoteLlmConfigStored) -> Result<String, St
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("连接模型失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("连接模型失败: {}", "連線模型失敗: {}", "Failed to connect to model: {}", e))?;
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
         let brief: String = body.chars().take(180).collect();
-        return Err(format!("接口返回 HTTP {}: {}", status.as_u16(), brief));
+        return Err(crate::tr_fmt!("接口返回 HTTP {}: {}", "介面回傳 HTTP {}: {}", "Endpoint returned HTTP {}: {}", status.as_u16(), brief));
     }
     let v: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("返回内容非合法 JSON: {e}"))?;
+        serde_json::from_str(&body).map_err(|e| crate::tr_fmt!("返回内容非合法 JSON: {}", "回傳內容非合法 JSON: {}", "Response is not valid JSON: {}", e))?;
     let reply = v["choices"][0]["message"]["content"]
         .as_str()
         .unwrap_or("OK")
         .trim()
         .to_string();
-    Ok(format!("连接成功（模型：{}，响应：{}）", cfg.model.trim(), reply))
+    Ok(crate::tr_fmt!("连接成功（模型：{}，响应：{}）", "連線成功（模型：{}，回應：{}）", "Connected (model: {}, reply: {})", cfg.model.trim(), reply))
 }
 
 fn category_label(cat: &str) -> &'static str {
     match cat {
-        "credential" => "凭证配置",
-        "snippet" => "命令/代码片段",
-        "knowledge" => "经验沉淀",
-        "reference" => "资料摘录",
-        "draft" => "临时草稿",
-        "junk" => "空废噪声",
-        _ => "笔记",
+        "credential" => crate::tr!("凭证配置", "憑證設定", "Credentials"),
+        "snippet" => crate::tr!("命令/代码片段", "命令/程式碼片段", "Commands & Snippets"),
+        "knowledge" => crate::tr!("经验沉淀", "經驗沉澱", "Knowledge"),
+        "reference" => crate::tr!("资料摘录", "資料摘錄", "Reference"),
+        "draft" => crate::tr!("临时草稿", "暫存草稿", "Draft"),
+        "junk" => crate::tr!("空废噪声", "空廢雜訊", "Junk"),
+        _ => crate::tr!("笔记", "筆記", "Note"),
     }
 }
 
 pub fn trait_label(key: &str) -> &'static str {
     match key {
-        "structured_table" => "表格速查",
-        "command_cheatsheet" => "命令/代码手册",
-        "visual_guide" => "图文指南",
-        "structured_list" => "条目速查清单",
-        "bare_link" => "纯裸链接",
-        "short_fragment" => "碎片短摘",
-        "meeting_log" => "会议/排期记录",
-        "long_deep_doc" => "体系长文",
-        _ => "通用特征",
+        "structured_table" => crate::tr!("表格速查", "表格速查", "Reference Tables"),
+        "command_cheatsheet" => crate::tr!("命令/代码手册", "命令/程式碼手冊", "Command Cheatsheets"),
+        "visual_guide" => crate::tr!("图文指南", "圖文指南", "Visual Guides"),
+        "structured_list" => crate::tr!("条目速查清单", "條目速查清單", "Checklists"),
+        "bare_link" => crate::tr!("纯裸链接", "純裸連結", "Bare Links"),
+        "short_fragment" => crate::tr!("碎片短摘", "碎片短摘", "Short Fragments"),
+        "meeting_log" => crate::tr!("会议/排期记录", "會議/排期紀錄", "Meeting Logs"),
+        "long_deep_doc" => crate::tr!("体系长文", "體系長文", "Long-Form Docs"),
+        _ => crate::tr!("通用特征", "通用特徵", "General"),
     }
 }
 
@@ -651,9 +651,20 @@ pub fn build_habit_profile(
             category_bias.insert(cat.clone(), bias);
         }
         if *del >= 2 && *del > *keep {
-            insights.push(format!("你经常清理「{}」类笔记（已清理 {} 篇）", category_label(cat), del));
+            insights.push(crate::tr_fmt!(
+                "你经常清理「{}」类笔记（已清理 {} 篇）",
+                "你經常清理「{}」類筆記（已清理 {} 篇）",
+                "You frequently clean up \"{}\" notes ({} cleaned)",
+                category_label(cat),
+                del
+            ));
         } else if *keep >= 2 && *keep >= *del {
-            insights.push(format!("你重点保护「{}」类笔记（豁免/恢复偏好强）", category_label(cat)));
+            insights.push(crate::tr_fmt!(
+                "你重点保护「{}」类笔记（豁免/恢复偏好强）",
+                "你重點保護「{}」類筆記（豁免/復原偏好強）",
+                "You strongly protect \"{}\" notes",
+                category_label(cat)
+            ));
         }
     }
 
@@ -680,13 +691,25 @@ pub fn build_habit_profile(
         }
     }
     if !kept_trait_labels.is_empty() {
+        let sep = crate::tr!("、", "、", ", ");
         insights.insert(
             0,
-            format!("你偏爱保留「{}」等速查/结构化资料", kept_trait_labels.join("、")),
+            crate::tr_fmt!(
+                "你偏爱保留「{}」等速查/结构化资料",
+                "你偏愛保留「{}」等速查/結構化資料",
+                "You prefer keeping structured reference notes such as {}",
+                kept_trait_labels.join(sep)
+            ),
         );
     }
     if !clean_trait_labels.is_empty() {
-        insights.push(format!("你倾向清理「{}」类低上下文内容", clean_trait_labels.join("、")));
+        let sep = crate::tr!("、", "、", ", ");
+        insights.push(crate::tr_fmt!(
+            "你倾向清理「{}」类低上下文内容",
+            "你傾向清理「{}」類低上下文內容",
+            "You tend to clean up low-context notes such as {}",
+            clean_trait_labels.join(sep)
+        ));
     }
 
     // 检查是否经常保留短代码/命令
@@ -695,7 +718,14 @@ pub fn build_habit_profile(
         .filter(|f| f.has_code && f.char_count < 400)
         .count();
     if kept_short_code >= 1 {
-        insights.push("你非常珍视简短的代码/命令行片段，系统已强化短片段保护".to_string());
+        insights.push(
+            crate::tr!(
+                "你非常珍视简短的代码/命令行片段，系统已强化短片段保护",
+                "你非常珍視簡短的程式碼/命令列片段，系統已強化短片段保護",
+                "You value short code and command snippets; short-snippet protection is boosted"
+            )
+            .to_string(),
+        );
     }
 
     // 计算 6 个维度的隐性习惯评分（0-100）与置信度平滑融合权重
@@ -835,19 +865,28 @@ pub fn build_habit_profile(
 
         if diff_sum >= 15 {
             recommended_weights = Some(rec);
-            recommendation_reason = Some(format!(
+            let method = if source == "ai" {
+                crate::tr!("经大模型深度归纳", "經大模型深度歸納", "via AI synthesis")
+            } else {
+                crate::tr!("统计", "統計", "statistically")
+            };
+            recommendation_reason = Some(crate::tr_fmt!(
                 "已基于你的 {} 次清理与 {} 次保护/恢复记录{}生成 6 维习惯画像（当前已自动融合 {}%），也可一键把滑杆对齐到习惯画像。",
+                "已基於你的 {} 次清理與 {} 次保護/復原紀錄{}產生 6 維習慣畫像（目前已自動融合 {}%），也可一鍵將滑桿對齊至習慣畫像。",
+                "Generated a 6-dimension habit profile from {} cleanups and {} protections/restores ({}; {}% blended). You can also align sliders in one click.",
                 deleted_count,
                 protected_count + restored_count,
-                if source == "ai" { "经大模型深度归纳" } else { "统计" },
+                method,
                 confidence
             ));
         }
     }
 
     if insights.is_empty() && !feedback.is_empty() {
-        insights.push(format!(
+        insights.push(crate::tr_fmt!(
             "已记录 {} 次你的整理反馈（当前习惯融合度 {}%），持续使用后会越来越贴合你的标准",
+            "已記錄 {} 次你的整理回饋（目前習慣融合度 {}%），持續使用後會越來越貼合你的標準",
+            "Recorded {} organization actions ({}% blended); recommendations will adapt as you use it",
             feedback.len(),
             confidence
         ));
@@ -1040,7 +1079,12 @@ pub async fn evaluate_single_note(
             is_sensitive: true,
             local_secret_detected: true,
             has_code_snippet: local.has_code_snippet,
-            verdict: "检测到高置信敏感凭据/密钥，已按本地隐私策略 0 Token 直接保护（绝未上传云端模型）".to_string(),
+            verdict: crate::tr!(
+                "检测到高置信敏感凭据/密钥，已按本地隐私策略 0 Token 直接保护（绝未上传云端模型）",
+                "偵測到高信心敏感憑證/金鑰，已依本機隱私策略 0 Token 直接保護（絕未上傳雲端模型）",
+                "High-confidence sensitive credentials/keys detected; protected locally with 0 tokens (never uploaded)"
+            )
+            .to_string(),
             action_hint: "protect".to_string(),
             protected_by_user: false,
             analyzed_by: "local_secret".to_string(),
@@ -1062,7 +1106,12 @@ pub async fn evaluate_single_note(
             is_sensitive: false,
             local_secret_detected: false,
             has_code_snippet: false,
-            verdict: "空白或仅含无意义占位内容，本地秒判为可清理空废笔记".to_string(),
+            verdict: crate::tr!(
+                "空白或仅含无意义占位内容，本地秒判为可清理空废笔记",
+                "空白或僅含無意義佔位內容，本機秒判為可清理空廢筆記",
+                "Empty or placeholder-only note; flagged locally for cleanup"
+            )
+            .to_string(),
             action_hint: "cleanup".to_string(),
             protected_by_user: false,
             analyzed_by: "local_empty".to_string(),
@@ -1071,7 +1120,12 @@ pub async fn evaluate_single_note(
     }
 
     if llm_cfg.base_url.trim().is_empty() || llm_cfg.model.trim().is_empty() {
-        return Err("尚未配置对话大模型，请先在「设置 → LLM」中填写 Base URL、API Key 与模型名称".to_string());
+        return Err(crate::tr!(
+            "尚未配置对话大模型，请先在「设置 → LLM」中填写 Base URL、API Key 与模型名称",
+            "尚未設定對話大模型，請先在「設定 → LLM」中填寫 Base URL、API Key 與模型名稱",
+            "Chat model is not configured. Please enter Base URL, API Key, and model name in Settings -> AI Assistant."
+        )
+        .to_string());
     }
 
     let send_title = if settings.redact_before_send {
@@ -1097,6 +1151,11 @@ pub async fn evaluate_single_note(
         send_body_full.to_string()
     };
 
+    let output_lang = crate::tr!(
+        "请用简体中文输出 verdict。",
+        "請用繁體中文輸出 verdict。",
+        "Write the verdict concisely in natural English (under 18 words)."
+    );
     let system_prompt = format!(
         r#"你是个人技术知识库（PKM）质量评估专家，专门评估开发者的个人笔记（可能包含账号配置、服务器命令、代码片段、踩坑经验、工作总结、网页剪藏或临时草稿）。
 核心原则（务必牢记）：
@@ -1104,6 +1163,7 @@ pub async fn evaluate_single_note(
 2. 严格区分「真实敏感凭据」与普通笔记：只有当正文里**真实记录了可直接使用的个人密码、私钥、真实 API Key/Token 值、私有服务器账号密码、银行卡/证件等隐私财务信息**（或出现 `[REDACTED_*]` 密钥脱敏占位符）时，才标记 is_sensitive=true、category="credential"、irreplaceability>=90。普通技术文档、代码示例、网址/工具收藏、问题汇总、项目计划、审批状态或空废草稿，即使正文里提到“账号/密码/token/IP/登录/密钥”等词语，也一律标记 is_sensitive=false！
 3. 真正的低分垃圾是：空白/占位草稿、无上下文的断句/粘贴残片、一次性已过期备忘、随处可搜的泛泛剪藏水文、贴了一坨报错却没有任何结论的废稿。
 {habit_prompt}
+输出语言要求：{output_lang}
 请只返回一个合法 JSON 对象（不要输出 Markdown 代码块或任何多余文字），字段如下：
 {{
   "category": "credential|snippet|knowledge|reference|draft|junk",
@@ -1112,7 +1172,7 @@ pub async fn evaluate_single_note(
   "signal": 0-100整数（信息有效度/信噪比与自洽完整度：1行完整命令也是高有效度；半截烂尾/空洞水话给低分）,
   "longevity": 0-100整数（长期保鲜度：半年一年后是否依然有效；过期临时备忘给低分）,
   "is_sensitive": true或false（仅当真正包含可用的个人密码/私钥/真实密钥Token/私有账号登录凭据或[REDACTED_*]脱敏占位符时才为true；网址收藏、代码教程、问题计划、审批备忘、空废草稿一律为false）,
-  "verdict": "不超过36字的中文客观诊断理由，直指保留或清理原因",
+  "verdict": "简短客观诊断理由，直指保留或清理原因",
   "action_hint": "protect|keep|migrate_vault|refine|cleanup"
 }}"#
     );
@@ -1136,10 +1196,22 @@ pub async fn evaluate_single_note(
     );
 
     let text = invoke_audit_llm(llm_cfg, &system_prompt, &user_prompt, 0.15, 320).await?;
-    let json_slice = extract_json_object(&text)
-        .ok_or_else(|| format!("大模型未按 JSON 格式返回: {}", text.chars().take(100).collect::<String>()))?;
-    let parsed: LlmEvalResponse =
-        serde_json::from_str(json_slice).map_err(|e| format!("解析评分字段失败: {e}"))?;
+    let json_slice = extract_json_object(&text).ok_or_else(|| {
+        crate::tr_fmt!(
+            "大模型未按 JSON 格式返回: {}",
+            "大模型未按 JSON 格式回傳: {}",
+            "Model did not return valid JSON: {}",
+            text.chars().take(100).collect::<String>()
+        )
+    })?;
+    let parsed: LlmEvalResponse = serde_json::from_str(json_slice).map_err(|e| {
+        crate::tr_fmt!(
+            "解析评分字段失败: {}",
+            "解析評分欄位失敗: {}",
+            "Failed to parse score fields: {}",
+            e
+        )
+    })?;
 
     let category = normalize_category(&parsed.category);
     let is_sensitive = if category == "junk" {
@@ -1441,10 +1513,10 @@ pub async fn synthesize_habit_with_llm(
     llm_cfg: &NoteLlmConfigStored,
 ) -> Result<AiHabitSynthesis, String> {
     if !note_audit::is_llm_configured(llm_cfg) {
-        return Err("尚未配置全局大模型".to_string());
+        return Err(crate::tr!("尚未配置全局大模型", "尚未設定全域大模型", "Global AI model is not configured").to_string());
     }
     if feedback.is_empty() {
-        return Err("暂无清理或保护样本可供归纳".to_string());
+        return Err(crate::tr!("暂无清理或保护样本可供归纳", "暫無清理或保護樣本可供歸納", "No cleanup or protection samples available to synthesize").to_string());
     }
 
     let mut sample_lines = Vec::new();
@@ -1498,10 +1570,21 @@ pub async fn synthesize_habit_with_llm(
     }
 
     if sample_lines.is_empty() {
-        return Err("现有样本均为受保护敏感凭据，已跳过云端归纳".to_string());
+        return Err(crate::tr!(
+            "现有样本均为受保护敏感凭据，已跳过云端归纳",
+            "現有樣本均為受保護敏感憑證，已略過雲端歸納",
+            "All samples are protected sensitive credentials; cloud synthesis skipped"
+        )
+        .to_string());
     }
 
-    let system_prompt = r#"你是个人知识库（PKM）行为画像分析师。请根据用户历史「删除 / 豁免保护 / 从回收站恢复」的笔记样本（含结构特征如表格速查、命令手册、图文指南、纯裸链接等），深层推测用户的真实保留意图：不仅反推 6 个维度偏好权重（0-100），还要精准归纳用户偏爱保留哪些形态的知识（例如“成体系的速查手册/表格对照能加速查询，即使网上能搜到也要留”）以及倾向清理哪些形态的内容。
+    let synth_lang = crate::tr!(
+        "请全部使用简体中文输出 summary、keep_traits、clean_traits、insights 和 persona_rules。",
+        "請全部使用繁體中文輸出 summary、keep_traits、clean_traits、insights 和 persona_rules。",
+        "Write ALL text values (summary, keep_traits, clean_traits, insights, and persona_rules) in concise, natural English."
+    );
+    let system_prompt = format!(
+        r#"你是个人知识库（PKM）行为画像分析师。请根据用户历史「删除 / 豁免保护 / 从回收站恢复」的笔记样本（含结构特征如表格速查、命令手册、图文指南、纯裸链接等），深层推测用户的真实保留意图：不仅反推 6 个维度偏好权重（0-100），还要精准归纳用户偏爱保留哪些形态的知识（例如“成体系的速查手册/表格对照能加速查询，即使网上能搜到也要留”）以及倾向清理哪些形态的内容。
 6 个维度定义：
 1. irreplaceability（不可替代性/重建成本）：越高代表用户越看重专属经验、配置、难搜资料；若用户保留大量通用速查表/常用命令，此项可适度下调
 2. reusability（实操复用价值）：越高代表用户越偏爱保留命令、代码、参数速查、图文指南
@@ -1510,20 +1593,22 @@ pub async fn synthesize_habit_with_llm(
 5. redundancy（唯一性/去重敏感度）：越高代表用户越爱清理重复副本与高度相似草稿
 6. activity（翻看热度）：越高代表用户越倾向清理长期未翻看的沉睡笔记；越低代表用户习惯保留“平时不看但关键时刻速查救场”的案头资料
 
+输出语言要求：{synth_lang}
 请只返回合法 JSON 对象（不要 Markdown 代码块）：
-{
+{{
   "irreplaceability": 0-100整数,
   "reusability": 0-100整数,
   "signal": 0-100整数,
   "longevity": 0-100整数,
   "redundancy": 0-100整数,
   "activity": 0-100整数,
-  "summary": "不超过38字的一句话画像总结，点破用户的真实保留/清理风格",
-  "keep_traits": ["偏爱保留特征1（14字内，如：结构化参数速查表）", "偏爱保留特征2", "偏爱保留特征3"],
-  "clean_traits": ["倾向清理特征1（14字内，如：无上下文纯裸链接）", "倾向清理特征2"],
-  "insights": ["具体习惯洞察1（28字内）", "具体习惯洞察2（28字内）", "具体习惯洞察3（28字内）"],
+  "summary": "简短一句话画像总结，点破用户的真实保留/清理风格",
+  "keep_traits": ["偏爱保留特征1（简短标签）", "偏爱保留特征2", "偏爱保留特征3"],
+  "clean_traits": ["倾向清理特征1（简短标签）", "倾向清理特征2"],
+  "insights": ["具体习惯洞察1", "具体习惯洞察2", "具体习惯洞察3"],
   "persona_rules": "2-4条精炼准则，用分号分隔，供后续AI评估笔记时直接遵循"
-}"#;
+}}"#
+    );
 
     let user_prompt = format!(
         "用户当前手动滑杆权重：不可替代={}，实操复用={}，信息有效={}，长期保鲜={}，唯一性={}，翻看热度={}\n\n历史操作样本（共 {} 条，括号内为 6 维分）：\n{}",
@@ -1537,31 +1622,32 @@ pub async fn synthesize_habit_with_llm(
         sample_lines.join("\n")
     );
 
-    let text = invoke_audit_llm(llm_cfg, system_prompt, &user_prompt, 0.2, 450).await?;
-    let slice = extract_json_object(&text).ok_or_else(|| "归纳输出非合法 JSON".to_string())?;
-    let parsed: LlmHabitSynthesisResp =
-        serde_json::from_str(slice).map_err(|e| format!("解析归纳字段失败: {e}"))?;
+    let text = invoke_audit_llm(llm_cfg, &system_prompt, &user_prompt, 0.2, 520).await?;
+    let slice = extract_json_object(&text)
+        .ok_or_else(|| crate::tr!("归纳输出非合法 JSON", "歸納輸出非合法 JSON", "Synthesis output is not valid JSON").to_string())?;
+    let parsed: LlmHabitSynthesisResp = serde_json::from_str(slice)
+        .map_err(|e| crate::tr_fmt!("解析归纳字段失败: {}", "解析歸納欄位失敗: {}", "Failed to parse synthesis fields: {}", e))?;
 
     let clamp = |v: f64| v.round().clamp(10.0, 100.0) as u8;
     let latest_feedback_id = feedback.first().map(|f| f.id).unwrap_or(0);
     let insights: Vec<String> = parsed
         .insights
         .into_iter()
-        .map(|s| s.trim().chars().take(50).collect::<String>())
+        .map(|s| s.trim().chars().take(120).collect::<String>())
         .filter(|s| !s.is_empty())
         .take(4)
         .collect();
     let keep_traits: Vec<String> = parsed
         .keep_traits
         .into_iter()
-        .map(|s| s.trim().chars().take(24).collect::<String>())
+        .map(|s| s.trim().chars().take(48).collect::<String>())
         .filter(|s| !s.is_empty())
         .take(5)
         .collect();
     let clean_traits: Vec<String> = parsed
         .clean_traits
         .into_iter()
-        .map(|s| s.trim().chars().take(24).collect::<String>())
+        .map(|s| s.trim().chars().take(48).collect::<String>())
         .filter(|s| !s.is_empty())
         .take(4)
         .collect();
@@ -1575,9 +1661,9 @@ pub async fn synthesize_habit_with_llm(
             redundancy: clamp(parsed.redundancy),
             activity: clamp(parsed.activity),
         },
-        summary: parsed.summary.trim().chars().take(64).collect(),
+        summary: parsed.summary.trim().chars().take(140).collect(),
         insights,
-        persona_rules: parsed.persona_rules.trim().chars().take(280).collect(),
+        persona_rules: parsed.persona_rules.trim().chars().take(520).collect(),
         keep_traits,
         clean_traits,
         sample_count: feedback.len(),
@@ -1629,18 +1715,25 @@ pub fn spawn_background_feedback_pipeline(
                 let _ = note_audit::insert_habit_log(
                     "sample_eval",
                     "skipped",
-                    &format!("跳过补评「{}」", safe_title),
-                    "尚未配置全局大模型，暂以本地基础特征记录",
+                    &crate::tr_fmt!("跳过补评「{}」", "略過補評「{}」", "Skipped evaluating \"{}\"", safe_title),
+                    crate::tr!("尚未配置全局大模型，暂以本地基础特征记录", "尚未設定全域大模型，暫以本機基礎特徵記錄", "Global AI model not configured; recorded with local features only"),
                     "",
                     0,
                 );
             } else {
-                let label = format!("后台补评{}笔记「{}」…", match action.as_str() {
-                    "deleted" => "删除",
-                    "protected" => "保护",
-                    "restored" => "恢复",
+                let action_word = match action.as_str() {
+                    "deleted" => crate::tr!("删除", "刪除", "deleted "),
+                    "protected" => crate::tr!("保护", "保護", "protected "),
+                    "restored" => crate::tr!("恢复", "復原", "restored "),
                     _ => "",
-                }, safe_title);
+                };
+                let label = crate::tr_fmt!(
+                    "后台补评{}笔记「{}」…",
+                    "背景補評{}筆記「{}」…",
+                    "Evaluating {}note \"{}\" in background…",
+                    action_word,
+                    safe_title
+                );
                 worker.set_current_task(Some(label));
                 emit_habit_status(&window, &worker, false);
 
@@ -1672,9 +1765,11 @@ pub fn spawn_background_feedback_pipeline(
                         let _ = note_audit::insert_habit_log(
                             "sample_eval",
                             "done",
-                            &format!("后台补评「{}」", safe_title),
-                            &format!(
+                            &crate::tr_fmt!("后台补评「{}」", "背景補評「{}」", "Evaluated \"{}\"", safe_title),
+                            &crate::tr_fmt!(
                                 "归类为「{}」(不可替代{} / 复用{} / 有效{} / 保鲜{}) · {}",
+                                "歸類為「{}」(不可替代{} / 複用{} / 有效{} / 保鮮{}) · {}",
+                                "Classified as \"{}\" (Irreplaceability {} / Reusability {} / Signal {} / Longevity {}) · {}",
                                 category_label(&rec.category),
                                 rec.irreplaceability,
                                 rec.reusability,
@@ -1692,7 +1787,7 @@ pub fn spawn_background_feedback_pipeline(
                         let _ = note_audit::insert_habit_log(
                             "sample_eval",
                             "error",
-                            &format!("后台补评失败「{}」", safe_title),
+                            &crate::tr_fmt!("后台补评失败「{}」", "背景補評失敗「{}」", "Background evaluation failed for \"{}\"", safe_title),
                             &err,
                             &llm_cfg.model,
                             elapsed,
@@ -1715,8 +1810,10 @@ pub fn spawn_background_feedback_pipeline(
                 && (prev_syn.is_none() || new_since_last >= 2 || (latest_id > 0 && prev_syn.as_ref().is_some_and(|s| s.sample_count < 3 && new_since_last >= 1)));
 
             if should_synthesize {
-                worker.set_current_task(Some(format!(
+                worker.set_current_task(Some(crate::tr_fmt!(
                     "AI 后台静默归纳 {} 条操作习惯…",
+                    "AI 背景靜默歸納 {} 條操作習慣…",
+                    "Synthesizing {} habit samples in background…",
                     feedback.len()
                 )));
                 emit_habit_status(&window, &worker, true);
@@ -1729,9 +1826,16 @@ pub fn spawn_background_feedback_pipeline(
                         let _ = note_audit::insert_habit_log(
                             "synthesis",
                             "done",
-                            &format!("AI 深度归纳清理习惯（{} 条样本）", syn.sample_count),
-                            &format!(
+                            &crate::tr_fmt!(
+                                "AI 深度归纳清理习惯（{} 条样本）",
+                                "AI 深度歸納清理習慣（{} 條樣本）",
+                                "AI synthesized cleanup habits ({} samples)",
+                                syn.sample_count
+                            ),
+                            &crate::tr_fmt!(
                                 "6维=({},{},{},{},{},{}) · {}",
+                                "6維=({},{},{},{},{},{}) · {}",
+                                "6D=({},{},{},{},{},{}) · {}",
                                 syn.dimension_scores.irreplaceability,
                                 syn.dimension_scores.reusability,
                                 syn.dimension_scores.signal,
@@ -1749,7 +1853,7 @@ pub fn spawn_background_feedback_pipeline(
                         let _ = note_audit::insert_habit_log(
                             "synthesis",
                             "error",
-                            "AI 习惯归纳失败",
+                            crate::tr!("AI 习惯归纳失败", "AI 習慣歸納失敗", "AI habit synthesis failed"),
                             &err,
                             &llm_cfg.model,
                             elapsed,
@@ -1771,11 +1875,21 @@ pub fn spawn_manual_habit_synthesis(
 ) -> Result<(), String> {
     let llm_cfg = note_audit::load_llm_config()?;
     if !note_audit::is_llm_configured(&llm_cfg) {
-        return Err("请先在「通用 → AI 大模型」中配置并保存模型".to_string());
+        return Err(crate::tr!(
+            "请先在「通用 → AI 大模型」中配置并保存模型",
+            "請先在「一般 → AI 大模型」中設定並儲存模型",
+            "Please configure and save an AI model in Settings -> AI Assistant first"
+        )
+        .to_string());
     }
     let feedback = note_audit::list_feedback(80)?;
     if feedback.is_empty() {
-        return Err("暂无删除、保护或恢复记录，操作几篇笔记后再来归纳吧".to_string());
+        return Err(crate::tr!(
+            "暂无删除、保护或恢复记录，操作几篇笔记后再来归纳吧",
+            "暫無刪除、保護或復原紀錄，操作幾篇筆記後再來歸納吧",
+            "No delete, protect, or restore history yet. Organize a few notes first."
+        )
+        .to_string());
     }
 
     worker.pending_count.fetch_add(1, Ordering::SeqCst);
@@ -1786,8 +1900,10 @@ pub fn spawn_manual_habit_synthesis(
         let settings = note_audit::load_settings().unwrap_or_default();
         let feedback = note_audit::list_feedback(80).unwrap_or_default();
 
-        worker.set_current_task(Some(format!(
+        worker.set_current_task(Some(crate::tr_fmt!(
             "AI 正在归纳 {} 条历史操作习惯…",
+            "AI 正在歸納 {} 條歷史操作習慣…",
+            "AI is synthesizing {} historical habit samples…",
             feedback.len()
         )));
         emit_habit_status(&window, &worker, false);
@@ -1800,9 +1916,16 @@ pub fn spawn_manual_habit_synthesis(
                 let _ = note_audit::insert_habit_log(
                     "synthesis",
                     "done",
-                    &format!("手动触发 AI 归纳（{} 条样本）", syn.sample_count),
-                    &format!(
+                    &crate::tr_fmt!(
+                        "手动触发 AI 归纳（{} 条样本）",
+                        "手動觸發 AI 歸納（{} 條樣本）",
+                        "Manual AI habit synthesis ({} samples)",
+                        syn.sample_count
+                    ),
+                    &crate::tr_fmt!(
                         "6维=({},{},{},{},{},{}) · {}",
+                        "6維=({},{},{},{},{},{}) · {}",
+                        "6D=({},{},{},{},{},{}) · {}",
                         syn.dimension_scores.irreplaceability,
                         syn.dimension_scores.reusability,
                         syn.dimension_scores.signal,
@@ -1820,7 +1943,7 @@ pub fn spawn_manual_habit_synthesis(
                 let _ = note_audit::insert_habit_log(
                     "synthesis",
                     "error",
-                    "AI 习惯归纳失败",
+                    crate::tr!("AI 习惯归纳失败", "AI 習慣歸納失敗", "AI habit synthesis failed"),
                     &err,
                     &llm_cfg.model,
                     elapsed,

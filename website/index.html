@@ -11,13 +11,14 @@
   <meta property="og:description" content="笔记、白板、书签和密码管理，本地优先，按需同步。">
   <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
   <script>document.documentElement.classList.add('js')</script>
+  <script src="i18n.js?v=1" defer></script>
   <link rel="stylesheet" href="app-ui.css?v=6">
-  <script src="app-ui.js?v=6" defer></script>
+  <script src="app-ui.js?v=7" defer></script>
   <link rel="stylesheet" href="demo.css?v=6">
-  <script src="demo.js?v=7" defer></script>
-  <script src="main.js?v=9" defer></script>
+  <script src="demo.js?v=8" defer></script>
+  <script src="main.js?v=10" defer></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -61,33 +62,38 @@
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m9 5 1-3h4l1 3 2 1 3-1 2 4-3 2v2l3 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 3-2v-2L2 9l2-4 3 1Z"/></symbol>
   </defs>
 </svg>
-<a class="skip" href="#main">跳到正文</a>
+<a class="skip" href="#main" data-i18n="a11y.skip">跳到正文</a>
 <header class="nav" id="nav" data-theme="light">
-  <nav class="nav-bar" aria-label="主导航">
-    <a class="brand" href="#top" aria-label="Racoon 首页">
+  <nav class="nav-bar" aria-label="主导航" data-i18n-aria="nav.aria">
+    <a class="brand" href="#top" aria-label="Racoon 首页" data-i18n-aria="nav.homeAria">
       <img src="assets/app-icon.png" alt="" width="46" height="46">
       <span>Racoon</span>
     </a>
     <div class="nav-links" id="links">
-      <a href="#top" aria-current="location">概览</a>
+      <a href="#top" aria-current="location" data-i18n="nav.overview">概览</a>
       <details class="features">
-        <summary>核心功能<svg class="i"><use href="#i-chevron"/></svg></summary>
+        <summary><span data-i18n="nav.features">核心功能</span><svg class="i"><use href="#i-chevron"/></svg></summary>
         <div class="feature-links">
-          <a href="#note"><svg class="i"><use href="#i-note"/></svg>笔记</a>
-          <a href="#whiteboard"><svg class="i"><use href="#i-board"/></svg>无限白板</a>
-          <a href="#vault"><svg class="i"><use href="#i-vault"/></svg>密码库</a>
-          <a href="#more"><svg class="i"><use href="#i-tools"/></svg>书签与工具</a>
+          <a href="#note"><svg class="i"><use href="#i-note"/></svg><span data-i18n="nav.note">笔记</span></a>
+          <a href="#whiteboard"><svg class="i"><use href="#i-board"/></svg><span data-i18n="nav.whiteboard">无限白板</span></a>
+          <a href="#vault"><svg class="i"><use href="#i-vault"/></svg><span data-i18n="nav.vault">密码库</span></a>
+          <a href="#more"><svg class="i"><use href="#i-tools"/></svg><span data-i18n="nav.more">书签与工具</span></a>
         </div>
       </details>
-      <a href="#cloud">云同步</a>
-      <a href="#collab">实时协同</a>
-      <a href="#faq">常见问题</a>
+      <a href="#cloud" data-i18n="nav.cloud">云同步</a>
+      <a href="#collab" data-i18n="nav.collab">实时协同</a>
+      <a href="#faq" data-i18n="nav.faq">常见问题</a>
     </div>
     <div class="nav-actions">
-      <a class="releases" href="https://github.com/Maydisease/racoon/releases" target="_blank" rel="noopener">更新日志<svg class="i"><use href="#i-link"/></svg></a>
-      <a class="nav-icon" href="https://github.com/Maydisease/racoon" target="_blank" rel="noopener" aria-label="GitHub 开源仓库" title="GitHub 开源仓库"><svg class="i"><use href="#i-github"/></svg></a>
-      <a class="nav-cta" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-down"/></svg>下载</a>
-      <button class="menu" type="button" aria-label="导航菜单" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
+      <a class="releases" href="https://github.com/Maydisease/racoon/releases" target="_blank" rel="noopener"><span data-i18n="nav.releases">更新日志</span><svg class="i"><use href="#i-link"/></svg></a>
+      <div class="lang-switch" role="group" aria-label="切换语言" data-i18n-aria="nav.langAria">
+        <button type="button" data-lang="zh-CN" aria-pressed="true" lang="zh-Hans">简</button>
+        <button type="button" data-lang="zh-TW" aria-pressed="false" lang="zh-Hant">繁</button>
+        <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+      </div>
+      <a class="nav-icon" href="https://github.com/Maydisease/racoon" target="_blank" rel="noopener" aria-label="GitHub 开源仓库" title="GitHub 开源仓库" data-i18n-aria="nav.githubAria" data-i18n-title="nav.githubAria"><svg class="i"><use href="#i-github"/></svg></a>
+      <a class="nav-cta" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-down"/></svg><span data-i18n="nav.download">下载</span></a>
+      <button class="menu" type="button" aria-label="导航菜单" data-i18n-aria="nav.menuAria" aria-expanded="false" aria-controls="links"><span></span><span></span></button>
     </div>
   </nav>
 </header>
@@ -102,26 +108,26 @@
     <img src="assets/alpine/trees.webp" alt="" data-depth=".96" fetchpriority="high">
   </div>
   <div class="hero-copy">
-    <h1><span>一个顺手的</span> <span>Mac 工作台</span></h1>
-    <p class="lead"><span>笔记、白板、书签和密码管理，</span><span>本地优先，按需同步。</span></p>
+    <h1><span data-i18n="hero.h1a">一个顺手的</span> <span data-i18n="hero.h1b">Mac 工作台</span></h1>
+    <p class="lead"><span data-i18n="hero.leada">笔记、白板、书签和密码管理，</span><span data-i18n="hero.leadb">本地优先，按需同步。</span></p>
     <div class="cta-row">
-      <a class="btn btn-solid btn-dl" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-apple"/></svg><span class="btn-copy"><span class="btn-title">下载 Mac 版</span><span class="btn-ver"><span data-release-version>v2.44.0</span></span></span></a>
-      <button class="btn btn-glass glass" id="play" type="button" aria-haspopup="dialog"><svg class="i"><use href="#i-play"/></svg>观看演示</button>
+      <a class="btn btn-solid btn-dl" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-apple"/></svg><span class="btn-copy"><span class="btn-title" data-i18n="hero.download">下载 Mac 版</span><span class="btn-ver"><span data-release-version>v2.45.0</span></span></span></a>
+      <button class="btn btn-glass glass" id="play" type="button" aria-haspopup="dialog"><svg class="i"><use href="#i-play"/></svg><span data-i18n="hero.watchDemo">观看演示</span></button>
     </div>
   </div>
 
   <div class="stage hero-stage" id="stage">
-    <div class="dock glass" role="group" aria-label="切换应用预览">
+    <div class="dock glass" role="group" aria-label="切换应用预览" data-i18n-aria="hero.dockAria">
       <i class="dock-thumb" aria-hidden="true"></i>
-      <button type="button" data-mod="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg>笔记</button>
-      <button type="button" data-mod="board" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg>白板</button>
-      <button type="button" data-mod="bookmark" aria-pressed="false"><svg class="i"><use href="#i-bookmark"/></svg>书签</button>
-      <button type="button" data-mod="vault" aria-pressed="false"><svg class="i"><use href="#i-vault"/></svg>密码库</button>
-      <button type="button" data-mod="tools" aria-pressed="false"><svg class="i"><use href="#i-tools"/></svg>工具</button>
+      <button type="button" data-mod="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg><span data-i18n="hero.dock.note">笔记</span></button>
+      <button type="button" data-mod="board" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg><span data-i18n="hero.dock.board">白板</span></button>
+      <button type="button" data-mod="bookmark" aria-pressed="false"><svg class="i"><use href="#i-bookmark"/></svg><span data-i18n="hero.dock.bookmark">书签</span></button>
+      <button type="button" data-mod="vault" aria-pressed="false"><svg class="i"><use href="#i-vault"/></svg><span data-i18n="hero.dock.vault">密码库</span></button>
+      <button type="button" data-mod="tools" aria-pressed="false"><svg class="i"><use href="#i-tools"/></svg><span data-i18n="hero.dock.tools">工具</span></button>
     </div>
     <div class="showcase plane">
       <div class="bezel glass" aria-hidden="true"></div>
-      <button class="mascot" type="button" aria-label="逗逗小浣熊" disabled>
+      <button class="mascot" type="button" aria-label="逗逗小浣熊" data-i18n-aria="hero.mascotAria" disabled>
         <img src="assets/racoon.webp" width="760" height="332" alt="">
         <svg viewBox="0 0 760 332" aria-hidden="true" focusable="false">
           <defs>
@@ -177,7 +183,7 @@
           <use href="#r-fur" clip-path="url(#r-paws)"/>
         </svg>
       </button>
-      <div id="hero-win" class="win demo live" data-demo="note" role="region" aria-label="Racoon 交互演示"></div>
+      <div id="hero-win" class="win demo live" data-demo="note" role="region" aria-label="Racoon 交互演示" data-i18n-aria="hero.demoAria"></div>
     </div>
   </div>
 </section>
@@ -186,22 +192,22 @@
 <section class="sec" id="note" data-theme="dark" data-scene="note">
   <div class="wrap">
     <header class="sec-head reveal">
-      <p class="eyebrow">笔记</p>
-      <h2><span>写下想法，</span><span>随手排版</span></h2>
-      <p class="lead">输入 Markdown，格式随写随现。拖动段落就能调整顺序。</p>
+      <p class="eyebrow" data-i18n="note.eyebrow">笔记</p>
+      <h2><span data-i18n="note.h2a">写下想法，</span><span data-i18n="note.h2b">随手排版</span></h2>
+      <p class="lead" data-i18n="note.lead">输入 Markdown，格式随写随现。拖动段落就能调整顺序。</p>
     </header>
 
     <div class="stage note-stage">
       <i class="halo" aria-hidden="true"></i>
       <div class="bezel glass plane">
-        <div class="win demo" data-demo="reader" inert aria-label="在笔记中编辑待办、代码块和表格"></div>
+        <div class="win demo" data-demo="reader" inert aria-label="在笔记中编辑待办、代码块和表格" data-i18n-aria="note.demoAria"></div>
       </div>
     </div>
 
     <ul class="facts reveal">
-      <li><h3>两种编辑方式</h3><p>在所见即所得和 Markdown 源码之间随时切换。</p></li>
-      <li><h3>AI 清理</h3><p>找出重复、过期的笔记，逐篇决定去留。</p></li>
-      <li><h3>浣熊日报</h3><p>读到感兴趣的新闻，直接存为笔记。</p></li>
+      <li><h3 data-i18n="note.f1.title">两种编辑方式</h3><p data-i18n="note.f1.desc">在所见即所得和 Markdown 源码之间随时切换。</p></li>
+      <li><h3 data-i18n="note.f2.title">AI 清理</h3><p data-i18n="note.f2.desc">找出重复、过期的笔记，逐篇决定去留。</p></li>
+      <li><h3 data-i18n="note.f3.title">浣熊日报</h3><p data-i18n="note.f3.desc">读到感兴趣的新闻，直接存为笔记。</p></li>
     </ul>
   </div>
 </section>
@@ -210,10 +216,10 @@
 <section class="sec tint" id="whiteboard" data-theme="light" data-scene="wb">
   <div class="wrap">
     <header class="sec-head reveal">
-      <p class="eyebrow">白板</p>
-      <h2><span>想到哪，</span><span>画到哪</span></h2>
-      <p class="lead">15 种节点、5 套模板，从一张便签到一幅架构图。</p>
-      <button class="glass" id="open-boards" type="button" aria-haspopup="dialog"><svg class="i"><use href="#i-board"/></svg>打开看板列表</button>
+      <p class="eyebrow" data-i18n="wb.eyebrow">白板</p>
+      <h2><span data-i18n="wb.h2a">想到哪，</span><span data-i18n="wb.h2b">画到哪</span></h2>
+      <p class="lead" data-i18n="wb.lead">15 种节点、5 套模板，从一张便签到一幅架构图。</p>
+      <button class="glass" id="open-boards" type="button" aria-haspopup="dialog"><svg class="i"><use href="#i-board"/></svg><span data-i18n="wb.openBoards">打开看板列表</span></button>
     </header>
 
     <div class="stage wb-stage">
@@ -223,22 +229,22 @@
         <div class="win demo" data-demo="arch" inert></div>
       </div>
       <div class="float plane px f-sticky" style="--d:240;--m:15" aria-hidden="true">
-        <b>发布前</b><span>✓ 核对更新日志</span><span>✓ 生成安装包</span><span>○ 在新 Mac 上验证</span>
+        <b data-i18n="wb.sticky.title">发布前</b><span data-i18n="wb.sticky.i1">✓ 核对更新日志</span><span data-i18n="wb.sticky.i2">✓ 生成安装包</span><span data-i18n="wb.sticky.i3">○ 在新 Mac 上验证</span>
       </div>
       <div class="float plane px f-palette" style="--d:160;--m:14" aria-hidden="true">
-        <b>添加节点</b>
-        <span><svg class="i"><use href="#i-note"/></svg>便签</span>
-        <span><svg class="i"><use href="#i-doc"/></svg>文本</span>
-        <span><svg class="i"><use href="#i-shape"/></svg>形状</span>
-        <span><svg class="i"><use href="#i-picture"/></svg>图片</span>
-        <span><svg class="i"><use href="#i-bookmark"/></svg>书签</span>
+        <b data-i18n="wb.palette.title">添加节点</b>
+        <span><svg class="i"><use href="#i-note"/></svg><em data-i18n="wb.palette.sticky">便签</em></span>
+        <span><svg class="i"><use href="#i-doc"/></svg><em data-i18n="wb.palette.text">文本</em></span>
+        <span><svg class="i"><use href="#i-shape"/></svg><em data-i18n="wb.palette.shape">形状</em></span>
+        <span><svg class="i"><use href="#i-picture"/></svg><em data-i18n="wb.palette.image">图片</em></span>
+        <span><svg class="i"><use href="#i-bookmark"/></svg><em data-i18n="wb.palette.bookmark">书签</em></span>
       </div>
     </div>
 
     <ul class="facts reveal">
-      <li><h3>全局便签</h3><p>在任何应用里按 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>N</kbd> 就能记一笔，关掉后自动收进白板。</p></li>
-      <li><h3>离线语音</h3><p>开口直接转文字，识别全程都在本机跑。</p></li>
-      <li><h3>与笔记互通</h3><p>可以把笔记拉进白板，也能把白板整理回一篇笔记。</p></li>
+      <li><h3 data-i18n="wb.f1.title">全局便签</h3><p data-i18n-html="wb.f1.descHtml">在任何应用里按 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>N</kbd> 就能记一笔，关掉后自动收进白板。</p></li>
+      <li><h3 data-i18n="wb.f2.title">离线语音</h3><p data-i18n="wb.f2.desc">开口直接转文字，识别全程都在本机跑。</p></li>
+      <li><h3 data-i18n="wb.f3.title">与笔记互通</h3><p data-i18n="wb.f3.desc">可以把笔记拉进白板，也能把白板整理回一篇笔记。</p></li>
     </ul>
   </div>
 </section>
@@ -248,9 +254,9 @@
   <div class="pin" data-scene="vault">
     <div class="pin-inner">
       <header class="sec-head">
-        <p class="eyebrow">密码库</p>
-        <h2><span>账号和验证码，</span><span>一眼找到</span></h2>
-        <p class="lead">用 Touch ID 解锁，在一张画布上查找、复制和填充密码。</p>
+        <p class="eyebrow" data-i18n="vault.eyebrow">密码库</p>
+        <h2><span data-i18n="vault.h2a">账号和验证码，</span><span data-i18n="vault.h2b">一眼找到</span></h2>
+        <p class="lead" data-i18n="vault.lead">用 Touch ID 解锁，在一张画布上查找、复制和填充密码。</p>
       </header>
       <div class="stage vault-stage">
         <i class="halo" aria-hidden="true"></i>
@@ -258,23 +264,23 @@
           <div class="win demo" data-demo="vault-zoom" inert></div>
         </div>
       </div>
-      <p class="pin-cap" aria-hidden="true"><span class="c1">全部条目，按列排在同一张画布</span><span class="c2">点按显示密码，移开自动遮住</span></p>
+      <p class="pin-cap" aria-hidden="true"><span class="c1" data-i18n="vault.cap1">全部条目，按列排在同一张画布</span><span class="c2" data-i18n="vault.cap2">点按显示密码，移开自动遮住</span></p>
     </div>
   </div>
 
   <div class="wrap">
     <ul class="stats reveal">
-      <li><b>100,000</b><span>条测试数据</span></li>
-      <li><b>约 1.5 秒</b><span>解锁并加载完成*</span></li>
-      <li><b>30 秒</b><span>后自动隐藏明文</span></li>
+      <li><b data-i18n="vault.stat1.val">100,000</b><span data-i18n="vault.stat1.label">条测试数据</span></li>
+      <li><b data-i18n="vault.stat2.val">约 1.5 秒</b><span data-i18n="vault.stat2.label">解锁并加载完成*</span></li>
+      <li><b data-i18n="vault.stat3.val">30 秒</b><span data-i18n="vault.stat3.label">后自动隐藏明文</span></li>
     </ul>
 
-    <p class="footnote">* 在搭载 M2 Max 的 Mac 上，正式构建从点击解锁到显示 10 万条测试数据约需 1.5 秒。实际用时随设备和数据而异。</p>
+    <p class="footnote" data-i18n="vault.footnote">* 在搭载 M2 Max 的 Mac 上，正式构建从点击解锁到显示 10 万条测试数据约需 1.5 秒。实际用时随设备和数据而异。</p>
     <ul class="facts four reveal">
-      <li><h3>内置 2FA</h3><p>TOTP 验证码和密码放在同一张卡上，不用再切手机。</p></li>
-      <li><h3>浏览器填充</h3><p>搭配 Chrome 扩展自动填写，先过指纹再放行。</p></li>
-      <li><h3>密码体检</h3><p>在本机检查弱密码、重复密码和长期未换的密码。</p></li>
-      <li><h3>文本导入</h3><p>用 AI 整理账号文本，核对原文后再导入。</p></li>
+      <li><h3 data-i18n="vault.f1.title">内置 2FA</h3><p data-i18n="vault.f1.desc">TOTP 验证码和密码放在同一张卡上，不用再切手机。</p></li>
+      <li><h3 data-i18n="vault.f2.title">浏览器填充</h3><p data-i18n="vault.f2.desc">搭配 Chrome 扩展自动填写，先过指纹再放行。</p></li>
+      <li><h3 data-i18n="vault.f3.title">密码体检</h3><p data-i18n="vault.f3.desc">在本机检查弱密码、重复密码和长期未换的密码。</p></li>
+      <li><h3 data-i18n="vault.f4.title">文本导入</h3><p data-i18n="vault.f4.desc">用 AI 整理账号文本，核对原文后再导入。</p></li>
     </ul>
   </div>
 </section>
@@ -283,48 +289,48 @@
 <section class="sec" id="more" data-theme="light">
   <div class="wrap">
     <header class="sec-head reveal">
-      <h2>还有这些常用工具</h2>
+      <h2 data-i18n="more.h2">还有这些常用工具</h2>
     </header>
 
     <div class="bento">
       <article class="tile t7 reveal" data-scene="tile">
         <div class="media plane m-spot"><div class="demo" data-demo="spot" inert></div></div>
-        <h3>按 <kbd>⌘</kbd><kbd>K</kbd> 全局搜索</h3>
-        <p>笔记、白板、书签、密码库，敲几个字立刻定位。</p>
+        <h3 data-i18n-html="more.spot.titleHtml">按 <kbd>⌘</kbd><kbd>K</kbd> 全局搜索</h3>
+        <p data-i18n="more.spot.desc">笔记、白板、书签、密码库，敲几个字立刻定位。</p>
       </article>
 
       <article class="tile t5 reveal" data-scene="tile">
         <div class="media plane m-bm"><div class="demo" data-demo="bookmark" inert></div></div>
-        <h3>书签整理</h3>
-        <p>同步 Chrome 或导入其他浏览器书签，按工作和生活分开看。</p>
+        <h3 data-i18n="more.bm.title">书签整理</h3>
+        <p data-i18n="more.bm.desc">同步 Chrome 或导入其他浏览器书签，按工作和生活分开看。</p>
       </article>
 
       <article class="tile t5 reveal" data-scene="tile">
         <div class="media plane m-diff"><div class="demo" data-demo="diff" inert></div></div>
-        <h3>12 个开发小工具</h3>
-        <p>编解码、哈希、加解密、文本比对，全在本机运行。</p>
+        <h3 data-i18n="more.tools.title">12 个开发小工具</h3>
+        <p data-i18n="more.tools.desc">编解码、哈希、加解密、文本比对，全在本机运行。</p>
       </article>
 
       <article class="tile t7 reveal" data-scene="tile">
         <div class="media plane m-lock"><div class="demo" data-demo="lock" inert></div></div>
-        <h3>离开自动上锁</h3>
-        <p>支持 Touch ID 与主密码，按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> 立刻锁屏。</p>
+        <h3 data-i18n="more.lock.title">离开自动上锁</h3>
+        <p data-i18n-html="more.lock.descHtml">支持 Touch ID 与主密码，按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> 立刻锁屏。</p>
       </article>
 
       <article class="tile t4 small reveal">
         <svg class="i big" aria-hidden="true"><use href="#i-check"/></svg>
-        <h3>签名更新</h3>
-        <p>安装更新前，自动校验更新包的数字签名。</p>
+        <h3 data-i18n="more.update.title">签名更新</h3>
+        <p data-i18n="more.update.desc">安装更新前，自动校验更新包的数字签名。</p>
       </article>
       <article class="tile t4 small reveal">
         <svg class="i big" aria-hidden="true"><use href="#i-layers"/></svg>
-        <h3>整库备份</h3>
-        <p>一键把全部数据打个包，随时在本机恢复。</p>
+        <h3 data-i18n="more.backup.title">整库备份</h3>
+        <p data-i18n="more.backup.desc">一键把全部数据打个包，随时在本机恢复。</p>
       </article>
       <article class="tile t4 small reveal">
         <svg class="i big" aria-hidden="true"><use href="#i-doc"/></svg>
-        <h3>Markdown 阅读</h3>
-        <p>设为 .md 默认应用，双击文件直接打开看。</p>
+        <h3 data-i18n="more.md.title">Markdown 阅读</h3>
+        <p data-i18n="more.md.desc">设为 .md 默认应用，双击文件直接打开看。</p>
       </article>
     </div>
   </div>
@@ -334,9 +340,9 @@
 <section class="sec tint" id="cloud" data-theme="light" data-scene="cloud">
   <div class="wrap">
     <header class="sec-head reveal">
-      <p class="eyebrow">云同步</p>
-      <h2><span>用自己的云，</span><span>按需同步</span></h2>
-      <p class="lead">部署到自己的 Cloudflare 账号。设备先加密，云端只存密文。</p>
+      <p class="eyebrow" data-i18n="cloud.eyebrow">云同步</p>
+      <h2><span data-i18n="cloud.h2a">用自己的云，</span><span data-i18n="cloud.h2b">按需同步</span></h2>
+      <p class="lead" data-i18n="cloud.lead">部署到自己的 Cloudflare 账号。设备先加密，云端只存密文。</p>
     </header>
 
     <div class="stage cloud-stage">
@@ -344,16 +350,16 @@
       <div class="phone plane px" style="--d:190;--m:14" inert>
         <div class="demo" data-demo="phone"></div>
       </div>
-      <div class="chip glass px" style="--d:330;--m:24" aria-hidden="true"><svg class="i"><use href="#i-lock"/></svg><span>a9f3 7c21 e0b4</span><em>仅传输密文</em></div>
+      <div class="chip glass px" style="--d:330;--m:24" aria-hidden="true"><svg class="i"><use href="#i-lock"/></svg><span>a9f3 7c21 e0b4</span><em data-i18n="cloud.chip">仅传输密文</em></div>
     </div>
 
     <!-- 零知识端到端加密同步原理图 -->
     <details class="privacy">
-      <summary>了解端到端加密<svg class="i"><use href="#i-chevron"/></svg></summary>
-    <figure class="e2ee" aria-label="云同步端到端加密原理：明文在你的 Mac 上经 AES-256-GCM 加密后可选用 mTLS 设备验证后上传至你的 Cloudflare 账号，云端仅保存密文，另一台设备拉取后在本地使用主密码解密">
+      <summary><span data-i18n="cloud.privacySummary">了解端到端加密</span><svg class="i"><use href="#i-chevron"/></svg></summary>
+    <figure class="e2ee" aria-label="云同步端到端加密原理：明文在你的 Mac 上经 AES-256-GCM 加密后可选用 mTLS 设备验证后上传至你的 Cloudflare 账号，云端仅保存密文，另一台设备拉取后在本地使用主密码解密" data-i18n-aria="cloud.e2eeAria">
       <div class="e2ee-head">
-        <span class="e2ee-tag">零知识端到端加密原理</span>
-        <span class="e2ee-sub">密钥留在设备上</span>
+        <span class="e2ee-tag" data-i18n="cloud.e2eeTag">零知识端到端加密原理</span>
+        <span class="e2ee-sub" data-i18n="cloud.e2eeSub">密钥留在设备上</span>
       </div>
       <div class="e2ee-frame">
       <svg class="e2ee-svg" viewBox="0 0 920 268" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">
@@ -376,8 +382,8 @@
 
         <!-- ===== 左区：你的 Mac（本地安全区） ===== -->
         <rect x="8" y="18" width="236" height="232" rx="24" fill="#f7f7f9" stroke="#1d1d1f" stroke-opacity=".14" stroke-width="1.2" stroke-dasharray="5 5"/>
-        <text x="30" y="48" fill="#1d1d1f" font-size="14" font-weight="600">你的 Mac</text>
-        <text x="222" y="47" text-anchor="end" fill="#86868b" font-size="11.5" font-weight="500">本机安全区</text>
+        <text x="30" y="48" fill="#1d1d1f" font-size="14" font-weight="600" data-i18n="cloud.svg.mac">你的 Mac</text>
+        <text x="222" y="47" text-anchor="end" fill="#86868b" font-size="11.5" font-weight="500" data-i18n="cloud.svg.enclave">本机安全区</text>
 
         <!-- 左明文文档卡 -->
         <g transform="translate(30 78)">
@@ -386,8 +392,8 @@
           <rect x="14" y="33" width="84" height="4.5" rx="2.25" fill="#d2d2d7"/>
           <rect x="14" y="44" width="70" height="4.5" rx="2.25" fill="#d2d2d7"/>
           <rect x="14" y="55" width="78" height="4.5" rx="2.25" fill="#e2e2e7"/>
-          <rect x="14" y="74" width="54" height="18" rx="9" fill="#f2f2f5"/>
-          <text x="41" y="86.5" text-anchor="middle" fill="#1d1d1f" font-size="10.5" font-weight="600">明文数据</text>
+          <rect x="14" y="74" width="68" height="18" rx="9" fill="#f2f2f5"/>
+          <text x="48" y="86.5" text-anchor="middle" fill="#1d1d1f" font-size="10.5" font-weight="600" data-i18n="cloud.svg.plaintext">明文数据</text>
         </g>
 
         <!-- 左加密阀（AES-256-GCM） -->
@@ -397,14 +403,14 @@
           <path d="M23.5 28.5v-3.8a6.5 6.5 0 0 1 13 0v3.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
           <rect x="20" y="28.5" width="20" height="14" rx="4" fill="#fff"/>
           <circle cx="30" cy="35.2" r="1.8" fill="#1d1d1f"/>
-          <text x="30" y="74" text-anchor="middle" fill="#6e6e73" font-size="10.5" font-weight="600">本地加密</text>
+          <text x="30" y="74" text-anchor="middle" fill="#6e6e73" font-size="10.5" font-weight="600" data-i18n="cloud.svg.encrypt">本地加密</text>
         </g>
 
         <!-- 左下密钥不出设备标识 -->
         <g transform="translate(30 212)">
           <circle cx="8" cy="8" r="4.5" stroke="#1d1d1f" stroke-width="1.5"/>
           <path d="M12.5 8h9m-3 0v3.2m-3-3.2v2.4" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round"/>
-          <text x="29" y="12" fill="#6e6e73" font-size="11.5" font-weight="500">主密码与密钥仅留本机</text>
+          <text x="29" y="12" fill="#6e6e73" font-size="11.5" font-weight="500" data-i18n="cloud.svg.keysLocal">主密码与密钥仅留本机</text>
         </g>
 
         <!-- ===== 左侧连线与 mTLS 门禁 ===== -->
@@ -414,7 +420,7 @@
           <circle cx="18" cy="18" r="15" fill="#ffffff" stroke="#1d1d1f" stroke-opacity=".16" stroke-width="1"/>
           <path d="M18 10.5 24 13v4.4c0 3.7-2.5 6.8-6 8.1-3.5-1.3-6-4.4-6-8.1V13l6-2.5Z" stroke="#1d1d1f" stroke-width="1.4" stroke-linejoin="round"/>
           <path d="M15.4 17.8 17.3 19.7 21 16" stroke="#1d1d1f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="18" y="52" text-anchor="middle" fill="#6e6e73" font-size="11" font-weight="600">mTLS 证书</text>
+          <text x="18" y="52" text-anchor="middle" fill="#6e6e73" font-size="11" font-weight="600" data-i18n="cloud.svg.mtls">mTLS 证书</text>
         </g>
 
         <!-- ===== 中区：你的 Cloudflare（零知识密文库） ===== -->
@@ -422,28 +428,28 @@
           <rect width="224" height="232" rx="24" fill="url(#e2ee-cf-grad)"/>
           <rect x=".6" y=".6" width="222.8" height="230.8" rx="23.4" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.2"/>
 
-          <text x="22" y="34" fill="#f5f5f7" font-size="14" font-weight="600">你的 Cloudflare</text>
+          <text x="22" y="34" fill="#f5f5f7" font-size="14" font-weight="600" data-i18n="cloud.svg.cf">你的 Cloudflare</text>
           <g transform="translate(178 19)" opacity=".72">
             <path d="M2 10s3.4-5.5 10-5.5S22 10 22 10s-3.4 5.5-10 5.5S2 10 2 10Z" stroke="#f5f5f7" stroke-width="1.35"/>
             <circle cx="12" cy="10" r="2.4" stroke="#f5f5f7" stroke-width="1.35"/>
             <path d="M4 17 20 3" stroke="#f5f5f7" stroke-width="1.5" stroke-linecap="round"/>
           </g>
-          <text x="22" y="53" fill="#a1a1a6" font-size="11.5">Workers · D1 · R2（无密钥）</text>
+          <text x="22" y="53" fill="#a1a1a6" font-size="11.5" data-i18n="cloud.svg.cfSub">Workers · D1 · R2（无密钥）</text>
 
           <g transform="translate(20 76)">
             <rect width="184" height="44" rx="11" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".1"/>
-            <text x="12" y="18" fill="#86868b" font-size="10" font-weight="600">D1 同步记录</text>
+            <text x="12" y="18" fill="#86868b" font-size="10" font-weight="600" data-i18n="cloud.svg.d1">D1 同步记录</text>
             <text class="e2-cipher c-a" x="12" y="34" fill="#e5e5ea" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" letter-spacing=".5">a9f3 7c21 e0b4 52d8</text>
           </g>
 
           <g transform="translate(20 130)">
             <rect width="184" height="44" rx="11" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".1"/>
-            <text x="12" y="18" fill="#86868b" font-size="10" font-weight="600">R2 加密附件</text>
+            <text x="12" y="18" fill="#86868b" font-size="10" font-weight="600" data-i18n="cloud.svg.r2">R2 加密附件</text>
             <text class="e2-cipher c-b" x="12" y="34" fill="#e5e5ea" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" letter-spacing=".5">4b1e 90fa 63c7 18ef</text>
           </g>
 
           <rect x="20" y="189" width="184" height="24" rx="12" fill="#ffffff" fill-opacity=".1"/>
-          <text x="112" y="204.5" text-anchor="middle" fill="#f5f5f7" font-size="11" font-weight="500">服务端始终无法还原明文</text>
+          <text x="112" y="204.5" text-anchor="middle" fill="#f5f5f7" font-size="11" font-weight="500" data-i18n="cloud.svg.noDecrypt">服务端始终无法还原明文</text>
         </g>
 
         <!-- ===== 右侧连线与授权设备门禁 ===== -->
@@ -453,13 +459,13 @@
           <circle cx="18" cy="18" r="15" fill="#ffffff" stroke="#1d1d1f" stroke-opacity=".16" stroke-width="1"/>
           <path d="M18 10.5 24 13v4.4c0 3.7-2.5 6.8-6 8.1-3.5-1.3-6-4.4-6-8.1V13l6-2.5Z" stroke="#1d1d1f" stroke-width="1.4" stroke-linejoin="round"/>
           <path d="M15.4 17.8 17.3 19.7 21 16" stroke="#1d1d1f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="18" y="52" text-anchor="middle" fill="#6e6e73" font-size="11" font-weight="600">授权设备</text>
+          <text x="18" y="52" text-anchor="middle" fill="#6e6e73" font-size="11" font-weight="600" data-i18n="cloud.svg.trusted">授权设备</text>
         </g>
 
         <!-- ===== 右区：手机 / 另一台 Mac（本地安全区） ===== -->
         <rect x="676" y="18" width="236" height="232" rx="24" fill="#f7f7f9" stroke="#1d1d1f" stroke-opacity=".14" stroke-width="1.2" stroke-dasharray="5 5"/>
-        <text x="698" y="48" fill="#1d1d1f" font-size="14" font-weight="600">手机 / 另一台 Mac</text>
-        <text x="890" y="47" text-anchor="end" fill="#86868b" font-size="11.5" font-weight="500">本机安全区</text>
+        <text x="698" y="48" fill="#1d1d1f" font-size="14" font-weight="600" data-i18n="cloud.svg.otherDevice">手机 / 另一台 Mac</text>
+        <text x="890" y="47" text-anchor="end" fill="#86868b" font-size="11.5" font-weight="500" data-i18n="cloud.svg.enclave">本机安全区</text>
 
         <!-- 右解密阀 -->
         <g transform="translate(698 110)">
@@ -468,7 +474,7 @@
           <path d="M23.5 28.5v-3.8a6.5 6.5 0 0 1 12.2-3.1" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round"/>
           <rect x="20" y="28.5" width="20" height="14" rx="4" fill="#1d1d1f"/>
           <circle cx="30" cy="35.2" r="1.8" fill="#fff"/>
-          <text x="30" y="74" text-anchor="middle" fill="#6e6e73" font-size="10.5" font-weight="600">本地解密</text>
+          <text x="30" y="74" text-anchor="middle" fill="#6e6e73" font-size="10.5" font-weight="600" data-i18n="cloud.svg.decrypt">本地解密</text>
         </g>
 
         <!-- 右还原明文卡 -->
@@ -478,15 +484,15 @@
           <rect x="14" y="33" width="84" height="4.5" rx="2.25" fill="#d2d2d7"/>
           <rect x="14" y="44" width="70" height="4.5" rx="2.25" fill="#d2d2d7"/>
           <rect x="14" y="55" width="78" height="4.5" rx="2.25" fill="#e2e2e7"/>
-          <rect x="14" y="74" width="54" height="18" rx="9" fill="#1d1d1f"/>
-          <text x="41" y="86.5" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="600">还原明文</text>
+          <rect x="14" y="74" width="68" height="18" rx="9" fill="#1d1d1f"/>
+          <text x="48" y="86.5" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="600" data-i18n="cloud.svg.restored">还原明文</text>
         </g>
 
         <!-- 右下主密码还原标识 -->
         <g transform="translate(698 212)">
           <circle cx="8" cy="8" r="4.5" stroke="#1d1d1f" stroke-width="1.5"/>
           <path d="M12.5 8h9m-3 0v3.2m-3-3.2v2.4" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round"/>
-          <text x="29" y="12" fill="#6e6e73" font-size="11.5" font-weight="500">输入主密码本地解密</text>
+          <text x="29" y="12" fill="#6e6e73" font-size="11.5" font-weight="500" data-i18n="cloud.svg.unlockLocal">输入主密码本地解密</text>
         </g>
 
         <!-- ===== 流动密文数据包动画（居中于 y=146 虚线，远离上方盾牌标签） ===== -->
@@ -506,10 +512,10 @@
     </details>
 
     <ul class="facts four reveal">
-      <li><h3>自己的云空间</h3><p>使用 Cloudflare 的计算和存储服务，内置配额保护。</p></li>
-      <li><h3>手机浏览器可用</h3><p>部署完自带专属网址，手机打开就是 Web 版，也能添加到主屏幕。</p></li>
-      <li><h3>设备证书门禁</h3><p>开启严格校验后，只有装了 mTLS 证书的设备能接入。</p></li>
-      <li><h3>随时切回纯本地</h3><p>关闭云同步后，Mac 上的内容仍能照常使用。</p></li>
+      <li><h3 data-i18n="cloud.f1.title">自己的云空间</h3><p data-i18n="cloud.f1.desc">使用 Cloudflare 的计算和存储服务，内置配额保护。</p></li>
+      <li><h3 data-i18n="cloud.f2.title">手机浏览器可用</h3><p data-i18n="cloud.f2.desc">部署完自带专属网址，手机打开就是 Web 版，也能添加到主屏幕。</p></li>
+      <li><h3 data-i18n="cloud.f3.title">设备证书门禁</h3><p data-i18n="cloud.f3.desc">开启严格校验后，只有装了 mTLS 证书的设备能接入。</p></li>
+      <li><h3 data-i18n="cloud.f4.title">随时切回纯本地</h3><p data-i18n="cloud.f4.desc">关闭云同步后，Mac 上的内容仍能照常使用。</p></li>
     </ul>
   </div>
 </section>
@@ -518,16 +524,16 @@
 <section class="sec collab" id="collab" data-theme="dark" data-scene="collab">
   <div class="wrap">
     <header class="sec-head reveal">
-      <p class="eyebrow">实时协同</p>
-      <h2><span>接着写，</span><span>一起画</span></h2>
-      <p class="lead">在 Mac 和手机上同步编辑笔记与白板，实时看到彼此的改动。</p>
+      <p class="eyebrow" data-i18n="collab.eyebrow">实时协同</p>
+      <h2><span data-i18n="collab.h2a">接着写，</span><span data-i18n="collab.h2b">一起画</span></h2>
+      <p class="lead" data-i18n="collab.lead">在 Mac 和手机上同步编辑笔记与白板，实时看到彼此的改动。</p>
     </header>
 
     <div class="collab-bar reveal">
-      <div class="collab-tabs glass" role="group" aria-label="切换协同场景">
+      <div class="collab-tabs glass" role="group" aria-label="切换协同场景" data-i18n-aria="collab.tabsAria">
         <i class="ct-thumb" aria-hidden="true"></i>
-        <button type="button" data-mode="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg><span>笔记</span></button>
-        <button type="button" data-mode="wb" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg><span>白板</span></button>
+        <button type="button" data-mode="note" aria-pressed="true"><svg class="i"><use href="#i-note"/></svg><span data-i18n="collab.tab.note">笔记</span></button>
+        <button type="button" data-mode="wb" aria-pressed="false"><svg class="i"><use href="#i-board"/></svg><span data-i18n="collab.tab.wb">白板</span></button>
       </div>
     </div>
 
@@ -537,7 +543,7 @@
       <!-- 左：手机 Web 演示 -->
       <div class="c-phone plane px" style="--d:130;--m:14">
         <div class="c-phone-screen demo" data-demo="collab-mobile" inert></div>
-        <span class="c-badge">手机 Web 端</span>
+        <span class="c-badge" data-i18n="collab.badge.phone">手机 Web 端</span>
       </div>
 
       <!-- 中：加密增量同步脉冲指示 -->
@@ -549,43 +555,43 @@
       <!-- 右：Mac 桌面演示 -->
       <div class="c-desk bezel glass plane px" style="--d:35;--m:-6">
         <div class="win demo" data-demo="collab-mac" inert></div>
-        <span class="c-badge">Mac 桌面端</span>
+        <span class="c-badge" data-i18n="collab.badge.mac">Mac 桌面端</span>
       </div>
     </div>
 
-    <div class="collab-steps" id="collab-steps" role="group" aria-label="协同步骤">
-      <button type="button" data-step="0" aria-pressed="true"><i class="cs-bar"></i><span data-note="同屏光标定位" data-wb="实时显示协作者光标">同屏光标定位</span></button>
-      <button type="button" data-step="1" aria-pressed="false"><i class="cs-bar"></i><span data-note="实时勾选与写入" data-wb="跨列拖拽卡片同步">实时勾选与写入</span></button>
-      <button type="button" data-step="2" aria-pressed="false"><i class="cs-bar"></i><span data-note="增量高亮自动合并" data-wb="清单进度双端一致">增量高亮自动合并</span></button>
+    <div class="collab-steps" id="collab-steps" role="group" aria-label="协同步骤" data-i18n-aria="collab.stepsAria">
+      <button type="button" data-step="0" aria-pressed="true"><i class="cs-bar"></i><span data-note="同屏光标定位" data-wb="实时显示协作者光标" data-i18n-note="collab.step0.note" data-i18n-wb="collab.step0.wb">同屏光标定位</span></button>
+      <button type="button" data-step="1" aria-pressed="false"><i class="cs-bar"></i><span data-note="实时勾选与写入" data-wb="跨列拖拽卡片同步" data-i18n-note="collab.step1.note" data-i18n-wb="collab.step1.wb">实时勾选与写入</span></button>
+      <button type="button" data-step="2" aria-pressed="false"><i class="cs-bar"></i><span data-note="增量高亮自动合并" data-wb="清单进度双端一致" data-i18n-note="collab.step2.note" data-i18n-wb="collab.step2.wb">增量高亮自动合并</span></button>
     </div>
 
     <ul class="facts reveal">
-      <li><h3>一起写笔记</h3><p>Mac 与手机 Web 端同步编辑同一篇笔记，实时显示对方光标、选区与行号。</p></li>
-      <li><h3>一起画白板</h3><p>拖动便签、勾选清单，在画布上看到对方的光标。</p></li>
-      <li><h3>加密同步</h3><p>两边的改动自动合并。每次同步都先在设备上加密。</p></li>
+      <li><h3 data-i18n="collab.f1.title">一起写笔记</h3><p data-i18n="collab.f1.desc">Mac 与手机 Web 端同步编辑同一篇笔记，实时显示对方光标、选区与行号。</p></li>
+      <li><h3 data-i18n="collab.f2.title">一起画白板</h3><p data-i18n="collab.f2.desc">拖动便签、勾选清单，在画布上看到对方的光标。</p></li>
+      <li><h3 data-i18n="collab.f3.title">加密同步</h3><p data-i18n="collab.f3.desc">两边的改动自动合并。每次同步都先在设备上加密。</p></li>
     </ul>
   </div>
 </section>
 
 <section class="sec faq" id="faq" data-theme="light">
   <div class="wrap faq-layout">
-    <h2>常见问题</h2>
+    <h2 data-i18n="faq.h2">常见问题</h2>
     <div class="questions">
       <details>
-        <summary>哪些设备可以用 Racoon？</summary>
-        <p>桌面版提供适用于 Apple 芯片 Mac 的安装包。配置云同步后，还能在手机浏览器中打开自己的 Web 版，或把它添加到主屏幕。</p>
+        <summary data-i18n="faq.q1">哪些设备可以用 Racoon？</summary>
+        <p data-i18n="faq.a1">桌面版提供适用于 Apple 芯片 Mac 的安装包。配置云同步后，还能在手机浏览器中打开自己的 Web 版，或把它添加到主屏幕。</p>
       </details>
       <details>
-        <summary>不用云同步，断网也能用吗？</summary>
-        <p>可以。笔记、白板、书签和密码库都保存在 Mac 上，离线也能打开和编辑。跨设备同步、浣熊日报和在线 AI 服务需要联网。</p>
+        <summary data-i18n="faq.q2">不用云同步，断网也能用吗？</summary>
+        <p data-i18n="faq.a2">可以。笔记、白板、书签和密码库都保存在 Mac 上，离线也能打开和编辑。跨设备同步、浣熊日报和在线 AI 服务需要联网。</p>
       </details>
       <details>
-        <summary>如何让手机和 Mac 上的内容保持同步？</summary>
-        <p>在 Mac 的「设置」中打开「云同步」，按提示部署到自己的 Cloudflare 账号。用手机打开部署后生成的网址，解锁后就能查看和编辑。</p>
+        <summary data-i18n="faq.q3">如何让手机和 Mac 上的内容保持同步？</summary>
+        <p data-i18n="faq.a3">在 Mac 的「设置」中打开「云同步」，按提示部署到自己的 Cloudflare 账号。用手机打开部署后生成的网址，解锁后就能查看和编辑。</p>
       </details>
       <details>
-        <summary>换 Mac 时，怎样带走我的数据？</summary>
-        <p>在旧 Mac 的备份设置中导出加密的 .racoonbak 文件，复制到新 Mac 后再从备份恢复。请妥善保管备份文件和解密所需的密码。</p>
+        <summary data-i18n="faq.q4">换 Mac 时，怎样带走我的数据？</summary>
+        <p data-i18n="faq.a4">在旧 Mac 的备份设置中导出加密的 .racoonbak 文件，复制到新 Mac 后再从备份恢复。请妥善保管备份文件和解密所需的密码。</p>
       </details>
     </div>
   </div>
@@ -594,11 +600,11 @@
 <section class="sec get" id="get" data-theme="light">
   <div class="wrap">
     <img class="get-icon" src="assets/app-icon.png" width="256" height="256" alt="" loading="lazy">
-    <h2>在 Mac 上打开 Racoon</h2>
-    <p class="lead">适用于搭载 Apple 芯片的 Mac</p>
+    <h2 data-i18n="get.h2">在 Mac 上打开 Racoon</h2>
+    <p class="lead" data-i18n="get.lead">适用于搭载 Apple 芯片的 Mac</p>
     <div class="cta-row">
-      <a class="btn btn-solid btn-dl" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-apple"/></svg><span class="btn-copy"><span class="btn-title">下载 Mac 版</span><span class="btn-ver"><span data-release-version>v2.44.0</span></span></span></a>
-      <a class="btn btn-glass glass" href="https://github.com/Maydisease/racoon/releases" target="_blank" rel="noopener">更新日志<svg class="i"><use href="#i-link"/></svg></a>
+      <a class="btn btn-solid btn-dl" href="https://github.com/Maydisease/racoon/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-apple"/></svg><span class="btn-copy"><span class="btn-title" data-i18n="hero.download">下载 Mac 版</span><span class="btn-ver"><span data-release-version>v2.45.0</span></span></span></a>
+      <a class="btn btn-glass glass" href="https://github.com/Maydisease/racoon/releases" target="_blank" rel="noopener"><span data-i18n="nav.releases">更新日志</span><svg class="i"><use href="#i-link"/></svg></a>
     </div>
   </div>
 </section>
@@ -607,21 +613,21 @@
 <footer class="foot" data-theme="light">
   <div class="wrap">
     <span>© 2026 Racoon</span>
-    <a href="#top">回到顶部<svg class="i"><use href="#i-arrow"/></svg></a>
+    <a href="#top"><span data-i18n="foot.top">回到顶部</span><svg class="i"><use href="#i-arrow"/></svg></a>
   </div>
 </footer>
 
 <dialog id="viewer" data-theme="dark" aria-labelledby="view-title">
   <div class="viewer-head">
-    <h2 id="view-title">应用演示</h2>
-    <button class="circle" type="button" id="close" aria-label="关闭预览" autofocus><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="view-title" data-i18n="viewer.title">应用演示</h2>
+    <button class="circle" type="button" id="close" aria-label="关闭预览" data-i18n-aria="viewer.closeAria" autofocus><svg class="i"><use href="#i-close"/></svg></button>
   </div>
-  <div id="viewport" class="demo live" data-demo="note" role="region" aria-label="应用演示"></div>
+  <div id="viewport" class="demo live" data-demo="note" role="region" aria-label="应用演示" data-i18n-aria="viewer.regionAria"></div>
   <div class="viewer-controls">
     <div class="viewer-group">
-      <button class="circle" type="button" id="prev" aria-label="上个功能"><svg class="i"><use href="#i-arrow"/></svg></button>
-      <button class="circle" type="button" id="toggle" aria-label="播放"><svg class="i"><use href="#i-play"/></svg></button>
-      <button class="circle" type="button" id="next" aria-label="下个功能"><svg class="i"><use href="#i-arrow"/></svg></button>
+      <button class="circle" type="button" id="prev" aria-label="上个功能" data-i18n-aria="viewer.prevAria"><svg class="i"><use href="#i-arrow"/></svg></button>
+      <button class="circle" type="button" id="toggle" aria-label="播放" data-i18n-aria="viewer.playAria"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="circle" type="button" id="next" aria-label="下个功能" data-i18n-aria="viewer.nextAria"><svg class="i"><use href="#i-arrow"/></svg></button>
       <span id="count"></span>
     </div>
     <span id="view-tip"></span>

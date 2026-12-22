@@ -19,14 +19,14 @@ pub fn note_store_get_note_summaries() -> Result<Vec<NoteDto>, String> {
 pub async fn note_store_get_note_audit_inputs() -> Result<Vec<NoteDto>, String> {
     tauri::async_runtime::spawn_blocking(note_store::get_note_audit_inputs)
         .await
-        .map_err(|e| format!("读取笔记体检摘要线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取笔记体检摘要线程执行失败: {}", "讀取筆記體檢摘要執行緒失敗: {}", "Failed to load note audit summaries: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_store_get_all_notes() -> Result<Vec<NoteDto>, String> {
     tauri::async_runtime::spawn_blocking(note_store::get_all_notes)
         .await
-        .map_err(|e| format!("读取全量笔记线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取全量笔记线程执行失败: {}", "讀取全部筆記執行緒失敗: {}", "Failed to load all notes: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -37,7 +37,7 @@ pub async fn note_store_search_notes(
     let cap = limit.unwrap_or(80);
     tauri::async_runtime::spawn_blocking(move || note_store::search_notes(&query, cap))
         .await
-        .map_err(|e| format!("笔记搜索线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("笔记搜索线程执行失败: {}", "筆記搜尋執行緒失敗: {}", "Note search task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -53,7 +53,7 @@ pub async fn note_store_get_note(id: i64) -> Result<Option<NoteDto>, String> {
         Ok(opt)
     })
     .await
-    .map_err(|e| format!("读取笔记线程执行失败: {}", e))?
+    .map_err(|e| crate::tr_fmt!("读取笔记线程执行失败: {}", "讀取筆記執行緒失敗: {}", "Failed to load note: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -73,7 +73,7 @@ pub async fn note_store_update_note(id: i64, patch: NotePatchDto) -> Result<Note
         || patch.yjs_state_b64.is_some();
     let res = tauri::async_runtime::spawn_blocking(move || note_store::update_note_summary(id, patch))
         .await
-        .map_err(|e| format!("更新笔记线程执行失败: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("更新笔记线程执行失败: {}", "更新筆記執行緒失敗: {}", "Failed to update note: {}", e))??;
     if should_notify {
         notify_local_change();
     }
@@ -91,7 +91,7 @@ pub fn note_store_delete_note(id: i64, hard: bool) -> Result<bool, String> {
 pub async fn note_store_dedup_trash() -> Result<TrashDedupResult, String> {
     let res = tauri::async_runtime::spawn_blocking(note_store::dedup_trash_notes)
         .await
-        .map_err(|e| format!("回收站去重线程执行失败: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("回收站去重线程执行失败: {}", "垃圾桶去重執行緒失敗: {}", "Trash deduplication task failed: {}", e))??;
     if res.removed_count > 0 {
         notify_local_change();
     }
@@ -102,14 +102,14 @@ pub async fn note_store_dedup_trash() -> Result<TrashDedupResult, String> {
 pub async fn note_store_get_all_files(hashes: Option<Vec<String>>) -> Result<Vec<NoteFileDto>, String> {
     tauri::async_runtime::spawn_blocking(move || note_store::get_all_files(hashes))
         .await
-        .map_err(|e| format!("读取笔记附件线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取笔记附件线程执行失败: {}", "讀取筆記附件執行緒失敗: {}", "Failed to load note attachments: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_store_get_all_file_summaries() -> Result<Vec<NoteFileDto>, String> {
     tauri::async_runtime::spawn_blocking(note_store::get_all_file_summaries)
         .await
-        .map_err(|e| format!("读取笔记附件摘要线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取笔记附件摘要线程执行失败: {}", "讀取筆記附件摘要執行緒失敗: {}", "Failed to load note attachment summaries: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -168,7 +168,7 @@ pub fn note_store_delete_image_config(id: i64) -> Result<bool, String> {
 pub async fn note_store_get_all_visits() -> Result<Vec<NoteVisitDto>, String> {
     tauri::async_runtime::spawn_blocking(note_store::get_all_visits)
         .await
-        .map_err(|e| format!("读取访问记录线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取访问记录线程执行失败: {}", "讀取造訪紀錄執行緒失敗: {}", "Failed to load visit history: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -180,14 +180,14 @@ pub fn note_store_get_visit(id: i64) -> Result<Option<NoteVisitDto>, String> {
 pub async fn note_store_add_visit(payload: NoteVisitDto) -> Result<NoteVisitDto, String> {
     tauri::async_runtime::spawn_blocking(move || note_store::add_visit(payload))
         .await
-        .map_err(|e| format!("新增访问记录线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("新增访问记录线程执行失败: {}", "新增造訪紀錄執行緒失敗: {}", "Failed to add visit record: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn note_store_update_visit(id: i64, patch: NoteVisitPatchDto) -> Result<NoteVisitDto, String> {
     tauri::async_runtime::spawn_blocking(move || note_store::update_visit(id, patch))
         .await
-        .map_err(|e| format!("更新访问记录线程执行失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("更新访问记录线程执行失败: {}", "更新造訪紀錄執行緒失敗: {}", "Failed to update visit record: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]

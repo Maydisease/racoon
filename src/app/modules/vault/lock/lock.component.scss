@@ -118,7 +118,7 @@
   will-change: opacity;
 }
 
-.star-trails-canvas {
+.lock-scene {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -128,7 +128,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .star-trails-canvas { display: none; }
+  .lock-scene[data-scene="star-trails"] { display: none; }
 }
 
 // Subtle warm-emerald iris bloom at the moment Touch ID unlocks.

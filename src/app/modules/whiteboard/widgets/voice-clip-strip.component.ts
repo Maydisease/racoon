@@ -8,6 +8,7 @@ import {
   Output,
 } from '@angular/core';
 import {CommonModule} from '@angular/common';
+import {TPipe} from '../../../share/i18n';
 import {WhiteboardAssetService} from '../whiteboard-asset.service';
 import {StickyVoiceClip} from '../whiteboard.types';
 import {formatVoiceDuration} from '../voice.service';
@@ -15,7 +16,7 @@ import {formatVoiceDuration} from '../voice.service';
 @Component({
   selector: 'wb-voice-clip-strip',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -32,9 +33,9 @@ import {formatVoiceDuration} from '../voice.service';
           class="vc-dot"
           [class.playing]="playingIndex === entry.index && !paused"
           [attr.title]="
-            (playingIndex === entry.index && !paused ? '点击暂停 · ' : '点击播放 · ') +
-            formatDur(entry.clip.durationMs) +
-            (removable ? '（右键删除）' : '')
+            ((playingIndex === entry.index && !paused ? 'whiteboard.qs.voicePauseTip' : 'whiteboard.qs.voicePlayTip')
+              | t:{dur: formatDur(entry.clip.durationMs)}) +
+            (removable ? ('whiteboard.qs.voiceRightClickDel' | t) : '')
           "
           (click)="togglePlay(entry.index, entry.clip, $event)"
           (contextmenu)="onRemove(entry.index, $event)"

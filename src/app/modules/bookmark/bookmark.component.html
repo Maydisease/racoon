@@ -1,11 +1,11 @@
 <div class="bm-shell" [class.is-dragging-cat]="!!catDrag">
-  <!-- 顶部无边框拖拽热区（对齐密码库） -->
+  <!-- Top frameless drag region -->
   <div class="bm-titlebar-drag" data-tauri-drag-region></div>
 
-  <!-- 悬浮通透液态玻璃工具栏（极简 5 单元 + 下拉收敛） -->
+  <!-- Floating liquid glass toolbar -->
   <div class="bm-toolbar-dock">
     <div class="bm-toolbar">
-      <!-- 1. 搜索 -->
+      <!-- 1. Search -->
       <div class="bm-search-box" [class.has-value]="isSearching">
         <svg class="bm-search-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.5"/>
@@ -15,14 +15,14 @@
           #searchInput
           type="text"
           class="bm-search-input"
-          placeholder="搜索分类、标题或网址"
+          [placeholder]="'bookmark.search.placeholder' | t"
           [(ngModel)]="service.searchQuery"
           autocomplete="off"
           spellcheck="false"
         />
         @if (isSearching) {
           <span class="bm-search-stat">{{ totalVisibleItemsCount }}</span>
-          <button type="button" class="bm-search-clear" title="清空搜索" (mousedown)="$event.preventDefault()" (click)="service.searchQuery = ''">
+          <button type="button" class="bm-search-clear" [title]="'bookmark.search.clear' | t" (mousedown)="$event.preventDefault()" (click)="service.searchQuery = ''">
             <svg viewBox="0 0 14 14" fill="none">
               <path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
@@ -32,7 +32,7 @@
         }
       </div>
 
-      <!-- 2. 视图切换下拉（全部 / 自定义视图） -->
+      <!-- 2. View switcher dropdown -->
       <div class="bm-dd-anchor">
         <button
           type="button"
@@ -44,7 +44,7 @@
             <span class="bm-space-dot" [style.background]="getColorHex(sp.color)"></span>
             <span class="bm-view-label">{{ sp.name }}</span>
           } @else {
-            <span class="bm-view-label">全部</span>
+            <span class="bm-view-label">{{ 'common.all' | t }}</span>
           }
           <span class="bm-space-count">{{ getSpaceCategoryCount(service.activeSpaceId) }}</span>
           <svg class="bm-caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -54,7 +54,7 @@
 
         @if (isDropdownVisible('view')) {
           <div class="bm-popover bm-popover-view" [class.is-closing]="closingDropdown === 'view'" (click)="$event.stopPropagation()">
-            <div class="bm-pop-section-label">视图</div>
+            <div class="bm-pop-section-label">{{ 'bookmark.view.section' | t }}</div>
             <button
               type="button"
               class="bm-pop-item"
@@ -63,7 +63,7 @@
             >
               <span class="bm-pop-item-main">
                 <span class="bm-space-dot is-all"></span>
-                <span>全部</span>
+                <span>{{ 'common.all' | t }}</span>
               </span>
               <span class="bm-pop-count">{{ getSpaceCategoryCount('') }}</span>
             </button>
@@ -80,12 +80,12 @@
                   <span class="bm-pop-count">{{ getSpaceCategoryCount(sp.id) }}</span>
                 </button>
                 <div class="bm-pop-space-acts">
-                  <button type="button" class="bm-pop-mini-btn" title="编辑视图" (click)="closeDropdown(); openEditSpaceModal(sp)">
+                  <button type="button" class="bm-pop-mini-btn" [title]="'bookmark.view.edit' | t" (click)="closeDropdown(); openEditSpaceModal(sp)">
                     <svg viewBox="0 0 14 14" fill="none">
                       <path d="M9.6 2.6l1.8 1.8L5.2 10.6 2.8 11.2l.6-2.4 6.2-6.2Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
                     </svg>
                   </button>
-                  <button type="button" class="bm-pop-mini-btn is-danger" title="删除视图" (click)="service.deleteSpace(sp.id)">
+                  <button type="button" class="bm-pop-mini-btn is-danger" [title]="'bookmark.view.delete' | t" (click)="service.deleteSpace(sp.id)">
                     <svg viewBox="0 0 14 14" fill="none">
                       <path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
                     </svg>
@@ -100,21 +100,21 @@
                 <svg class="bm-pop-ico" viewBox="0 0 14 14" fill="none">
                   <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                 </svg>
-                <span>新建视图</span>
+                <span>{{ 'bookmark.view.create' | t }}</span>
               </span>
             </button>
           </div>
         }
       </div>
 
-      <!-- 3. 排序与筛选下拉 -->
+      <!-- 3. Sort & Filter dropdown -->
       <div class="bm-dd-anchor">
         <button
           type="button"
           class="bm-tool bm-tool-icon"
           [class.is-open]="openDropdown === 'filter'"
           [class.is-indicator]="hasActiveFilterOrSort"
-          title="排序与筛选"
+          [title]="'bookmark.filter.title' | t"
           (click)="toggleDropdown('filter', $event)"
         >
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -130,7 +130,7 @@
             <button type="button" class="bm-pop-item" [class.is-selected]="onlyPinned" (click)="onlyPinned = !onlyPinned; closeDropdown()">
               <span class="bm-pop-item-main">
                 <span class="bm-pop-star">★</span>
-                <span>仅看置顶</span>
+                <span>{{ 'bookmark.filter.onlyPinned' | t }}</span>
               </span>
               @if (onlyPinned) {
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -138,7 +138,7 @@
             </button>
             <button type="button" class="bm-pop-item" [class.is-selected]="hideEmptyCategories" (click)="hideEmptyCategories = !hideEmptyCategories; closeDropdown()">
               <span class="bm-pop-item-main">
-                <span>隐藏空分类</span>
+                <span>{{ 'bookmark.filter.hideEmpty' | t }}</span>
               </span>
               @if (hideEmptyCategories) {
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -146,21 +146,21 @@
             </button>
 
             <div class="bm-pop-divider"></div>
-            <div class="bm-pop-section-label">排序</div>
+            <div class="bm-pop-section-label">{{ 'bookmark.sort.section' | t }}</div>
             <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'frequent'" (click)="sortMode = 'frequent'; closeDropdown()">
-              <span>按常用排序</span>
+              <span>{{ 'bookmark.sort.frequent' | t }}</span>
               @if (sortMode === 'frequent') {
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               }
             </button>
             <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'recent'" (click)="sortMode = 'recent'; closeDropdown()">
-              <span>按最新排序</span>
+              <span>{{ 'bookmark.sort.recent' | t }}</span>
               @if (sortMode === 'recent') {
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               }
             </button>
             <button type="button" class="bm-pop-item" [class.is-selected]="sortMode === 'manual'" (click)="sortMode = 'manual'; closeDropdown()">
-              <span>手动排序</span>
+              <span>{{ 'bookmark.sort.manual' | t }}</span>
               @if (sortMode === 'manual') {
                 <svg class="bm-pop-check" viewBox="0 0 14 14" fill="none"><path d="m3 7.2 2.8 2.8L11 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               }
@@ -169,11 +169,11 @@
         }
       </div>
 
-      <!-- 4. 同步 / 导入导出 -->
+      <!-- 4. Sync / Import & Export -->
       <button
         type="button"
         class="bm-tool bm-tool-icon"
-        title="Chrome 同步与导入导出"
+        [title]="'bookmark.sync.tooltip' | t"
         (click)="closeDropdown(); openSyncModal('chrome')"
       >
         <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -183,7 +183,7 @@
         </svg>
       </button>
 
-      <!-- 5. 唯一的新建入口（下拉区分：分类 / 链接 / 视图） -->
+      <!-- 5. Unified create menu -->
       <div class="bm-dd-anchor">
         <button
           type="button"
@@ -194,7 +194,7 @@
           <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
             <path d="M7 2.8v8.4M2.8 7h8.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
           </svg>
-          <span>新建</span>
+          <span>{{ 'common.create' | t }}</span>
           <svg class="bm-caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
             <path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -209,8 +209,8 @@
                 </svg>
               </span>
               <span class="bm-pop-rich-text">
-                <strong>添加链接</strong>
-                <span>收藏网址到指定分类</span>
+                <strong>{{ 'bookmark.create.addLink' | t }}</strong>
+                <span>{{ 'bookmark.create.addLinkDesc' | t }}</span>
               </span>
             </button>
 
@@ -222,8 +222,8 @@
                 </svg>
               </span>
               <span class="bm-pop-rich-text">
-                <strong>新建分类</strong>
-                <span>创建一张新的分类卡片</span>
+                <strong>{{ 'bookmark.create.newCategory' | t }}</strong>
+                <span>{{ 'bookmark.create.newCategoryDesc' | t }}</span>
               </span>
             </button>
 
@@ -237,8 +237,8 @@
                 </svg>
               </span>
               <span class="bm-pop-rich-text">
-                <strong>新建视图</strong>
-                <span>按工作 / 学习切分看板</span>
+                <strong>{{ 'bookmark.create.newView' | t }}</strong>
+                <span>{{ 'bookmark.create.newViewDesc' | t }}</span>
               </span>
             </button>
           </div>
@@ -247,34 +247,34 @@
     </div>
   </div>
 
-  <!-- 主内容：极简分类卡片瀑布流 -->
+  <!-- Main content: category card masonry -->
   <main class="bm-board-wrap" #boardWrap cardSpotlightGroup spotlightRow=".bm-row" [spotlightDisabled]="!!catDrag">
     @if (!service.loaded && !service.loadError) {
       @if (service.showLoadingSpinner) {
         <div class="bm-empty-state">
           <span class="bm-spinner"></span>
-          <p>正在加载…</p>
+          <p>{{ 'bookmark.loading' | t }}</p>
         </div>
       }
     } @else if (service.loadError) {
       <div class="bm-empty-state">
-        <p class="bm-err-text">读取书签失败：{{ service.loadError }}</p>
-        <button type="button" class="bm-btn bm-btn-ghost" (click)="service.loadBoard()">重试</button>
+        <p class="bm-err-text">{{ 'bookmark.loadError' | t:{ error: service.loadError } }}</p>
+        <button type="button" class="bm-btn bm-btn-ghost" (click)="service.loadBoard()">{{ 'common.retry' | t }}</button>
       </div>
     } @else if (visibleCategories.length === 0) {
       <div class="bm-empty-state">
         @if (isSearching || onlyPinned) {
-          <h3>没有匹配的分类或链接</h3>
+          <h3>{{ 'bookmark.empty.noMatches' | t }}</h3>
           <button
             type="button"
             class="bm-btn bm-btn-ghost"
             (click)="service.searchQuery = ''; onlyPinned = false"
-          >清除筛选</button>
+          >{{ 'bookmark.empty.clearFilter' | t }}</button>
         } @else {
-          <h3>还没有分类</h3>
+          <h3>{{ 'bookmark.empty.noCategories' | t }}</h3>
           <div class="bm-empty-actions">
-            <button type="button" class="bm-btn bm-btn-primary" (click)="openCreateCategoryModal()">新建分类</button>
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="openSyncModal('chrome')">从 Chrome 同步</button>
+            <button type="button" class="bm-btn bm-btn-primary" (click)="openCreateCategoryModal()">{{ 'bookmark.create.newCategory' | t }}</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="openSyncModal('chrome')">{{ 'bookmark.empty.syncChrome' | t }}</button>
           </div>
         }
       </div>
@@ -297,7 +297,7 @@
                   [ngClass]="'tone-' + (cat.color || 'sky')"
                   [class.is-collapsed]="cat.collapsed"
                 >
-                  <!-- 极简卡片头（实拖手柄） -->
+                  <!-- Minimal card header (drag handle) -->
                   <header
                     class="bm-card-head"
                     [class.is-search-locked]="isSearching"
@@ -312,7 +312,7 @@
                     <h2 class="bm-cat-name" [title]="cat.name">{{ cat.name }}</h2>
                     <span class="bm-cat-count">{{ getFilteredItemsForCategory(cat.id).length }}</span>
                     @if (cat.pinned) {
-                      <span class="bm-cat-pin-badge" title="已置顶">
+                      <span class="bm-cat-pin-badge" [title]="'bookmark.pinned' | t">
                         <svg viewBox="0 0 12 12" fill="none">
                           <path d="M6 1.5l1.35 2.75 3.05.45-2.2 2.15.52 3.05L6 8.45 3.28 9.9l.52-3.05-2.2-2.15 3.05-.45L6 1.5Z" fill="currentColor"/>
                         </svg>
@@ -324,8 +324,8 @@
                     <button
                       type="button"
                       class="bm-icon-btn"
-                      [popHover]="'快速添加链接'"
-                      aria-label="快速添加链接"
+                      [popHover]="'bookmark.card.quickAdd' | t"
+                      [attr.aria-label]="'bookmark.card.quickAdd' | t"
                       (click)="onHeaderAddClick(cat, $event)"
                     >
                       <svg viewBox="0 0 14 14" fill="none">
@@ -335,8 +335,8 @@
                     <button
                       type="button"
                       class="bm-icon-btn"
-                      [popHover]="'编辑分类'"
-                      aria-label="编辑分类"
+                      [popHover]="'bookmark.card.editCategory' | t"
+                      [attr.aria-label]="'bookmark.card.editCategory' | t"
                       (click)="$event.stopPropagation(); openEditCategoryModal(cat)"
                     >
                       <svg viewBox="0 0 14 14" fill="none">
@@ -348,7 +348,7 @@
                   </div>
                 </header>
 
-                <!-- 卡片内链接列表 -->
+                <!-- Bookmark links inside category card -->
                 @if (!cat.collapsed) {
                   <div
                     class="bm-card-body"
@@ -394,7 +394,7 @@
                               }
                             </span>
                             @if (item.pinned) {
-                              <span class="bm-row-pin" title="已置顶">★</span>
+                              <span class="bm-row-pin" [title]="'bookmark.pinned' | t">★</span>
                             }
                           </div>
                           <div class="bm-row-sub" [title]="item.note || item.description || item.url">
@@ -429,8 +429,8 @@
                           <button
                             type="button"
                             class="bm-row-btn"
-                            title="复制链接"
-                            (click)="service.copyText(item.url, '已复制链接地址')"
+                            [title]="'bookmark.row.copyLink' | t"
+                            (click)="service.copyText(item.url, i18n.t('bookmark.toast.copiedUrl'))"
                           >
                             <svg viewBox="0 0 14 14" fill="none">
                               <rect x="4.7" y="4.7" width="6.8" height="6.8" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
@@ -440,7 +440,7 @@
                           <button
                             type="button"
                             class="bm-row-btn"
-                            title="编辑"
+                            [title]="'common.edit' | t"
                             (click)="openEditItemModal(item)"
                           >
                             <svg viewBox="0 0 14 14" fill="none">
@@ -450,7 +450,7 @@
                           <button
                             type="button"
                             class="bm-row-btn is-danger"
-                            title="删除"
+                            [title]="'common.delete' | t"
                             (click)="service.deleteItem(item.id)"
                           >
                             <svg viewBox="0 0 14 14" fill="none">
@@ -467,7 +467,7 @@
                         class="bm-expand-btn"
                         (click)="toggleExpandCategory(cat.id)"
                       >
-                        <span>展开其余 {{ getHiddenItemsCount(cat.id) }} 条</span>
+                        <span>{{ 'bookmark.card.expandMore' | t:{ count: getHiddenItemsCount(cat.id) } }}</span>
                       </button>
                     } @else if (!isSearching && expandedCategoryIds.has(cat.id) && getFilteredItemsForCategory(cat.id).length > collapsedLimit) {
                       <button
@@ -475,12 +475,12 @@
                         class="bm-expand-btn"
                         (click)="toggleExpandCategory(cat.id)"
                       >
-                        <span>收起</span>
+                        <span>{{ 'common.collapse' | t }}</span>
                       </button>
                     }
                   </div>
 
-                  <!-- 仅在触发快速添加或空分类展开态时显示底部输入，避免每张卡片重复堆砌"+ 添加链接" -->
+                  <!-- Show inline quick-add footer when triggered or when category is empty -->
                   @if (quickAddCategoryId === cat.id || getFilteredItemsForCategory(cat.id).length === 0) {
                     <footer class="bm-card-foot">
                       @if (quickAddCategoryId === cat.id) {
@@ -489,7 +489,7 @@
                             [id]="'bm-quick-input-' + cat.id"
                             type="text"
                             class="bm-quick-input"
-                            placeholder="粘贴网址，回车添加…"
+                            [placeholder]="'bookmark.card.quickAddPlaceholder' | t"
                             [(ngModel)]="quickAddUrl"
                             [disabled]="quickAddSubmitting"
                             (blur)="onQuickAddBlur()"
@@ -500,7 +500,7 @@
                             <button
                               type="button"
                               class="bm-quick-enter"
-                              title="回车添加"
+                              [title]="'bookmark.card.enterToAdd' | t"
                               [disabled]="quickAddSubmitting"
                               (mousedown)="$event.preventDefault()"
                               (click)="submitQuickAdd(cat.id)"
@@ -516,7 +516,7 @@
                           <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
                             <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
                           </svg>
-                          <span>添加链接</span>
+                          <span>{{ 'bookmark.create.addLink' | t }}</span>
                         </button>
                       }
                     </footer>
@@ -531,7 +531,7 @@
     }
   </main>
 
-  <!-- 实拖分类卡片顶层浮层 -->
+  <!-- Floating dragged category card overlay -->
   @if (catDrag; as drag) {
     <div class="bm-drag-layer" aria-hidden="true">
       <section
@@ -595,11 +595,11 @@
 
             @if (getHiddenItemsCount(drag.cat.id) > 0) {
               <div class="bm-expand-btn">
-                <span>展开其余 {{ getHiddenItemsCount(drag.cat.id) }} 条</span>
+                <span>{{ 'bookmark.card.expandMore' | t:{ count: getHiddenItemsCount(drag.cat.id) } }}</span>
               </div>
             } @else if (!isSearching && expandedCategoryIds.has(drag.cat.id) && getFilteredItemsForCategory(drag.cat.id).length > collapsedLimit) {
               <div class="bm-expand-btn">
-                <span>收起</span>
+                <span>{{ 'common.collapse' | t }}</span>
               </div>
             }
           </div>
@@ -609,7 +609,7 @@
               <svg viewBox="0 0 14 14" fill="none">
                 <path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
               </svg>
-              <span>添加链接</span>
+              <span>{{ 'bookmark.create.addLink' | t }}</span>
             </div>
           </footer>
         }
@@ -617,12 +617,12 @@
     </div>
   }
 
-  <!-- 共享右键菜单 -->
+  <!-- Shared context menu -->
   <ng-template #sharedCtxMenu>
     <context-menu [menuData]="ctxMenuData"/>
   </ng-template>
 
-  <!-- 精选分类图标模板 -->
+  <!-- Category icon template -->
   <ng-template #catIconTpl let-name>
     @switch (name) {
       @case ('inbox') {
@@ -695,12 +695,12 @@
     }
   </ng-template>
 
-  <!-- 弹窗：新建 / 编辑分类（轻量设计） -->
+  <!-- Dialog: Create / Edit Category -->
   @if (categoryModalOpen) {
-    <easy-dialog [title]="editingCategoryId ? '编辑分类' : '新建分类'" [width]="400" (closeEvent)="categoryModalOpen = false">
+    <easy-dialog [title]="(editingCategoryId ? 'bookmark.card.editCategory' : 'bookmark.create.newCategory') | t" [width]="400" (closeEvent)="categoryModalOpen = false">
       <div class="bm-modal">
         <div class="bm-modal-content">
-          <!-- 图标预览 + 分类名称同行 -->
+          <!-- Icon preview + Category name -->
           <div class="bm-hero-input-row">
             <span class="bm-hero-icon" [style.color]="getColorHex(catFormColor)">
               <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: catFormIcon}"></ng-container>
@@ -708,16 +708,16 @@
             <input
               type="text"
               class="bm-hero-input"
-              placeholder="分类名称，如 AI 工具、常用"
+              [placeholder]="'bookmark.catModal.namePlaceholder' | t"
               [(ngModel)]="catFormName"
               (keydown.enter)="saveCategoryModal()"
               autofocus
             />
           </div>
 
-          <!-- 单行色点 -->
+          <!-- Color dots row -->
           <div class="bm-inline-section">
-            <span class="bm-inline-label">颜色</span>
+            <span class="bm-inline-label">{{ 'bookmark.catModal.color' | t }}</span>
             <div class="bm-color-dots">
               @for (c of colorOptions; track c.key) {
                 <button
@@ -725,16 +725,16 @@
                   class="bm-color-dot-btn"
                   [class.is-active]="catFormColor === c.key"
                   [style.--dot-color]="c.hex"
-                  [title]="c.label"
+                  [title]="c.labelKey | t"
                   (click)="catFormColor = c.key"
                 ></button>
               }
             </div>
           </div>
 
-          <!-- 无框轻图标行 -->
+          <!-- Icon picker strip -->
           <div class="bm-inline-section is-top">
-            <span class="bm-inline-label">图标</span>
+            <span class="bm-inline-label">{{ 'bookmark.catModal.icon' | t }}</span>
             <div class="bm-icon-strip">
               @for (ico of iconOptions; track ico.key) {
                 <button
@@ -742,7 +742,7 @@
                   class="bm-icon-pick"
                   [class.is-active]="catFormIcon === ico.key"
                   [style.--pick-accent]="getColorHex(catFormColor)"
-                  [title]="ico.label"
+                  [title]="ico.labelKey | t"
                   (click)="catFormIcon = ico.key"
                 >
                   <ng-container *ngTemplateOutlet="catIconTpl; context: {$implicit: ico.key}"></ng-container>
@@ -753,9 +753,9 @@
 
           @if (service.spaces.length > 0) {
             <div class="bm-inline-section">
-              <span class="bm-inline-label">视图</span>
+              <span class="bm-inline-label">{{ 'bookmark.view.section' | t }}</span>
               <select class="bm-input bm-select bm-input-sm" [(ngModel)]="catFormSpaceId">
-                <option value="">不限（仅在「全部」显示）</option>
+                <option value="">{{ 'bookmark.catModal.spaceAllOnly' | t }}</option>
                 @for (sp of service.spaces; track trackById($index, sp)) {
                   <option [value]="sp.id">{{ sp.name }}</option>
                 }
@@ -764,7 +764,7 @@
           }
 
           <label class="bm-switch-line">
-            <span>置顶在看板前面</span>
+            <span>{{ 'bookmark.catModal.pinToFront' | t }}</span>
             <span class="bm-switch" [class.is-on]="catFormPinned">
               <input type="checkbox" [(ngModel)]="catFormPinned"/>
               <span class="bm-switch-thumb"></span>
@@ -778,12 +778,12 @@
               type="button"
               class="bm-link-danger"
               (click)="deleteEditingCategory()"
-            >删除分类</button>
+            >{{ 'bookmark.catModal.deleteCategory' | t }}</button>
           }
           <div class="bm-modal-foot-right">
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="categoryModalOpen = false">取消</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="categoryModalOpen = false">{{ 'common.cancel' | t }}</button>
             <button type="button" class="bm-btn bm-btn-primary" [disabled]="!catFormName.trim()" (click)="saveCategoryModal()">
-              {{ editingCategoryId ? '保存' : '创建' }}
+              {{ (editingCategoryId ? 'common.save' : 'common.create') | t }}
             </button>
           </div>
         </div>
@@ -791,44 +791,44 @@
     </easy-dialog>
   }
 
-  <!-- 弹窗：删除非空分类确认 -->
+  <!-- Dialog: Delete non-empty category confirmation -->
   @if (deleteCategoryTarget; as delCat) {
-    <easy-dialog title="删除分类" [width]="400" (closeEvent)="deleteCategoryTarget = null">
+    <easy-dialog [title]="'bookmark.catModal.deleteCategory' | t" [width]="400" (closeEvent)="deleteCategoryTarget = null">
       <div class="bm-modal">
         <div class="bm-modal-content">
           <p class="bm-confirm-desc">
-            「<strong>{{ delCat.name }}</strong>」下还有 <strong>{{ deleteCategoryItemCount }}</strong> 条链接：
+            {{ 'bookmark.deleteCatModal.desc' | t:{ name: delCat.name, count: deleteCategoryItemCount } }}
           </p>
 
           <select class="bm-input bm-select bm-input-sm" [(ngModel)]="deleteCategoryMoveToId">
             @for (c of otherCategoriesForMove; track trackById($index, c)) {
-              <option [value]="c.id">将链接转移到「{{ c.name }}」</option>
+              <option [value]="c.id">{{ 'bookmark.deleteCatModal.moveTo' | t:{ name: c.name } }}</option>
             }
-            <option value="">同时永久删除这些链接</option>
+            <option value="">{{ 'bookmark.deleteCatModal.deleteAll' | t }}</option>
           </select>
         </div>
 
         <div class="bm-modal-foot">
           <div class="bm-modal-foot-right">
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="deleteCategoryTarget = null">取消</button>
-            <button type="button" class="bm-btn bm-btn-danger" (click)="confirmDeleteCategory()">确认删除</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="deleteCategoryTarget = null">{{ 'common.cancel' | t }}</button>
+            <button type="button" class="bm-btn bm-btn-danger" (click)="confirmDeleteCategory()">{{ 'bookmark.deleteCatModal.confirmDelete' | t }}</button>
           </div>
         </div>
       </div>
     </easy-dialog>
   }
 
-  <!-- 弹窗：新建 / 编辑书签（轻量设计） -->
+  <!-- Dialog: Create / Edit Bookmark -->
   @if (itemModalOpen) {
-    <easy-dialog [title]="editingItemId ? '编辑链接' : '添加链接'" [width]="430" (closeEvent)="itemModalOpen = false">
+    <easy-dialog [title]="(editingItemId ? 'bookmark.itemModal.editTitle' : 'bookmark.create.addLink') | t" [width]="430" (closeEvent)="itemModalOpen = false">
       <div class="bm-modal">
         <div class="bm-modal-content">
-          <!-- URL + 轻内联抓取 -->
+          <!-- URL + inline fetch -->
           <div class="bm-input-with-action">
             <input
               type="text"
               class="bm-input bm-input-sm"
-              placeholder="网址，例如 https://github.com"
+              [placeholder]="'bookmark.itemModal.urlPlaceholder' | t"
               [(ngModel)]="itemFormUrl"
               (keydown.enter)="saveItemModal()"
               autofocus
@@ -842,12 +842,12 @@
               @if (itemMetaLoading) {
                 <span class="bm-mini-spinner"></span>
               } @else {
-                <span>抓取</span>
+                <span>{{ 'bookmark.itemModal.fetch' | t }}</span>
               }
             </button>
           </div>
 
-          <!-- 标题（内嵌 Favicon） -->
+          <!-- Title (with inline Favicon) -->
           <div class="bm-input-with-prefix">
             @if (itemFormFavicon) {
               <img class="bm-form-fav" [src]="itemFormFavicon" alt=""/>
@@ -856,13 +856,13 @@
               type="text"
               class="bm-input bm-input-sm"
               [class.has-prefix]="!!itemFormFavicon"
-              placeholder="标题（留空会自动抓取）"
+              [placeholder]="'bookmark.itemModal.titlePlaceholder' | t"
               [(ngModel)]="itemFormTitle"
               (keydown.enter)="saveItemModal()"
             />
           </div>
 
-          <!-- 分类 + 置顶 同行 -->
+          <!-- Category + Pin row -->
           <div class="bm-two-col">
             <select class="bm-input bm-select bm-input-sm" [(ngModel)]="itemFormCategoryId">
               @for (c of service.categories; track trackById($index, c)) {
@@ -871,15 +871,15 @@
             </select>
             <label class="bm-pin-pill" [class.is-on]="itemFormPinned">
               <input type="checkbox" [(ngModel)]="itemFormPinned" hidden/>
-              <span>★ 置顶</span>
+              <span>{{ 'bookmark.itemModal.pinBadge' | t }}</span>
             </label>
           </div>
 
-          <!-- 备注 -->
+          <!-- Note -->
           <input
             type="text"
             class="bm-input bm-input-sm"
-            placeholder="一句话备注（可选）"
+            [placeholder]="'bookmark.itemModal.notePlaceholder' | t"
             [(ngModel)]="itemFormNote"
             (keydown.enter)="saveItemModal()"
           />
@@ -888,12 +888,12 @@
             <textarea
               class="bm-input bm-textarea"
               rows="2"
-              placeholder="网页简介（可选）"
+              [placeholder]="'bookmark.itemModal.descPlaceholder' | t"
               [(ngModel)]="itemFormDescription"
             ></textarea>
           } @else {
             <button type="button" class="bm-text-toggle" (click)="itemFormShowDesc = true">
-              + 添加简介
+              {{ 'bookmark.itemModal.addDesc' | t }}
             </button>
           }
         </div>
@@ -904,38 +904,38 @@
               type="button"
               class="bm-link-danger"
               (click)="service.deleteItem(editingItemId!); itemModalOpen = false"
-            >删除</button>
+            >{{ 'common.delete' | t }}</button>
           }
           <div class="bm-modal-foot-right">
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="itemModalOpen = false">取消</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="itemModalOpen = false">{{ 'common.cancel' | t }}</button>
             <button
               type="button"
               class="bm-btn bm-btn-primary"
               [disabled]="!itemFormUrl.trim() || !itemFormCategoryId"
               (click)="saveItemModal()"
-            >{{ editingItemId ? '保存' : '添加' }}</button>
+            >{{ (editingItemId ? 'common.save' : 'common.add') | t }}</button>
           </div>
         </div>
       </div>
     </easy-dialog>
   }
 
-  <!-- 弹窗：新建 / 编辑视图（轻量设计） -->
+  <!-- Dialog: Create / Edit View -->
   @if (spaceModalOpen) {
-    <easy-dialog [title]="editingSpaceId ? '编辑视图' : '新建视图'" [width]="360" (closeEvent)="spaceModalOpen = false">
+    <easy-dialog [title]="(editingSpaceId ? 'bookmark.view.edit' : 'bookmark.view.create') | t" [width]="360" (closeEvent)="spaceModalOpen = false">
       <div class="bm-modal">
         <div class="bm-modal-content">
           <input
             type="text"
             class="bm-input bm-input-sm"
-            placeholder="视图名称，如 工作、学习"
+            [placeholder]="'bookmark.spaceModal.namePlaceholder' | t"
             [(ngModel)]="spaceFormName"
             (keydown.enter)="saveSpaceModal()"
             autofocus
           />
 
           <div class="bm-inline-section">
-            <span class="bm-inline-label">颜色</span>
+            <span class="bm-inline-label">{{ 'bookmark.catModal.color' | t }}</span>
             <div class="bm-color-dots">
               @for (c of colorOptions; track c.key) {
                 <button
@@ -943,7 +943,7 @@
                   class="bm-color-dot-btn"
                   [class.is-active]="spaceFormColor === c.key"
                   [style.--dot-color]="c.hex"
-                  [title]="c.label"
+                  [title]="c.labelKey | t"
                   (click)="spaceFormColor = c.key"
                 ></button>
               }
@@ -953,32 +953,32 @@
 
         <div class="bm-modal-foot">
           <div class="bm-modal-foot-right">
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="spaceModalOpen = false">取消</button>
-            <button type="button" class="bm-btn bm-btn-primary" [disabled]="!spaceFormName.trim()" (click)="saveSpaceModal()">保存</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="spaceModalOpen = false">{{ 'common.cancel' | t }}</button>
+            <button type="button" class="bm-btn bm-btn-primary" [disabled]="!spaceFormName.trim()" (click)="saveSpaceModal()">{{ 'common.save' | t }}</button>
           </div>
         </div>
       </div>
     </easy-dialog>
   }
 
-  <!-- 弹窗：Chrome 同步 & HTML 导入导出 -->
+  <!-- Dialog: Chrome Sync & HTML Import/Export -->
   @if (syncModalOpen) {
-    <easy-dialog title="书签同步与导入导出" [width]="560" (closeEvent)="syncModalOpen = false">
+    <easy-dialog [title]="'bookmark.syncModal.title' | t" [width]="560" (closeEvent)="syncModalOpen = false">
       <div class="bm-modal">
         <div class="bm-modal-content">
           <div class="bm-seg-tabs">
             <button type="button" class="bm-seg-tab" [class.is-active]="syncModalTab === 'chrome'" (click)="syncModalTab = 'chrome'">
-              本机 Chrome 同步
+              {{ 'bookmark.syncModal.tabChrome' | t }}
             </button>
             <button type="button" class="bm-seg-tab" [class.is-active]="syncModalTab === 'html'" (click)="syncModalTab = 'html'">
-              HTML 导入 / 导出
+              {{ 'bookmark.syncModal.tabHtml' | t }}
             </button>
           </div>
 
           <div class="bm-field">
-            <label class="bm-label">同步 / 导入到的视图</label>
+            <label class="bm-label">{{ 'bookmark.syncModal.targetView' | t }}</label>
             <select class="bm-input bm-select" [(ngModel)]="syncTargetSpaceId">
-              <option value="">不限视图（展示在「全部」）</option>
+              <option value="">{{ 'bookmark.syncModal.targetViewAll' | t }}</option>
               @for (sp of service.spaces; track trackById($index, sp)) {
                 <option [value]="sp.id">{{ sp.name }}</option>
               }
@@ -987,17 +987,17 @@
 
           @if (syncModalTab === 'chrome') {
             <p class="bm-sync-hint">
-              直接读取本机 Google Chrome 已同步到本地的书签文件，每个 Chrome 文件夹自动映射为一张分类卡片；重复同步只增量更新，不会覆盖你的个人备注与卡片样式。
+              {{ 'bookmark.syncModal.chromeHint' | t }}
             </p>
 
             @if (chromeLoading) {
               <div class="bm-sync-loading">
                 <span class="bm-mini-spinner"></span>
-                <span>正在扫描本机 Chrome 账号配置…</span>
+                <span>{{ 'bookmark.syncModal.scanning' | t }}</span>
               </div>
             } @else if (chromeProfiles.length === 0) {
               <div class="bm-sync-empty">
-                未检测到本机 Google Chrome 书签文件，你也可以切换到「HTML 导入 / 导出」导入任意浏览器导出的书签。
+                {{ 'bookmark.syncModal.noChrome' | t }}
               </div>
             } @else {
               <div class="bm-profile-list">
@@ -1013,7 +1013,7 @@
                           <span>{{ p.email }}</span>
                           <span>·</span>
                         }
-                        <span>共 {{ p.bookmarkCount }} 条书签</span>
+                        <span>{{ 'bookmark.syncModal.bookmarkCount' | t:{ count: p.bookmarkCount } }}</span>
                       </div>
                     </div>
                     <button
@@ -1022,7 +1022,7 @@
                       [disabled]="!!chromeSyncingDir || p.bookmarkCount === 0"
                       (click)="syncChromeProfile(p)"
                     >
-                      {{ chromeSyncingDir === p.profileDir ? '同步中…' : '立即同步' }}
+                      {{ (chromeSyncingDir === p.profileDir ? 'bookmark.syncModal.syncing' : 'bookmark.syncModal.syncNow') | t }}
                     </button>
                   </div>
                 }
@@ -1032,17 +1032,17 @@
             <div class="bm-html-panel">
               <div class="bm-html-actions">
                 <label class="bm-btn bm-btn-ghost bm-file-btn">
-                  选择 .html 书签文件
+                  {{ 'bookmark.syncModal.chooseHtml' | t }}
                   <input type="file" accept=".html,.htm" (change)="onHtmlFileSelected($event)" hidden/>
                 </label>
                 <button type="button" class="bm-btn bm-btn-ghost" (click)="runHtmlExport()">
-                  导出当前全部书签 (.html)
+                  {{ 'bookmark.syncModal.exportHtml' | t }}
                 </button>
               </div>
               <textarea
                 class="bm-input bm-textarea bm-html-area"
                 rows="5"
-                placeholder="选择浏览器导出的书签 HTML 文件，或直接把 HTML 内容粘贴到这里…"
+                [placeholder]="'bookmark.syncModal.htmlPlaceholder' | t"
                 [(ngModel)]="htmlImportText"
               ></textarea>
             </div>
@@ -1050,7 +1050,7 @@
 
           @if (lastImportReport; as rep) {
             <div class="bm-report-banner">
-              同步结果：新增分类 <strong>{{ rep.addedCategories }}</strong> 个 · 新增书签 <strong>{{ rep.addedItems }}</strong> 条 · 更新 <strong>{{ rep.updatedItems }}</strong> 条 · 已存在跳过 {{ rep.skippedItems }} 条
+              {{ 'bookmark.syncModal.report' | t:{ addedCategories: rep.addedCategories, addedItems: rep.addedItems, updatedItems: rep.updatedItems, skippedItems: rep.skippedItems } }}
             </div>
           }
         </div>
@@ -1064,20 +1064,20 @@
           >
             @if (service.faviconQueueRunning) {
               <span class="bm-mini-spinner"></span>
-              <span>正在补全图标 ({{ service.faviconQueueDone }}/{{ service.faviconQueueTotal }})</span>
+              <span>{{ 'bookmark.syncModal.fetchingIcons' | t:{ done: service.faviconQueueDone, total: service.faviconQueueTotal } }}</span>
             } @else {
-              <span>补全缺失图标</span>
+              <span>{{ 'bookmark.syncModal.fetchMissingIcons' | t }}</span>
             }
           </button>
           <div class="bm-modal-foot-right">
-            <button type="button" class="bm-btn bm-btn-ghost" (click)="syncModalOpen = false">关闭</button>
+            <button type="button" class="bm-btn bm-btn-ghost" (click)="syncModalOpen = false">{{ 'common.close' | t }}</button>
             @if (syncModalTab === 'html') {
               <button
                 type="button"
                 class="bm-btn bm-btn-primary"
                 [disabled]="!htmlImportText.trim() || htmlImporting"
                 (click)="runHtmlImport()"
-              >{{ htmlImporting ? '导入中…' : '开始导入为分类卡片' }}</button>
+              >{{ (htmlImporting ? 'bookmark.syncModal.importing' : 'bookmark.syncModal.startImport') | t }}</button>
             }
           </div>
         </div>
@@ -1085,7 +1085,7 @@
     </easy-dialog>
   }
 
-  <!-- 轻提示 Toast -->
+  <!-- Toast -->
   @if (service.toast; as t) {
     <div class="bm-toast" [class.is-success]="t.tone === 'success'" [class.is-error]="t.tone === 'error'">
       {{ t.text }}

@@ -11,6 +11,7 @@ import {ListBarService} from '../listBar/listBar.service';
 import {HashUtil} from '../../../share/utils/hash.util';
 import {Invoke} from '../../../share/services/invokeInterface.service';
 import {FileUtil} from '../../../share/utils/file.util';
+import {I18nService, i18nT} from '../../../share/i18n';
 
 export interface MdReaderFilePayload {
   path: string;
@@ -73,7 +74,7 @@ function deriveTitle(fileName: string, content: string): string {
   if (stem) {
     return stem;
   }
-  return extractFirstHeading(content) || '未命名文档';
+  return extractFirstHeading(content) || i18nT('note.unnamedDoc');
 }
 
 @Injectable({providedIn: 'root'})
@@ -98,6 +99,7 @@ export class NoteReaderService {
     private imagePanelManageService: ImagePanelMangeService,
     private asyncNoteToMainThreadService: AsyncNoteToMainThreadService,
     private listBarService: ListBarService,
+    private i18n: I18nService,
   ) {}
 
   get isOpen(): boolean {
@@ -108,15 +110,19 @@ export class NoteReaderService {
     return this.docsSubject.value;
   }
 
-  public getReturnLabel(): string {
+  public getReturnLabelKey(): string {
     const path = (this.router.url || '').split('?')[0];
-    if (path.startsWith('/whiteboard')) return '返回白板';
-    if (path.startsWith('/vault')) return '返回密码库';
-    if (path.startsWith('/transform')) return '返回编解码';
-    if (path.startsWith('/setting')) return '返回设置';
-    if (path.startsWith('/note/audit')) return '返回笔记体检';
-    if (path.startsWith('/note')) return '返回笔记';
-    return '返回应用';
+    if (path.startsWith('/whiteboard')) return 'note.reader.backWhiteboard';
+    if (path.startsWith('/vault')) return 'note.reader.backVault';
+    if (path.startsWith('/transform')) return 'note.reader.backTransform';
+    if (path.startsWith('/setting')) return 'note.reader.backSetting';
+    if (path.startsWith('/note/audit')) return 'note.reader.backAudit';
+    if (path.startsWith('/note')) return 'note.reader.backNote';
+    return 'note.reader.backApp';
+  }
+
+  public getReturnLabel(): string {
+    return this.i18n.t(this.getReturnLabelKey());
   }
 
   get activeDoc(): ReaderDocument | null {
@@ -299,7 +305,7 @@ export class NoteReaderService {
         const payload = await invoke<MdReaderFilePayload>('md_reader_read_file', {path: filePath});
         payloads.push(payload);
       } catch (err: any) {
-        errors.push(typeof err === 'string' ? err : `无法打开文件：${filePath}`);
+        errors.push(typeof err === 'string' ? err : this.i18n.t('note.reader.openErr', {path: filePath}));
       }
     }
 
@@ -349,7 +355,7 @@ export class NoteReaderService {
         }
         lastOpenedId = doc.id;
       } catch {
-        this.toast$.next({text: `读取文件失败：${file.name}`, tone: 'error'});
+        this.toast$.next({text: this.i18n.t('note.reader.readErr', {name: file.name}), tone: 'error'});
       }
     }
 
@@ -380,7 +386,7 @@ export class NoteReaderService {
     try {
       const selected = await openFileDialog({
         multiple: true,
-        title: '选择要阅读的 Markdown 文件',
+        title: this.i18n.t('note.reader.pickerTitle'),
         filters: [
           {
             name: 'Markdown',
@@ -451,10 +457,10 @@ export class NoteReaderService {
       const next = this.docs.map((d) => (d.id === doc.id ? updated : d));
       this.docsSubject.next(next);
       this.syncOpenStateToBackend();
-      this.toast$.next({text: '已从磁盘重新加载最新内容', tone: 'info'});
+      this.toast$.next({text: this.i18n.t('note.reader.reloaded'), tone: 'info'});
     } catch (err: any) {
       this.toast$.next({
-        text: typeof err === 'string' ? err : '重新加载失败',
+        text: typeof err === 'string' ? err : this.i18n.t('note.reader.reloadErr'),
         tone: 'error',
       });
     }
@@ -469,7 +475,7 @@ export class NoteReaderService {
       await invoke('md_reader_reveal_in_finder', {path: doc.path});
     } catch (err: any) {
       this.toast$.next({
-        text: typeof err === 'string' ? err : '无法在访达中显示该文件',
+        text: typeof err === 'string' ? err : this.i18n.t('note.reader.finderErr'),
         tone: 'error',
       });
     }
@@ -492,7 +498,7 @@ export class NoteReaderService {
       const {desc, thumbHash} = await this.markdownService.getInfo(finalContent);
       const now = Date.now();
       const noteHash = HashUtil.create();
-      const title = (doc.title || deriveTitle(doc.fileName, finalContent)).trim() || '未命名笔记';
+      const title = (doc.title || deriveTitle(doc.fileName, finalContent)).trim() || this.i18n.t('note.unnamed');
 
       const newNote: NoteItem = {
         title,
@@ -536,12 +542,12 @@ export class NoteReaderService {
         await this.router.navigate(['/note', savedNote.id], {
           queryParams: {isContentPreview: 1},
         });
-        this.toast$.next({text: '已保存到笔记，现在可以编辑了', tone: 'success'});
+        this.toast$.next({text: this.i18n.t('note.reader.savedToast'), tone: 'success'});
         return savedNote.id;
       }
       return null;
     } catch {
-      this.toast$.next({text: '保存到笔记失败，请重试', tone: 'error'});
+      this.toast$.next({text: this.i18n.t('note.reader.saveErr'), tone: 'error'});
       return null;
     } finally {
       this.savingSubject.next(false);

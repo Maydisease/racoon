@@ -2,8 +2,15 @@ import {Component, OnInit} from '@angular/core';
 import {AuditEntry, AuditReport, VaultApi} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {avatarColor, avatarInitial} from "../vault.util";
+import {TranslationKey} from "../../../share/i18n";
 
-const SCORE_LABELS = ['很弱', '弱', '一般', '强', '很强'];
+const SCORE_LABEL_KEYS: readonly TranslationKey[] = [
+  'vault.strength.veryWeak',
+  'vault.strength.weak',
+  'vault.strength.fair',
+  'vault.strength.strong',
+  'vault.strength.veryStrong',
+];
 
 @Component({
   selector: 'vault-audit',
@@ -44,7 +51,7 @@ export class VaultAuditComponent implements OnInit {
     }
   }
 
-  scoreLabel(entry: AuditEntry): string {
-    return SCORE_LABELS[entry.score] ?? '';
+  scoreLabelKey(entry: AuditEntry): TranslationKey | '' {
+    return SCORE_LABEL_KEYS[entry.score] ?? '';
   }
 }

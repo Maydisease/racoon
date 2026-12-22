@@ -1,4 +1,4 @@
-@use '../../../share/theme/snow-note-list' as snow;
+@use '../../../share/theme/paper-note-list' as paper;
 @use '../../../share/directives/card-spotlight' as spotlight;
 @import "../../../../custom-scrollbar";
 
@@ -846,9 +846,9 @@
       }
 
       // 让整行与「浣熊日报」共用左右边距，底部中心与设置图标对齐。
-      &.is-snow {
+      &.is-quiet-link {
         --ad-cyan: #5eae9d;
-        --ad-blue: var(--snow-pine);
+        --ad-blue: var(--rc-accent);
         --ad-violet: #618f99;
         --ad-pink: #8cbab0;
         --ad-amber: #d5a267;
@@ -868,8 +868,8 @@
         .audit-dock-card {
           inset: auto 14px 5px;
           box-shadow: var(--rc-glass-shadow);
-          .ad-surface { background: var(--snow-paper); }
-          .ad-spark i:first-child { background: var(--snow-pine); }
+          .ad-surface { background: var(--rc-bg-panel); }
+          .ad-spark i:first-child { background: var(--rc-accent); }
           .ad-spark i:last-child { background: #b77b40; }
           .ad-top { flex-wrap: wrap; }
           .ad-title-wrap { flex-shrink: 0; }
@@ -1825,6 +1825,6 @@
   &::before { background: var(--rc-glass-edge); }
 }
 
-:host-context([data-theme="snow"]) .list-bar .note-list {
-  @include snow.all-notes;
+:host-context([data-control="comic-paper"]) .list-bar .note-list {
+  @include paper.all-notes;
 }

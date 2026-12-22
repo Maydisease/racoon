@@ -1,6 +1,6 @@
 {
   "name": "chrome-for-racoon",
-  "version": "2.44.0",
+  "version": "2.45.0",
   "license": "Apache-2.0",
   "scripts": {
     "ng": "ng",
@@ -10,6 +10,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:sync-races": "node tests/e2e/check-web-shell-scope.mjs && node tests/e2e/test-sync-race-invariants.mjs && node tests/e2e/test-sync-chaos-races.mjs && node tests/e2e/test-note-switch-invariants.mjs",
+    "test:themes": "node tests/e2e/test-theme-invariants.mjs",
+    "test:themes:webkit": "yarn test:themes && node tests/e2e/test-appearance.mjs && node tests/e2e/test-setting-search.mjs",
     "test:e2e": "bash tests/e2e/run-all.sh",
     "tauri-dev": "node ./build/build-dev.js && npx tauri dev",
     "tauri-build": "node ./build/build-release.js && npx tauri build"

@@ -12,6 +12,8 @@
   --paper-bg: #F7F5ED;
   --paper-grad: radial-gradient(ellipse at 52% 28%, #faf8f1 0%, #f7f5ed 65%, #f2f0e7 100%);
   --paper-under-1: #EAE6DC;
+  --reader-edge-shadow: 3px 4px #e1ddcf;
+  --reader-drop-shadow: 0 16px 40px #0004;
   --ink-black: #151611;
   --ink-body: #2C2B25;
   --ink-muted: #5C5A52;
@@ -229,21 +231,12 @@
 }
 
 .paper-stage.is-sizing {
-  // 拖动时只重排可见视口，暂停整页渐变与报头的实时背景取样。
-  --paper-grad: #f8f6ef;
+  // 拖动只调整布局和滚动行为，纸面、报头和阴影沿用当前主题。
   -webkit-user-select: none;
   user-select: none;
   cursor: col-resize;
   .reader-slot, .paper-viewport-frame { transition: none; }
-  .reader-slot { clip-path: none; }
-  .paper-viewport-frame { box-shadow: 5px 6px #e6e3d8; }
   .nr-detail-scroll { overflow: hidden; overflow-anchor: none; }
-  .nr-masthead-sticky {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: var(--paper-grad);
-    box-shadow: none;
-  }
 }
 
 // 版面再窄就盖在右侧，保留整篇报道的行宽及阅读位置。

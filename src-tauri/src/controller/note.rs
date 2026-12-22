@@ -37,12 +37,24 @@ pub async fn note_batch_add_ctrl(msg: String) -> Result<String, String> {
             }
             Err(e) => {
                 eprintln!("[note_batch_add_ctrl] JSON 解析失败: {:?}", e);
-                Err(format!("参数格式错误: {}", e))
+                Err(crate::tr_fmt!(
+                    "参数格式错误: {}",
+                    "參數格式錯誤: {}",
+                    "Invalid parameter format: {}",
+                    e
+                ))
             }
         }
     })
     .await
-    .map_err(|e| format!("后台批量写入任务异常: {}", e))?
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "后台批量写入任务异常: {}",
+            "背景批次寫入任務異常: {}",
+            "Background batch write task failed: {}",
+            e
+        )
+    })?
 }
 
 #[tauri::command]

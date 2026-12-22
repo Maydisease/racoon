@@ -3,6 +3,7 @@
 // Depends on window.Y (bundled yjs.bundle.js) and browser WebCrypto API.
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
 
   const PROTOCOL_VERSION = 0x01;
   const FRAME_DOC_UPDATE = 0x01;
@@ -139,7 +140,7 @@
       this.roomId = opts.roomId;
       this.authProof = opts.authProof;
       this.getCryptoKey = opts.getCryptoKey; // () => Promise<CryptoKey>
-      this.deviceName = opts.deviceName || 'Web 端';
+      this.deviceName = opts.deviceName || _t('common.webClient');
       this.deviceKind = opts.deviceKind || 'web';
       this.peerId = opts.peerId || randomPeerId(this.deviceKind);
       this.color = opts.color || pickPeerColor(this.deviceName + ':' + this.deviceKind);

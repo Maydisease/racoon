@@ -46,10 +46,3 @@ canvas {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-
-:host-context(.flat-controls) {
-  background: var(--rc-bg-panel);
-  box-shadow: inset 0 0 0 1px var(--rc-border);
-  canvas, &::before, &::after { display: none; }
-}
-:host-context(.no-spotlight)::before { opacity: 0; }

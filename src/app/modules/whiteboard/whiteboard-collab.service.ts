@@ -1,5 +1,6 @@
 import { Injectable, NgZone, OnDestroy } from '@angular/core';
 import * as Y from 'yjs';
+import { i18nT } from '../../share/i18n';
 import {
   CollabManagerService,
   CollabPeerAwareness,
@@ -252,7 +253,7 @@ function toPeerViews(peers: CollabPeerAwareness[]): BoardCollabPeerView[] {
     const meta = (p.meta || {}) as Record<string, unknown>;
     return {
       peerId: p.peerId,
-      deviceName: p.deviceName || '协作者',
+      deviceName: p.deviceName || i18nT('whiteboard.collab.peerFallback'),
       deviceKind: p.deviceKind || 'web',
       color: p.color || '#34D399',
       status: p.status || 'viewing',
@@ -792,7 +793,7 @@ export class WhiteboardCollabService implements OnDestroy {
         })
         .catch((err) => {
           if (token !== this.boardJoinSeq || !this.boardSession || this.boardSession.doc !== yDoc) return;
-          const msg = String(err || '上传失败');
+          const msg = String(err || i18nT('whiteboard.collab.uploadFailed'));
           if (msg.includes('LOCAL_ASSET_MISSING')) {
             // Asset belongs to a remote peer; clear our temporary 'uploading' status without marking error
             const curRaw = yAssets.get(assetId);

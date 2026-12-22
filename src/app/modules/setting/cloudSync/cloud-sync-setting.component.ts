@@ -19,22 +19,25 @@ import {
   SubdomainCheckResult,
 } from './cloud-sync.api';
 import { generateQrDataUrl } from '../../../share/utils/qrcode.util';
+import { I18nService } from '../../../share/i18n';
 
 interface DeployStepItem {
   step: number;
   id: string;
-  label: string;
+  labelKey: string;
+  label?: string;
   status: 'pending' | 'running' | 'done' | 'skipped' | 'error';
   detail: string;
+  detailKey?: string;
 }
 
-const DEFAULT_DEPLOY_STEPS: ReadonlyArray<{ step: number; id: string; label: string }> = [
-  { step: 1, id: 'd1_create', label: '创建 D1 云端数据库' },
-  { step: 2, id: 'd1_schema', label: '初始化加密同步数据表' },
-  { step: 3, id: 'r2_bucket', label: '创建 R2 加密附件桶' },
-  { step: 4, id: 'assets_upload', label: '上传 Web 应用静态资源' },
-  { step: 5, id: 'worker_deploy', label: '部署 E2EE 同步 Worker' },
-  { step: 6, id: 'domain_and_health', label: '绑定子域名并验证连通' },
+const DEFAULT_DEPLOY_STEPS: ReadonlyArray<{ step: number; id: string; labelKey: string }> = [
+  { step: 1, id: 'd1_create', labelKey: 'setting.cloudSync.deploy.step.d1_create' },
+  { step: 2, id: 'd1_schema', labelKey: 'setting.cloudSync.deploy.step.d1_schema' },
+  { step: 3, id: 'r2_bucket', labelKey: 'setting.cloudSync.deploy.step.r2_bucket' },
+  { step: 4, id: 'assets_upload', labelKey: 'setting.cloudSync.deploy.step.assets_upload' },
+  { step: 5, id: 'worker_deploy', labelKey: 'setting.cloudSync.deploy.step.worker_deploy' },
+  { step: 6, id: 'domain_and_health', labelKey: 'setting.cloudSync.deploy.step.domain_and_health' },
 ];
 
 @Component({
@@ -47,7 +50,8 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   public loading = true;
   public status: CloudSyncPublicStatus | null = null;
-  public r2GcBusy = false;
+  public r2GcAction: 'scan' | 'clean' | null = null;
+  get r2GcBusy(): boolean { return this.r2GcAction !== null; }
   public r2GcError = '';
   public r2GcReport: CloudR2GcReport | null = null;
   public r2GcIncludeLocal = true;
@@ -59,6 +63,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public tokenInput = '';
   public showToken = false;
   public preflightLoading = false;
+  public checkingSavedToken = false;
   public preflightError = '';
   public preflight: CloudPreflightReport | null = null;
   public selectedAccountId = '';
@@ -108,7 +113,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public syncing = false;
   public togglingCloudEnabled = false;
   public togglingAutoSync = false;
-  public resolvingSafetyAlert = false;
+  public resolvingSafetyAlert: 'approve_once' | 'override_cloud' | 'restore_from_cloud' | 'dismiss' | null = null;
   public syncProgress: CloudSyncProgressEvent | null = null;
   public syncReport: CloudSyncRunReport | null = null;
   public syncError = '';
@@ -147,7 +152,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   public mtlsRevokeInput = '';
   public mtlsRevokeModalError = '';
   public mtlsShowRevoked = false;
-  public mtlsDeviceLabel = 'iPhone-主力机';
+  public mtlsDeviceLabel = '';
   public mtlsValidityDays = 1095;
   public mtlsActiveIssue: CloudMtlsIssueResult | null = null;
   public mtlsQrDataUrl = '';
@@ -157,9 +162,9 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   private mtlsCopiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   public readonly quotaPresets = [
-    { id: 'strict', title: '严格止损', sub: '预警 10% · 止损 20%', warn: 10, stop: 20 },
-    { id: 'balanced', title: '稳健默认', sub: '预警 20% · 止损 60%', warn: 20, stop: 60 },
-    { id: 'relaxed', title: '宽松模式', sub: '预警 50% · 止损 80%', warn: 50, stop: 80 },
+    { id: 'strict', titleKey: 'setting.cloudSync.preset.strict.title', subKey: 'setting.cloudSync.preset.strict.sub', warn: 10, stop: 20 },
+    { id: 'balanced', titleKey: 'setting.cloudSync.preset.balanced.title', subKey: 'setting.cloudSync.preset.balanced.sub', warn: 20, stop: 60 },
+    { id: 'relaxed', titleKey: 'setting.cloudSync.preset.relaxed.title', subKey: 'setting.cloudSync.preset.relaxed.sub', warn: 50, stop: 80 },
   ] as const;
 
   private unlistenProgress: UnlistenFn | null = null;
@@ -167,7 +172,12 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   private unlistenSyncStatus: UnlistenFn | null = null;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private zone: NgZone) {}
+  constructor(
+    private zone: NgZone,
+    private readonly i18n: I18nService,
+  ) {
+    this.mtlsDeviceLabel = this.i18n.t('setting.cloudSync.mtls.defaultDeviceName');
+  }
 
   async ngOnInit(): Promise<void> {
     this.resetDeploySteps();
@@ -235,7 +245,8 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     this.deploySteps = DEFAULT_DEPLOY_STEPS.map((s) => ({
       ...s,
       status: 'pending',
-      detail: '等待执行',
+      detail: '',
+      detailKey: 'setting.cloudSync.deploy.waiting',
     }));
   }
 
@@ -243,9 +254,16 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     const item = this.deploySteps.find((s) => s.id === ev.id) || this.deploySteps[ev.step - 1];
     if (item) {
       item.status = ev.status;
-      item.label = ev.label || item.label;
+      if (ev.label) {
+        item.label = ev.label;
+      }
       item.detail = ev.detail || '';
+      item.detailKey = undefined;
     }
+  }
+
+  get hasRunningStep(): boolean {
+    return this.deploySteps.some(step => step.status === 'running');
   }
 
   get cloudEnabled(): boolean {
@@ -260,6 +278,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       const next = !this.status.enabled;
       const s = await CloudSyncApi.setCloudEnabled(next);
       this.status = s;
+      this.syncing = !!s.sync_in_flight;
       this.wizardActive = !s.configured;
       this.statusChanged.emit(Boolean(s.configured && s.enabled));
       if (s.enabled && s.configured) {
@@ -277,9 +296,11 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   async loadStatus(): Promise<void> {
     this.loading = true;
+    this.preflightError = '';
     try {
       const s = await CloudSyncApi.getStatus();
       this.status = s;
+      this.syncing = !!s.sync_in_flight;
       this.wizardActive = !s.configured;
       this.warnPctInput = s.quota_warn_pct || 20;
       this.stopPctInput = s.quota_stop_pct || 60;
@@ -313,7 +334,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     if (ws) {
       return `https://racoon-cloud.${ws}.workers.dev`;
     }
-    return 'https://racoon-cloud.<自动生成>.workers.dev';
+    return this.i18n.t('setting.cloudSync.previewAutoUrl');
   }
 
   get canProceedToStep2(): boolean {
@@ -379,12 +400,14 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   }
 
   async runPreflight(accountIdOverride: string | null = null, useSavedToken = false): Promise<void> {
+    if (this.preflightLoading) return;
     const raw = useSavedToken ? null : this.tokenInput.trim();
     if (!useSavedToken && !raw) {
-      this.preflightError = '请先粘贴 Cloudflare API 令牌';
+      this.preflightError = this.i18n.t('setting.cloudSync.err.pasteToken');
       return;
     }
 
+    this.checkingSavedToken = useSavedToken;
     this.preflightLoading = true;
     this.preflightError = '';
     try {
@@ -480,7 +503,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       this.subdomainResult = {
         fqdn: `.${this.selectedZoneName}`,
         status: 'invalid',
-        detail: '请输入子域名前缀，例如 racoon 或 vault',
+        detail: this.i18n.t('setting.cloudSync.err.enterSubdomain'),
         existing_record_types: [],
       };
       this.subdomainChecking = false;
@@ -543,7 +566,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
         const snapNote = `升级前保护快照 v${this.status.deployed_version || '1.0.0'} -> v${this.status.bundled_version}`;
         const snapRes = await CloudSyncApi.createR2Snapshot(snapNote);
         if (snapRes?.snapshot?.id) {
-          this.preUpgradeSnapshotNote = `已自动创建升级前保护快照（${snapRes.snapshot.id}）`;
+          this.preUpgradeSnapshotNote = this.i18n.t('setting.cloudSync.msg.preUpgradeSnap', {id: snapRes.snapshot.id});
         }
       } catch {
         // Non-fatal: do not block Worker upgrade if R2 snapshot temporarily unavailable
@@ -603,6 +626,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
         this.saveToken ? this.tokenInput.trim() || null : null,
       );
       this.status = s;
+      this.syncing = !!s.sync_in_flight;
       this.wizardActive = false;
       this.tokenInput = '';
       this.statusChanged.emit(true);
@@ -618,7 +642,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   async connectManualEndpoint(): Promise<void> {
     const url = this.manualEndpointUrl.trim();
     if (!url) {
-      this.manualConnectError = '请输入已部署的 Racoon Cloud HTTPS 地址';
+      this.manualConnectError = this.i18n.t('setting.cloudSync.err.enterEndpoint');
       return;
     }
     this.manualConnecting = true;
@@ -626,6 +650,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       const s = await CloudSyncApi.connectExisting(url);
       this.status = s;
+      this.syncing = !!s.sync_in_flight;
       this.wizardActive = false;
       this.showManualConnect = false;
       this.manualEndpointUrl = '';
@@ -692,7 +717,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
         const snapNote = `升级前保护快照 v${this.status.deployed_version || '1.0.0'} -> v${this.status.bundled_version}`;
         const snapRes = await CloudSyncApi.createR2Snapshot(snapNote);
         if (snapRes?.snapshot?.id) {
-          this.preUpgradeSnapshotNote = `已自动创建升级前保护快照（${snapRes.snapshot.id}）`;
+          this.preUpgradeSnapshotNote = this.i18n.t('setting.cloudSync.msg.preUpgradeSnap', {id: snapRes.snapshot.id});
         }
       } catch {
         // Non-fatal: do not block Worker upgrade if R2 snapshot temporarily unavailable
@@ -757,15 +782,15 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     const confirm = this.syncPassConfirm.trim();
     if (confirm) {
       if (pass.length < 12) {
-        this.syncSetupError = '新建云同步主密码至少需要 12 个字符（已有节点可留空确认栏直接按原密码解锁）';
+        this.syncSetupError = this.i18n.t('setting.cloudSync.err.passTooShortNew');
         return;
       }
       if (confirm !== pass) {
-        this.syncSetupError = '两次输入的云同步主密码不一致';
+        this.syncSetupError = this.i18n.t('setting.cloudSync.err.passMismatch');
         return;
       }
     } else if (pass.length < 6) {
-      this.syncSetupError = '云同步主密码至少需要 12 个字符（已有节点请填写原密码）';
+      this.syncSetupError = this.i18n.t('setting.cloudSync.err.passTooShort');
       return;
     }
     this.settingUpSync = true;
@@ -813,7 +838,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     action: 'approve_once' | 'override_cloud' | 'restore_from_cloud' | 'dismiss',
   ): Promise<void> {
     if (this.resolvingSafetyAlert) return;
-    this.resolvingSafetyAlert = true;
+    this.resolvingSafetyAlert = action;
     this.syncError = '';
     this.syncReport = null;
     try {
@@ -829,7 +854,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     } catch (err) {
       this.syncError = this.formatError(err);
     } finally {
-      this.resolvingSafetyAlert = false;
+      this.resolvingSafetyAlert = null;
     }
   }
 
@@ -840,10 +865,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     this.syncReport = null;
     this.syncProgress = {
       job_id: '',
-      device: 'macOS 桌面端',
+      device: this.i18n.t('setting.cloudSync.syncDeviceLabel'),
       state: 'running',
       phase: 'quota',
-      label: '正在建立增量同步任务…',
+      label: this.i18n.t('setting.cloudSync.syncStartingLabel'),
       current: 0,
       total: 0,
       pct: 3,
@@ -851,7 +876,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       pushed: 0,
       assets_done: 0,
       assets_total: 0,
-      detail: '准备与云端 Worker 握手并同步任务状态',
+      detail: this.i18n.t('setting.cloudSync.syncStartingDetail'),
     };
     try {
       const report = await CloudSyncApi.syncNow();
@@ -894,29 +919,42 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     const cal = this.quota?.calibration;
     if (cal?.source === 'cloudflare_official' && cal.calibrated_at) {
       const mins = Math.max(0, Math.floor((Date.now() - cal.calibrated_at) / 60000));
-      const ago = mins < 1 ? '刚刚校准' : `${mins} 分钟前校准`;
-      return `Cloudflare 官方全账号口径 · ${ago}`;
+      const ago = mins < 1
+        ? this.i18n.t('setting.cloudSync.quotaSource.justNow')
+        : this.i18n.t('setting.cloudSync.quotaSource.minsAgo', {mins});
+      return this.i18n.t('setting.cloudSync.quotaSource.official', {ago});
     }
-    return '本应用实时统计';
+    return this.i18n.t('setting.cloudSync.quotaSource.local');
   }
 
   formatQuotaLegendMeta(): string {
     const q = this.quota;
     if (!q) return '';
     const cal = q.calibration;
-    let src = '本应用统计';
+    let src = this.i18n.t('setting.cloudSync.quotaLegend.local');
     if (cal?.source === 'cloudflare_official' && cal.calibrated_at) {
       const mins = Math.max(0, Math.floor((Date.now() - cal.calibrated_at) / 60000));
-      const ago = mins < 1 ? '刚刚' : `${mins} 分钟前`;
-      src = `官方口径 · ${ago}`;
+      const ago = mins < 1
+        ? this.i18n.t('setting.cloudSync.quotaLegend.justNow')
+        : this.i18n.t('setting.cloudSync.quotaLegend.minsAgo', {mins});
+      src = this.i18n.t('setting.cloudSync.quotaLegend.official', {ago});
     }
-    return `${src} · ${q.record_count} 条 / ${q.asset_count} 附件`;
+    return this.i18n.t('setting.cloudSync.quotaLegend.meta', {
+      src,
+      records: q.record_count,
+      assets: q.asset_count,
+    });
   }
 
   formatQuotaSourceTooltip(): string {
     const q = this.quota;
     if (!q) return '';
-    return `${this.formatQuotaSourceLabel()}\n统计周期：${q.day_utc} (UTC) · ${q.record_count} 条记录 / ${q.asset_count} 个附件`;
+    return this.i18n.t('setting.cloudSync.quotaTooltip', {
+      src: this.formatQuotaSourceLabel(),
+      day: q.day_utc,
+      records: q.record_count,
+      assets: q.asset_count,
+    });
   }
 
   toggleActorBreakdown(): void {
@@ -1041,17 +1079,18 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   formatActorSourceLabel(task: string): string {
     const map: Record<string, string> = {
-      'desktop:presence_poll': '桌面端心跳',
-      'desktop:delta_sync_pull': '桌面端增量拉取',
-      'desktop:cloud_recovery_pull': '桌面端云端恢复',
-      'desktop:settings_quota_open': '桌面端打开设置',
-      'desktop:manual_quota_refresh': '桌面端手动刷新',
-      'desktop:mtls_admin': '桌面端证书查询',
-      'desktop:collab_ws': '桌面端协同建连',
-      'web:auto_poll': 'Web/PWA 轮询',
-      'cron:daily': '云端每日定时',
+      'desktop:presence_poll': 'setting.cloudSync.actor.src.presence',
+      'desktop:delta_sync_pull': 'setting.cloudSync.actor.src.deltaPull',
+      'desktop:cloud_recovery_pull': 'setting.cloudSync.actor.src.recovery',
+      'desktop:settings_quota_open': 'setting.cloudSync.actor.src.quotaOpen',
+      'desktop:manual_quota_refresh': 'setting.cloudSync.actor.src.quotaManual',
+      'desktop:mtls_admin': 'setting.cloudSync.actor.src.mtlsAdmin',
+      'desktop:collab_ws': 'setting.cloudSync.actor.src.collabWs',
+      'web:auto_poll': 'setting.cloudSync.actor.src.webPoll',
+      'cron:daily': 'setting.cloudSync.actor.src.cronDaily',
     };
-    return map[task] || task;
+    const k = map[task];
+    return k ? this.i18n.t(k) : task;
   }
 
   formatActorTime(ms: number): string {
@@ -1176,16 +1215,65 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   }
 
   formatQuotaPeriodShort(period: string): string {
-    if (period === 'daily') return '每日清零';
-    if (period === 'monthly') return '每月清零';
-    return '总容量';
+    if (period === 'daily') return this.i18n.t('setting.cloudSync.quotaPeriod.daily');
+    if (period === 'monthly') return this.i18n.t('setting.cloudSync.quotaPeriod.monthly');
+    return this.i18n.t('setting.cloudSync.quotaPeriod.total');
+  }
+
+  quotaMetricLabel(m: {id?: string; label?: string}): string {
+    if (m?.id) {
+      const k = `setting.cloudSync.quotaMetric.${m.id}`;
+      const v = this.i18n.t(k);
+      if (v !== k) return v;
+    }
+    return m?.label || m?.id || '';
+  }
+
+  quotaActorLabel(it: {actor_id?: string; label?: string}): string {
+    if (it?.actor_id) {
+      const k = `setting.cloudSync.actor.op.${it.actor_id}`;
+      const v = this.i18n.t(k);
+      if (v !== k) return v;
+    }
+    return it?.label || it?.actor_id || '';
+  }
+
+  formatLastSyncSummary(raw: string | null | undefined): string {
+    const s = (raw || '').trim();
+    if (!s) return '';
+    // Re-localize persisted sync summary strings when user switches display language.
+    if (/^(?:已是最新|Already up to date)/i.test(s)) {
+      return this.i18n.t('setting.cloudSync.summary.upToDate');
+    }
+    const m = s.match(
+      /(?:同步完成|Sync complete)[：:]\s*(?:拉取|pulled)\s*(\d+)\s*(?:条|條)?[，,]\s*(?:推送|pushed)\s*(\d+)\s*(?:条|條)?(.*)$/i,
+    );
+    if (m) {
+      const pulled = Number(m[1]);
+      const pushed = Number(m[2]);
+      const tail = m[3] || '';
+      const hasVault = /含密码库|含密碼庫|incl\.\s*Vault/i.test(tail);
+      const vaultLocked = /密码库锁定中|密碼庫鎖定中|Vault locked/i.test(tail);
+      const key = vaultLocked
+        ? 'setting.cloudSync.summary.doneVaultLocked'
+        : hasVault
+          ? 'setting.cloudSync.summary.doneVault'
+          : 'setting.cloudSync.summary.done';
+      let out = this.i18n.t(key, {pulled, pushed});
+      const am = tail.match(/↓\s*(\d+)\s*\/\s*↑\s*(\d+)/);
+      if (am) {
+        out += this.i18n.t('setting.cloudSync.summary.assetsPart', {down: Number(am[1]), up: Number(am[2])});
+      }
+      return out;
+    }
+    return s;
   }
 
   async saveQuotaPolicy(): Promise<void> {
     const warn = Math.max(1, Math.min(95, Math.round(Number(this.warnPctInput) || 20)));
     const stop = Math.max(5, Math.min(95, Math.round(Number(this.stopPctInput) || 60)));
     if (warn > stop) {
-      this.quotaError = '预警阈值不能高于止损熔断阈值';
+      this.quotaError = this.i18n.t('setting.cloudSync.err.warnGtStop');
       return;
     }
     this.savingQuotaPolicy = true;
@@ -1197,7 +1285,16 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       this.warnPctInput = snap.policy.warn_pct;
       this.stopPctInput = snap.policy.stop_pct;
       this.hardStopInput = snap.policy.hard_stop;
-      this.quotaSaveMsg = `已生效：预警 ${snap.policy.warn_pct}% / 止损熔断 ${snap.policy.stop_pct}%（${snap.policy.hard_stop ? '边缘硬熔断已开启' : '仅预警'}）`;
+      const mode = this.i18n.t(
+        snap.policy.hard_stop
+          ? 'setting.cloudSync.msg.policyModeHard'
+          : 'setting.cloudSync.msg.policyModeWarn',
+      );
+      this.quotaSaveMsg = this.i18n.t('setting.cloudSync.msg.policySaved', {
+        warn: snap.policy.warn_pct,
+        stop: snap.policy.stop_pct,
+        mode,
+      });
     } catch (err) {
       this.quotaError = this.formatError(err);
     } finally {
@@ -1216,9 +1313,9 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   }
 
   formatQuotaPeriod(period: string): string {
-    if (period === 'daily') return '每日 UTC 0 点清零';
-    if (period === 'monthly') return '每月 UTC 1 日清零';
-    return '总容量上限';
+    if (period === 'daily') return this.i18n.t('setting.cloudSync.quotaPeriodFull.daily');
+    if (period === 'monthly') return this.i18n.t('setting.cloudSync.quotaPeriodFull.monthly');
+    return this.i18n.t('setting.cloudSync.quotaPeriodFull.total');
   }
 
   formatTime(ts: number | null): string {
@@ -1273,10 +1370,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   certDetailTooltip(cert: CloudMtlsCertRecord): string {
     const parts: string[] = [];
-    if (cert.serial) parts.push(`序列号：${cert.serial}`);
-    if (cert.expires_at) parts.push(`到期：${this.formatTime(cert.expires_at)}`);
-    if (cert.last_seen_at) parts.push(`最近活跃：${this.formatTime(cert.last_seen_at)}`);
-    if (cert.last_ip) parts.push(`最近 IP：${cert.last_ip}`);
+    if (cert.serial) parts.push(this.i18n.t('setting.cloudSync.mtls.tipSerial', {val: cert.serial}));
+    if (cert.expires_at) parts.push(this.i18n.t('setting.cloudSync.mtls.tipExpires', {val: this.formatTime(cert.expires_at)}));
+    if (cert.last_seen_at) parts.push(this.i18n.t('setting.cloudSync.mtls.tipLastSeen', {val: this.formatTime(cert.last_seen_at)}));
+    if (cert.last_ip) parts.push(this.i18n.t('setting.cloudSync.mtls.tipLastIp', {val: cert.last_ip}));
     return parts.join('\n');
   }
 
@@ -1306,7 +1403,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     } catch (err) {
       const msg = this.formatError(err);
       this.mtlsError = msg.toLowerCase() === 'not found'
-        ? '云端 Worker 尚未升级至 v2.14.0，请先点击上方「一键升级」后再使用设备双向证书'
+        ? this.i18n.t('setting.cloudSync.mtls.needUpgrade')
         : msg;
     } finally {
       this.mtlsLoading = false;
@@ -1321,7 +1418,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       this.mtlsState = await CloudSyncApi.mtlsEnableHostname();
       this.status = await CloudSyncApi.getStatus();
-      this.mtlsSuccessMsg = '已开启设备证书保护，并自动为当前 Mac 签发证书';
+      this.mtlsSuccessMsg = this.i18n.t('setting.cloudSync.mtls.enabledOk');
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1337,7 +1434,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     try {
       this.mtlsState = await CloudSyncApi.mtlsIssueDesktop(Number(this.mtlsValidityDays) || 1095);
       this.status = await CloudSyncApi.getStatus();
-      this.mtlsSuccessMsg = '已为当前 Mac 更换新的安全证书';
+      this.mtlsSuccessMsg = this.i18n.t('setting.cloudSync.mtls.rotatedOk');
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1357,7 +1454,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       this.mtlsState = res.state;
       this.mtlsQrDataUrl = generateQrDataUrl(res.claim_url);
       this.startMtlsClaimCountdown(res.expires_at);
-      this.mtlsSuccessMsg = `已为「${res.label}」生成一次性领证二维码，请在 3 分钟内扫码并输入提取码安装`;
+      this.mtlsSuccessMsg = this.i18n.t('setting.cloudSync.mtls.issuedOk', {label: res.label});
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1400,9 +1497,9 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     this.mtlsSuccessMsg = '';
     try {
       this.mtlsState = await CloudSyncApi.mtlsSetStrict(next);
-      this.mtlsSuccessMsg = next
-        ? '已开启严格门禁：仅已安装证书的设备可访问云端'
-        : '已切回兼容模式：未装证书的设备也可访问，已吊销设备仍会被拦截';
+      this.mtlsSuccessMsg = this.i18n.t(
+        next ? 'setting.cloudSync.mtls.strictOnOk' : 'setting.cloudSync.mtls.strictOffOk',
+      );
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1425,7 +1522,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   mtlsRevokeTargetName(cert: CloudMtlsCertRecord | null): string {
     const raw = (cert?.label || '').trim();
-    if (!raw) return '当前设备';
+    if (!raw) return this.i18n.t('setting.cloudSync.mtls.currentDeviceFallback');
     if (raw.includes('·')) {
       const head = raw.split('·')[0].trim();
       if (head) return head;
@@ -1434,7 +1531,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
   }
 
   mtlsRevokeExpectedPhrase(cert: CloudMtlsCertRecord | null): string {
-    return `我确认要吊销当前证书 ${this.mtlsRevokeTargetName(cert)}`;
+    return `${this.i18n.t('setting.cloudSync.mtls.revokePhrasePrefix')} ${this.mtlsRevokeTargetName(cert)}`;
   }
 
   get mtlsRevokePhraseMatched(): boolean {
@@ -1444,7 +1541,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     const compact = (s: string) => s.trim().replace(/[\s+＋]+/g, '');
     const typed = norm(this.mtlsRevokeInput);
     const typedCompact = compact(this.mtlsRevokeInput);
-    const prefix = '我确认要吊销当前证书';
+    const prefix = this.i18n.t('setting.cloudSync.mtls.revokePhrasePrefix');
     const shortName = this.mtlsRevokeTargetName(cert);
     const fullLabel = (cert.label || '').trim();
     return (
@@ -1495,7 +1592,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     this.mtlsSuccessMsg = '';
     try {
       this.mtlsState = await CloudSyncApi.mtlsSetStrict(false);
-      this.mtlsSuccessMsg = '已临时关闭严格门禁，现在可以重新签发本机 Mac 证书了';
+      this.mtlsSuccessMsg = this.i18n.t('setting.cloudSync.mtls.strictRecoveryOk');
     } catch (err) {
       this.mtlsError = this.formatError(err);
     } finally {
@@ -1519,9 +1616,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
       }
       this.mtlsRevokeModalCert = null;
       this.mtlsRevokeInput = '';
-      this.mtlsSuccessMsg = isSelf
-        ? `已吊销本机证书「${cert.label}」。如需恢复同步，请先关闭下方「严格门禁模式」再重新签发本机 Mac 证书`
-        : `已吊销证书「${cert.label}」，对应设备已即时踢下线并禁止访问`;
+      this.mtlsSuccessMsg = this.i18n.t(
+        isSelf ? 'setting.cloudSync.mtls.revokedSelfOk' : 'setting.cloudSync.mtls.revokedOtherOk',
+        {label: cert.label},
+      );
     } catch (err) {
       this.mtlsRevokeModalError = this.formatError(err);
     } finally {
@@ -1560,11 +1658,11 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   certUsageLabel(cert: CloudMtlsCertRecord): string {
     const st = this.certUsageState(cert);
-    if (st === 'revoked') return '已吊销';
-    if (st === 'online') return '在线';
-    if (st === 'verified') return '已验证';
-    if (st === 'claimed') return '待安装';
-    return '未激活';
+    if (st === 'revoked') return this.i18n.t('setting.cloudSync.mtls.state.revoked');
+    if (st === 'online') return this.i18n.t('setting.cloudSync.mtls.state.online');
+    if (st === 'verified') return this.i18n.t('setting.cloudSync.mtls.state.verified');
+    if (st === 'claimed') return this.i18n.t('setting.cloudSync.mtls.state.claimed');
+    return this.i18n.t('setting.cloudSync.mtls.state.unused');
   }
 
   get r2GcPendingCount(): number {
@@ -1589,7 +1687,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   public async runR2OrphanGc(dryRun: boolean): Promise<void> {
     if (this.r2GcBusy) return;
-    this.r2GcBusy = true;
+    this.r2GcAction = dryRun ? 'scan' : 'clean';
     this.r2GcError = '';
     try {
       const report = await CloudSyncApi.gcOrphanAssets(
@@ -1604,7 +1702,7 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     } catch (err) {
       this.r2GcError = this.formatError(err);
     } finally {
-      this.r2GcBusy = false;
+      this.r2GcAction = null;
     }
   }
 
@@ -1646,6 +1744,6 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
     if (err && typeof err === 'object' && 'message' in err) {
       return String((err as { message: unknown }).message);
     }
-    return '操作失败，请稍后重试';
+    return this.i18n.t('setting.cloudSync.err.opFailed');
   }
 }

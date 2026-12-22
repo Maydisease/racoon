@@ -3,7 +3,7 @@
     class="sp-modal"
     role="dialog"
     aria-modal="true"
-    aria-label="全局快速检索"
+    [attr.aria-label]="'spotlight.dialogAria' | t"
     (click)="$event.stopPropagation()"
   >
     <!-- Search Header -->
@@ -20,7 +20,7 @@
         class="sp-input"
         [value]="query"
         (input)="onQueryInput($any($event.target).value)"
-        placeholder="搜索笔记、白板、书签、密码库…"
+        [placeholder]="'spotlight.placeholder' | t"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
@@ -30,7 +30,7 @@
         <button
           type="button"
           class="sp-clear-btn"
-          title="清除搜索"
+          [title]="'spotlight.clearSearch' | t"
           (click)="clearQuery()"
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -42,7 +42,7 @@
     </div>
 
     <!-- Category Filter Pills -->
-    <div class="sp-pills" role="tablist" aria-label="模块筛选">
+    <div class="sp-pills" role="tablist" [attr.aria-label]="'spotlight.filterAria' | t">
       @for (cat of categories; track cat.id) {
         <button
           type="button"
@@ -59,7 +59,7 @@
           @if (cat.id !== 'all') {
             <span class="sp-pill-dot" aria-hidden="true"></span>
           }
-          <span>{{ cat.label }}</span>
+          <span>{{ cat.labelKey | t }}</span>
           <span class="sp-pill-cnt">{{ formatCount(counts[cat.id]) }}</span>
         </button>
       }
@@ -70,7 +70,7 @@
       @if (results.length > 0) {
         @if (!isSearching) {
           <div class="sp-section-label">
-            {{ activeCategory === 'all' ? '最近与常用' : moduleLabel(activeCategory) + ' · 最近与常用' }}
+            {{ activeCategory === 'all' ? ('spotlight.recentTitle' | t) : ('spotlight.recentModuleTitle' | t:{ module: moduleLabel(activeCategory) }) }}
           </div>
         }
         @for (item of results; track item.key; let i = $index) {
@@ -124,7 +124,7 @@
                   }
                 </span>
                 @if (item.pinned) {
-                  <span class="sp-star" title="收藏/置顶" aria-hidden="true">★</span>
+                  <span class="sp-star" [title]="'spotlight.pinnedTitle' | t" aria-hidden="true">★</span>
                 }
                 @if (item.badge) {
                   <span class="sp-tag" [class.is-totp]="item.hasTotp">{{ item.badge }}</span>
@@ -147,10 +147,10 @@
                 <button
                   type="button"
                   class="sp-locate-btn"
-                  title="在书签模块中定位 (⌘↵)"
+                  [title]="'spotlight.locateTitle' | t"
                   (click)="onLocateBookmarkClick(item, $event)"
                 >
-                  定位
+                  {{ 'spotlight.locate' | t }}
                 </button>
               }
               @if (item.meta) {
@@ -173,19 +173,19 @@
             </svg>
           </div>
           @if (isSearching) {
-            <div class="sp-empty-title">未找到与「{{ query.trim() }}」相关的结果</div>
+            <div class="sp-empty-title">{{ 'spotlight.noResults' | t:{ query: query.trim() } }}</div>
             @if (otherCategoryMatchCount > 0) {
               <button type="button" class="sp-empty-switch" (click)="selectCategory('all')">
-                其他模块有 {{ otherCategoryMatchCount }} 条匹配 · 切换到「全部」
+                {{ 'spotlight.otherMatches' | t:{ count: otherCategoryMatchCount } }}
               </button>
             } @else {
-              <div class="sp-empty-sub">试试更换关键词或按 Tab 切换模块分类</div>
+              <div class="sp-empty-sub">{{ 'spotlight.emptySearchHint' | t }}</div>
             }
           } @else if (isAnyLoading) {
-            <div class="sp-empty-title">正在索引本地数据…</div>
+            <div class="sp-empty-title">{{ 'spotlight.indexing' | t }}</div>
           } @else {
-            <div class="sp-empty-title">暂无可检索的内容</div>
-            <div class="sp-empty-sub">输入关键词即时检索笔记、白板、书签与密码库</div>
+            <div class="sp-empty-title">{{ 'spotlight.emptyTitle' | t }}</div>
+            <div class="sp-empty-sub">{{ 'spotlight.emptySub' | t }}</div>
           }
         </div>
       }
@@ -194,26 +194,26 @@
     <!-- Footer Shortcut Hints -->
     <footer class="sp-foot">
       <div class="sp-hints">
-        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> {{ 'spotlight.hintSelect' | t }}</span>
         <span class="sp-sep">·</span>
         <span>
           <kbd>↵</kbd>
-          {{ activeResult?.module === 'bookmark' ? '打开链接' : '打开' }}
+          {{ (activeResult?.module === 'bookmark' ? 'spotlight.hintOpenLink' : 'common.open') | t }}
         </span>
         @if (activeResult?.module === 'bookmark') {
           <span class="sp-sep">·</span>
-          <span><kbd>⌘↵</kbd> 定位书签</span>
+          <span><kbd>⌘↵</kbd> {{ 'spotlight.hintLocateBookmark' | t }}</span>
         }
         <span class="sp-sep">·</span>
-        <span><kbd>Tab</kbd> 切换分类</span>
+        <span><kbd>Tab</kbd> {{ 'spotlight.hintSwitchCategory' | t }}</span>
         <span class="sp-sep">·</span>
-        <span><kbd>Esc</kbd> 关闭</span>
+        <span><kbd>Esc</kbd> {{ 'common.close' | t }}</span>
       </div>
       <div class="sp-foot-right">
         @if (isSearching) {
-          <span>共 {{ formatCount(counts[activeCategory]) }} 条匹配</span>
+          <span>{{ 'spotlight.matchCount' | t:{ count: formatCount(counts[activeCategory]) } }}</span>
         } @else {
-          <span>跨模块全局检索</span>
+          <span>{{ 'spotlight.crossModuleLabel' | t }}</span>
         }
       </div>
     </footer>

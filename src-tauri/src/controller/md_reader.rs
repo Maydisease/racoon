@@ -19,7 +19,14 @@ pub fn md_reader_take_pending_payloads(app: AppHandle) -> MdReaderBatchResult {
 pub async fn md_reader_read_file(path: String) -> Result<MdReaderFilePayload, String> {
     tauri::async_runtime::spawn_blocking(move || md_reader::read_markdown_file(&path))
         .await
-        .map_err(|e| format!("读取 Markdown 文件线程执行失败: {}", e))?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "读取 Markdown 文件线程执行失败: {}",
+                "讀取 Markdown 檔案執行緒失敗: {}",
+                "Markdown reader task failed: {}",
+                e
+            )
+        })?
 }
 
 #[tauri::command(rename_all = "snake_case")]

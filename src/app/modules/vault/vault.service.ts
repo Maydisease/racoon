@@ -5,6 +5,7 @@ import {listen} from '@tauri-apps/api/event';
 import {GeneratorOptions, ImportDraft, ItemDetail, ItemInput, ItemSummary, LayoutEntry, toVaultError, VaultApi, VaultError, VaultStatus} from "./vault.api";
 import {compareText} from "./vault.util";
 import {db} from "../../share/services/db.service";
+import {I18nService} from "../../share/i18n";
 import {BookmarkService} from "../bookmark/bookmark.service";
 
 export type VaultView = 'items' | 'audit';
@@ -93,11 +94,12 @@ export class VaultService {
     private zone: NgZone,
     private router: Router,
     private bookmarkService: BookmarkService,
+    private i18n: I18nService,
   ) {
     listen<string>('VAULT_LOCKED', ({payload}) => {
       this.zone.run(() => {
         if (this.status?.session_id === payload) {
-          this.handleLocked('长时间未操作，应用已自动锁定');
+          this.handleLocked(this.i18n.t('vault.service.autoLocked'));
         }
       });
     }).catch(() => {
@@ -253,11 +255,11 @@ export class VaultService {
       if (this.status) {
         this.status = {...this.status, touch_id_enabled: true};
       }
-      this.notify('已开启 Touch ID，下次可以用指纹解锁');
+      this.notify(this.i18n.t('vault.service.touchIdEnabledNext'));
     } catch (err) {
       const error = toVaultError(err);
       if (error.code === 'locked') {
-        this.handleLocked('密码库已锁定，Touch ID 未开启');
+        this.handleLocked(this.i18n.t('vault.service.lockedTouchIdNotEnabled'));
       } else if (error.code !== 'touch_id_cancelled') {
         this.fail(error);
       }
@@ -303,7 +305,7 @@ export class VaultService {
   fail(err: unknown): VaultError {
     const error = toVaultError(err);
     if (error.code === 'locked') {
-      this.handleLocked('密码库已锁定');
+      this.handleLocked(this.i18n.t('vault.service.locked'));
     } else {
       this.notify(error.message);
       if (error.code === 'not_initialized') {
@@ -479,7 +481,7 @@ export class VaultService {
     if (reopenDetail) {
       await this.select(id);
     }
-    this.notify('已保存');
+    this.notify(this.i18n.t('common.saved'));
     this.focusEvent.emit(id);
   }
 
@@ -496,44 +498,48 @@ export class VaultService {
     if (!ids.length) {
       return;
     }
-    await this.mutate(() => VaultApi.setFavoriteItems(ids, favorite), true, favorite ? `已收藏 ${ids.length} 个条目` : `已取消收藏 ${ids.length} 个条目`);
+    await this.mutate(
+      () => VaultApi.setFavoriteItems(ids, favorite),
+      true,
+      this.i18n.t(favorite ? 'vault.service.favoritedMany' : 'vault.service.unfavoritedMany', {count: ids.length}),
+    );
   }
 
   async trash(id: string) {
-    await this.mutate(() => VaultApi.trashItem(id), false, '已移到回收站');
+    await this.mutate(() => VaultApi.trashItem(id), false, this.i18n.t('vault.service.trashed'));
   }
 
   async trashMany(ids: string[]) {
     if (!ids.length) {
       return;
     }
-    await this.mutate(() => VaultApi.trashItems(ids), false, `已将 ${ids.length} 个条目移到回收站`);
+    await this.mutate(() => VaultApi.trashItems(ids), false, this.i18n.t('vault.service.trashedMany', {count: ids.length}));
   }
 
   async restore(id: string) {
-    await this.mutate(() => VaultApi.restoreItem(id), false, '已恢复');
+    await this.mutate(() => VaultApi.restoreItem(id), false, this.i18n.t('vault.service.restored'));
   }
 
   async restoreMany(ids: string[]) {
     if (!ids.length) {
       return;
     }
-    await this.mutate(() => VaultApi.restoreItems(ids), false, `已恢复 ${ids.length} 个条目`);
+    await this.mutate(() => VaultApi.restoreItems(ids), false, this.i18n.t('vault.service.restoredMany', {count: ids.length}));
   }
 
   async deleteForever(id: string) {
-    await this.mutate(() => VaultApi.deleteItem(id), false, '已永久删除');
+    await this.mutate(() => VaultApi.deleteItem(id), false, this.i18n.t('vault.service.deletedForever'));
   }
 
   async deleteForeverMany(ids: string[]) {
     if (!ids.length) {
       return;
     }
-    await this.mutate(() => VaultApi.deleteItems(ids), false, `已永久删除 ${ids.length} 个条目`);
+    await this.mutate(() => VaultApi.deleteItems(ids), false, this.i18n.t('vault.service.deletedForeverMany', {count: ids.length}));
   }
 
   async emptyTrash() {
-    await this.mutate(() => VaultApi.emptyTrash(), false, '回收站已清空');
+    await this.mutate(() => VaultApi.emptyTrash(), false, this.i18n.t('vault.service.trashEmptied'));
   }
 
   async copy(id: string, field: string, label: string) {
@@ -545,7 +551,7 @@ export class VaultService {
     if (/^https?:\/\//i.test(target)) {
       shell.open(target).catch((err) => this.fail(err));
     } else {
-      this.notify('只能在浏览器中打开 http 或 https 链接');
+      this.notify(this.i18n.t('vault.service.httpOnlyUrl'));
     }
   }
 
@@ -556,7 +562,11 @@ export class VaultService {
   private async copyWith(action: () => Promise<{ clear_after_secs: number | null }>, label: string) {
     try {
       const result = await action();
-      this.notify(result.clear_after_secs ? `${label}已复制，${result.clear_after_secs} 秒后自动清除` : `${label}已复制`);
+      this.notify(
+        result.clear_after_secs
+          ? this.i18n.t('vault.service.copiedWithClear', {label, seconds: result.clear_after_secs})
+          : this.i18n.t('vault.service.copied', {label}),
+      );
     } catch (err) {
       this.fail(err);
     }

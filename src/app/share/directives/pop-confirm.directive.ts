@@ -18,6 +18,7 @@ import {
   GlassPopoverAnchorRect,
   GlassPopoverPlacement,
 } from '../components/glassConfirmPopover/glass-confirm-popover.component';
+import {I18nService} from '../i18n';
 
 @Directive({
   selector: '[popConfirm]',
@@ -27,7 +28,7 @@ export class PopConfirmDirective implements OnDestroy {
   @Input('popConfirm') content?: string;
   @Input() popConfirmMessage?: string;
   @Input() popConfirmOk?: string;
-  @Input() popConfirmCancel = '取消';
+  @Input() popConfirmCancel?: string;
   @Input() popConfirmDanger = true;
   @Input() popConfirmPlacement: GlassPopoverPlacement = 'bottom';
 
@@ -44,6 +45,7 @@ export class PopConfirmDirective implements OnDestroy {
     private envInjector: EnvironmentInjector,
     private elementRef: ElementRef<HTMLElement>,
     private zone: NgZone,
+    private i18n: I18nService,
   ) {}
 
   show($event: MouseEvent): void {
@@ -74,8 +76,8 @@ export class PopConfirmDirective implements OnDestroy {
     ref.setInput('preferredPlacement', this.popConfirmPlacement);
     ref.setInput('title', title);
     ref.setInput('message', message);
-    ref.setInput('confirmText', this.popConfirmOk || '确认');
-    ref.setInput('cancelText', this.popConfirmCancel || '取消');
+    ref.setInput('confirmText', this.popConfirmOk || this.i18n.t('common.confirm'));
+    ref.setInput('cancelText', this.popConfirmCancel || this.i18n.t('common.cancel'));
     ref.setInput('danger', this.popConfirmDanger);
     ref.setInput('open', true);
     ref.changeDetectorRef.detectChanges();

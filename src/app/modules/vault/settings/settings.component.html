@@ -1,33 +1,35 @@
 <div class="vault-settings embedded">
   <div class="body">
     @if (vault.status; as status) {
-      @if (section === 'security') {
+      @if (section === 'browser' && initializingBrowser) {
+        <racoon-loader mode="page" [label]="'vault.settings.loadingBrowser' | t" />
+      } @else if (section === 'security') {
         <div class="section">
-          <div class="section-title">自动保护</div>
+          <div class="section-title">{{ 'vault.settings.autoProtection' | t }}</div>
           <div class="card">
-            <div class="line">
+            <div data-setting="vault.settings.autoLock" class="line">
               <div class="text">
-                <div class="name">自动锁定</div>
-                <div class="desc">超过这段时间没有操作，或电脑休眠唤醒后已超时，应用会自动锁定</div>
+                <div class="name">{{ 'vault.settings.autoLock' | t }}</div>
+                <div class="desc">{{ 'vault.settings.autoLockDesc' | t }}</div>
               </div>
               <easy-select [data]="autoLockOptions" [defaultCode]="status.auto_lock_secs" (change)="updateAutoLock($event)"/>
             </div>
-            <div class="line">
+            <div data-setting="vault.settings.clearClipboard" class="line">
               <div class="text">
-                <div class="name">清除剪贴板</div>
-                <div class="desc">复制密码、验证码等敏感内容后，到时自动清除；期间你若复制了别的内容则不会清除</div>
+                <div class="name">{{ 'vault.settings.clearClipboard' | t }}</div>
+                <div class="desc">{{ 'vault.settings.clearClipboardDesc' | t }}</div>
               </div>
               <easy-select [data]="clipboardOptions" [defaultCode]="status.clipboard_clear_secs" (change)="updateClipboard($event)"/>
             </div>
             @if (status.touch_id_available || status.touch_id_enabled) {
-              <div class="line">
+              <div data-setting="vault.settings.touchIdTitle" class="line">
                 <div class="text">
-                  <div class="name">Touch ID 解锁</div>
+                  <div class="name">{{ 'vault.settings.touchIdTitle' | t }}</div>
                   <div class="desc">
                     @if (!status.touch_id_available) {
-                      Touch ID 当前不可用（例如合盖使用无指纹外接键盘），你可在此关闭或继续使用主密码解锁
+                      {{ 'vault.settings.touchIdUnavailableDesc' | t }}
                     } @else {
-                      开启后可以用指纹代替主密码解锁。解锁用的密钥保存在系统钥匙串里；指纹有增删时会自动失效，需要用主密码重新开启
+                      {{ 'vault.settings.touchIdAvailableDesc' | t }}
                     }
                   </div>
                 </div>
@@ -37,12 +39,13 @@
                   variant="button"
                   [active]="status.touch_id_enabled"
                   [disabled]="touchIdBusy || (!status.touch_id_available && !status.touch_id_enabled)"
+                  [busy]="touchIdBusy"
                   (click)="toggleTouchId(!status.touch_id_enabled)"
                 >
-                  @if (status.touch_id_enabled && !touchIdBusy) {
+                  @if (status.touch_id_enabled) {
                     <span class="qf-on-dot" aria-hidden="true"></span>
                   }
-                  <span>{{ touchIdBusy ? '等待 Touch ID…' : status.touch_id_enabled ? '已开启' : '开启' }}</span>
+                  <span>{{ (status.touch_id_enabled ? 'vault.settings.stateOn' : 'common.enable') | t }}</span>
                 </button>
               </div>
             }
@@ -50,26 +53,26 @@
         </div>
 
         <div class="section">
-          <div class="section-title">主密码</div>
-          <div class="card padded">
-            <div class="desc">修改后旧主密码立即失效，所有已加密的数据不受影响。</div>
+          <div class="section-title">{{ 'vault.field.masterPassword' | t }}</div>
+          <div data-setting="vault.settings.changeMasterPassword" class="card padded">
+            <div class="desc">{{ 'vault.settings.masterPasswordDesc' | t }}</div>
             <div class="grid">
               <div class="cell">
-                <div class="row-label">当前主密码</div>
+                <div class="row-label">{{ 'vault.settings.currentMasterPassword' | t }}</div>
                 <vault-secret-input [(value)]="currentPassword"/>
               </div>
               <div class="cell">
-                <div class="row-label">新主密码</div>
+                <div class="row-label">{{ 'vault.lock.newMasterPassword' | t }}</div>
                 <vault-secret-input [value]="newPassword" (valueChange)="setNewPassword($event)"/>
               </div>
               <div class="cell">
-                <div class="row-label">确认新主密码</div>
+                <div class="row-label">{{ 'vault.lock.confirmNewMasterPassword' | t }}</div>
                 <vault-secret-input [(value)]="confirmPassword" (enter)="changePassword()"/>
               </div>
             </div>
             <div class="actions" cardSpotlightGroup>
-              <button type="button" racoonGlass variant="button" tone="primary" [disabled]="!canChangePassword" (click)="changePassword()">
-                {{ passwordBusy ? '正在修改…' : '修改主密码' }}
+              <button type="button" racoonGlass variant="button" tone="primary" [disabled]="!canChangePassword" [busy]="passwordBusy" (click)="changePassword()">
+                {{ 'vault.settings.changeMasterPassword' | t }}
               </button>
               @if (newPassword) {
                 <vault-strength [strength]="strength.value"/>
@@ -80,11 +83,11 @@
         </div>
 
         <div class="section">
-          <div class="section-title">恢复密钥</div>
-          <div class="card padded">
+          <div class="section-title">{{ 'vault.field.recoveryKey' | t }}</div>
+          <div data-setting="vault.field.recoveryKey" class="card padded">
             <div class="state" [class.on]="status.has_recovery">
               <vault-icon [name]="status.has_recovery ? 'shield-check' : 'alert'" [size]="15"/>
-              {{ status.has_recovery ? '已创建恢复密钥' : '尚未创建恢复密钥，忘记主密码将无法找回数据' }}
+              {{ (status.has_recovery ? 'vault.settings.recoveryCreated' : 'vault.settings.recoveryMissing') | t }}
             </div>
             @if (recoveryKey) {
               <div class="recovery-key">
@@ -93,57 +96,53 @@
                 }
               </div>
               <div class="actions" cardSpotlightGroup>
-                <button type="button" racoonGlass variant="button" tone="primary" (click)="vault.copyText(recoveryKey, '恢复密钥', true)">
+                <button type="button" racoonGlass variant="button" tone="primary" (click)="vault.copyText(recoveryKey, i18n.t('vault.field.recoveryKey'), true)">
                   <vault-icon name="copy" [size]="13"/>
-                  复制
+                  {{ 'common.copy' | t }}
                 </button>
-                <button type="button" racoonGlass variant="button" tone="subtle" (click)="recoveryKey = ''">我已保存，隐藏</button>
-                <span class="desc inline">请抄写或打印后离线保存，离开此页面后不会再次显示</span>
+                <button type="button" racoonGlass variant="button" tone="subtle" (click)="recoveryKey = ''">{{ 'vault.settings.savedHide' | t }}</button>
+                <span class="desc inline">{{ 'vault.settings.recoveryOfflineHint' | t }}</span>
               </div>
             } @else {
-              <div class="desc">{{ status.has_recovery ? '重新生成后，旧的恢复密钥立即作废。' : '恢复密钥可以在忘记主密码时重置主密码。' }}需要输入主密码确认。</div>
+              <div class="desc">{{ (status.has_recovery ? 'vault.settings.recoveryRegenDesc' : 'vault.settings.recoveryCreateDesc') | t }}</div>
               <div class="actions" cardSpotlightGroup>
-                <vault-secret-input class="narrow" placeholder="主密码" [(value)]="recoveryPassword" (enter)="createRecoveryKey()"/>
-                <button type="button" racoonGlass variant="button" tone="default" [disabled]="recoveryBusy || !recoveryPassword" (click)="createRecoveryKey()">
-                  {{ recoveryBusy ? '正在生成…' : (status.has_recovery ? '重新生成恢复密钥' : '生成恢复密钥') }}
+                <vault-secret-input class="narrow" [placeholder]="'vault.field.masterPassword' | t" [(value)]="recoveryPassword" (enter)="createRecoveryKey()"/>
+                <button type="button" racoonGlass variant="button" tone="default" [disabled]="recoveryBusy || !recoveryPassword" [busy]="recoveryBusy" (click)="createRecoveryKey()">
+                  {{ (status.has_recovery ? 'vault.settings.regenRecoveryKey' : 'vault.settings.createRecoveryKey') | t }}
                 </button>
                 <span class="error">{{ recoveryError }}</span>
               </div>
             }
           </div>
         </div>
-      }
-
-      @if (section === 'browser') {
+      } @else if (section === 'browser') {
         <div class="section">
-          <div class="section-title">Chrome 浏览器扩展</div>
+          <div class="section-title">{{ 'vault.settings.chromeExtSection' | t }}</div>
           <div class="card">
-            <div class="line">
+            <div data-setting="vault.settings.chromeExtSection" class="line">
               <div class="text">
                 <div class="name">
-                  {{ status.touch_id_available ? 'Racoon 指纹自动填充扩展' : 'Racoon 浏览器自动填充扩展' }}
+                  {{ (status.touch_id_available ? 'vault.settings.chromeExtNameTouch' : 'vault.settings.chromeExtName') | t }}
                   <span class="qf-status-pill" [class.ok]="chromeExt?.connected">
-                    {{ chromeExt?.connected ? '已连接' : chromeExt?.files_ready ? '已导出 · 待加载' : '未安装' }}
+                    {{ (chromeExt?.connected ? 'vault.settings.chromeExtConnected' : chromeExt?.files_ready ? 'vault.settings.chromeExtReady' : 'vault.settings.chromeExtNotInstalled') | t }}
                   </span>
                 </div>
                 <div class="desc">
-                  {{ status.touch_id_available
-                    ? '在网页登录框右侧弹出原生毛玻璃卡片，点击后通过 Touch ID 指纹安全填入账号密码；升级 Racoon 时会自动同步更新扩展文件'
-                    : '在网页登录框右侧弹出原生毛玻璃卡片，点击即可安全填入账号密码；升级 Racoon 时会自动同步更新扩展文件' }}
+                  {{ (status.touch_id_available ? 'vault.settings.chromeExtDescTouch' : 'vault.settings.chromeExtDesc') | t }}
                 </div>
               </div>
               <div class="qf-ctrl">
-                <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chromeExtBusy" (click)="installChromeExtension()">
-                  {{ chromeExtBusy ? '正在准备…' : chromeExt?.connected ? '更新扩展' : '一键安装 Chrome 扩展' }}
+                <button type="button" racoonGlass variant="button" tone="primary" [disabled]="chromeExtBusy" [busy]="chromeExtBusy" (click)="installChromeExtension()">
+                  {{ (chromeExt?.connected ? 'vault.settings.chromeExtUpdateBtn' : 'vault.settings.chromeExtInstallBtn') | t }}
                 </button>
               </div>
             </div>
 
             @if (status.touch_id_available) {
-              <div class="line">
+              <div data-setting="vault.settings.requireTouchIdFill" class="line">
                 <div class="text">
-                  <div class="name">填充前验证 Touch ID 指纹</div>
-                  <div class="desc">开启后，即使应用已解锁，在网页自动填入密码前也会弹出系统指纹确认（15 秒内连续操作免重复验证）</div>
+                  <div class="name">{{ 'vault.settings.requireTouchIdFill' | t }}</div>
+                  <div class="desc">{{ 'vault.settings.requireTouchIdFillDesc' | t }}</div>
                 </div>
                 <button
                   type="button"
@@ -151,12 +150,13 @@
                   variant="button"
                   [active]="quickFill.require_touch_id_on_fill"
                   [disabled]="quickFillBusy"
+                  [busy]="quickFillBusy"
                   (click)="toggleQuickFillField('require_touch_id_on_fill')"
                 >
                   @if (quickFill.require_touch_id_on_fill) {
                     <span class="qf-on-dot" aria-hidden="true"></span>
                   }
-                  <span>{{ quickFill.require_touch_id_on_fill ? '已开启' : '已关闭' }}</span>
+                  <span>{{ (quickFill.require_touch_id_on_fill ? 'vault.settings.stateOn' : 'vault.settings.stateOff') | t }}</span>
                 </button>
               </div>
             }
@@ -164,13 +164,13 @@
             @if (chromeExtGuideOpen || (chromeExt && !chromeExt.connected)) {
               <div class="line ext-guide-line">
                 <div class="ext-guide">
-                  <div class="ext-guide-title">两步完成 Chrome 加载（约 10 秒，路径已自动复制到剪贴板）：</div>
+                  <div class="ext-guide-title">{{ 'vault.settings.extGuideTitle' | t }}</div>
                   <ol class="ext-guide-steps">
-                    <li>点击上方<strong>「一键安装 Chrome 扩展」</strong>，会自动打开 Chrome 的 <code>chrome://extensions/</code> 页面并弹出 Finder 定位到 <code>chrome-extension</code> 文件夹。</li>
-                    <li>打开 Chrome 扩展页右上角<strong>「开发者模式」</strong>，直接把 Finder 里选中的 <code>chrome-extension</code> 文件夹<strong>拖进 Chrome 窗口</strong>（或点「加载已解压的扩展程序」选中它），上方状态会立刻变为绿色「已连接」。</li>
+                    <li>{{ 'vault.settings.extStep1Pre' | t }}<strong>{{ 'vault.settings.extStep1Btn' | t }}</strong>{{ 'vault.settings.extStep1Mid1' | t }}<code>chrome://extensions/</code>{{ 'vault.settings.extStep1Mid2' | t }}<code>chrome-extension</code>{{ 'vault.settings.extStep1Post' | t }}</li>
+                    <li>{{ 'vault.settings.extStep2Pre' | t }}<strong>{{ 'vault.settings.extStep2DevMode' | t }}</strong>{{ 'vault.settings.extStep2Mid1' | t }}<code>chrome-extension</code>{{ 'vault.settings.extStep2Mid2' | t }}<strong>{{ 'vault.settings.extStep2Drag' | t }}</strong>{{ 'vault.settings.extStep2Post' | t }}</li>
                   </ol>
                   @if (chromeExt?.installed_dir) {
-                    <div class="ext-dir-path">扩展目录：<code>{{ chromeExt?.installed_dir }}</code></div>
+                    <div class="ext-dir-path">{{ 'vault.settings.extDirLabel' | t }}<code>{{ chromeExt?.installed_dir }}</code></div>
                   }
                 </div>
               </div>
@@ -179,16 +179,16 @@
         </div>
 
         <div class="section">
-          <div class="section-title">原生玻璃质感与动效调校（实时生效）</div>
+          <div class="section-title">{{ 'vault.settings.glassSection' | t }}</div>
           <div class="card">
-            <div class="line">
+            <div data-setting="vault.settings.glassPreviewTitle" class="line">
               <div class="text">
-                <div class="name">实时预览与预设风格</div>
-                <div class="desc">点击右侧开启常驻预览浮窗后，拖动下方任意滑杆即可实时看到 macOS 原生毛玻璃变化，调整后自动保存</div>
+                <div class="name">{{ 'vault.settings.glassPreviewTitle' | t }}</div>
+                <div class="desc">{{ 'vault.settings.glassPreviewDesc' | t }}</div>
               </div>
               <div class="qf-ctrl" cardSpotlightGroup>
                 <button type="button" racoonGlass variant="button" tone="default" (click)="replayGlassAnimation()">
-                  演示弹出动效
+                  {{ 'vault.settings.replayAnimation' | t }}
                 </button>
                 <button
                   type="button"
@@ -198,16 +198,16 @@
                   [active]="glassPreviewOpen"
                   (click)="toggleGlassPreview()"
                 >
-                  {{ glassPreviewOpen ? '关闭预览浮窗' : '打开预览浮窗' }}
+                  {{ (glassPreviewOpen ? 'vault.settings.closePreview' : 'vault.settings.openPreview') | t }}
                 </button>
               </div>
             </div>
 
             <div class="line glass-block">
-              <div class="glass-presets">
-                <span class="glass-sub-label">预设风格</span>
+              <div data-setting="vault.settings.glassPresets" class="glass-presets">
+                <span class="glass-sub-label">{{ 'vault.settings.glassPresets' | t }}</span>
                 <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
-                  @for (p of glassPresets; track p.name) {
+                  @for (p of glassPresets; track p.nameKey) {
                     <button
                       type="button"
                       racoonGlass
@@ -217,13 +217,13 @@
                       spotlightTone="subtle"
                       [active]="isGlassPresetActive(p.style)"
                       (click)="applyGlassPreset(p.style)"
-                    >{{ p.name }}</button>
+                    >{{ p.nameKey | t }}</button>
                   }
                 </racoon-glass>
               </div>
 
-              <div class="glass-presets">
-                <span class="glass-sub-label">macOS 原生材质</span>
+              <div data-setting="vault.settings.glassMaterial" class="glass-presets">
+                <span class="glass-sub-label">{{ 'vault.settings.glassMaterial' | t }}</span>
                 <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
                   @for (m of glassMaterialOptions; track m.code) {
                     <button
@@ -235,13 +235,13 @@
                       spotlightTone="subtle"
                       [active]="quickFill.glass.material === m.code"
                       (click)="updateGlassField('material', m.code)"
-                    >{{ m.label }}</button>
+                    >{{ m.labelKey | t }}</button>
                   }
                 </racoon-glass>
               </div>
 
-              <div class="glass-presets">
-                <span class="glass-sub-label">弹出与收起动效</span>
+              <div data-setting="vault.settings.glassAnimation" class="glass-presets">
+                <span class="glass-sub-label">{{ 'vault.settings.glassAnimation' | t }}</span>
                 <racoon-glass variant="capsule" [segmented]="true" class="glass-seg" cardSpotlightGroup>
                   @for (an of glassAnimationOptions; track an.code) {
                     <button
@@ -253,15 +253,15 @@
                       spotlightTone="subtle"
                       [active]="quickFill.glass.animation === an.code"
                       (click)="updateGlassField('animation', an.code)"
-                    >{{ an.label }}</button>
+                    >{{ an.labelKey | t }}</button>
                   }
                 </racoon-glass>
               </div>
 
               <div class="glass-sliders">
-                <div class="slider-item">
+                <div data-setting="vault.settings.slider.tint" class="slider-item">
                   <div class="slider-head">
-                    <span class="slider-name">底色压暗浓度</span>
+                    <span class="slider-name">{{ 'vault.settings.slider.tint' | t }}</span>
                     <span class="slider-val">{{ quickFill.glass.tint_opacity }}%</span>
                   </div>
                   <input
@@ -272,12 +272,12 @@
                     [ngModel]="quickFill.glass.tint_opacity"
                     (ngModelChange)="updateGlassField('tint_opacity', $event)"
                   />
-                  <div class="slider-hint">数值越高越深沉、白底网页对比度越强；越低越通透</div>
+                  <div class="slider-hint">{{ 'vault.settings.slider.tintHint' | t }}</div>
                 </div>
 
-                <div class="slider-item">
+                <div data-setting="vault.settings.slider.border" class="slider-item">
                   <div class="slider-head">
-                    <span class="slider-name">玻璃边缘高光</span>
+                    <span class="slider-name">{{ 'vault.settings.slider.border' | t }}</span>
                     <span class="slider-val">{{ quickFill.glass.border_opacity }}%</span>
                   </div>
                   <input
@@ -288,12 +288,12 @@
                     [ngModel]="quickFill.glass.border_opacity"
                     (ngModelChange)="updateGlassField('border_opacity', $event)"
                   />
-                  <div class="slider-hint">控制浮窗外缘 0.5px 镜面描边亮度</div>
+                  <div class="slider-hint">{{ 'vault.settings.slider.borderHint' | t }}</div>
                 </div>
 
-                <div class="slider-item">
+                <div data-setting="vault.settings.slider.sheen" class="slider-item">
                   <div class="slider-head">
-                    <span class="slider-name">顶部柔光折射</span>
+                    <span class="slider-name">{{ 'vault.settings.slider.sheen' | t }}</span>
                     <span class="slider-val">{{ quickFill.glass.top_sheen }}%</span>
                   </div>
                   <input
@@ -304,12 +304,12 @@
                     [ngModel]="quickFill.glass.top_sheen"
                     (ngModelChange)="updateGlassField('top_sheen', $event)"
                   />
-                  <div class="slider-hint">玻璃顶部环境光漫反射层次感</div>
+                  <div class="slider-hint">{{ 'vault.settings.slider.sheenHint' | t }}</div>
                 </div>
 
-                <div class="slider-item">
+                <div data-setting="vault.settings.slider.radius" class="slider-item">
                   <div class="slider-head">
-                    <span class="slider-name">连续圆角弧度</span>
+                    <span class="slider-name">{{ 'vault.settings.slider.radius' | t }}</span>
                     <span class="slider-val">{{ quickFill.glass.corner_radius }}px</span>
                   </div>
                   <input
@@ -320,13 +320,13 @@
                     [ngModel]="quickFill.glass.corner_radius"
                     (ngModelChange)="updateGlassField('corner_radius', $event)"
                   />
-                  <div class="slider-hint">实时同步 macOS 超椭圆窗口圆角与系统阴影</div>
+                  <div class="slider-hint">{{ 'vault.settings.slider.radiusHint' | t }}</div>
                 </div>
 
                 @if (quickFill.glass.animation !== 'none') {
-                  <div class="slider-item">
+                  <div data-setting="vault.settings.slider.duration" class="slider-item">
                     <div class="slider-head">
-                      <span class="slider-name">弹出动效时长</span>
+                      <span class="slider-name">{{ 'vault.settings.slider.duration' | t }}</span>
                       <span class="slider-val">{{ quickFill.glass.anim_duration_ms }}ms</span>
                     </div>
                     <input
@@ -337,14 +337,14 @@
                       [ngModel]="quickFill.glass.anim_duration_ms"
                       (ngModelChange)="updateGlassField('anim_duration_ms', $event)"
                     />
-                    <div class="slider-hint">越短越干脆，越长越能看清 S 形曲线吸入与展开过程</div>
+                    <div class="slider-hint">{{ 'vault.settings.slider.durationHint' | t }}</div>
                   </div>
                 }
 
                 @if (quickFill.glass.animation === 'genie') {
-                  <div class="slider-item">
+                  <div data-setting="vault.settings.slider.warp" class="slider-item">
                     <div class="slider-head">
-                      <span class="slider-name">神奇扭曲弧度</span>
+                      <span class="slider-name">{{ 'vault.settings.slider.warp' | t }}</span>
                       <span class="slider-val">{{ quickFill.glass.warp_strength }}%</span>
                     </div>
                     <input
@@ -355,7 +355,7 @@
                       [ngModel]="quickFill.glass.warp_strength"
                       (ngModelChange)="updateGlassField('warp_strength', $event)"
                     />
-                    <div class="slider-hint">控制 macOS Genie 瓶口收束与两侧 S 曲线弯曲夸张度</div>
+                    <div class="slider-hint">{{ 'vault.settings.slider.warpHint' | t }}</div>
                   </div>
                 }
               </div>
@@ -365,22 +365,20 @@
 
         @if (devTools) {
           <div class="section">
-            <div class="section-title">开发测试</div>
-            <div class="card padded">
-              <div class="desc">批量生成带“测试数据”标签的随机条目，用来测试画布。只在开发构建中出现，正式版里没有。</div>
+            <div class="section-title">{{ 'vault.settings.devTools' | t }}</div>
+            <div data-setting="vault.settings.devTools" class="card padded">
+              <div class="desc">{{ 'vault.settings.devToolsDesc' | t }}</div>
               <div class="actions" cardSpotlightGroup>
                 <input class="count" type="number" min="1" max="100000" [(ngModel)]="seedCount"/>
-                <button type="button" racoonGlass variant="button" tone="default" [disabled]="seedBusy" (click)="seedTestItems()">{{ seedBusy ? '正在处理…' : '生成测试卡片' }}</button>
-                <button type="button" racoonGlass variant="button" tone="danger" [disabled]="seedBusy" [popConfirm]="'永久删除全部测试卡片？你自己建的条目不受影响。'" popConfirmOk="清除" (confirmHandle)="deleteTestItems()">清除测试卡片</button>
+                <button type="button" racoonGlass variant="button" tone="default" [disabled]="seedBusy" [busy]="seedAction === 'create'" (click)="seedTestItems()">{{ 'vault.settings.seedBtn' | t }}</button>
+                <button type="button" racoonGlass variant="button" tone="danger" [disabled]="seedBusy" [popConfirm]="'vault.settings.deleteTestConfirm' | t" [popConfirmOk]="'vault.settings.clearOk' | t" [busy]="seedAction === 'delete'" (confirmHandle)="deleteTestItems()">{{ 'vault.settings.deleteTestBtn' | t }}</button>
               </div>
             </div>
           </div>
         }
       }
     } @else {
-      <div class="card padded">
-        <div class="desc">正在读取密码库状态…</div>
-      </div>
+      <racoon-loader mode="page" [label]="'vault.settings.loadingSecurity' | t" />
     }
   </div>
 

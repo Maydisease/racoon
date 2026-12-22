@@ -91,20 +91,20 @@ fn resolve_safe_output_bin(filename: &str) -> Result<PathBuf, String> {
         || name.contains('\0')
         || !name.ends_with(".bin")
     {
-        return Err("非法备份文件名".to_string());
+        return Err(crate::tr!("非法备份文件名", "無效的備份檔案名稱", "Invalid backup filename").to_string());
     }
     let data_output_path = config::global_variable::get("PATH_DATA_OUTPUT")
-        .ok_or_else(|| "文件导出路径不存在".to_string())?;
+        .ok_or_else(|| crate::tr!("文件导出路径不存在", "檔案匯出路徑不存在", "Export path does not exist").to_string())?;
     let base_dir = PathBuf::from(&data_output_path);
     let canonical_base = base_dir
         .canonicalize()
-        .map_err(|_| "导出目录不存在".to_string())?;
+        .map_err(|_| crate::tr!("导出目录不存在", "匯出目錄不存在", "Export directory does not exist").to_string())?;
     let candidate = canonical_base.join(name);
     let canonical_target = candidate
         .canonicalize()
-        .map_err(|_| "目标备份文件不存在".to_string())?;
+        .map_err(|_| crate::tr!("目标备份文件不存在", "目標備份檔案不存在", "Target backup file does not exist").to_string())?;
     if !canonical_target.starts_with(&canonical_base) || !canonical_target.is_file() {
-        return Err("备份文件路径越权".to_string());
+        return Err(crate::tr!("备份文件路径越权", "備份檔案路徑越權", "Backup file path is outside the allowed directory").to_string());
     }
     Ok(canonical_target)
 }
@@ -162,7 +162,14 @@ pub fn output_dir_list_ctrl() -> String {
 pub fn output_data_ctrl(_msg: String) -> String {
     // 旧版无加密 .bin 导出已永久停用，防止笔记与附件以明文二进制形式落盘；
     // 请统一使用设置页的加密完整备份包（.racoonbak）。
-    msg_echo!("旧版明文 .bin 备份导出已停用，请使用加密完整备份（.racoonbak）", 0)
+    msg_echo!(
+        crate::tr!(
+            "旧版明文 .bin 备份导出已停用，请使用加密完整备份（.racoonbak）",
+            "舊版明文 .bin 備份匯出已停用，請使用加密完整備份（.racoonbak）",
+            "Legacy plaintext .bin backup export is disabled. Please use encrypted full backup (.racoonbak)."
+        ),
+        0
+    )
 }
 
 #[tauri::command]

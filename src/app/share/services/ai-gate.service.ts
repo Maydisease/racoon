@@ -4,6 +4,7 @@ import {dialog} from '@tauri-apps/api';
 import {invoke} from '@tauri-apps/api/tauri';
 import {BehaviorSubject} from 'rxjs';
 import {NoteLlmConfigView} from '../../modules/note/audit/note-audit.types';
+import {I18nService} from '../i18n';
 
 function hasTauriIpc(): boolean {
   return typeof window !== 'undefined' && Boolean((window as any).__TAURI_IPC__);
@@ -21,7 +22,10 @@ function hasTauriIpc(): boolean {
 export class AiGateService {
   readonly config$ = new BehaviorSubject<NoteLlmConfigView | null>(null);
 
-  constructor(private router: Router) {}
+  constructor(
+    private router: Router,
+    private i18n: I18nService,
+  ) {}
 
   async refreshConfig(): Promise<NoteLlmConfigView | null> {
     if (!hasTauriIpc()) {
@@ -54,12 +58,12 @@ export class AiGateService {
     const cfg = await this.refreshConfig();
     if (!cfg || !cfg.enabled) {
       const go = await dialog.confirm(
-        `「${featureName}」需要先开启全局 AI 功能。\n\nAI 功能默认处于关闭状态，开启后可选择使用本机 Codex 或自定义模型。是否现在前往「设置 → AI 助手」开启并选择引擎？`,
+        this.i18n.t('common.aiGate.disabledBody', {feature: featureName}),
         {
-          title: 'AI 功能尚未开启',
+          title: this.i18n.t('common.aiGate.disabledTitle'),
           type: 'info',
-          okLabel: '前往设置',
-          cancelLabel: '暂不开启',
+          okLabel: this.i18n.t('common.goToSettings'),
+          cancelLabel: this.i18n.t('common.aiGate.notNow'),
         },
       );
       if (go) {
@@ -71,17 +75,17 @@ export class AiGateService {
     if (!cfg.configured) {
       const reason =
         cfg.provider === 'codex'
-          ? '当前已选择本机 Codex 引擎，但未在本机检测到 Codex CLI。请先安装并登录 Codex，或改选自定义模型。'
+          ? this.i18n.t('common.aiGate.reasonCodexMissing')
           : cfg.provider === 'custom'
-            ? '当前已选择自定义模型，但尚未补全 Base URL、模型名称或 API Key。'
-            : '当前所选 AI 引擎即将支持，请先切换到 Codex 或自定义模型。';
+            ? this.i18n.t('common.aiGate.reasonCustomIncomplete')
+            : this.i18n.t('common.aiGate.reasonComingSoon');
       const go = await dialog.confirm(
-        `「${featureName}」暂时无法使用：\n\n${reason}\n\n是否现在前往「设置 → AI 助手」检查配置？`,
+        this.i18n.t('common.aiGate.notReadyBody', {feature: featureName, reason}),
         {
-          title: 'AI 引擎尚未就绪',
+          title: this.i18n.t('common.aiGate.notReadyTitle'),
           type: 'warning',
-          okLabel: '前往设置',
-          cancelLabel: '取消',
+          okLabel: this.i18n.t('common.goToSettings'),
+          cancelLabel: this.i18n.t('common.cancel'),
         },
       );
       if (go) {

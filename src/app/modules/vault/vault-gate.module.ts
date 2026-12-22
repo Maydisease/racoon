@@ -9,6 +9,7 @@ import {GlassDebugComponent} from './lock/glass-debug.component';
 import {VaultLockComponent} from './lock/lock.component';
 import {VaultSetupComponent} from './setup/setup.component';
 import {VaultQuickFillWindowComponent} from './quick-fill/quick-fill-window.component';
+import {TPipe} from '../../share/i18n/t.pipe';
 
 @NgModule({
   imports: [
@@ -16,6 +17,7 @@ import {VaultQuickFillWindowComponent} from './quick-fill/quick-fill-window.comp
     FormsModule,
     LiquidGlassComponent,
     GlassDebugComponent,
+    TPipe,
   ],
   declarations: [
     VaultIconComponent,

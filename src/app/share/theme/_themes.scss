@@ -1,5 +1,5 @@
 // Both the app and the preview windows use the same palette.
-:root, [data-preview="obsidian"] {
+:root, [data-preview-scheme="dark"] {
   color-scheme: dark;
   --rc-bg-app: #1e1f22;
   --rc-bg-sidebar: #17181b;
@@ -13,7 +13,6 @@
   --rc-accent: #4389e4;
   --rc-switch-track: #505663;
   --rc-danger: #ff9398;
-  --rc-card-radius: 14px;
   --rc-glass-blur: 24px;
   --rc-canvas: #17181c;
   --rc-dot: rgba(255,255,255,.09);
@@ -28,34 +27,130 @@
   --rc-editor-bg: #21242b;
   --rc-qf-tint-top: 24,26,32;
   --rc-qf-tint-bottom: 16,18,24;
+  --rc-preview: linear-gradient(130deg, #65778b, #344057 54%, #192033);
+  --rc-selected: rgba(var(--rc-ink-rgb), .13);
+  --rc-pressed: rgba(var(--rc-ink-rgb), .18);
+  --rc-disabled: #8992a2;
+  --rc-match-ink: #f3d79c;
+  --rc-match-bg: #ebbc5926;
+  --rc-panel-border: var(--rc-border);
+  --rc-choice-face: rgba(255,255,255,.03);
+  --rc-choice-border: var(--rc-border);
+  --rc-choice-hover: var(--rc-hover);
+  --rc-choice-selected: color-mix(in srgb, var(--rc-accent) 14%, transparent);
+  --rc-sidebar-field: rgba(var(--rc-ink-rgb), .055);
+  --rc-sidebar-field-focus: rgba(var(--rc-ink-rgb), .09);
+  --rc-tree-ink: var(--rc-text-primary);
+  --rc-tree-muted: var(--rc-text-secondary);
+  --rc-tree-hover: var(--rc-hover);
+  --rc-tree-selected: var(--rc-selected);
+  --rc-tree-selected-ink: var(--rc-text-primary);
+  --rc-tree-outline: var(--rc-border);
+  --rc-tree-focus: var(--rc-focus-ring);
 }
 
-:root.flat-controls {
-  --rc-glass-blur: 0px;
-  --rc-floating-shadow: none;
-  --rc-settings-shadow: none;
-  --rc-glass-edge: none;
-  --rc-glass-shadow: none;
-  .rg-frosted { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  :is(.rg-capsule, .rg-card, .rg-pill, .rg-orb, .rg-button, .rg-ghost, .rg-seg-slider) {
-    box-shadow: none !important;
-    &::before { background: none !important; }
-  }
-  :is(.rg-capsule, .rg-card, .rg-orb, .rg-button:not(.rg-tone-ghost, .rg-tone-danger, .rg-tone-primary)) {
-    background: var(--rc-surface) !important;
-    &:hover { background: var(--rc-hover) !important; }
-  }
-  :is(.rg-active, .rg-seg-slider) { background: var(--rc-hover) !important; }
+:root[data-scheme="light"], [data-preview-scheme="light"] {
+  color-scheme: light;
+  --rc-side-panel: linear-gradient(166deg,#f1f5f6 0%,#e5edef 50%,#dfeaec 100%);
+  --rc-glass-shadow: inset 0 1px 0 #ffffffeb, inset 0 -1px 0 #1b343708,
+    0 0 0 .5px #203f481e, 0 1px 2px #183d4614, 0 4px 9px -3px #23495423;
+  --rc-settings-card: linear-gradient(146deg,#fffffffa,#f9fcfcf0 47%,#f4f8f9f5);
+  --rc-bg-app: #e7eeef;
+  --rc-bg-sidebar: #dae6e7;
+  --rc-bg-panel: #fbfdfc;
+  --rc-text-primary: #192f36;
+  --rc-text-secondary: #50656e;
+  --rc-surface: #264b5710;
+  --rc-hover: #235c6113;
+  --rc-border: #203d4b20;
+  --rc-focus-ring: #407b7c;
+  --rc-accent: #196961;
+  --rc-loader: var(--rc-accent);
+  --rc-loader-fur: #87b6ac;
+  --rc-loader-edge: #203e44;
+  --rc-loader-mask: #31555a;
+  --rc-loader-cream: #fffdf4;
+  --rc-loader-blush: #f59f8d;
+  --rc-loader-ink: #10262c;
+  --rc-switch-track: #94a7ae;
+  --rc-danger: #a94031;
+  --rc-glass-blur: 20px;
+  --rc-settings-shadow: inset 0 1px 0 #fff, inset 0 -.5px 0 #fff9, 0 .5px 1px #29445013,
+    0 3px 7px -2px #223f5410, 0 12px 28px -13px #2a485931;
+  --rc-floating-face: linear-gradient(145deg,#ffffffee,#f7fafae0 55%,#eaf1f2e3);
+  --rc-floating-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px #29435109,
+    0 0 0 .5px #203d4b26, 0 2px 5px #2648551c, 0 10px 25px -7px #243f5342;
+  --rc-field-face: linear-gradient(170deg,#e9eff0,#f1f5f6);
+  --rc-field-shadow: inset 0 1px 3px #2443531e, inset 0 .5px 0 #25444b0a, 0 1px 0 #fff;
+  --rc-glass-track: #213f4810;
+  --rc-canvas: #fff;
+  --rc-dot: #35577724;
+  --rc-wb-dot: #415f6855;
+  --rc-wb-dot-far: #415f6834;
+  --rc-ink-rgb: 25,47,54;
+  --rc-glass-rgb: 245,250,251;
+  --rc-toolbar-rgb: 239,245,246;
+  --rc-shadow-rgb: 27,49,64;
+  --rc-shadow-strength: .38;
+  --rc-code-bg: #eaf0f1;
+  --rc-editor-bg: var(--rc-bg-panel);
+  --rc-qf-tint-top: 251,253,253;
+  --rc-qf-tint-bottom: 221,234,237;
+  --rc-ink: var(--rc-text-primary);
+  --rc-muted: var(--rc-text-secondary);
+  --rc-subtle: #5d7079;
+  --rc-pane: var(--rc-bg-app);
+  --rc-raised: var(--rc-bg-panel);
+  --rc-recessed: #e4ecee;
+  --rc-line: var(--rc-border);
+  --rc-link: #15635f;
+  --rc-negative: var(--rc-danger);
+  --rc-positive: #1d7159;
+  --rc-warning: #915023;
+  --rc-violet: #3d666c;
+  --rc-dim-rgb: 59,83,94;
+  --rc-layer-rgb: 248,252,253;
+  --rc-shade-rgb: 64,82,91;
+  --rc-glass-well: linear-gradient(160deg,#d6e0e3c9,#e3ebedab);
+  --rc-glass-inset: inset 0 1px 2.5px #2f4b5726, inset 0 0 0 .5px #2337410c, 0 1px 0 #fff9;
+  --rc-glass-face: linear-gradient(154deg,#fff,#f1f7f8 90%);
+  --rc-glass-edge: linear-gradient(145deg,#fff,transparent 48%,#153b4726 73%,#fff9);
+  --rc-glass-hover: linear-gradient(155deg,#fffe,#f8fbfbbd);
+  --rc-glass-hover-shadow: inset 0 .5px 0 #fff, 0 1px 2px #24435310, 0 4px 9px -4px #23455330;
+  --rc-glass-marker: var(--rc-accent);
+  --rc-glass-control: var(--rc-glass-face);
+  --rc-glass-row: linear-gradient(155deg,#fff,#f7fbfcf2 68%,#eef5f6);
+  --rc-preview: linear-gradient(130deg, var(--rc-bg-panel), var(--rc-bg-sidebar));
+  --rc-selected: #cce9e2;
+  --rc-pressed: #c5e5da;
+  --rc-disabled: #62767c;
+  --rc-match-ink: #12574d;
+  --rc-match-bg: #75cbb346;
+  --rc-panel-border: #344b681c;
+  --rc-choice-face: rgba(255,255,255,.68);
+  --rc-choice-border: #344b6824;
+  --rc-choice-hover: #fff;
+  --rc-choice-selected: color-mix(in srgb, var(--rc-accent) 12%, #fff);
+  --rc-sidebar-field: rgba(255,255,255,.62);
+  --rc-sidebar-field-focus: #fff;
+  --rc-tree-ink: #233f47;
+  --rc-tree-muted: #526c76;
+  --rc-tree-hover: #fbfefcd9;
+  --rc-tree-selected: #d7eee6;
+  --rc-tree-selected-ink: #174f45;
+  --rc-tree-outline: #38786b;
+  --rc-tree-focus: #194e45;
 }
-:root.no-spotlight .rg-spotlight {
-  &::after { opacity: 0 !important; }
-  .rg-btn-label { background: none !important; -webkit-text-fill-color: currentColor !important; }
-}
-:root.reduce-motion {
-  *, *::before, *::after {
-    transition-duration: .01ms !important;
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-  }
+
+:root, [data-preview] { --rc-card-radius: 14px; }
+
+:root[data-vault-canvas="snow-glass"] {
+  --rc-vault-face: #f2fafb;
+  --rc-vault-badge: #225a6016;
+  --rc-vault-badge-ink: #3c6466;
+  --rc-vault-title: #152f36;
+  --rc-vault-label: #536972;
+  --rc-vault-value: #243e47;
+  --rc-vault-star: #b37116;
+  --rc-vault-selection: 22, 113, 100;
 }

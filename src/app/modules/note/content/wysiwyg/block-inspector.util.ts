@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { BLOCK_DRAG_ANIM_KEY, BlockDragAnimEntry } from '../../../../share/markdown-ast';
+import { i18nT } from '../../../../share/i18n';
 
 export type BlockTone =
   | 'heading'
@@ -1238,25 +1239,25 @@ export function isBlockNodeEmpty(node: PmNode | null | undefined): boolean {
 export function getBlockDeleteConfirmTitle(block: HoveredBlockInfo): string {
   switch (block.nodeType) {
     case 'table':
-      return '删除当前表格？';
+      return i18nT('note.block.confirm.table');
     case 'codeBlock':
-      return '删除当前代码块？';
+      return i18nT('note.block.confirm.code');
     case 'blockquote':
-      return '删除当前引用块？';
+      return i18nT('note.block.confirm.quote');
     case 'heading':
-      return '删除当前标题？';
+      return i18nT('note.block.confirm.heading');
     case 'listItem':
-      return '删除当前列表项？';
+      return i18nT('note.block.confirm.listItem');
     case 'taskItem':
-      return '删除当前待办项？';
+      return i18nT('note.block.confirm.taskItem');
     case 'rawHtmlBlock':
-      return '删除当前 HTML 块？';
+      return i18nT('note.block.confirm.html');
     case 'rawMarkdownBlock':
-      return '删除当前 Markdown 块？';
+      return i18nT('note.block.confirm.markdown');
     default:
       if (block.badge === 'Image') {
-        return '删除当前图片？';
+        return i18nT('note.block.confirm.image');
       }
-      return '删除当前段落？';
+      return i18nT('note.block.confirm.paragraph');
   }
 }

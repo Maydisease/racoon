@@ -24,6 +24,7 @@ import {SpotlightWhiteboardTarget} from "./share/components/spotlight/spotlight.
 import {AppUpdaterService} from "./modules/setting/updater/app-updater.service";
 import {SidebarLayoutService} from "./share/services/sidebar-layout.service";
 import {MainModuleId, ModuleNavOrderService} from "./share/services/module-nav-order.service";
+import {I18nService} from "./share/i18n";
 
 const INTERACTIVE_TAGS = new Set([
   'BUTTON',
@@ -251,30 +252,32 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get cloudDotLabel(): string {
     if (!this.isBrowserOnline) {
-      return '网络离线';
+      return this.i18n.t('presence.dot.offline');
     }
     if (this.cloudStatus && !this.cloudStatus.enabled) {
-      return '云端已关闭 · 纯本地模式';
+      return this.i18n.t('presence.dot.localOnly');
     }
     if (this.cloudSyncPct !== null) {
-      return `云端同步中 · ${this.cloudSyncPct}%`;
+      return this.i18n.t('presence.dot.syncingPct', {pct: this.cloudSyncPct});
     }
     if (this.cloudStatus?.sync_in_flight) {
-      return '云端同步中…';
+      return this.i18n.t('presence.dot.syncing');
     }
     if (this.cloudStatus?.configured) {
       if (this.cloudStatus.auto_sync_paused_reason) {
-        return `云同步暂停 · ${this.cloudStatus.auto_sync_paused_reason}`;
+        return this.i18n.t('presence.dot.paused', {reason: this.cloudStatus.auto_sync_paused_reason});
       }
       if ((this.cloudStatus.consecutive_failures ?? 0) >= 2) {
-        return '云端连接异常 · 点击查看';
+        return this.i18n.t('presence.dot.warn');
       }
       const cnt = this.onlineClients.length;
       const rev = this.cloudStatus.last_sync_rev || 0;
-      const cntStr = cnt > 0 ? ` · ${cnt} 台在线` : '';
-      return rev > 0 ? `云端在线${cntStr} · #${rev}` : `云端在线${cntStr}`;
+      const countPart = cnt > 0 ? this.i18n.t('presence.dot.onlineCount', {count: cnt}) : '';
+      return rev > 0
+        ? this.i18n.t('presence.dot.onlineRev', {countPart, rev})
+        : this.i18n.t('presence.dot.online', {countPart});
     }
-    return '在线 · 点击查看或配置云同步';
+    return this.i18n.t('presence.dot.unconfigured');
   }
 
   refreshCloudStatus(): void {
@@ -320,7 +323,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       .catch((err) => {
         this.zone.run(() => {
           this.presenceLoading = false;
-          this.presenceError = typeof err === 'string' ? err : (err?.message || '获取在线客户端失败');
+          this.presenceError = typeof err === 'string' ? err : (err?.message || this.i18n.t('presence.fetchFailed'));
           this.cdr.markForCheck();
         });
       });
@@ -454,29 +457,29 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   clientKindLabel(kind: string): string {
-    if (kind === 'desktop') return '桌面端';
+    if (kind === 'desktop') return this.i18n.t('presence.kind.desktop');
     if (kind === 'pwa') return 'PWA App';
-    return '浏览器';
+    return this.i18n.t('presence.kind.browser');
   }
 
   formatClientNetwork(c: CloudOnlineClient): string {
-    return [c.location, c.isp, c.colo ? `节点 ${c.colo}` : ''].filter(Boolean).join(' · ');
+    return [c.location, c.isp, c.colo ? this.i18n.t('presence.colo', {colo: c.colo}) : ''].filter(Boolean).join(' · ');
   }
 
   formatPresenceTime(ts: number): string {
-    if (!ts) return '刚刚';
+    if (!ts) return this.i18n.t('presence.time.justNow');
     const ref = this.presenceServerTime || Date.now();
     const diff = Math.max(0, Math.floor((ref - ts) / 1000));
-    if (diff < 15) return '刚刚活跃';
-    if (diff < 60) return `${diff} 秒前`;
-    return `${Math.floor(diff / 60)} 分钟前`;
+    if (diff < 15) return this.i18n.t('presence.time.activeNow');
+    if (diff < 60) return this.i18n.t('presence.time.secondsAgo', {count: diff});
+    return this.i18n.t('presence.time.minutesAgo', {count: Math.floor(diff / 60)});
   }
 
   copyPresenceText(val: string, label: string): void {
     if (!val) return;
     const done = () => {
       clearTimeout(this.presenceCopyTimer);
-      this.presenceCopiedTip = `已复制${label}`;
+      this.presenceCopiedTip = this.i18n.t('presence.copiedItem', {label});
       this.cdr.markForCheck();
       this.presenceCopyTimer = setTimeout(() => {
         this.presenceCopiedTip = '';
@@ -521,6 +524,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   constructor(
+    public readonly i18n: I18nService,
     public readonly theme: ThemeService,
     public router: Router,
     public appService: AppService,
@@ -731,7 +735,10 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
           if (finalTarget !== fromIndex) {
             const res = this.moduleNavOrder.reorder(fromIndex, finalTarget);
             if (res.defaultChanged) {
-              this.showAppToast(`已将「${res.defaultModule.label}」设为默认启动模块`, 'success');
+              this.showAppToast(
+                this.i18n.t('nav.defaultModuleSet', {label: this.i18n.t(res.defaultModule.labelKey)}),
+                'success',
+              );
             }
           }
           this.cdr.detectChanges();

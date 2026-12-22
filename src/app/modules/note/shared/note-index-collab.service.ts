@@ -4,6 +4,7 @@ import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { CollabManagerService, CollabSession } from '../../../share/services/collab';
 import { db, NoteItem } from '../../../share/services/db.service';
 import { HashUtil } from '../../../share/utils/hash.util';
+import { i18nT } from '../../../share/i18n';
 import { AppService } from '../../../app.service';
 import { NoteService } from '../note.service';
 import { ListBarService } from '../listBar/listBar.service';
@@ -129,7 +130,7 @@ export class NoteIndexCollabService implements OnDestroy {
     this.publishEvent({
       hash,
       op: 'upsert',
-      title: note.title || '无标题笔记',
+      title: note.title || i18nT('note.untitled'),
       content: includeContent ? (note.content || '') : undefined,
       desc: note.desc || '',
       create_date: note.createDate || now,
@@ -160,7 +161,7 @@ export class NoteIndexCollabService implements OnDestroy {
     this.publishEvent({
       hash,
       op: 'restore',
-      title: note.title || '无标题笔记',
+      title: note.title || i18nT('note.untitled'),
       content: note.content,
       desc: note.desc || '',
       create_date: note.createDate || now,
@@ -267,7 +268,7 @@ export class NoteIndexCollabService implements OnDestroy {
           const content = ev.content ?? '';
           const added = await this.addNoteAsync({
             hash,
-            title: ev.title || '无标题笔记',
+            title: ev.title || i18nT('note.untitled'),
             content,
             contentHash: content ? HashUtil.get(content) : '',
             desc: ev.desc || content.replace(/\s+/g, ' ').slice(0, 120),
@@ -303,7 +304,7 @@ export class NoteIndexCollabService implements OnDestroy {
           const content = ev.content ?? '';
           const added = await this.addNoteAsync({
             hash,
-            title: ev.title || '无标题笔记',
+            title: ev.title || i18nT('note.untitled'),
             content,
             contentHash: content ? HashUtil.get(content) : '',
             desc: ev.desc || content.replace(/\s+/g, ' ').slice(0, 120),

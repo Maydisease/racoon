@@ -1,45 +1,45 @@
 <div class="tf-page">
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">Text To MD5</h1>
-      <p class="tf-desc">快速计算任意文本内容的 32 位 MD5 消息摘要。</p>
+      <h1 class="tf-title">{{ 'transform.tool.text2Md5.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.text2Md5.desc' | t }}</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
-      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">计算 MD5</button>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">{{ 'transform.md5.compute' | t }}</button>
     </div>
   </header>
 
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>输入内容</span>
+        <span>{{ 'transform.common.inputContent' | t }}</span>
         @if (runContentLen) {
-          <span class="tf-badge">{{ runContentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: runContentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor placeholder="输入或粘贴待计算摘要的文本，实时生成 MD5..." #runEditorRef (change)="runEditorChange()"></easy-editor>
+      <easy-editor [placeholder]="'transform.md5.inputPlaceholder' | t" #runEditorRef (change)="runEditorChange()"></easy-editor>
     </div>
   </div>
 
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>MD5 摘要</span>
+        <span>{{ 'transform.md5.outputTitle' | t }}</span>
         @if (resultContentLen) {
-          <span class="tf-badge">{{ resultContentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: resultContentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor placeholder="此处显示计算后的 MD5 摘要结果..." #resultEditorRef (change)="resultEditorChange()"></easy-editor>
+      <easy-editor [placeholder]="'transform.md5.outputPlaceholder' | t" #resultEditorRef (change)="resultEditorChange()"></easy-editor>
     </div>
   </div>
 
-  @if (resultTips) {
+  @if (resultTipsKey) {
     <div class="tf-status-bar">
-      <span class="tf-status-msg">{{ resultTips }}</span>
+      <span class="tf-status-msg">{{ resultTipsKey | t }}</span>
       <span class="tf-status-time">{{ resultTime | date: 'yyyy-MM-dd HH:mm:ss' }}</span>
     </div>
   }

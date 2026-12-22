@@ -1,6 +1,7 @@
 import {Component, OnInit} from '@angular/core';
 import {AppUpdaterService} from '../updater/app-updater.service';
 import {APP_VERSION} from '../../../share/app-version';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-about-setting',
@@ -18,63 +19,65 @@ import {APP_VERSION} from '../../../share/app-version';
           <button
             type="button"
             class="ab-ver-badge"
-            [title]="'点击复制版本号 v' + displayVersion"
+            [title]="'setting.about.copyVerTitle' | t:{ ver: displayVersion }"
             (click)="copyText('v' + displayVersion, 'ver')"
           >
             <span>v{{ displayVersion }}</span>
             @if (copiedKey === 'ver') {
-              <span class="ab-copied-dot">已复制</span>
+              <span class="ab-copied-dot">{{ 'common.copied' | t }}</span>
             }
           </button>
         </div>
 
-        <p class="ab-tagline">本地优先、端到端加密的个人知识、白板与密码工作台</p>
+        <p class="ab-tagline">{{ 'setting.about.tagline' | t }}</p>
 
         <div class="ab-actions" cardSpotlightGroup>
           @if (updater.checkResult?.has_update) {
-            <button
+            <button data-setting="setting.about.checkUpdate"
               type="button"
               racoonGlass
               variant="button"
               tone="primary"
               [disabled]="updater.installing"
+              [busy]="updater.installing"
               (click)="onUpgradeAction()"
             >
-              {{ updater.installing ? '正在升级…' : ('升级至 v' + updater.checkResult?.latest_version) }}
+              {{ 'setting.about.upgradeTo' | t:{ ver: updater.checkResult?.latest_version || '' } }}
             </button>
           } @else {
-            <button
+            <button data-setting="setting.about.checkUpdate"
               type="button"
               racoonGlass
               variant="button"
               tone="default"
               [disabled]="updater.checking || updater.installing"
+              [busy]="updater.checking"
               (click)="updater.checkForUpdates(false)"
             >
-              <svg class="ab-btn-ico" [class.spin]="updater.checking" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <svg class="ab-btn-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M13.2 8a5.2 5.2 0 1 1-1.35-3.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
                 <path d="M13.2 2.9v2.2h-2.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span>{{ updater.checking ? '检查中…' : '检查更新' }}</span>
+              <span>{{ 'setting.about.checkUpdate' | t }}</span>
             </button>
           }
 
-          <button type="button" racoonGlass variant="button" tone="default" (click)="copyDiagnostics()">
+          <button data-setting="setting.about.copyDiag" type="button" racoonGlass variant="button" tone="default" (click)="copyDiagnostics()">
             <svg class="ab-btn-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.6" stroke="currentColor" stroke-width="1.3"/>
               <path d="M10.6 5.4V4.2A1.4 1.4 0 0 0 9.2 2.8H4.2A1.4 1.4 0 0 0 2.8 4.2v5a1.4 1.4 0 0 0 1.4 1.4h1.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             </svg>
-            <span>{{ copiedKey === 'diag' ? '已复制信息 ✓' : '复制版本信息' }}</span>
+            <span>{{ (copiedKey === 'diag' ? 'setting.about.copiedDiag' : 'setting.about.copyDiag') | t }}</span>
           </button>
 
-          <button
+          <button data-setting="setting.about.releaseNotesLink"
             type="button"
             racoonGlass
             variant="button"
             tone="subtle"
             (click)="updater.openExternalUrl(updater.checkResult?.release_url || updater.config?.releases_page_url || 'https://github.com/Maydisease/racoon/releases')"
           >
-            <span>发布记录</span>
+            <span>{{ 'setting.about.releaseNotesLink' | t }}</span>
             <span class="ab-ext" aria-hidden="true">↗</span>
           </button>
         </div>
@@ -82,7 +85,7 @@ import {APP_VERSION} from '../../../share/app-version';
         @if (!updater.checking && updater.checkResult && !updater.checkResult.has_update && !updater.error) {
           <div class="ab-status-note ok">
             <span class="ab-dot"></span>
-            <span>{{ updater.checkResult.status_hint || '当前已是最新版本' }}</span>
+            <span>{{ updater.checkResult.status_hint || ('setting.about.upToDate' | t) }}</span>
           </div>
         }
 
@@ -103,7 +106,7 @@ import {APP_VERSION} from '../../../share/app-version';
         }
         @if (updater.checkResult?.has_update && updater.checkResult?.notes) {
           <div class="ab-release-notes">
-            <div class="ab-rn-head">v{{ updater.checkResult?.latest_version }} 更新内容</div>
+            <div class="ab-rn-head">{{ 'setting.about.whatsNew' | t:{ ver: updater.checkResult?.latest_version || '' } }}</div>
             <pre class="ab-rn-body">{{ updater.checkResult?.notes }}</pre>
           </div>
         }
@@ -112,23 +115,23 @@ import {APP_VERSION} from '../../../share/app-version';
       <!-- 无外边框规格信息表：版本与发布 -->
       <section class="ab-section">
         <div class="ab-sec-head">
-          <span class="ab-sec-title">版本与发布</span>
+          <span class="ab-sec-title">{{ 'setting.about.secVersion' | t }}</span>
           <button
             type="button"
             class="ab-sec-link"
             [attr.aria-expanded]="updatePrefsOpen"
             (click)="updatePrefsOpen = !updatePrefsOpen"
           >
-            {{ updatePrefsOpen ? '收起更新选项' : '更新选项 ▾' }}
+            {{ (updatePrefsOpen ? 'setting.about.hideUpdateOpts' : 'setting.about.showUpdateOpts') | t }}
           </button>
         </div>
 
         @if (updatePrefsOpen) {
           <div class="ab-prefs-drawer">
-            <div class="ab-pref-row">
+            <div data-setting="setting.about.autoCheckTitle" class="ab-pref-row">
               <div class="ab-pref-text">
-                <div class="ab-pref-name">启动时自动检查更新</div>
-                <div class="ab-pref-desc">后台静默检查新版本，仅显示角标提醒。</div>
+                <div class="ab-pref-name">{{ 'setting.about.autoCheckTitle' | t }}</div>
+                <div class="ab-pref-desc">{{ 'setting.about.autoCheckDesc' | t }}</div>
               </div>
               <label class="ab-switch">
                 <input type="checkbox" [checked]="autoCheck" (change)="onToggleAutoCheck($event)" />
@@ -136,52 +139,52 @@ import {APP_VERSION} from '../../../share/app-version';
               </label>
             </div>
 
-            <div class="ab-pref-row col">
+            <div data-setting="setting.about.mirrorTitle" class="ab-pref-row col">
               <div class="ab-pref-text">
-                <div class="ab-pref-name">GitHub 下载镜像（可选）</div>
-                <div class="ab-pref-desc">直连较慢时可填加速前缀，失败自动回退直连。</div>
+                <div class="ab-pref-name">{{ 'setting.about.mirrorTitle' | t }}</div>
+                <div class="ab-pref-desc">{{ 'setting.about.mirrorDesc' | t }}</div>
               </div>
               <div class="ab-mirror-row">
                 <input
                   type="text"
                   class="ab-mirror-inp"
                   [(ngModel)]="mirrorPrefix"
-                  placeholder="留空则直连 GitHub"
+                  [placeholder]="'setting.about.mirrorPlaceholder' | t"
                   (keydown.enter)="saveMirror()"
                 />
-                <button type="button" racoonGlass variant="button" tone="default" size="sm" [disabled]="updater.savingConfig" (click)="saveMirror()">
-                  {{ mirrorSavedHint ? '已保存' : '保存' }}
+                <button type="button" racoonGlass variant="button" tone="default" size="sm" [disabled]="updater.savingConfig" [busy]="updater.savingConfig" (click)="saveMirror()">
+                  {{ (mirrorSavedHint ? 'common.saved' : 'common.save') | t }}
                 </button>
               </div>
               <racoon-glass variant="capsule" [segmented]="true" class="ab-mirror-chips" cardSpotlightGroup>
-                <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">直连</button>
+                <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="!mirrorPrefix.trim()" (click)="applyMirrorPreset('')">{{ 'setting.about.mirrorDirect' | t }}</button>
                 <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://ghfast.top/'" (click)="applyMirrorPreset('https://ghfast.top/')">ghfast.top</button>
                 <button type="button" racoonGlass variant="button" tone="ghost" size="xs" spotlightTone="subtle" [active]="mirrorPrefix.trim() === 'https://gh-proxy.com/'" (click)="applyMirrorPreset('https://gh-proxy.com/')">gh-proxy.com</button>
               </racoon-glass>
             </div>
           </div>
         }
-        <table class="ab-table" aria-label="版本与发布信息">
+        <table class="ab-table" [attr.aria-label]="'setting.about.tableVersionAria' | t">
           <tbody>
-            <tr>
-              <th>应用版本</th>
+            <tr data-setting="setting.about.rowAppVersion">
+              <th>{{ 'setting.about.rowAppVersion' | t }}</th>
               <td>
                 <span class="ab-mono ab-strong">v{{ displayVersion }}</span>
                 @if (updater.checkResult?.has_update) {
-                  <span class="ab-tag blue">可升级 v{{ updater.checkResult?.latest_version }}</span>
+                  <span class="ab-tag blue">{{ 'setting.about.canUpgrade' | t:{ ver: updater.checkResult?.latest_version || '' } }}</span>
                 } @else {
                   <span class="ab-tag">{{ buildProfileLabel }}</span>
                 }
               </td>
             </tr>
-            <tr>
-              <th>构建编号</th>
+            <tr data-setting="setting.about.rowBuildNumber">
+              <th>{{ 'setting.about.rowBuildNumber' | t }}</th>
               <td>
                 <span class="ab-mono">{{ updater.config?.build_number || '—' }}</span>
               </td>
             </tr>
-            <tr>
-              <th>代码提交</th>
+            <tr data-setting="setting.about.rowGitCommit">
+              <th>{{ 'setting.about.rowGitCommit' | t }}</th>
               <td>
                 <span class="ab-mono">{{ updater.config?.git_commit || '—' }}</span>
                 @if (updater.config?.build_date) {
@@ -190,12 +193,12 @@ import {APP_VERSION} from '../../../share/app-version';
                 }
               </td>
             </tr>
-            <tr>
-              <th>更新通道</th>
+            <tr data-setting="setting.about.rowChannel">
+              <th>{{ 'setting.about.rowChannel' | t }}</th>
               <td>
                 <span>GitHub Releases</span>
                 <span class="ab-sep">·</span>
-                <span class="ab-muted">Ed25519 + SHA-256 签名校验</span>
+                <span class="ab-muted">{{ 'setting.about.sigVerify' | t }}</span>
               </td>
             </tr>
           </tbody>
@@ -205,24 +208,24 @@ import {APP_VERSION} from '../../../share/app-version';
       <!-- 无外边框规格信息表：运行环境与安全 -->
       <section class="ab-section">
         <div class="ab-sec-head">
-          <span class="ab-sec-title">运行环境与安全</span>
+          <span class="ab-sec-title">{{ 'setting.about.secRuntime' | t }}</span>
         </div>
-        <table class="ab-table" aria-label="运行环境与安全信息">
+        <table class="ab-table" [attr.aria-label]="'setting.about.tableRuntimeAria' | t">
           <tbody>
-            <tr>
-              <th>运行平台</th>
+            <tr data-setting="setting.about.rowPlatform">
+              <th>{{ 'setting.about.rowPlatform' | t }}</th>
               <td>
                 <span>{{ platformSummary }}</span>
               </td>
             </tr>
-            <tr>
-              <th>应用标识</th>
+            <tr data-setting="setting.about.rowBundleId">
+              <th>{{ 'setting.about.rowBundleId' | t }}</th>
               <td>
                 <span class="ab-mono">{{ updater.config?.bundle_identifier || 'com.medivh-racoon.dev' }}</span>
               </td>
             </tr>
-            <tr>
-              <th>内核架构</th>
+            <tr data-setting="setting.about.rowStack">
+              <th>{{ 'setting.about.rowStack' | t }}</th>
               <td>
                 <span>Tauri</span>
                 <span class="ab-sep">·</span>
@@ -233,24 +236,24 @@ import {APP_VERSION} from '../../../share/app-version';
                 <span>SQLCipher</span>
               </td>
             </tr>
-            <tr>
-              <th>加密体系</th>
+            <tr data-setting="setting.about.rowCrypto">
+              <th>{{ 'setting.about.rowCrypto' | t }}</th>
               <td>
                 <span class="ab-mono ab-muted-bright">Argon2id · XChaCha20-Poly1305 · AES-256-GCM</span>
               </td>
             </tr>
             @if (updater.config?.data_dir) {
-              <tr>
-                <th>数据目录</th>
+              <tr data-setting="setting.about.rowDataDir">
+                <th>{{ 'setting.about.rowDataDir' | t }}</th>
                 <td>
                   <button
                     type="button"
                     class="ab-path-btn"
-                    [title]="updater.config!.data_dir + '（点击复制路径）'"
+                    [title]="'setting.about.copyPathTitle' | t:{ path: updater.config!.data_dir }"
                     (click)="copyText(updater.config!.data_dir, 'dir')"
                   >
                     <span class="ab-path-text ab-mono">{{ shortDataDir }}</span>
-                    <span class="ab-path-copy">{{ copiedKey === 'dir' ? '已复制' : '复制' }}</span>
+                    <span class="ab-path-copy">{{ (copiedKey === 'dir' ? 'common.copied' : 'common.copy') | t }}</span>
                   </button>
                 </td>
               </tr>
@@ -392,14 +395,6 @@ import {APP_VERSION} from '../../../share/app-version';
       height: 13.5px;
       flex-shrink: 0;
       opacity: .85;
-
-      &.spin {
-        animation: ab-spin 1s linear infinite;
-      }
-    }
-
-    @keyframes ab-spin {
-      to { transform: rotate(360deg); }
     }
 
     .ab-ext {
@@ -781,14 +776,21 @@ export class AppAboutSettingComponent implements OnInit {
   private copyTimer: any = null;
   private savedTimer: any = null;
 
-  constructor(public updater: AppUpdaterService) {}
+  constructor(
+    public updater: AppUpdaterService,
+    private readonly i18n: I18nService,
+  ) {}
 
   get displayVersion(): string {
     return this.updater.config?.current_version || APP_VERSION;
   }
 
   get buildProfileLabel(): string {
-    return this.updater.config?.build_profile === 'Debug' ? '开发构建' : '正式版';
+    return this.i18n.t(
+      this.updater.config?.build_profile === 'Debug'
+        ? 'setting.about.profileDebug'
+        : 'setting.about.profileRelease',
+    );
   }
 
   get platformSummary(): string {

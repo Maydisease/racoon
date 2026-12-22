@@ -1,7 +1,14 @@
 import {Component, Input} from '@angular/core';
 import {Strength} from "../vault.api";
+import {TranslationKey} from "../../../share/i18n";
 
-const LABELS = ['很弱', '弱', '一般', '强', '很强'];
+const LABEL_KEYS: readonly TranslationKey[] = [
+  'vault.strength.veryWeak',
+  'vault.strength.weak',
+  'vault.strength.fair',
+  'vault.strength.strong',
+  'vault.strength.veryStrong',
+];
 
 @Component({
   selector: 'vault-strength',
@@ -14,7 +21,7 @@ export class StrengthComponent {
 
   public readonly segments = [1, 2, 3, 4];
 
-  get label(): string {
-    return this.strength ? LABELS[this.strength.score] ?? '' : '';
+  get labelKey(): TranslationKey | '' {
+    return this.strength ? LABEL_KEYS[this.strength.score] ?? '' : '';
   }
 }

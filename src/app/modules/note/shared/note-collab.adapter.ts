@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import {i18nT} from '../../../share/i18n';
 import type * as monaco from 'monaco-editor';
 import type { MonacoNamespace } from '../../../share/utils/monaco-loader';
 import {
@@ -690,7 +691,7 @@ export class NoteCollabAdapter {
     if (view.status === 'typing') {
       const stateSpan = document.createElement('span');
       stateSpan.className = 'rc-ct-state';
-      stateSpan.textContent = '输入中';
+      stateSpan.textContent = i18nT('note.collab.typing');
       node.appendChild(stateSpan);
     }
 

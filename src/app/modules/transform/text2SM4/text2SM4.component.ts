@@ -2,6 +2,7 @@ import {Component, ViewChild} from '@angular/core';
 import {Invoke} from "../../../share/services/invokeInterface.service";
 import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/editor/editor.component";
 import {HashUtil} from "../../../share/utils/hash.util";
+import {I18nService} from "../../../share/i18n";
 
 @Component({
   selector: 'text-2-sm4',
@@ -30,6 +31,8 @@ export class Text2SM4Component {
     {name: "ECB", code: "ECB"},
     {name: "CBC", code: "CBC"},
   ]
+
+  constructor(private readonly i18n: I18nService) {}
 
   modeHandle({code}: any) {
     this.currentMode = code;
@@ -70,9 +73,12 @@ export class Text2SM4Component {
     }).then(async ([err, response]) => {
       if (!err && response.content) {
         this.outputContentEditRef.update(response.content);
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, '编码成功');
+        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.common.encryptSuccess'));
       } else {
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `编码失败: code: ${err?.code} | ${err?.message}`);
+        this.outputContentEditRef.updateUseState(
+          EASY_EDITOR_USE_STATE.FAIL,
+          this.i18n.t('transform.sm4.encryptFailed', {code: err?.code ?? '', message: err?.message ?? ''}),
+        );
       }
     });
   }
@@ -88,9 +94,12 @@ export class Text2SM4Component {
     }).then(async ([err, response]) => {
       if (!err && response.content) {
         this.outputContentEditRef.update(response.content);
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, '解码成功');
+        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.common.decryptSuccess'));
       } else {
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `解码失败: code: ${err?.code} | ${err?.message}`);
+        this.outputContentEditRef.updateUseState(
+          EASY_EDITOR_USE_STATE.FAIL,
+          this.i18n.t('transform.sm4.decryptFailed', {code: err?.code ?? '', message: err?.message ?? ''}),
+        );
       }
     });
   }

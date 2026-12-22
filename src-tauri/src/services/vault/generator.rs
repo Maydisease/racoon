@@ -27,7 +27,13 @@ pub struct GeneratorOptions {
 
 pub fn generate(options: &GeneratorOptions) -> VaultResult<Zeroizing<String>> {
     if !(MIN_LENGTH..=MAX_LENGTH).contains(&options.length) {
-        return Err(VaultError::invalid(format!("密码长度需在 {MIN_LENGTH} 到 {MAX_LENGTH} 之间")));
+        return Err(VaultError::invalid(crate::tr_fmt!(
+            "密码长度需在 {} 到 {} 之间",
+            "密碼長度須介於 {} 到 {} 之間",
+            "Password length must be between {} and {}",
+            MIN_LENGTH,
+            MAX_LENGTH
+        )));
     }
     let classes: Vec<Vec<char>> = [
         (options.lowercase, LOWERCASE),
@@ -40,7 +46,11 @@ pub fn generate(options: &GeneratorOptions) -> VaultResult<Zeroizing<String>> {
     .map(|(_, charset)| charset.chars().filter(|c| !(options.exclude_ambiguous && AMBIGUOUS.contains(*c))).collect())
     .collect();
     if classes.is_empty() {
-        return Err(VaultError::invalid("至少选择一种字符类型"));
+        return Err(VaultError::invalid(crate::tr!(
+            "至少选择一种字符类型",
+            "請至少選擇一種字元類型",
+            "Select at least one character type"
+        )));
     }
 
     let pool: Vec<char> = classes.concat();
@@ -62,14 +72,14 @@ fn humanize_duration(seconds: f64) -> String {
     const MONTH: f64 = DAY * 30.0;
     const YEAR: f64 = DAY * 365.0;
     match seconds {
-        s if s < 1.0 => "不到 1 秒".to_string(),
-        s if s < MINUTE => format!("{} 秒", s as u64),
-        s if s < HOUR => format!("{} 分钟", (s / MINUTE) as u64),
-        s if s < DAY => format!("{} 小时", (s / HOUR) as u64),
-        s if s < MONTH => format!("{} 天", (s / DAY) as u64),
-        s if s < YEAR => format!("{} 个月", (s / MONTH) as u64),
-        s if s < YEAR * 100.0 => format!("{} 年", (s / YEAR) as u64),
-        _ => "数百年以上".to_string(),
+        s if s < 1.0 => crate::tr!("不到 1 秒", "不到 1 秒", "Less than 1 second").to_string(),
+        s if s < MINUTE => crate::tr_fmt!("{} 秒", "{} 秒", "{}s", s as u64),
+        s if s < HOUR => crate::tr_fmt!("{} 分钟", "{} 分鐘", "{} min", (s / MINUTE) as u64),
+        s if s < DAY => crate::tr_fmt!("{} 小时", "{} 小時", "{} hr", (s / HOUR) as u64),
+        s if s < MONTH => crate::tr_fmt!("{} 天", "{} 天", "{} days", (s / DAY) as u64),
+        s if s < YEAR => crate::tr_fmt!("{} 个月", "{} 個月", "{} months", (s / MONTH) as u64),
+        s if s < YEAR * 100.0 => crate::tr_fmt!("{} 年", "{} 年", "{} years", (s / YEAR) as u64),
+        _ => crate::tr!("数百年以上", "數百年以上", "Centuries+").to_string(),
     }
 }
 

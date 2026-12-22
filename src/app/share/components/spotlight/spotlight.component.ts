@@ -18,8 +18,10 @@ import {WhiteboardApi} from '../../../modules/whiteboard/whiteboard.api';
 import {QUICK_STICKY_BOARD_ID, WhiteboardSummary} from '../../../modules/whiteboard/whiteboard.types';
 import {BookmarkService} from '../../../modules/bookmark/bookmark.service';
 import {BookmarkItem} from '../../../modules/bookmark/bookmark.api';
+import {Subscription} from 'rxjs';
 import {VaultService} from '../../../modules/vault/vault.service';
 import {ItemSummary} from '../../../modules/vault/vault.api';
+import {I18nService, i18nT, TranslationKey} from '../../i18n';
 
 export type SpotlightCategory = 'all' | 'note' | 'whiteboard' | 'bookmark' | 'vault';
 
@@ -55,7 +57,7 @@ export interface SpotlightResult {
 
 interface CategoryPill {
   id: SpotlightCategory;
-  label: string;
+  labelKey: TranslationKey;
 }
 
 interface MatchEval {
@@ -87,11 +89,11 @@ function formatRelativeTime(ts?: number): string {
   // Normalize seconds vs milliseconds timestamps (Vault uses unix secs or ms)
   const ms = ts < 1e12 ? ts * 1000 : ts;
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return '刚刚';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
+  if (diffSec < 60) return i18nT('spotlight.time.justNow');
+  if (diffSec < 3600) return i18nT('spotlight.time.minutesAgo', {count: Math.floor(diffSec / 60)});
+  if (diffSec < 86400) return i18nT('spotlight.time.hoursAgo', {count: Math.floor(diffSec / 3600)});
   const days = Math.floor(diffSec / 86400);
-  if (days < 30) return `${days} 天前`;
+  if (days < 30) return i18nT('spotlight.time.daysAgo', {count: days});
   const d = new Date(ms);
   const nowYear = new Date().getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -283,11 +285,11 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('resultsList') resultsListRef?: ElementRef<HTMLDivElement>;
 
   readonly categories: CategoryPill[] = [
-    {id: 'all', label: '全部'},
-    {id: 'note', label: '笔记'},
-    {id: 'whiteboard', label: '白板'},
-    {id: 'bookmark', label: '书签'},
-    {id: 'vault', label: '密码库'},
+    {id: 'all', labelKey: 'common.all'},
+    {id: 'note', labelKey: 'nav.note'},
+    {id: 'whiteboard', labelKey: 'nav.whiteboard'},
+    {id: 'bookmark', labelKey: 'nav.bookmark'},
+    {id: 'vault', labelKey: 'nav.vault'},
   ];
 
   query = '';
@@ -315,6 +317,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
   private debounceTimer: any = null;
   private destroyed = false;
   private suppressMouseSelect = false;
+  private localeSub?: Subscription;
 
   constructor(
     private router: Router,
@@ -322,6 +325,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     private whiteboardApi: WhiteboardApi,
     private bookmarkService: BookmarkService,
     private vault: VaultService,
+    private i18n: I18nService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
   ) {}
@@ -351,6 +355,11 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     this.hydrateAllSources();
     this.computeResults();
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      if (!this.destroyed) {
+        this.computeResults();
+      }
+    });
   }
 
   ngAfterViewInit(): void {
@@ -359,6 +368,8 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.localeSub?.unsubscribe();
+    this.localeSub = undefined;
     clearTimeout(this.debounceTimer);
     this.debounceTimer = null;
     this.notes = [];
@@ -578,13 +589,13 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
   moduleLabel(mod: Exclude<SpotlightCategory, 'all'>): string {
     switch (mod) {
       case 'note':
-        return '笔记';
+        return this.i18n.t('nav.note');
       case 'whiteboard':
-        return '白板';
+        return this.i18n.t('nav.whiteboard');
       case 'bookmark':
-        return '书签';
+        return this.i18n.t('nav.bookmark');
       case 'vault':
-        return '密码库';
+        return this.i18n.t('nav.vault');
     }
   }
 
@@ -769,7 +780,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
 
     for (let i = 0; i < this.notes.length; i++) {
       const n = this.notes[i];
-      const title = n.title || '无标题笔记';
+      const title = n.title || this.i18n.t('spotlight.untitledNote');
       const rawTags = Array.isArray((n as any).tags) ? ((n as any).tags as string[]) : [];
       const evalRes = evaluateMatch(title, [n.desc || '', ...rawTags], q, terms, allowFuzzy);
       if (!evalRes) continue;
@@ -805,8 +816,8 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     for (let i = 0; i < this.boards.length; i++) {
       const b = this.boards[i];
       const isSticky = b.id === QUICK_STICKY_BOARD_ID || b.kind === 'quick_sticky';
-      const title = b.title || (isSticky ? '便签白板' : '未命名白板');
-      const kindLabel = isSticky ? '便签白板 quick_sticky 便签墙' : '白板 看板 whiteboard';
+      const title = b.title || this.i18n.t(isSticky ? 'spotlight.stickyBoard' : 'spotlight.untitledBoard');
+      const kindLabel = isSticky ? '便签白板 便籤白板 quick_sticky 便签墙 sticky' : '白板 看板 whiteboard board';
       const evalRes = evaluateMatch(title, [kindLabel, b.kind || ''], q, terms, allowFuzzy);
       if (!evalRes) continue;
       total++;
@@ -889,7 +900,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
 
     for (let i = 0; i < items.length; i++) {
       const v = items[i];
-      const title = v.title || '未命名条目';
+      const title = v.title || this.i18n.t('spotlight.untitledVaultItem');
       const evalRes = evaluateMatch(
         title,
         [v.username || '', ...(v.urls || []), ...(v.tags || [])],
@@ -947,20 +958,21 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     terms: string[],
     fuzzyIndices?: number[],
   ): SpotlightResult {
-    const title = n.title || '无标题笔记';
+    const title = n.title || this.i18n.t('spotlight.untitledNote');
     const desc = (n.desc || '').replace(/\s+/g, ' ').trim();
+    const fallbackSub = this.i18n.t('spotlight.noteDocFallback');
     const updatedAt = normalizeTimestampMs(n.updateDate || n.lastVisitDate || n.createDate);
     return {
       key: `note:${n.id}`,
       module: 'note',
       title,
-      subtitle: desc || '笔记文档',
+      subtitle: desc || fallbackSub,
       meta: formatRelativeTime(updatedAt),
-      badge: n.unread === 1 ? '未读' : undefined,
+      badge: n.unread === 1 ? this.i18n.t('spotlight.unreadBadge') : undefined,
       score,
       updatedAt,
       titleSegments: buildHighlights(title, terms, fuzzyIndices),
-      subtitleSegments: buildHighlights(desc || '笔记文档', terms),
+      subtitleSegments: buildHighlights(desc || fallbackSub, terms),
       note: n,
     };
   }
@@ -972,9 +984,9 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     fuzzyIndices?: number[],
   ): SpotlightResult {
     const isSticky = b.id === QUICK_STICKY_BOARD_ID || b.kind === 'quick_sticky';
-    const title = b.title || (isSticky ? '便签白板' : '未命名白板');
-    const nodeDesc = `${b.node_count || 0} 个卡片`;
-    const subtitle = isSticky ? `桌面便签墙 · ${nodeDesc}` : `无限画布白板 · ${nodeDesc}`;
+    const title = b.title || this.i18n.t(isSticky ? 'spotlight.stickyBoard' : 'spotlight.untitledBoard');
+    const nodeDesc = this.i18n.t('spotlight.boardCardCount', {count: b.node_count || 0});
+    const subtitle = this.i18n.t(isSticky ? 'spotlight.stickyBoardSub' : 'spotlight.canvasBoardSub', {nodes: nodeDesc});
     const updatedAt = normalizeTimestampMs(b.updated_at || b.created_at);
     return {
       key: `wb:${b.id}`,
@@ -982,7 +994,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
       title,
       subtitle,
       meta: formatRelativeTime(updatedAt),
-      badge: isSticky ? '便签' : undefined,
+      badge: isSticky ? this.i18n.t('spotlight.stickyBadge') : undefined,
       pinned: b.pinned,
       score,
       updatedAt,
@@ -1027,7 +1039,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     terms: string[],
     fuzzyIndices?: number[],
   ): SpotlightResult {
-    const title = v.title || '未命名条目';
+    const title = v.title || this.i18n.t('spotlight.untitledVaultItem');
     const parts: string[] = [];
     if (v.username) {
       parts.push(v.username);
@@ -1036,7 +1048,7 @@ export class SpotlightComponent implements OnInit, AfterViewInit, OnDestroy {
     if (primaryHost) {
       parts.push(primaryHost);
     }
-    const subtitle = parts.join(' · ') || '密码库条目';
+    const subtitle = parts.join(' · ') || this.i18n.t('spotlight.vaultItemFallback');
     const tagPreview = v.tags?.length ? v.tags.slice(0, 2).map((t) => `#${t}`).join(' ') : '';
     const updatedAt = normalizeTimestampMs(v.updated_at || v.created_at);
     return {

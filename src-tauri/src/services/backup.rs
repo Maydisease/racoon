@@ -298,15 +298,29 @@ fn is_valid_sha256_hex(s: &str) -> bool {
 }
 
 fn hash_file_sha256(path: &Path) -> Result<(String, u64), String> {
-    let f = File::open(path).map_err(|e| format!("读取文件失败 ({}): {e}", path.display()))?;
+    let f = File::open(path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取文件失败 ({}): {}",
+            "讀取檔案失敗 ({}): {}",
+            "Failed to read file ({}): {}",
+            path.display(),
+            e
+        )
+    })?;
     let mut reader = BufReader::with_capacity(IO_BUF_SIZE, f);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; IO_BUF_SIZE];
     let mut total = 0u64;
     loop {
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| format!("计算文件校验和失败 ({}): {e}", path.display()))?;
+        let n = reader.read(&mut buf).map_err(|e| {
+            crate::tr_fmt!(
+                "计算文件校验和失败 ({}): {}",
+                "計算檔案校驗和失敗 ({}): {}",
+                "Failed to compute file checksum ({}): {}",
+                path.display(),
+                e
+            )
+        })?;
         if n == 0 {
             break;
         }
@@ -318,7 +332,14 @@ fn hash_file_sha256(path: &Path) -> Result<(String, u64), String> {
 
 fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建目录失败: {}",
+                "建立目錄失敗: {}",
+                "Failed to create directory: {}",
+                e
+            )
+        })?;
     }
     let tmp = path.with_file_name(format!(
         ".{}.{}.tmp",
@@ -326,21 +347,47 @@ fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
         uuid::Uuid::new_v4()
     ));
     {
-        let mut f = File::create(&tmp).map_err(|e| format!("写入临时文件失败: {e}"))?;
-        f.write_all(bytes).map_err(|e| format!("写入数据失败: {e}"))?;
+        let mut f = File::create(&tmp).map_err(|e| {
+            crate::tr_fmt!(
+                "写入临时文件失败: {}",
+                "寫入暫存檔案失敗: {}",
+                "Failed to create temporary file: {}",
+                e
+            )
+        })?;
+        f.write_all(bytes).map_err(|e| {
+            crate::tr_fmt!(
+                "写入数据失败: {}",
+                "寫入資料失敗: {}",
+                "Failed to write data: {}",
+                e
+            )
+        })?;
         let _ = f.sync_all();
     }
     restrict_file_perms(&tmp);
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("原子替换文件失败: {e}")
+        crate::tr_fmt!(
+            "原子替换文件失败: {}",
+            "原子取代檔案失敗: {}",
+            "Failed to atomically replace file: {}",
+            e
+        )
     })?;
     Ok(())
 }
 
 fn copy_file_atomic(src: &Path, dest: &Path) -> Result<u64, String> {
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目标目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建目标目录失败: {}",
+                "建立目標目錄失敗: {}",
+                "Failed to create target directory: {}",
+                e
+            )
+        })?;
     }
     let tmp = dest.with_file_name(format!(
         ".{}.{}.tmp",
@@ -349,12 +396,23 @@ fn copy_file_atomic(src: &Path, dest: &Path) -> Result<u64, String> {
     ));
     let copied = fs::copy(src, &tmp).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("复制文件失败 ({}): {e}", src.display())
+        crate::tr_fmt!(
+            "复制文件失败 ({}): {}",
+            "複製檔案失敗 ({}): {}",
+            "Failed to copy file ({}): {}",
+            src.display(),
+            e
+        )
     })?;
     restrict_file_perms(&tmp);
     fs::rename(&tmp, dest).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("替换目标文件失败: {e}")
+        crate::tr_fmt!(
+            "替换目标文件失败: {}",
+            "取代目標檔案失敗: {}",
+            "Failed to replace target file: {}",
+            e
+        )
     })?;
     Ok(copied)
 }
@@ -411,11 +469,30 @@ pub fn save_config_at(app_dir: &Path, cfg: &BackupConfig) -> Result<BackupConfig
     if let Some(ref custom) = clean.custom_dir {
         let p = PathBuf::from(custom);
         if !p.is_absolute() {
-            return Err("自定义备份目录必须是绝对路径".to_string());
+            return Err(crate::tr!(
+                "自定义备份目录必须是绝对路径",
+                "自訂備份目錄必須是絕對路徑",
+                "Custom backup directory must be an absolute path"
+            )
+            .to_string());
         }
-        fs::create_dir_all(&p).map_err(|e| format!("无法创建或访问备份目录: {e}"))?;
+        fs::create_dir_all(&p).map_err(|e| {
+            crate::tr_fmt!(
+                "无法创建或访问备份目录: {}",
+                "無法建立或存取備份目錄: {}",
+                "Unable to create or access backup directory: {}",
+                e
+            )
+        })?;
     }
-    let raw = serde_json::to_string_pretty(&clean).map_err(|e| format!("序列化备份配置失败: {e}"))?;
+    let raw = serde_json::to_string_pretty(&clean).map_err(|e| {
+        crate::tr_fmt!(
+            "序列化备份配置失败: {}",
+            "序列化備份設定失敗: {}",
+            "Failed to serialize backup settings: {}",
+            e
+        )
+    })?;
     write_atomic_bytes(&mirror_settings_path(app_dir), raw.as_bytes())?;
     // Persist into DB config table if app is unlocked
     if app_db::is_key_installed() {
@@ -641,29 +718,73 @@ pub fn collect_live_stats_at(app_dir: &Path, db_path: &Path) -> BackupStats {
 
 fn snapshot_vault_db(src_vault: &Path, dest_vault: &Path) -> Result<(), String> {
     if let Some(parent) = dest_vault.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建密码库快照目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建密码库快照目录失败: {}",
+                "建立密碼庫快照目錄失敗: {}",
+                "Failed to create vault snapshot directory: {}",
+                e
+            )
+        })?;
     }
     let _ = fs::remove_file(dest_vault);
     app_db::remove_sqlite_sidecars(dest_vault);
-    let conn = Connection::open(src_vault).map_err(|e| format!("打开密码库失败: {e}"))?;
+    let conn = Connection::open(src_vault).map_err(|e| {
+        crate::tr_fmt!(
+            "打开密码库失败: {}",
+            "開啟密碼庫失敗: {}",
+            "Failed to open password vault: {}",
+            e
+        )
+    })?;
     let _ = conn.busy_timeout(std::time::Duration::from_secs(10));
-    let dest_str = dest_vault
-        .to_str()
-        .ok_or_else(|| "密码库快照路径无效".to_string())?;
-    conn.execute("VACUUM INTO ?1", params![dest_str])
-        .map_err(|e| format!("导出密码库快照失败: {e}"))?;
+    let dest_str = dest_vault.to_str().ok_or_else(|| {
+        crate::tr!(
+            "密码库快照路径无效",
+            "密碼庫快照路徑無效",
+            "Invalid vault snapshot path"
+        )
+        .to_string()
+    })?;
+    conn.execute("VACUUM INTO ?1", params![dest_str]).map_err(|e| {
+        crate::tr_fmt!(
+            "导出密码库快照失败: {}",
+            "匯出密碼庫快照失敗: {}",
+            "Failed to export vault snapshot: {}",
+            e
+        )
+    })?;
     app_db::remove_sqlite_sidecars(dest_vault);
     restrict_file_perms(dest_vault);
     Ok(())
 }
 
 fn verify_vault_db(vault_db: &Path) -> Result<(), String> {
-    let conn = Connection::open(vault_db).map_err(|e| format!("打开密码库备份失败: {e}"))?;
+    let conn = Connection::open(vault_db).map_err(|e| {
+        crate::tr_fmt!(
+            "打开密码库备份失败: {}",
+            "開啟密碼庫備份失敗: {}",
+            "Failed to open vault backup: {}",
+            e
+        )
+    })?;
     let integrity: String = conn
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-        .map_err(|e| format!("密码库完整性校验失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "密码库完整性校验失败: {}",
+                "密碼庫完整性驗證失敗: {}",
+                "Vault integrity check failed: {}",
+                e
+            )
+        })?;
     if integrity != "ok" {
-        return Err(format!("密码库完整性校验异常: {integrity}"));
+        return Err(crate::tr_fmt!(
+            "密码库完整性校验异常: {}",
+            "密碼庫完整性驗證異常: {}",
+            "Vault integrity check returned error: {}",
+            integrity
+        ));
     }
     Ok(())
 }
@@ -682,7 +803,14 @@ fn backup_assets_dir(src_dir: &Path, blobs_dir: &Path) -> Result<Vec<ManifestAss
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    let entries = fs::read_dir(src_dir).map_err(|e| format!("扫描附件目录失败: {e}"))?;
+    let entries = fs::read_dir(src_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "扫描附件目录失败: {}",
+            "掃描附件目錄失敗: {}",
+            "Failed to scan attachments directory: {}",
+            e
+        )
+    })?;
     for entry in entries.flatten() {
         let p = entry.path();
         if !p.is_file() {
@@ -769,21 +897,27 @@ fn compute_gfs_retention(
         }
         if daily_buckets.len() < cfg.keep_daily && daily_buckets.insert(day_key) {
             keep_ids.insert(m.id.clone());
-            tags.entry(m.id.clone()).or_default().push("日备".to_string());
+            tags.entry(m.id.clone())
+                .or_default()
+                .push(crate::tr!("日备", "日備", "Daily").to_string());
         }
         if cfg.keep_weekly > 0
             && weekly_buckets.len() < cfg.keep_weekly
             && weekly_buckets.insert(week_key)
         {
             keep_ids.insert(m.id.clone());
-            tags.entry(m.id.clone()).or_default().push("周备".to_string());
+            tags.entry(m.id.clone())
+                .or_default()
+                .push(crate::tr!("周备", "週備", "Weekly").to_string());
         }
         if cfg.keep_monthly > 0
             && monthly_buckets.len() < cfg.keep_monthly
             && monthly_buckets.insert(month_key)
         {
             keep_ids.insert(m.id.clone());
-            tags.entry(m.id.clone()).or_default().push("月备".to_string());
+            tags.entry(m.id.clone())
+                .or_default()
+                .push(crate::tr!("月备", "月備", "Monthly").to_string());
         }
     }
 
@@ -906,8 +1040,22 @@ pub fn create_snapshot_at(
 
     let snaps_dir = backup_dir.join("snapshots");
     let blobs_dir = backup_dir.join("blobs");
-    fs::create_dir_all(&snaps_dir).map_err(|e| format!("创建快照目录失败: {e}"))?;
-    fs::create_dir_all(&blobs_dir).map_err(|e| format!("创建附件去重池失败: {e}"))?;
+    fs::create_dir_all(&snaps_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建快照目录失败: {}",
+            "建立快照目錄失敗: {}",
+            "Failed to create snapshots directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&blobs_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建附件去重池失败: {}",
+            "建立附件去重池失敗: {}",
+            "Failed to create attachment blob pool: {}",
+            e
+        )
+    })?;
     restrict_dir_perms(backup_dir);
     restrict_dir_perms(&snaps_dir);
     restrict_dir_perms(&blobs_dir);
@@ -918,7 +1066,14 @@ pub fn create_snapshot_at(
     let id = format!("bk-{ts_label}-{short_uid}");
     let stage_dir = snaps_dir.join(format!(".staging-{id}"));
     let final_dir = snaps_dir.join(&id);
-    fs::create_dir_all(&stage_dir).map_err(|e| format!("创建暂存目录失败: {e}"))?;
+    fs::create_dir_all(&stage_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建暂存目录失败: {}",
+            "建立暫存目錄失敗: {}",
+            "Failed to create staging directory: {}",
+            e
+        )
+    })?;
     restrict_dir_perms(&stage_dir);
 
     let build_res: Result<BackupManifest, String> = (|| {
@@ -956,7 +1111,14 @@ pub fn create_snapshot_at(
         for fname in EXTRA_FILES {
             let src = app_dir.join(fname);
             if src.is_file() {
-                fs::create_dir_all(&extras_dir).map_err(|e| format!("创建配置备份目录失败: {e}"))?;
+                fs::create_dir_all(&extras_dir).map_err(|e| {
+                    crate::tr_fmt!(
+                        "创建配置备份目录失败: {}",
+                        "建立設定備份目錄失敗: {}",
+                        "Failed to create config backup directory: {}",
+                        e
+                    )
+                })?;
                 let dest = extras_dir.join(fname);
                 copy_file_atomic(&src, &dest)?;
                 let (sha, size) = hash_file_sha256(&dest)?;
@@ -1003,8 +1165,14 @@ pub fn create_snapshot_at(
             whiteboard_assets,
         };
 
-        let raw_manifest =
-            serde_json::to_string_pretty(&manifest).map_err(|e| format!("序列化备份清单失败: {e}"))?;
+        let raw_manifest = serde_json::to_string_pretty(&manifest).map_err(|e| {
+            crate::tr_fmt!(
+                "序列化备份清单失败: {}",
+                "序列化備份清單失敗: {}",
+                "Failed to serialize backup manifest: {}",
+                e
+            )
+        })?;
         write_atomic_bytes(&stage_dir.join("manifest.json"), raw_manifest.as_bytes())?;
         Ok(manifest)
     })();
@@ -1019,7 +1187,12 @@ pub fn create_snapshot_at(
 
     fs::rename(&stage_dir, &final_dir).map_err(|e| {
         let _ = fs::remove_dir_all(&stage_dir);
-        format!("提交备份快照失败: {e}")
+        crate::tr_fmt!(
+            "提交备份快照失败: {}",
+            "提交備份快照失敗: {}",
+            "Failed to finalize backup snapshot: {}",
+            e
+        )
     })?;
 
     if matches!(kind, "auto_stable" | "auto_daily" | "pre_restore" | "pre_sync") {
@@ -1115,23 +1288,43 @@ pub fn get_overview() -> Result<BackupOverview, String> {
 fn validate_manifest_paths(manifest: &BackupManifest) -> Result<(), String> {
     if let Some(ref db) = manifest.db_file {
         if db.rel_path != "database.sqlite3" || !is_valid_sha256_hex(&db.sha256) {
-            return Err("备份清单中的主数据库路径或校验和无效".to_string());
+            return Err(crate::tr!(
+                "备份清单中的主数据库路径或校验和无效",
+                "備份清單中的主資料庫路徑或校驗和無效",
+                "Invalid main database path or checksum in backup manifest"
+            )
+            .to_string());
         }
     }
     if let Some(ref vf) = manifest.vault_file {
         if vf.rel_path != "vault.sqlite3" || !is_valid_sha256_hex(&vf.sha256) {
-            return Err("备份清单中的密码库路径或校验和无效".to_string());
+            return Err(crate::tr!(
+                "备份清单中的密码库路径或校验和无效",
+                "備份清單中的密碼庫路徑或校驗和無效",
+                "Invalid vault path or checksum in backup manifest"
+            )
+            .to_string());
         }
     }
     for ef in &manifest.extra_files {
         let Some(name) = ef.rel_path.strip_prefix("extras/") else {
-            return Err(format!("备份清单包含非法附加文件路径: {}", ef.rel_path));
+            return Err(crate::tr_fmt!(
+                "备份清单包含非法附加文件路径: {}",
+                "備份清單包含非法附加檔案路徑: {}",
+                "Backup manifest contains invalid extra file path: {}",
+                ef.rel_path
+            ));
         };
         if !is_safe_single_name(name)
             || !EXTRA_FILES.contains(&name)
             || !is_valid_sha256_hex(&ef.sha256)
         {
-            return Err(format!("备份清单包含未授权附加文件: {}", ef.rel_path));
+            return Err(crate::tr_fmt!(
+                "备份清单包含未授权附加文件: {}",
+                "備份清單包含未授權附加檔案: {}",
+                "Backup manifest contains unauthorized extra file: {}",
+                ef.rel_path
+            ));
         }
     }
     for a in manifest
@@ -1140,7 +1333,12 @@ fn validate_manifest_paths(manifest: &BackupManifest) -> Result<(), String> {
         .chain(manifest.whiteboard_assets.iter())
     {
         if !is_safe_single_name(&a.name) || !is_valid_sha256_hex(&a.sha256) {
-            return Err(format!("备份清单包含非法资产条目: {}", a.name));
+            return Err(crate::tr_fmt!(
+                "备份清单包含非法资产条目: {}",
+                "備份清單包含非法資產項目: {}",
+                "Backup manifest contains invalid asset entry: {}",
+                a.name
+            ));
         }
     }
     Ok(())
@@ -1148,17 +1346,34 @@ fn validate_manifest_paths(manifest: &BackupManifest) -> Result<(), String> {
 
 fn load_snapshot_manifest(backup_dir: &Path, snapshot_id: &str) -> Result<(PathBuf, BackupManifest), String> {
     if !is_safe_single_name(snapshot_id) {
-        return Err("无效的快照 ID".to_string());
+        return Err(crate::tr!("无效的快照 ID", "無效的快照 ID", "Invalid snapshot ID").to_string());
     }
     let snap_dir = backup_dir.join("snapshots").join(snapshot_id);
     let manifest_path = snap_dir.join("manifest.json");
     if !manifest_path.is_file() {
-        return Err(format!("未找到备份快照「{snapshot_id}」"));
+        return Err(crate::tr_fmt!(
+            "未找到备份快照「{}」",
+            "找不到備份快照「{}」",
+            "Backup snapshot \"{}\" not found",
+            snapshot_id
+        ));
     }
-    let raw = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("读取快照清单失败: {e}"))?;
-    let manifest: BackupManifest =
-        serde_json::from_str(&raw).map_err(|e| format!("解析快照清单失败: {e}"))?;
+    let raw = fs::read_to_string(&manifest_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取快照清单失败: {}",
+            "讀取快照清單失敗: {}",
+            "Failed to read snapshot manifest: {}",
+            e
+        )
+    })?;
+    let manifest: BackupManifest = serde_json::from_str(&raw).map_err(|e| {
+        crate::tr_fmt!(
+            "解析快照清单失败: {}",
+            "解析快照清單失敗: {}",
+            "Failed to parse snapshot manifest: {}",
+            e
+        )
+    })?;
     validate_manifest_paths(&manifest)?;
     Ok((snap_dir, manifest))
 }
@@ -1171,14 +1386,23 @@ pub fn verify_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<Backup
     let mut checked_blobs = 0usize;
 
     // 1. Verify database.sqlite3 hash + integrity
-    let db_entry = manifest
-        .db_file
-        .as_ref()
-        .ok_or_else(|| "备份清单缺少主数据库记录".to_string())?;
+    let db_entry = manifest.db_file.as_ref().ok_or_else(|| {
+        crate::tr!(
+            "备份清单缺少主数据库记录",
+            "備份清單缺少主資料庫記錄",
+            "Backup manifest is missing main database entry"
+        )
+        .to_string()
+    })?;
     let db_path = snap_dir.join(&db_entry.rel_path);
     let (sha, size) = hash_file_sha256(&db_path)?;
     if sha != db_entry.sha256 || size != db_entry.size {
-        return Err("主数据库 database.sqlite3 校验和不匹配，备份文件可能已损坏".to_string());
+        return Err(crate::tr!(
+            "主数据库 database.sqlite3 校验和不匹配，备份文件可能已损坏",
+            "主資料庫 database.sqlite3 校驗和不符，備份檔案可能已損毀",
+            "Main database (database.sqlite3) checksum mismatch; backup may be corrupted"
+        )
+        .to_string());
     }
     app_db::verify_app_db_snapshot(&db_path)?;
     checked_files += 1;
@@ -1189,7 +1413,12 @@ pub fn verify_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<Backup
         let v_path = snap_dir.join(&v_entry.rel_path);
         let (v_sha, v_size) = hash_file_sha256(&v_path)?;
         if v_sha != v_entry.sha256 || v_size != v_entry.size {
-            return Err("密码库 vault.sqlite3 校验和不匹配，备份文件可能已损坏".to_string());
+            return Err(crate::tr!(
+                "密码库 vault.sqlite3 校验和不匹配，备份文件可能已损坏",
+                "密碼庫 vault.sqlite3 校驗和不符，備份檔案可能已損毀",
+                "Vault (vault.sqlite3) checksum mismatch; backup may be corrupted"
+            )
+            .to_string());
         }
         verify_vault_db(&v_path)?;
         checked_files += 1;
@@ -1202,7 +1431,12 @@ pub fn verify_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<Backup
         let p = snap_dir.join(&ex.rel_path);
         let (e_sha, e_size) = hash_file_sha256(&p)?;
         if e_sha != ex.sha256 || e_size != ex.size {
-            return Err(format!("配置文件 {} 校验和不匹配", ex.rel_path));
+            return Err(crate::tr_fmt!(
+                "配置文件 {} 校验和不匹配",
+                "設定檔 {} 校驗和不符",
+                "Config file {} checksum mismatch",
+                ex.rel_path
+            ));
         }
         checked_files += 1;
     }
@@ -1215,16 +1449,31 @@ pub fn verify_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<Backup
         .chain(manifest.whiteboard_assets.iter())
     {
         if !is_valid_sha256_hex(&asset.sha256) {
-            return Err(format!("附件 {} 的校验格式非法", asset.name));
+            return Err(crate::tr_fmt!(
+                "附件 {} 的校验格式非法",
+                "附件 {} 的校驗格式非法",
+                "Invalid checksum format for attachment {}",
+                asset.name
+            ));
         }
         if verified_shas.insert(asset.sha256.as_str()) {
             let blob_path = blobs_dir.join(&asset.sha256);
             if !blob_path.is_file() {
-                return Err(format!("缺失附件数据块（{}），无法完整恢复", asset.name));
+                return Err(crate::tr_fmt!(
+                    "缺失附件数据块（{}），无法完整恢复",
+                    "缺少附件資料區塊（{}），無法完整還原",
+                    "Missing attachment blob ({}); unable to perform full restore",
+                    asset.name
+                ));
             }
             let (b_sha, b_size) = hash_file_sha256(&blob_path)?;
             if b_sha != asset.sha256 || b_size != asset.size {
-                return Err(format!("附件数据块 {} 校验和不匹配，文件可能损坏", asset.name));
+                return Err(crate::tr_fmt!(
+                    "附件数据块 {} 校验和不匹配，文件可能损坏",
+                    "附件資料區塊 {} 校驗和不符，檔案可能已損毀",
+                    "Attachment blob {} checksum mismatch; file may be corrupted",
+                    asset.name
+                ));
             }
             checked_blobs += 1;
         }
@@ -1237,9 +1486,12 @@ pub fn verify_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<Backup
         checked_blobs,
         db_integrity_ok: true,
         vault_integrity_ok: vault_ok,
-        message: format!(
+        message: crate::tr_fmt!(
             "校验全部通过（已核验 {} 个核心库/配置文件、{} 个加密附件块，SQLite 完整性正常）",
-            checked_files, checked_blobs
+            "驗證全部通過（已核驗 {} 個核心資料庫／設定檔、{} 個加密附件區塊，SQLite 完整性正常）",
+            "Verification passed ({} core DB/config files and {} encrypted attachment blobs checked; SQLite integrity OK)",
+            checked_files,
+            checked_blobs
         ),
     })
 }
@@ -1256,30 +1508,60 @@ fn restore_assets_dir_atomic(
     assets: &[ManifestAssetRef],
     blobs_dir: &Path,
 ) -> Result<usize, String> {
-    let parent = target_dir
-        .parent()
-        .ok_or_else(|| "附件目标父目录无效".to_string())?;
+    let parent = target_dir.parent().ok_or_else(|| {
+        crate::tr!(
+            "附件目标父目录无效",
+            "附件目標父目錄無效",
+            "Invalid attachment target parent directory"
+        )
+        .to_string()
+    })?;
     let dir_name = target_dir
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or_else(|| "附件目录名无效".to_string())?;
+        .ok_or_else(|| {
+            crate::tr!(
+                "附件目录名无效",
+                "附件目錄名稱無效",
+                "Invalid attachment directory name"
+            )
+            .to_string()
+        })?;
     let uid = uuid::Uuid::new_v4().simple().to_string();
     let stage_dir = parent.join(format!(".{dir_name}.restore.{uid}"));
     let old_dir = parent.join(format!(".{dir_name}.prev.{uid}"));
 
-    fs::create_dir_all(&stage_dir).map_err(|e| format!("创建恢复暂存目录失败: {e}"))?;
+    fs::create_dir_all(&stage_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建恢复暂存目录失败: {}",
+            "建立還原暫存目錄失敗: {}",
+            "Failed to create restore staging directory: {}",
+            e
+        )
+    })?;
     restrict_dir_perms(&stage_dir);
 
     for asset in assets {
         if !is_safe_single_name(&asset.name) {
             let _ = fs::remove_dir_all(&stage_dir);
-            return Err(format!("非法的附件文件名: {}", asset.name));
+            return Err(crate::tr_fmt!(
+                "非法的附件文件名: {}",
+                "非法的附件檔案名稱: {}",
+                "Invalid attachment filename: {}",
+                asset.name
+            ));
         }
         let blob_path = blobs_dir.join(&asset.sha256);
         let dest = stage_dir.join(&asset.name);
         if let Err(e) = fs::copy(&blob_path, &dest) {
             let _ = fs::remove_dir_all(&stage_dir);
-            return Err(format!("恢复附件 {} 失败: {e}", asset.name));
+            return Err(crate::tr_fmt!(
+                "恢复附件 {} 失败: {}",
+                "還原附件 {} 失敗: {}",
+                "Failed to restore attachment {}: {}",
+                asset.name,
+                e
+            ));
         }
         restrict_file_perms(&dest);
     }
@@ -1288,7 +1570,12 @@ fn restore_assets_dir_atomic(
     if had_target {
         fs::rename(target_dir, &old_dir).map_err(|e| {
             let _ = fs::remove_dir_all(&stage_dir);
-            format!("切换旧附件目录失败: {e}")
+            crate::tr_fmt!(
+                "切换旧附件目录失败: {}",
+                "切換舊附件目錄失敗: {}",
+                "Failed to rotate previous attachment directory: {}",
+                e
+            )
         })?;
     }
     if let Err(e) = fs::rename(&stage_dir, target_dir) {
@@ -1296,7 +1583,12 @@ fn restore_assets_dir_atomic(
             let _ = fs::rename(&old_dir, target_dir);
         }
         let _ = fs::remove_dir_all(&stage_dir);
-        return Err(format!("替换附件目录失败: {e}"));
+        return Err(crate::tr_fmt!(
+            "替换附件目录失败: {}",
+            "取代附件目錄失敗: {}",
+            "Failed to swap attachment directory: {}",
+            e
+        ));
     }
     if had_target {
         let _ = fs::remove_dir_all(&old_dir);
@@ -1319,12 +1611,18 @@ pub fn restore_snapshot_at(
     // 2. Capture a safety snapshot of current live state before overwriting
     let cfg = load_config_at(app_dir);
     let safety_backup_id = if create_safety_backup && db_path.exists() {
+        let safety_note = crate::tr_fmt!(
+            "恢复「{}」前自动保护快照",
+            "還原「{}」前自動保護快照",
+            "Auto-protection snapshot before restoring \"{}\"",
+            snapshot_id
+        );
         let snap = create_snapshot_at(
             app_dir,
             db_path,
             backup_dir,
             "pre_restore",
-            &format!("恢复「{snapshot_id}」前自动保护快照"),
+            &safety_note,
             &cfg,
         )?;
         Some(snap.id)
@@ -1337,10 +1635,14 @@ pub fn restore_snapshot_at(
     let blobs_dir = backup_dir.join("blobs");
 
     // 3. Replace database.sqlite3 atomically and remove stale WAL/SHM sidecars
-    let db_entry = manifest
-        .db_file
-        .as_ref()
-        .ok_or_else(|| "备份中缺少主数据库".to_string())?;
+    let db_entry = manifest.db_file.as_ref().ok_or_else(|| {
+        crate::tr!(
+            "备份中缺少主数据库",
+            "備份中缺少主資料庫",
+            "Main database is missing from backup"
+        )
+        .to_string()
+    })?;
     let src_db = snap_dir.join(&db_entry.rel_path);
     app_db::remove_sqlite_sidecars(db_path);
     copy_file_atomic(&src_db, db_path)?;
@@ -1387,8 +1689,10 @@ pub fn restore_snapshot_at(
         restored_bookmarks: manifest.stats.bookmark_count,
         restored_vault_items: manifest.stats.vault_item_count,
         restored_assets: n_restored + w_restored,
-        message: format!(
+        message: crate::tr_fmt!(
             "已完整恢复快照「{}」（{} 篇笔记、{} 块白板、{} 条书签、{} 条密码、{} 个附件）",
+            "已完整還原快照「{}」（{} 篇筆記、{} 塊白板、{} 筆書籤、{} 筆密碼、{} 個附件）",
+            "Fully restored snapshot \"{}\" ({} notes, {} whiteboards, {} bookmarks, {} vault items, {} attachments)",
             snapshot_id,
             manifest.stats.note_count,
             manifest.stats.whiteboard_count,
@@ -1410,7 +1714,14 @@ pub fn restore_snapshot(snapshot_id: &str, create_safety_backup: bool) -> Result
 pub fn delete_snapshot_at(backup_dir: &Path, snapshot_id: &str) -> Result<usize, String> {
     let _guard = BACKUP_OP_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let (snap_dir, _) = load_snapshot_manifest(backup_dir, snapshot_id)?;
-    fs::remove_dir_all(&snap_dir).map_err(|e| format!("删除快照失败: {e}"))?;
+    fs::remove_dir_all(&snap_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "删除快照失败: {}",
+            "刪除快照失敗: {}",
+            "Failed to delete snapshot: {}",
+            e
+        )
+    })?;
     let gc_removed = gc_unreferenced_blobs(backup_dir);
     Ok(gc_removed)
 }
@@ -1488,15 +1799,32 @@ pub fn export_snapshot_bundle_at(
         manifest,
         entries: entries.iter().map(|(e, _)| e.clone()).collect(),
     };
-    let header_bytes =
-        serde_json::to_vec(&header).map_err(|e| format!("序列化备份包头失败: {e}"))?;
-    let header_len: u32 = header_bytes
-        .len()
-        .try_into()
-        .map_err(|_| "备份包索引过大".to_string())?;
+    let header_bytes = serde_json::to_vec(&header).map_err(|e| {
+        crate::tr_fmt!(
+            "序列化备份包头失败: {}",
+            "序列化備份包檔頭失敗: {}",
+            "Failed to serialize backup bundle header: {}",
+            e
+        )
+    })?;
+    let header_len: u32 = header_bytes.len().try_into().map_err(|_| {
+        crate::tr!(
+            "备份包索引过大",
+            "備份包索引過大",
+            "Backup bundle index is too large"
+        )
+        .to_string()
+    })?;
 
     if let Some(parent) = dest_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建导出目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建导出目录失败: {}",
+                "建立匯出目錄失敗: {}",
+                "Failed to create export directory: {}",
+                e
+            )
+        })?;
     }
     let tmp = dest_path.with_file_name(format!(
         ".{}.{}.tmp",
@@ -1505,13 +1833,27 @@ pub fn export_snapshot_bundle_at(
     ));
 
     let write_res: Result<u64, String> = (|| {
-        let out_f = File::create(&tmp).map_err(|e| format!("创建导出文件失败: {e}"))?;
+        let out_f = File::create(&tmp).map_err(|e| {
+            crate::tr_fmt!(
+                "创建导出文件失败: {}",
+                "建立匯出檔案失敗: {}",
+                "Failed to create export file: {}",
+                e
+            )
+        })?;
         let mut writer = BufWriter::with_capacity(IO_BUF_SIZE, out_f);
         let mut total_hasher = Sha256::new();
         let mut total_bytes = 0u64;
 
         let mut write_hashed = |data: &[u8]| -> Result<(), String> {
-            writer.write_all(data).map_err(|e| format!("写入导出包失败: {e}"))?;
+            writer.write_all(data).map_err(|e| {
+                crate::tr_fmt!(
+                    "写入导出包失败: {}",
+                    "寫入匯出包失敗: {}",
+                    "Failed to write export bundle: {}",
+                    e
+                )
+            })?;
             total_hasher.update(data);
             total_bytes += data.len() as u64;
             Ok(())
@@ -1526,11 +1868,26 @@ pub fn export_snapshot_bundle_at(
         for (entry, src_path) in &entries {
             let mut rf = BufReader::with_capacity(
                 IO_BUF_SIZE,
-                File::open(src_path).map_err(|e| format!("读取备份文件失败 ({}): {e}", entry.rel_path))?,
+                File::open(src_path).map_err(|e| {
+                    crate::tr_fmt!(
+                        "读取备份文件失败 ({}): {}",
+                        "讀取備份檔案失敗 ({}): {}",
+                        "Failed to read backup file ({}): {}",
+                        entry.rel_path,
+                        e
+                    )
+                })?,
             );
             let mut written_for_entry = 0u64;
             loop {
-                let n = rf.read(&mut buf).map_err(|e| format!("读取备份数据失败: {e}"))?;
+                let n = rf.read(&mut buf).map_err(|e| {
+                    crate::tr_fmt!(
+                        "读取备份数据失败: {}",
+                        "讀取備份資料失敗: {}",
+                        "Failed to read backup data: {}",
+                        e
+                    )
+                })?;
                 if n == 0 {
                     break;
                 }
@@ -1538,15 +1895,32 @@ pub fn export_snapshot_bundle_at(
                 written_for_entry += n as u64;
             }
             if written_for_entry != entry.size {
-                return Err(format!("文件 {} 大小与清单不一致", entry.rel_path));
+                return Err(crate::tr_fmt!(
+                    "文件 {} 大小与清单不一致",
+                    "檔案 {} 大小與清單不一致",
+                    "File {} size does not match manifest",
+                    entry.rel_path
+                ));
             }
         }
 
         let trailer = total_hasher.finalize();
-        writer
-            .write_all(&trailer)
-            .map_err(|e| format!("写入导出包校验尾失败: {e}"))?;
-        writer.flush().map_err(|e| format!("刷新导出包失败: {e}"))?;
+        writer.write_all(&trailer).map_err(|e| {
+            crate::tr_fmt!(
+                "写入导出包校验尾失败: {}",
+                "寫入匯出包校驗尾失敗: {}",
+                "Failed to write bundle checksum trailer: {}",
+                e
+            )
+        })?;
+        writer.flush().map_err(|e| {
+            crate::tr_fmt!(
+                "刷新导出包失败: {}",
+                "重新整理匯出包失敗: {}",
+                "Failed to flush export bundle: {}",
+                e
+            )
+        })?;
         total_bytes += trailer.len() as u64;
         Ok(total_bytes)
     })();
@@ -1561,7 +1935,12 @@ pub fn export_snapshot_bundle_at(
     restrict_file_perms(&tmp);
     fs::rename(&tmp, dest_path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("保存导出包失败: {e}")
+        crate::tr_fmt!(
+            "保存导出包失败: {}",
+            "儲存匯出包失敗: {}",
+            "Failed to save export bundle: {}",
+            e
+        )
     })?;
 
     Ok(BackupExportReport {
@@ -1588,16 +1967,40 @@ pub fn import_snapshot_bundle_at(
 ) -> Result<BackupSnapshotSummary, String> {
     let _guard = BACKUP_OP_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     if !src_path.is_file() {
-        return Err("所选备份包文件不存在".to_string());
+        return Err(crate::tr!(
+            "所选备份包文件不存在",
+            "所選備份包檔案不存在",
+            "Selected backup bundle file does not exist"
+        )
+        .to_string());
     }
     let total_file_len = fs::metadata(src_path)
-        .map_err(|e| format!("读取备份包元信息失败: {e}"))?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "读取备份包元信息失败: {}",
+                "讀取備份包中繼資料失敗: {}",
+                "Failed to read backup bundle metadata: {}",
+                e
+            )
+        })?
         .len();
     if total_file_len < 4 + 2 + 4 + 32 {
-        return Err("该文件不是有效的 Racoon 完整备份包 (.racoonbak)".to_string());
+        return Err(crate::tr!(
+            "该文件不是有效的 Racoon 完整备份包 (.racoonbak)",
+            "此檔案不是有效的 Racoon 完整備份包 (.racoonbak)",
+            "Not a valid Racoon full backup bundle (.racoonbak)"
+        )
+        .to_string());
     }
 
-    let f = File::open(src_path).map_err(|e| format!("打开备份包失败: {e}"))?;
+    let f = File::open(src_path).map_err(|e| {
+        crate::tr_fmt!(
+            "打开备份包失败: {}",
+            "開啟備份包失敗: {}",
+            "Failed to open backup bundle: {}",
+            e
+        )
+    })?;
     let mut reader = BufReader::with_capacity(IO_BUF_SIZE, f);
     let mut archive_hasher = Sha256::new();
 
@@ -1606,9 +2009,14 @@ pub fn import_snapshot_bundle_at(
         hasher: &mut Sha256,
         dst: &mut [u8],
     ) -> Result<(), String> {
-        reader
-            .read_exact(dst)
-            .map_err(|e| format!("读取备份包内容失败（文件可能不完整）: {e}"))?;
+        reader.read_exact(dst).map_err(|e| {
+            crate::tr_fmt!(
+                "读取备份包内容失败（文件可能不完整）: {}",
+                "讀取備份包內容失敗（檔案可能不完整）: {}",
+                "Failed to read backup bundle contents (file may be incomplete): {}",
+                e
+            )
+        })?;
         hasher.update(dst);
         Ok(())
     }
@@ -1616,29 +2024,64 @@ pub fn import_snapshot_bundle_at(
     let mut magic = [0u8; 4];
     read_exact_hashed(&mut reader, &mut archive_hasher, &mut magic)?;
     if &magic != BUNDLE_MAGIC {
-        return Err("文件格式不匹配：仅支持新版完整备份包 (.racoonbak)".to_string());
+        return Err(crate::tr!(
+            "文件格式不匹配：仅支持新版完整备份包 (.racoonbak)",
+            "檔案格式不符：僅支援新版完整備份包 (.racoonbak)",
+            "Format mismatch: only .racoonbak full backup bundles are supported"
+        )
+        .to_string());
     }
     let mut ver_bytes = [0u8; 2];
     read_exact_hashed(&mut reader, &mut archive_hasher, &mut ver_bytes)?;
     let ver = u16::from_le_bytes(ver_bytes);
     if ver != BUNDLE_VERSION {
-        return Err(format!("不支持的备份包版本 v{ver}"));
+        return Err(crate::tr_fmt!(
+            "不支持的备份包版本 v{}",
+            "不支援的備份包版本 v{}",
+            "Unsupported backup bundle version v{}",
+            ver
+        ));
     }
     let mut hlen_bytes = [0u8; 4];
     read_exact_hashed(&mut reader, &mut archive_hasher, &mut hlen_bytes)?;
     let header_len = u32::from_le_bytes(hlen_bytes) as usize;
     if header_len == 0 || header_len > 32 * 1024 * 1024 {
-        return Err("备份包索引长度异常".to_string());
+        return Err(crate::tr!(
+            "备份包索引长度异常",
+            "備份包索引長度異常",
+            "Invalid backup bundle header length"
+        )
+        .to_string());
     }
     let mut header_bytes = vec![0u8; header_len];
     read_exact_hashed(&mut reader, &mut archive_hasher, &mut header_bytes)?;
-    let header: BundleHeader =
-        serde_json::from_slice(&header_bytes).map_err(|e| format!("解析备份包清单失败: {e}"))?;
+    let header: BundleHeader = serde_json::from_slice(&header_bytes).map_err(|e| {
+        crate::tr_fmt!(
+            "解析备份包清单失败: {}",
+            "解析備份包清單失敗: {}",
+            "Failed to parse backup bundle manifest: {}",
+            e
+        )
+    })?;
 
     let snaps_dir = backup_dir.join("snapshots");
     let blobs_dir = backup_dir.join("blobs");
-    fs::create_dir_all(&snaps_dir).map_err(|e| format!("创建快照目录失败: {e}"))?;
-    fs::create_dir_all(&blobs_dir).map_err(|e| format!("创建附件去重池失败: {e}"))?;
+    fs::create_dir_all(&snaps_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建快照目录失败: {}",
+            "建立快照目錄失敗: {}",
+            "Failed to create snapshots directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&blobs_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建附件去重池失败: {}",
+            "建立附件去重池失敗: {}",
+            "Failed to create attachment blob pool: {}",
+            e
+        )
+    })?;
     restrict_dir_perms(&snaps_dir);
     restrict_dir_perms(&blobs_dir);
 
@@ -1647,14 +2090,26 @@ pub fn import_snapshot_bundle_at(
     let new_id = format!("imp-{ts_label}-{short_uid}");
     let stage_dir = snaps_dir.join(format!(".import-{new_id}"));
     let final_dir = snaps_dir.join(&new_id);
-    fs::create_dir_all(&stage_dir).map_err(|e| format!("创建导入暂存目录失败: {e}"))?;
+    fs::create_dir_all(&stage_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建导入暂存目录失败: {}",
+            "建立匯入暫存目錄失敗: {}",
+            "Failed to create import staging directory: {}",
+            e
+        )
+    })?;
     restrict_dir_perms(&stage_dir);
 
     let unpack_res: Result<BackupManifest, String> = (|| {
         let mut buf = vec![0u8; IO_BUF_SIZE];
         for entry in &header.entries {
             if !is_valid_sha256_hex(&entry.sha256) {
-                return Err(format!("备份包内文件 {} 校验格式非法", entry.rel_path));
+                return Err(crate::tr_fmt!(
+                    "备份包内文件 {} 校验格式非法",
+                    "備份包內檔案 {} 校驗格式非法",
+                    "Invalid checksum format for bundled file {}",
+                    entry.rel_path
+                ));
             }
             let (dest_path, skip_if_exists) = if entry.rel_path == "database.sqlite3"
                 || entry.rel_path == "vault.sqlite3"
@@ -1662,11 +2117,23 @@ pub fn import_snapshot_bundle_at(
                 (stage_dir.join(&entry.rel_path), false)
             } else if let Some(fname) = entry.rel_path.strip_prefix("extras/") {
                 if !is_safe_single_name(fname) || !EXTRA_FILES.contains(&fname) {
-                    return Err(format!("非法的配置文件路径: {}", entry.rel_path));
+                    return Err(crate::tr_fmt!(
+                        "非法的配置文件路径: {}",
+                        "非法的設定檔路徑: {}",
+                        "Invalid config file path: {}",
+                        entry.rel_path
+                    ));
                 }
                 let p = stage_dir.join("extras").join(fname);
                 if let Some(par) = p.parent() {
-                    fs::create_dir_all(par).map_err(|e| format!("创建目录失败: {e}"))?;
+                    fs::create_dir_all(par).map_err(|e| {
+                        crate::tr_fmt!(
+                            "创建目录失败: {}",
+                            "建立目錄失敗: {}",
+                            "Failed to create directory: {}",
+                            e
+                        )
+                    })?;
                 }
                 (p, false)
             } else if let Some(aname) = entry
@@ -1675,11 +2142,21 @@ pub fn import_snapshot_bundle_at(
                 .or_else(|| entry.rel_path.strip_prefix("whiteboard_assets/"))
             {
                 if !is_safe_single_name(aname) {
-                    return Err(format!("非法的附件名: {}", entry.rel_path));
+                    return Err(crate::tr_fmt!(
+                        "非法的附件名: {}",
+                        "非法的附件名稱: {}",
+                        "Invalid attachment name: {}",
+                        entry.rel_path
+                    ));
                 }
                 (blobs_dir.join(&entry.sha256), true)
             } else {
-                return Err(format!("备份包包含未知路径: {}", entry.rel_path));
+                return Err(crate::tr_fmt!(
+                    "备份包包含未知路径: {}",
+                    "備份包包含未知路徑: {}",
+                    "Backup bundle contains unknown path: {}",
+                    entry.rel_path
+                ));
             };
 
             let mut entry_hasher = Sha256::new();
@@ -1694,7 +2171,14 @@ pub fn import_snapshot_bundle_at(
             let mut out_writer = match tmp_dest {
                 Some(ref tp) => Some(BufWriter::with_capacity(
                     IO_BUF_SIZE,
-                    File::create(tp).map_err(|e| format!("解包写入失败: {e}"))?,
+                    File::create(tp).map_err(|e| {
+                        crate::tr_fmt!(
+                            "解包写入失败: {}",
+                            "解包寫入失敗: {}",
+                            "Failed to create unpacked file: {}",
+                            e
+                        )
+                    })?,
                 )),
                 None => None,
             };
@@ -1705,13 +2189,26 @@ pub fn import_snapshot_bundle_at(
                 read_exact_hashed(&mut reader, &mut archive_hasher, &mut buf[..to_read])?;
                 entry_hasher.update(&buf[..to_read]);
                 if let Some(ref mut w) = out_writer {
-                    w.write_all(&buf[..to_read])
-                        .map_err(|e| format!("写入解包文件失败: {e}"))?;
+                    w.write_all(&buf[..to_read]).map_err(|e| {
+                        crate::tr_fmt!(
+                            "写入解包文件失败: {}",
+                            "寫入解包檔案失敗: {}",
+                            "Failed to write unpacked file: {}",
+                            e
+                        )
+                    })?;
                 }
                 remaining -= to_read as u64;
             }
             if let Some(mut w) = out_writer {
-                w.flush().map_err(|e| format!("刷新解包文件失败: {e}"))?;
+                w.flush().map_err(|e| {
+                    crate::tr_fmt!(
+                        "刷新解包文件失败: {}",
+                        "重新整理解包檔案失敗: {}",
+                        "Failed to flush unpacked file: {}",
+                        e
+                    )
+                })?;
             }
 
             let actual_sha = hex::encode(entry_hasher.finalize());
@@ -1719,7 +2216,12 @@ pub fn import_snapshot_bundle_at(
                 if let Some(ref tp) = tmp_dest {
                     let _ = fs::remove_file(tp);
                 }
-                return Err(format!("文件 {} 校验失败，备份包已损坏", entry.rel_path));
+                return Err(crate::tr_fmt!(
+                    "文件 {} 校验失败，备份包已损坏",
+                    "檔案 {} 驗證失敗，備份包已損毀",
+                    "Checksum mismatch for {}; backup bundle is corrupted",
+                    entry.rel_path
+                ));
             }
 
             if let Some(tp) = tmp_dest {
@@ -1729,7 +2231,12 @@ pub fn import_snapshot_bundle_at(
                 } else {
                     fs::rename(&tp, &dest_path).map_err(|e| {
                         let _ = fs::remove_file(&tp);
-                        format!("提交解包文件失败: {e}")
+                        crate::tr_fmt!(
+                            "提交解包文件失败: {}",
+                            "提交解包檔案失敗: {}",
+                            "Failed to commit unpacked file: {}",
+                            e
+                        )
                     })?;
                 }
             }
@@ -1737,12 +2244,22 @@ pub fn import_snapshot_bundle_at(
 
         // Verify trailing archive-wide SHA-256
         let mut expected_trailer = [0u8; 32];
-        reader
-            .read_exact(&mut expected_trailer)
-            .map_err(|_| "备份包缺少完整校验尾，文件可能被截断".to_string())?;
+        reader.read_exact(&mut expected_trailer).map_err(|_| {
+            crate::tr!(
+                "备份包缺少完整校验尾，文件可能被截断",
+                "備份包缺少完整校驗尾，檔案可能已遭截斷",
+                "Backup bundle is missing checksum trailer; file may be truncated"
+            )
+            .to_string()
+        })?;
         let actual_trailer = archive_hasher.finalize();
         if actual_trailer.as_slice() != expected_trailer.as_slice() {
-            return Err("备份包整体 SHA-256 校验失败，文件可能已损坏或被篡改".to_string());
+            return Err(crate::tr!(
+                "备份包整体 SHA-256 校验失败，文件可能已损坏或被篡改",
+                "備份包整體 SHA-256 驗證失敗，檔案可能已損毀或遭竄改",
+                "Backup bundle SHA-256 verification failed; file may be corrupted or tampered with"
+            )
+            .to_string());
         }
 
         let mut imported_manifest = header.manifest;
@@ -1751,16 +2268,27 @@ pub fn import_snapshot_bundle_at(
         let src_name = src_path
             .file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("外部备份包");
+            .unwrap_or_else(|| crate::tr!("外部备份包", "外部備份包", "External Bundle"));
         imported_manifest.id = new_id.clone();
         imported_manifest.kind = "imported".to_string();
         imported_manifest.note = if orig_note.is_empty() {
-            format!("从 {src_name} 导入")
+            crate::tr_fmt!(
+                "从 {} 导入",
+                "從 {} 匯入",
+                "Imported from {}",
+                src_name
+            )
         } else {
-            format!("导入 · {orig_note}")
+            crate::tr_fmt!("导入 · {}", "匯入 · {}", "Imported · {}", orig_note)
         };
-        let raw_manifest = serde_json::to_string_pretty(&imported_manifest)
-            .map_err(|e| format!("写入导入清单失败: {e}"))?;
+        let raw_manifest = serde_json::to_string_pretty(&imported_manifest).map_err(|e| {
+            crate::tr_fmt!(
+                "写入导入清单失败: {}",
+                "寫入匯入清單失敗: {}",
+                "Failed to serialize imported manifest: {}",
+                e
+            )
+        })?;
         write_atomic_bytes(&stage_dir.join("manifest.json"), raw_manifest.as_bytes())?;
         Ok(imported_manifest)
     })();
@@ -1775,7 +2303,12 @@ pub fn import_snapshot_bundle_at(
 
     fs::rename(&stage_dir, &final_dir).map_err(|e| {
         let _ = fs::remove_dir_all(&stage_dir);
-        format!("完成导入快照失败: {e}")
+        crate::tr_fmt!(
+            "完成导入快照失败: {}",
+            "完成匯入快照失敗: {}",
+            "Failed to finalize imported snapshot: {}",
+            e
+        )
     })?;
 
     // Verify imported snapshot is readable & intact
@@ -1829,7 +2362,7 @@ fn format_local_ts(ms: u64) -> String {
         .timestamp_millis_opt(ms as i64)
         .single()
         .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_else(|| "已有时间".to_string())
+        .unwrap_or_else(|| crate::tr!("已有时间", "已有時間", "previous timestamp").to_string())
 }
 
 fn local_day_key(ms: u64) -> String {
@@ -1868,8 +2401,10 @@ pub fn create_manual_snapshot_dedup_at(
         return Ok(BackupCreateResult {
             created: false,
             snapshot: manifest_to_summary(path, dup),
-            message: format!(
+            message: crate::tr_fmt!(
                 "已有完全相同的备份（{}），无需重复备份",
+                "已有完全相同的備份（{}），無需重複備份",
+                "An identical backup already exists ({}); no duplicate backup needed",
                 format_local_ts(dup.created_at)
             ),
         });
@@ -1878,7 +2413,7 @@ pub fn create_manual_snapshot_dedup_at(
     Ok(BackupCreateResult {
         created: true,
         snapshot: snap,
-        message: "已完成完整备份".to_string(),
+        message: crate::tr!("已完成完整备份", "已完成完整備份", "Full backup complete").to_string(),
     })
 }
 
@@ -2001,7 +2536,12 @@ pub fn run_stable_auto_backup_if_changed(
 
 pub fn delete_legacy_bin(filename: &str) -> Result<(), String> {
     if !is_safe_single_name(filename) || !filename.ends_with(".bin") {
-        return Err("无效的旧版备份文件名".to_string());
+        return Err(crate::tr!(
+            "无效的旧版备份文件名",
+            "無效的舊版備份檔案名稱",
+            "Invalid legacy backup filename"
+        )
+        .to_string());
     }
     let app_dir = app_db::app_dir()?;
     let out_dir = global_variable::get("PATH_DATA_OUTPUT")
@@ -2010,9 +2550,21 @@ pub fn delete_legacy_bin(filename: &str) -> Result<(), String> {
         .unwrap_or_else(|| app_dir.join("output"));
     let target = out_dir.join(filename);
     if !target.is_file() {
-        return Err("旧版备份文件不存在".to_string());
+        return Err(crate::tr!(
+            "旧版备份文件不存在",
+            "舊版備份檔案不存在",
+            "Legacy backup file does not exist"
+        )
+        .to_string());
     }
-    fs::remove_file(&target).map_err(|e| format!("删除旧版备份文件失败: {e}"))?;
+    fs::remove_file(&target).map_err(|e| {
+        crate::tr_fmt!(
+            "删除旧版备份文件失败: {}",
+            "刪除舊版備份檔案失敗: {}",
+            "Failed to delete legacy backup file: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -2020,11 +2572,25 @@ pub fn open_backup_dir_in_finder() -> Result<String, String> {
     let app_dir = app_db::app_dir()?;
     let cfg = load_config_at(&app_dir);
     let dir = resolve_backup_dir(&app_dir, &cfg);
-    fs::create_dir_all(&dir).map_err(|e| format!("创建备份目录失败: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建备份目录失败: {}",
+            "建立備份目錄失敗: {}",
+            "Failed to create backup directory: {}",
+            e
+        )
+    })?;
     std::process::Command::new("open")
         .arg(&dir)
         .spawn()
-        .map_err(|e| format!("打开 Finder 失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "打开 Finder 失败: {}",
+                "開啟 Finder 失敗: {}",
+                "Failed to open Finder: {}",
+                e
+            )
+        })?;
     Ok(dir.to_string_lossy().to_string())
 }
 

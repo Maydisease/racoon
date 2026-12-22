@@ -25,7 +25,14 @@ pub struct BackupRestoreResponse {
 pub async fn backup_get_overview() -> Result<BackupOverview, String> {
     tokio::task::spawn_blocking(backup::get_overview)
         .await
-        .map_err(|e| format!("读取备份概览失败: {e}"))?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "读取备份概览失败: {}",
+                "讀取備份概覽失敗: {}",
+                "Failed to load backup overview: {}",
+                e
+            )
+        })?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -35,7 +42,14 @@ pub async fn backup_save_config(config: BackupConfig) -> Result<BackupOverview, 
         backup::get_overview()
     })
     .await
-    .map_err(|e| format!("保存备份配置失败: {e}"))?
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "保存备份配置失败: {}",
+            "儲存備份設定失敗: {}",
+            "Failed to save backup settings: {}",
+            e
+        )
+    })?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -46,7 +60,14 @@ pub async fn backup_create_now(
     let label = note.unwrap_or_default();
     let res = tokio::task::spawn_blocking(move || backup::create_manual_snapshot_dedup(&label))
         .await
-        .map_err(|e| format!("创建完整备份失败: {e}"))??;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建完整备份失败: {}",
+                "建立完整備份失敗: {}",
+                "Failed to create full backup: {}",
+                e
+            )
+        })??;
     if res.created {
         let _ = app.emit_all(EVENT_BACKUP_UPDATED, &res.snapshot);
     }
@@ -57,7 +78,14 @@ pub async fn backup_create_now(
 pub async fn backup_verify_snapshot(snapshot_id: String) -> Result<BackupVerifyReport, String> {
     tokio::task::spawn_blocking(move || backup::verify_snapshot(&snapshot_id))
         .await
-        .map_err(|e| format!("校验备份失败: {e}"))?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "校验备份失败: {}",
+                "驗證備份失敗: {}",
+                "Failed to verify backup: {}",
+                e
+            )
+        })?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -82,7 +110,14 @@ pub async fn backup_restore_snapshot(
         backup::restore_snapshot(&sid, create_safety_backup)
     })
     .await
-    .map_err(|e| format!("恢复备份失败: {e}"))??;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "恢复备份失败: {}",
+            "還原備份失敗: {}",
+            "Failed to restore backup: {}",
+            e
+        )
+    })??;
 
     // Preserve active backup config & live cloud connection credentials (endpoint/token/mTLS/SMK)
     // so restoring an older snapshot doesn't break Cloudflare connectivity or backup path!
@@ -119,8 +154,12 @@ pub async fn backup_restore_snapshot(
         if had_active_cloud && !override_cloud {
             merged.auto_sync_paused_kind = Some("restore_guard".into());
             merged.auto_sync_paused_reason = Some(
-                "已从本地快照恢复数据：为防止云端旧记录立即覆盖刚恢复的内容，后台自动同步已自动暂停。确认数据无误后，可在云同步页选择「以本地覆盖云端」或恢复同步。"
-                    .to_string(),
+                crate::tr!(
+                    "已从本地快照恢复数据：为防止云端旧记录立即覆盖刚恢复的内容，后台自动同步已自动暂停。确认数据无误后，可在云同步页选择「以本地覆盖云端」或恢复同步。",
+                    "已從本機快照還原資料：為防止雲端舊記錄立即覆蓋剛還原的內容，背景自動同步已自動暫停。確認資料無誤後，可在雲端同步頁選擇「以本機覆蓋雲端」或恢復同步。",
+                    "Data restored from local snapshot: background auto-sync has been automatically paused to prevent older cloud records from overwriting your restored data. Once verified, choose \"Override Cloud with Local\" or resume sync in Cloud Sync settings."
+                )
+                .to_string(),
             );
         }
         let _ = cloud_sync::save_stored_config(&merged);
@@ -145,7 +184,12 @@ pub async fn backup_restore_snapshot(
             cloud_override_report = Some(rep);
         } else {
             cloud_paused_notice = Some(
-                "已暂时暂停后台云同步，防止云端脏数据立刻把刚恢复的本地数据盖掉。".to_string(),
+                crate::tr!(
+                    "已暂时暂停后台云同步，防止云端脏数据立刻把刚恢复的本地数据盖掉。",
+                    "已暫時暫停背景雲端同步，防止雲端舊資料立刻覆蓋剛還原的本機資料。",
+                    "Background cloud sync has been temporarily paused to prevent stale cloud data from overwriting the newly restored local data."
+                )
+                .to_string(),
             );
         }
     }
@@ -168,7 +212,14 @@ pub async fn backup_delete_snapshot(
 ) -> Result<usize, String> {
     let gc = tokio::task::spawn_blocking(move || backup::delete_snapshot(&snapshot_id))
         .await
-        .map_err(|e| format!("删除快照失败: {e}"))??;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "删除快照失败: {}",
+                "刪除快照失敗: {}",
+                "Failed to delete snapshot: {}",
+                e
+            )
+        })??;
     let _ = app.emit_all(EVENT_BACKUP_UPDATED, serde_json::json!({ "deleted": true }));
     Ok(gc)
 }
@@ -181,7 +232,14 @@ pub async fn backup_export_bundle(
     let dest = PathBuf::from(dest_path);
     tokio::task::spawn_blocking(move || backup::export_snapshot_bundle(&snapshot_id, &dest))
         .await
-        .map_err(|e| format!("导出备份包失败: {e}"))?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "导出备份包失败: {}",
+                "匯出備份包失敗: {}",
+                "Failed to export backup bundle: {}",
+                e
+            )
+        })?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -192,7 +250,14 @@ pub async fn backup_import_bundle(
     let src = PathBuf::from(src_path);
     let snap = tokio::task::spawn_blocking(move || backup::import_snapshot_bundle(&src))
         .await
-        .map_err(|e| format!("导入备份包失败: {e}"))??;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "导入备份包失败: {}",
+                "匯入備份包失敗: {}",
+                "Failed to import backup bundle: {}",
+                e
+            )
+        })??;
     let _ = app.emit_all(EVENT_BACKUP_UPDATED, &snap);
     Ok(snap)
 }

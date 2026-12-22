@@ -34,15 +34,15 @@ pub fn run(msg: String) -> String {
         if payload.mode == "CBC" {
 
             if None == payload.content {
-                return msg_echo!((), 0, "缺少content参数");
+                return msg_echo!((), 0, crate::tr!("缺少content参数", "缺少 content 參數", "Missing content parameter"));
             }
 
             if None == payload.key {
-                return msg_echo!((), 0, "缺少key参数");
+                return msg_echo!((), 0, crate::tr!("缺少key参数", "缺少 key 參數", "Missing key parameter"));
             }
 
             if None == payload.iv {
-                return msg_echo!((), 0, "缺少iv参数");
+                return msg_echo!((), 0, crate::tr!("缺少iv参数", "缺少 iv 參數", "Missing iv parameter"));
             }
 
             let key = payload.key.unwrap();
@@ -51,11 +51,11 @@ pub fn run(msg: String) -> String {
             let input_format = payload.input_format;
 
             if key.len() != 16 {
-                return msg_echo!((), 0, "key的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("key的长度必须是16个字符", "key 的長度必須是 16 個字元", "Key must be 16 characters"));
             }
 
             if iv.len() != 16 {
-                return msg_echo!((), 0, "iv的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("iv的长度必须是16个字符", "iv 的長度必須是 16 個字元", "IV must be 16 characters"));
             }
 
             let sm4_cbc = sm4::CryptSM4CBC::new(key.as_bytes(), iv.as_bytes());
@@ -81,11 +81,11 @@ pub fn run(msg: String) -> String {
 
         if payload.mode == "ECB" {
             if None == payload.content {
-                return msg_echo!((), 0, "缺少content参数");
+                return msg_echo!((), 0, crate::tr!("缺少content参数", "缺少 content 參數", "Missing content parameter"));
             }
 
             if None == payload.key {
-                return msg_echo!((), 0, "缺少key参数");
+                return msg_echo!((), 0, crate::tr!("缺少key参数", "缺少 key 參數", "Missing key parameter"));
             }
 
             let input_format = payload.input_format;
@@ -93,7 +93,7 @@ pub fn run(msg: String) -> String {
             let content = payload.content.unwrap();
 
             if key.len() != 16 {
-                return msg_echo!((), 0, "key的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("key的长度必须是16个字符", "key 的長度必須是 16 個字元", "Key must be 16 characters"));
             }
 
             let sm4_ecb = sm4::CryptSM4ECB::new(key.as_bytes());
@@ -121,15 +121,15 @@ pub fn run(msg: String) -> String {
     if payload.run_type == RunType::Decode {
         if payload.mode == "CBC" {
             if None == payload.content {
-                return msg_echo!((), 0, "缺少content参数");
+                return msg_echo!((), 0, crate::tr!("缺少content参数", "缺少 content 參數", "Missing content parameter"));
             }
 
             if None == payload.key {
-                return msg_echo!((), 0, "缺少key参数");
+                return msg_echo!((), 0, crate::tr!("缺少key参数", "缺少 key 參數", "Missing key parameter"));
             }
 
             if None == payload.iv {
-                return msg_echo!((), 0, "缺少iv参数");
+                return msg_echo!((), 0, crate::tr!("缺少iv参数", "缺少 iv 參數", "Missing iv parameter"));
             }
 
             let iv = payload.iv.unwrap();
@@ -138,17 +138,17 @@ pub fn run(msg: String) -> String {
             let input_format = payload.input_format;
 
             if iv.len() != 16 {
-                return msg_echo!((), 0, "iv的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("iv的长度必须是16个字符", "iv 的長度必須是 16 個字元", "IV must be 16 characters"));
             }
 
             if key.len() != 16 {
-                return msg_echo!((), 0, "key的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("key的长度必须是16个字符", "key 的長度必須是 16 個字元", "Key must be 16 characters"));
             }
 
             let ciphertext_bytes = match input_format.as_str() {
-                "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| "Base64 解码失败"),
-                "hex" => hex_decode(content).map_err(|_| "Hex 解码失败"),
-                _ => return msg_echo!((), 0, "不受支持的类型")
+                "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| crate::tr!("Base64 解码失败", "Base64 解碼失敗", "Base64 decode failed")),
+                "hex" => hex_decode(content).map_err(|_| crate::tr!("Hex 解码失败", "Hex 解碼失敗", "Hex decode failed")),
+                _ => return msg_echo!((), 0, crate::tr!("不受支持的类型", "不支援的類型", "Unsupported format"))
             };
 
             return match ciphertext_bytes {
@@ -167,27 +167,27 @@ pub fn run(msg: String) -> String {
 
         if payload.mode == "ECB" {
             if None == payload.content {
-                return msg_echo!((), 0, "缺少content参数");
+                return msg_echo!((), 0, crate::tr!("缺少content参数", "缺少 content 參數", "Missing content parameter"));
             }
 
             if None == payload.key {
-                return msg_echo!((), 0, "缺少key参数");
+                return msg_echo!((), 0, crate::tr!("缺少key参数", "缺少 key 參數", "Missing key parameter"));
             }
 
             let key = payload.key.unwrap();
             let content = payload.content.unwrap();
 
             if key.len() != 16 {
-                return msg_echo!((), 0, "key的长度必须是16个字符");
+                return msg_echo!((), 0, crate::tr!("key的长度必须是16个字符", "key 的長度必須是 16 個字元", "Key must be 16 characters"));
             }
 
             let sm4_ecb = sm4::CryptSM4ECB::new(key.as_bytes());
             let input_format = payload.input_format;
 
             let ciphertext_bytes = match input_format.as_str() {
-                "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| "Base64 解码失败"),
-                "hex" => hex_decode(content).map_err(|_| "Hex 解码失败"),
-                _ => return msg_echo!((), 0, "不受支持的类型")
+                "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| crate::tr!("Base64 解码失败", "Base64 解碼失敗", "Base64 decode failed")),
+                "hex" => hex_decode(content).map_err(|_| crate::tr!("Hex 解码失败", "Hex 解碼失敗", "Hex decode failed")),
+                _ => return msg_echo!((), 0, crate::tr!("不受支持的类型", "不支援的類型", "Unsupported format"))
             };
 
             return match ciphertext_bytes {
@@ -205,5 +205,5 @@ pub fn run(msg: String) -> String {
     }
 
 
-    msg_echo!((), 0, "意外的错误")
+    msg_echo!((), 0, crate::tr!("意外的错误", "非預期的錯誤", "Unexpected error"))
 }

@@ -3,15 +3,17 @@ import {
 } from '@angular/core';
 import { ReaderEngraving, stage } from './reader-engraving';
 import { Point, Prop, ReaderMotion } from './reader-motion';
+import { TPipe } from '../../../../share/i18n';
 
 @Component({
   selector: 'racoon-reader-fallback',
   standalone: true,
+  imports: [TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <img #texture src="assets/news-reader.webp" alt="" draggable="false" decoding="async">
-    <canvas #drawing tabindex="0" role="button" aria-label="读报的浣熊，按回车翻页"
-      aria-description="拖动报纸或茶杯，摸摸头，或轻点眼镜、茶杯和香烟。"></canvas>
+    <canvas #drawing tabindex="0" role="button" [attr.aria-label]="'news.companion.reader2dAria' | t"
+      [attr.aria-description]="'news.companion.reader2dDesc' | t"></canvas>
   `,
   styles: [`
     :host { display: block; position: absolute; inset: 0; margin: auto; aspect-ratio: 2; width: 100%; user-select: none; -webkit-user-select: none; }

@@ -399,34 +399,69 @@ fn build_sync_client() -> Result<Client, String> {
 fn endpoint_base(cfg: &CloudSyncStoredConfig) -> Result<String, String> {
     let base = cfg.endpoint_url.trim().trim_end_matches('/').to_string();
     if base.is_empty() {
-        return Err("尚未配置云端同步节点，请先完成 Cloudflare 部署".to_string());
+        return Err(crate::tr!(
+            "尚未配置云端同步节点，请先完成 Cloudflare 部署",
+            "尚未設定雲端同步節點，請先完成 Cloudflare 部署",
+            "Cloud sync endpoint is not configured; please deploy to Cloudflare first"
+        )
+        .to_string());
     }
     #[cfg(not(test))]
     if !base.starts_with("https://") {
-        return Err("云端同步节点必须使用 https:// 加密连接".to_string());
+        return Err(crate::tr!(
+            "云端同步节点必须使用 https:// 加密连接",
+            "雲端同步節點必須使用 https:// 加密連線",
+            "Cloud sync endpoint must use an https:// encrypted connection"
+        )
+        .to_string());
     }
     #[cfg(test)]
     if !base.starts_with("https://") && !base.starts_with("http://") {
-        return Err("无效的云端同步节点地址".to_string());
+        return Err(crate::tr!(
+            "无效的云端同步节点地址",
+            "無效的雲端同步節點位址",
+            "Invalid cloud sync endpoint URL"
+        )
+        .to_string());
     }
     Ok(base)
 }
 
 fn decode_sync_keys(cfg: &CloudSyncStoredConfig) -> Result<(Zeroizing<[u8; 32]>, Vec<u8>, Zeroizing<String>), String> {
     if !cfg.sync_initialized || cfg.sync_master_key_b64.is_empty() || cfg.sync_salt_b64.is_empty() {
-        return Err("云端端到端加密尚未初始化，请先设置或输入云同步主密码".to_string());
+        return Err(crate::tr!(
+            "云端端到端加密尚未初始化，请先设置或输入云同步主密码",
+            "雲端端對端加密尚未初始化，請先設定或輸入雲端同步主密碼",
+            "Cloud end-to-end encryption is not initialized; please set or enter your cloud sync master password"
+        )
+        .to_string());
     }
-    let smk_vec = BASE64
-        .decode(cfg.sync_master_key_b64.trim())
-        .map_err(|_| "本地云同步密钥格式无效，请重新输入云同步主密码".to_string())?;
+    let smk_vec = BASE64.decode(cfg.sync_master_key_b64.trim()).map_err(|_| {
+        crate::tr!(
+            "本地云同步密钥格式无效，请重新输入云同步主密码",
+            "本機雲端同步金鑰格式無效，請重新輸入雲端同步主密碼",
+            "Local cloud sync key format is invalid; please re-enter your cloud sync master password"
+        )
+        .to_string()
+    })?;
     if smk_vec.len() != 32 {
-        return Err("本地云同步密钥长度异常".to_string());
+        return Err(crate::tr!(
+            "本地云同步密钥长度异常",
+            "本機雲端同步金鑰長度異常",
+            "Unexpected local cloud sync key length"
+        )
+        .to_string());
     }
     let mut smk = Zeroizing::new([0u8; 32]);
     smk.copy_from_slice(&smk_vec);
-    let salt = BASE64
-        .decode(cfg.sync_salt_b64.trim())
-        .map_err(|_| "本地云同步盐值格式无效".to_string())?;
+    let salt = BASE64.decode(cfg.sync_salt_b64.trim()).map_err(|_| {
+        crate::tr!(
+            "本地云同步盐值格式无效",
+            "本機雲端同步鹽值格式無效",
+            "Local cloud sync salt format is invalid"
+        )
+        .to_string()
+    })?;
     let auth = Zeroizing::new(cfg.sync_auth_proof_hex.clone());
     Ok((smk, salt, auth))
 }
@@ -440,7 +475,13 @@ fn check_stop_loss_error(status: StatusCode, text: &str) -> Option<String> {
         let msg = val
             .get("message")
             .and_then(Value::as_str)
-            .unwrap_or("已触发 Cloudflare 免费额度止损熔断，同步已暂停")
+            .unwrap_or_else(|| {
+                crate::tr!(
+                    "已触发 Cloudflare 免费额度止损熔断，同步已暂停",
+                    "已觸發 Cloudflare 免費額度止損熔斷，同步已暫停",
+                    "Cloudflare free-tier quota stop-loss triggered; sync paused"
+                )
+            })
             .to_string();
         return Some(msg);
     }
@@ -459,12 +500,20 @@ const MIN_NEW_SYNC_PASSPHRASE_CHARS: usize = 12;
 
 fn validate_new_sync_passphrase(pass: &str) -> Result<(), String> {
     if pass.chars().count() < MIN_NEW_SYNC_PASSPHRASE_CHARS {
-        return Err(format!(
-            "新建云同步主密码至少需要 {MIN_NEW_SYNC_PASSPHRASE_CHARS} 个字符（已有云端节点仍可使用原密码解锁）"
+        return Err(crate::tr_fmt!(
+            "新建云同步主密码至少需要 {} 个字符（已有云端节点仍可使用原密码解锁）",
+            "新建雲端同步主密碼至少需要 {} 個字元（既有雲端節點仍可使用原密碼解鎖）",
+            "New cloud sync master password must be at least {} characters (existing endpoints can still unlock with their original password)",
+            MIN_NEW_SYNC_PASSPHRASE_CHARS
         ));
     }
     if u8::from(zxcvbn::zxcvbn(pass, &[]).score()) < 2 {
-        return Err("云同步主密码过于简单或常见，请使用更长的短语或大小写/数字/符号组合".to_string());
+        return Err(crate::tr!(
+            "云同步主密码过于简单或常见，请使用更长的短语或大小写/数字/符号组合",
+            "雲端同步主密碼過於簡單或常見，請使用更長的詞組或大小寫／數字／符號組合",
+            "Cloud sync master password is too weak or common; please use a longer passphrase or mix upper/lowercase letters, numbers, and symbols"
+        )
+        .to_string());
     }
     Ok(())
 }
@@ -474,8 +523,11 @@ fn validate_new_sync_passphrase(pass: &str) -> Result<(), String> {
 pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicStatus, String> {
     let pass = passphrase.trim();
     if pass.chars().count() < MIN_LEGACY_SYNC_PASSPHRASE_CHARS {
-        return Err(format!(
-            "云同步主密码至少需要 {MIN_NEW_SYNC_PASSPHRASE_CHARS} 个字符（已有节点按原密码解锁）"
+        return Err(crate::tr_fmt!(
+            "云同步主密码至少需要 {} 个字符（已有节点按原密码解锁）",
+            "雲端同步主密碼至少需要 {} 個字元（既有節點依原密碼解鎖）",
+            "Cloud sync master password must be at least {} characters (existing endpoints unlock with their original password)",
+            MIN_NEW_SYNC_PASSPHRASE_CHARS
         ));
     }
 
@@ -487,14 +539,30 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
         .get(format!("{base}/api/sync/bootstrap"))
         .send()
         .await
-        .map_err(|e| format!("连接云端节点失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "连接云端节点失败: {}",
+                "連線雲端節點失敗: {}",
+                "Failed to connect to cloud endpoint: {}",
+                e
+            )
+        })?;
     if !boot_resp.status().is_success() {
-        return Err(format!("读取云端加密状态失败（HTTP {}）", boot_resp.status().as_u16()));
+        return Err(crate::tr_fmt!(
+            "读取云端加密状态失败（HTTP {}）",
+            "讀取雲端加密狀態失敗（HTTP {}）",
+            "Failed to read cloud encryption status (HTTP {})",
+            boot_resp.status().as_u16()
+        ));
     }
-    let boot_val: Value = boot_resp
-        .json()
-        .await
-        .map_err(|e| format!("解析云端加密状态失败: {e}"))?;
+    let boot_val: Value = boot_resp.json().await.map_err(|e| {
+        crate::tr_fmt!(
+            "解析云端加密状态失败: {}",
+            "解析雲端加密狀態失敗: {}",
+            "Failed to parse cloud encryption status: {}",
+            e
+        )
+    })?;
     let initialized = boot_val
         .get("initialized")
         .and_then(Value::as_bool)
@@ -513,7 +581,14 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
             derive_passphrase_keys(&pass_owned, &salt_for_kdf, DEFAULT_PBKDF2_ITERS)
         })
         .await
-        .map_err(|e| format!("派生加密密钥失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "派生加密密钥失败: {}",
+                "衍生加密金鑰失敗: {}",
+                "Failed to derive encryption keys: {}",
+                e
+            )
+        })?;
         let wrapped = wrap_smk(&pk.kek, &smk)?;
         let salt_b64 = BASE64.encode(&*salt);
 
@@ -529,10 +604,14 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
         if !cfg.bootstrap_token.trim().is_empty() {
             req = req.header("X-Bootstrap-Token", cfg.bootstrap_token.trim());
         }
-        let post_resp = req
-            .send()
-            .await
-            .map_err(|e| format!("初始化云端零知识密钥槽失败: {e}"))?;
+        let post_resp = req.send().await.map_err(|e| {
+            crate::tr_fmt!(
+                "初始化云端零知识密钥槽失败: {}",
+                "初始化雲端零知識金鑰槽失敗: {}",
+                "Failed to initialize cloud zero-knowledge keyslot: {}",
+                e
+            )
+        })?;
         let st = post_resp.status();
         let body = post_resp.text().await.unwrap_or_default();
         if !st.is_success() {
@@ -540,7 +619,12 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
                 .ok()
                 .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
                 .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-            return Err(format!("云端初始化失败: {err_msg}"));
+            return Err(crate::tr_fmt!(
+                "云端初始化失败: {}",
+                "雲端初始化失敗: {}",
+                "Cloud initialization failed: {}",
+                err_msg
+            ));
         }
 
         cfg.sync_initialized = true;
@@ -555,35 +639,65 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
     } else {
         // Existing cloud keyslot: derive auth_proof first, then fetch wrapped_dek via auth-gated /api/sync/unlock (v2.5.0+)
         // with graceful fallback for older Workers that still returned wrapped_dek_b64 inside bootstrap.
-        let slot = boot_val
-            .get("keyslot")
-            .ok_or_else(|| "云端缺少密钥槽数据".to_string())?;
+        let slot = boot_val.get("keyslot").ok_or_else(|| {
+            crate::tr!(
+                "云端缺少密钥槽数据",
+                "雲端缺少金鑰槽資料",
+                "Cloud response is missing keyslot data"
+            )
+            .to_string()
+        })?;
         let kdf_alg = slot
             .get("kdf")
             .and_then(Value::as_str)
             .unwrap_or("pbkdf2-sha256");
         if kdf_alg != "pbkdf2-sha256" {
-            return Err(format!("不支持的云端 KDF 算法: {kdf_alg}"));
+            return Err(crate::tr_fmt!(
+                "不支持的云端 KDF 算法: {}",
+                "不支援的雲端 KDF 演算法: {}",
+                "Unsupported cloud KDF algorithm: {}",
+                kdf_alg
+            ));
         }
         let salt_b64 = slot
             .get("salt_b64")
             .and_then(Value::as_str)
-            .ok_or_else(|| "云端密钥槽缺少 salt_b64".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!(
+                    "云端密钥槽缺少 salt_b64",
+                    "雲端金鑰槽缺少 salt_b64",
+                    "Cloud keyslot is missing salt_b64"
+                )
+                .to_string()
+            })?;
         let raw_iters = slot
             .pointer("/kdf_params/iterations")
             .and_then(Value::as_u64)
             .unwrap_or(DEFAULT_PBKDF2_ITERS as u64);
         if !(600_000..=5_000_000).contains(&raw_iters) {
-            return Err(format!(
-                "云端 KDF 迭代参数异常（{raw_iters}），疑似被降级或篡改，已拒绝解锁"
+            return Err(crate::tr_fmt!(
+                "云端 KDF 迭代参数异常（{}），疑似被降级或篡改，已拒绝解锁",
+                "雲端 KDF 迭代參數異常（{}），疑似遭降級或竄改，已拒絕解鎖",
+                "Cloud KDF iteration count ({}) is out of safe bounds (possible downgrade or tampering); unlock refused",
+                raw_iters
             ));
         }
         let iters = raw_iters as u32;
-        let salt = BASE64
-            .decode(salt_b64.trim())
-            .map_err(|_| "云端盐值解码失败".to_string())?;
+        let salt = BASE64.decode(salt_b64.trim()).map_err(|_| {
+            crate::tr!(
+                "云端盐值解码失败",
+                "雲端鹽值解碼失敗",
+                "Failed to decode cloud salt"
+            )
+            .to_string()
+        })?;
         if !(16..=64).contains(&salt.len()) {
-            return Err(format!("云端盐值长度异常（{} 字节），已拒绝解锁", salt.len()));
+            return Err(crate::tr_fmt!(
+                "云端盐值长度异常（{} 字节），已拒绝解锁",
+                "雲端鹽值長度異常（{} 位元組），已拒絕解鎖",
+                "Unexpected cloud salt length ({} bytes); unlock refused",
+                salt.len()
+            ));
         }
 
         let pass_owned = Zeroizing::new(pass.to_string());
@@ -592,7 +706,14 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
             derive_passphrase_keys(&pass_owned, &salt_for_kdf, iters)
         })
         .await
-        .map_err(|e| format!("派生加密密钥失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "派生加密密钥失败: {}",
+                "衍生加密金鑰失敗: {}",
+                "Failed to derive encryption keys: {}",
+                e
+            )
+        })?;
         let wrapped_owned: String = if let Some(w) = slot.get("wrapped_dek_b64").and_then(Value::as_str) {
             w.to_string()
         } else {
@@ -601,7 +722,14 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
                 .header("Authorization", format!("Bearer {}", &*pk.auth_proof_hex))
                 .send()
                 .await
-                .map_err(|e| format!("验证云端主密码失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "验证云端主密码失败: {}",
+                        "驗證雲端主密碼失敗: {}",
+                        "Failed to verify cloud master password: {}",
+                        e
+                    )
+                })?;
             let ust = unlock_resp.status();
             let ubody = unlock_resp.text().await.unwrap_or_default();
             let uval: Value = serde_json::from_str(&ubody).unwrap_or_else(|_| json!({}));
@@ -611,12 +739,26 @@ pub async fn setup_or_unlock_sync(passphrase: &str) -> Result<CloudSyncPublicSta
                     .or_else(|| uval.get("error"))
                     .and_then(Value::as_str)
                     .map(str::to_string)
-                    .unwrap_or_else(|| format!("主密码校验失败（HTTP {}）", ust.as_u16()));
+                    .unwrap_or_else(|| {
+                        crate::tr_fmt!(
+                            "主密码校验失败（HTTP {}）",
+                            "主密碼驗證失敗（HTTP {}）",
+                            "Master password verification failed (HTTP {})",
+                            ust.as_u16()
+                        )
+                    });
                 return Err(msg);
             }
             uval.get("wrapped_dek_b64")
                 .and_then(Value::as_str)
-                .ok_or_else(|| "云端未返回密钥槽密文".to_string())?
+                .ok_or_else(|| {
+                    crate::tr!(
+                        "云端未返回密钥槽密文",
+                        "雲端未回傳金鑰槽密文",
+                        "Cloud did not return wrapped keyslot ciphertext"
+                    )
+                    .to_string()
+                })?
                 .to_string()
         };
 
@@ -735,7 +877,7 @@ pub async fn fetch_quota() -> Result<CloudQuotaSnapshot, String> {
 pub async fn fetch_quota_with_options(force_calibrate: bool) -> Result<CloudQuotaSnapshot, String> {
     let mut cfg = load_stored_config();
     if !cfg.enabled {
-        return Err("云端模式已关闭".to_string());
+        return Err(crate::tr!("云端模式已关闭", "雲端模式已關閉", "Cloud mode is disabled").to_string());
     }
     let base = endpoint_base(&cfg)?;
     let client = build_sync_client()?;
@@ -828,25 +970,45 @@ pub async fn fetch_quota_with_options(force_calibrate: bool) -> Result<CloudQuot
     if !cfg.sync_auth_proof_hex.is_empty() {
         req = req.bearer_auth(&cfg.sync_auth_proof_hex);
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("获取免费额度统计失败: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "获取免费额度统计失败: {}",
+            "取得免費額度統計失敗: {}",
+            "Failed to fetch free-tier quota statistics: {}",
+            e
+        )
+    })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if st == StatusCode::NOT_FOUND || st == StatusCode::CONFLICT {
-        return Err("你的云端 Worker 需要升级到 v2.0.0 才能开启免费额度实时监控，请先点击上方「一键升级到 v2.0.0」".to_string());
+        return Err(crate::tr!(
+            "你的云端 Worker 需要升级到 v2.0.0 才能开启免费额度实时监控，请先点击上方「一键升级到 v2.0.0」",
+            "您的雲端 Worker 需要升級至 v2.0.0 才能開啟免費額度即時監控，請先點擊上方「一鍵升級至 v2.0.0」",
+            "Your cloud Worker needs to be upgraded to v2.0.0 to enable real-time free-tier quota monitoring; click \"One-Click Upgrade\" above first"
+        )
+        .to_string());
     }
     if !st.is_success() {
         let msg = serde_json::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("获取免费额度失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "获取免费额度失败: {}",
+            "取得免費額度失敗: {}",
+            "Failed to fetch free-tier quota: {}",
+            msg
+        ));
     }
 
-    let mut snap: CloudQuotaSnapshot =
-        serde_json::from_str(&text).map_err(|e| format!("解析免费额度数据失败: {e}"))?;
+    let mut snap: CloudQuotaSnapshot = serde_json::from_str(&text).map_err(|e| {
+        crate::tr_fmt!(
+            "解析免费额度数据失败: {}",
+            "解析免費額度資料失敗: {}",
+            "Failed to parse free-tier quota data: {}",
+            e
+        )
+    })?;
     if let Some(ref usage) = fallback_official_usage {
         apply_local_official_fallback(&mut snap, usage);
     }
@@ -872,13 +1034,28 @@ pub async fn update_quota_policy(
     hard_stop: bool,
 ) -> Result<CloudQuotaSnapshot, String> {
     if !(1..=95).contains(&warn_pct) {
-        return Err("预警阈值必须在 1%–95% 之间".to_string());
+        return Err(crate::tr!(
+            "预警阈值必须在 1%–95% 之间",
+            "預警門檻必須介於 1%–95% 之間",
+            "Warning threshold must be between 1% and 95%"
+        )
+        .to_string());
     }
     if !(5..=95).contains(&stop_pct) {
-        return Err("止损熔断阈值必须在 5%–95% 之间".to_string());
+        return Err(crate::tr!(
+            "止损熔断阈值必须在 5%–95% 之间",
+            "止損熔斷門檻必須介於 5%–95% 之間",
+            "Stop-loss threshold must be between 5% and 95%"
+        )
+        .to_string());
     }
     if warn_pct > stop_pct {
-        return Err("预警阈值不能高于止损熔断阈值".to_string());
+        return Err(crate::tr!(
+            "预警阈值不能高于止损熔断阈值",
+            "預警門檻不可高於止損熔斷門檻",
+            "Warning threshold cannot exceed the stop-loss threshold"
+        )
+        .to_string());
     }
 
     let mut cfg = load_stored_config();
@@ -896,25 +1073,45 @@ pub async fn update_quota_policy(
         req = req.header("X-Bootstrap-Token", cfg.bootstrap_token.trim());
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("更新云端额度止损策略失败: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "更新云端额度止损策略失败: {}",
+            "更新雲端額度止損策略失敗: {}",
+            "Failed to update cloud quota stop-loss policy: {}",
+            e
+        )
+    })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if st == StatusCode::NOT_FOUND {
-        return Err("云端 Worker 尚未升级到 v2.0.0，请先点击「一键升级到 v2.0.0」".to_string());
+        return Err(crate::tr!(
+            "云端 Worker 尚未升级到 v2.0.0，请先点击「一键升级到 v2.0.0」",
+            "雲端 Worker 尚未升級至 v2.0.0，請先點擊「一鍵升級至 v2.0.0」",
+            "Cloud Worker has not been upgraded to v2.0.0 yet; please click \"One-Click Upgrade\" first"
+        )
+        .to_string());
     }
     if !st.is_success() {
         let msg = serde_json::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("保存额度止损策略失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "保存额度止损策略失败: {}",
+            "儲存額度止損策略失敗: {}",
+            "Failed to save quota stop-loss policy: {}",
+            msg
+        ));
     }
 
-    let snap: CloudQuotaSnapshot =
-        serde_json::from_str(&text).map_err(|e| format!("解析额度响应失败: {e}"))?;
+    let snap: CloudQuotaSnapshot = serde_json::from_str(&text).map_err(|e| {
+        crate::tr_fmt!(
+            "解析额度响应失败: {}",
+            "解析額度回應失敗: {}",
+            "Failed to parse quota response: {}",
+            e
+        )
+    })?;
 
     cfg.quota_warn_pct = snap.policy.warn_pct;
     cfg.quota_stop_pct = snap.policy.stop_pct;
@@ -989,10 +1186,15 @@ pub struct CloudR2SnapshotRestoreResult {
 fn require_cloud_r2_auth() -> Result<(String, String), String> {
     let cfg = load_stored_config();
     if !cfg.enabled {
-        return Err("云端模式已关闭".to_string());
+        return Err(crate::tr!("云端模式已关闭", "雲端模式已關閉", "Cloud mode is disabled").to_string());
     }
     if !cfg.sync_initialized || cfg.sync_auth_proof_hex.is_empty() {
-        return Err("云同步尚未初始化".to_string());
+        return Err(crate::tr!(
+            "云同步尚未初始化",
+            "雲端同步尚未初始化",
+            "Cloud sync is not initialized"
+        )
+        .to_string());
     }
     let base = endpoint_base(&cfg)?;
     Ok((base, cfg.sync_auth_proof_hex))
@@ -1006,12 +1208,21 @@ pub async fn list_cloud_r2_snapshots() -> Result<CloudR2SnapshotsOverview, Strin
         .bearer_auth(&auth)
         .send()
         .await
-        .map_err(|e| format!("获取云端快照列表失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "获取云端快照列表失败: {}",
+                "取得雲端快照清單失敗: {}",
+                "Failed to fetch cloud snapshot list: {}",
+                e
+            )
+        })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if st == StatusCode::NOT_FOUND {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "云端 Worker 需要升级到 v{} 才能使用 R2 每日密文快照",
+            "雲端 Worker 需要升級至 v{} 才能使用 R2 每日密文快照",
+            "Cloud Worker must be upgraded to v{} to use daily encrypted R2 snapshots",
             super::BUNDLED_CLOUD_VERSION
         ));
     }
@@ -1020,9 +1231,21 @@ pub async fn list_cloud_r2_snapshots() -> Result<CloudR2SnapshotsOverview, Strin
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("获取云端快照失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "获取云端快照失败: {}",
+            "取得雲端快照失敗: {}",
+            "Failed to fetch cloud snapshots: {}",
+            msg
+        ));
     }
-    serde_json::from_str(&text).map_err(|e| format!("解析云端快照列表失败: {e}"))
+    serde_json::from_str(&text).map_err(|e| {
+        crate::tr_fmt!(
+            "解析云端快照列表失败: {}",
+            "解析雲端快照清單失敗: {}",
+            "Failed to parse cloud snapshot list: {}",
+            e
+        )
+    })
 }
 
 pub async fn create_cloud_r2_snapshot(note: Option<String>) -> Result<CloudR2SnapshotCreateResult, String> {
@@ -1034,15 +1257,24 @@ pub async fn create_cloud_r2_snapshot(note: Option<String>) -> Result<CloudR2Sna
         .json(&json!({ "note": note.unwrap_or_else(|| "手动云端快照".to_string()) }))
         .send()
         .await
-        .map_err(|e| format!("创建云端快照失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建云端快照失败: {}",
+                "建立雲端快照失敗: {}",
+                "Failed to create cloud snapshot: {}",
+                e
+            )
+        })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if let Some(stop_msg) = check_stop_loss_error(st, &text) {
         return Err(stop_msg);
     }
     if st == StatusCode::NOT_FOUND {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "云端 Worker 需要升级到 v{} 才能创建 R2 密文快照",
+            "雲端 Worker 需要升級至 v{} 才能建立 R2 密文快照",
+            "Cloud Worker must be upgraded to v{} to create encrypted R2 snapshots",
             super::BUNDLED_CLOUD_VERSION
         ));
     }
@@ -1051,9 +1283,21 @@ pub async fn create_cloud_r2_snapshot(note: Option<String>) -> Result<CloudR2Sna
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("创建云端快照失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "创建云端快照失败: {}",
+            "建立雲端快照失敗: {}",
+            "Failed to create cloud snapshot: {}",
+            msg
+        ));
     }
-    serde_json::from_str(&text).map_err(|e| format!("解析创建结果失败: {e}"))
+    serde_json::from_str(&text).map_err(|e| {
+        crate::tr_fmt!(
+            "解析创建结果失败: {}",
+            "解析建立結果失敗: {}",
+            "Failed to parse snapshot creation response: {}",
+            e
+        )
+    })
 }
 
 pub async fn restore_cloud_r2_snapshot(
@@ -1071,7 +1315,14 @@ pub async fn restore_cloud_r2_snapshot(
         }))
         .send()
         .await
-        .map_err(|e| format!("恢复云端快照失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "恢复云端快照失败: {}",
+                "還原雲端快照失敗: {}",
+                "Failed to restore cloud snapshot: {}",
+                e
+            )
+        })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !st.is_success() {
@@ -1079,9 +1330,21 @@ pub async fn restore_cloud_r2_snapshot(
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("恢复云端快照失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "恢复云端快照失败: {}",
+            "還原雲端快照失敗: {}",
+            "Failed to restore cloud snapshot: {}",
+            msg
+        ));
     }
-    serde_json::from_str(&text).map_err(|e| format!("解析恢复结果失败: {e}"))
+    serde_json::from_str(&text).map_err(|e| {
+        crate::tr_fmt!(
+            "解析恢复结果失败: {}",
+            "解析還原結果失敗: {}",
+            "Failed to parse restore response: {}",
+            e
+        )
+    })
 }
 
 pub async fn delete_cloud_r2_snapshot(snapshot_id: &str) -> Result<(), String> {
@@ -1092,7 +1355,14 @@ pub async fn delete_cloud_r2_snapshot(snapshot_id: &str) -> Result<(), String> {
         .bearer_auth(&auth)
         .send()
         .await
-        .map_err(|e| format!("删除云端快照失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "删除云端快照失败: {}",
+                "刪除雲端快照失敗: {}",
+                "Failed to delete cloud snapshot: {}",
+                e
+            )
+        })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !st.is_success() {
@@ -1100,7 +1370,12 @@ pub async fn delete_cloud_r2_snapshot(snapshot_id: &str) -> Result<(), String> {
             .ok()
             .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| format!("HTTP {}", st.as_u16()));
-        return Err(format!("删除云端快照失败: {msg}"));
+        return Err(crate::tr_fmt!(
+            "删除云端快照失败: {}",
+            "刪除雲端快照失敗: {}",
+            "Failed to delete cloud snapshot: {}",
+            msg
+        ));
     }
     Ok(())
 }
@@ -1424,11 +1699,17 @@ fn create_note_conflict_copy(
 ) {
     let suffix = chrono::Local::now().format("%m-%d %H:%M").to_string();
     let base_title = if title.trim().is_empty() {
-        "未命名笔记"
+        crate::tr!("未命名笔记", "未命名筆記", "Untitled Note")
     } else {
         title.trim()
     };
-    let copy_title = format!("{base_title}（冲突副本 {suffix}）");
+    let copy_title = crate::tr_fmt!(
+        "{}（冲突副本 {}）",
+        "{}（衝突副本 {}）",
+        "{} (Conflict Copy {})",
+        base_title,
+        suffix
+    );
     let _ = note_store::add_note(NoteDto {
         id: None,
         title: Some(copy_title),
@@ -1708,9 +1989,16 @@ fn evaluate_pull_guard(
             kind: "pull_mass_delete".into(),
             direction: "pull".into(),
             triggered_at: now_unix_ms() as u64,
-            title: "云端下发异常大批量删除，已自动熔断保护本地数据".into(),
-            summary: format!(
+            title: crate::tr!(
+                "云端下发异常大批量删除，已自动熔断保护本地数据",
+                "雲端下發異常大批量刪除，已自動熔斷保護本機資料",
+                "Cloud sent an unusually large batch of deletions; sync paused to protect local data"
+            )
+            .into(),
+            summary: crate::tr_fmt!(
                 "本次拉取将删除本地 {} 条数据（占总量 {:.1}%，已触发安全门槛 ≥{} 条且 ≥{}%：笔记 {} / 书签 {} / 密码 {}）。同步已暂停且未改动任何本地数据。",
+                "本次拉取將刪除本機 {} 筆資料（佔總量 {:.1}%，已觸發安全門檻 ≥{} 筆且 ≥{}%：筆記 {} / 書籤 {} / 密碼 {}）。同步已暫停且未更動任何本機資料。",
+                "This pull would delete {} local item(s) ({:.1}% of total, exceeding safety threshold ≥{} items and ≥{}%: Notes {} / Bookmarks {} / Vault {}). Sync was paused without modifying local data.",
                 total_del,
                 pct,
                 max_cnt,
@@ -1741,9 +2029,16 @@ fn evaluate_pull_guard(
             kind: "pull_mass_shrink".into(),
             direction: "pull".into(),
             triggered_at: now_unix_ms() as u64,
-            title: "检测到云端覆盖导致长笔记内容异常清空/骤减".into(),
-            summary: format!(
+            title: crate::tr!(
+                "检测到云端覆盖导致长笔记内容异常清空/骤减",
+                "偵測到雲端覆蓋導致長筆記內容異常清空／驟減",
+                "Detected abnormal truncation or wiping of long notes from cloud"
+            )
+            .into(),
+            summary: crate::tr_fmt!(
                 "云端有 {} 篇长笔记正文出现断崖式缩水或被覆盖为空内容，已自动拦截以防线上 Bug 破坏本地原文。",
+                "雲端有 {} 篇長筆記正文出現大幅縮減或遭覆蓋為空內容，已自動攔截以防異常破壞本機原文。",
+                "{} long note(s) from the cloud were drastically truncated or emptied; sync was blocked to protect your local content.",
                 impact.notes_shrunk
             ),
             affected_count: impact.notes_shrunk,
@@ -1789,9 +2084,16 @@ fn evaluate_push_guard(
             kind: "push_mass_delete".into(),
             direction: "push".into(),
             triggered_at: now_unix_ms() as u64,
-            title: "本地即将向云端推送异常大批量删除，已自动熔断".into(),
-            summary: format!(
+            title: crate::tr!(
+                "本地即将向云端推送异常大批量删除，已自动熔断",
+                "本機即將向雲端推送異常大批量刪除，已自動熔斷",
+                "Local device attempted to push a mass deletion to the cloud; sync paused"
+            )
+            .into(),
+            summary: crate::tr_fmt!(
                 "检测到本次将向云端删除 {} 条已同步记录（占 {:.1}%：笔记 {} / 白板 {} / 书签 {} / 密码 {}），已暂停推送以防误清空云端。",
+                "偵測到本次將向雲端刪除 {} 筆已同步記錄（佔 {:.1}%：筆記 {} / 白板 {} / 書籤 {} / 密碼 {}），已暫停推送以防誤清空雲端。",
+                "Detected {} synced record deletion(s) ({:.1}%: Notes {} / Whiteboards {} / Bookmarks {} / Vault {}); push paused to prevent wiping cloud data.",
                 total_del, pct, notes_deleted, whiteboards_deleted, bookmarks_deleted, vault_deleted
             ),
             affected_count: total_del,
@@ -1821,9 +2123,16 @@ fn evaluate_cloud_reset_guard(
             kind: "cloud_reset".into(),
             direction: "cloud_reset".into(),
             triggered_at: now_unix_ms() as u64,
-            title: "检测到云端版本回退或已被清空重置".into(),
-            summary: format!(
+            title: crate::tr!(
+                "检测到云端版本回退或已被清空重置",
+                "偵測到雲端版本回退或已遭清空重設",
+                "Detected cloud revision rollback or database reset"
+            )
+            .into(),
+            summary: crate::tr_fmt!(
                 "本地已同步至 rev #{}，但云端当前仅为 rev #{}（云端数据库可能被清空、重建或回滚）。已自动暂停同步以保护本地 {} 条数据；确认无误后可一键「以本地为准重新覆盖云端」。",
+                "本機已同步至 rev #{}，但雲端目前僅為 rev #{}（雲端資料庫可能已清空、重建或回溯）。已自動暫停同步以保護本機 {} 筆資料；確認無誤後可一鍵「以本機為準重新覆蓋雲端」。",
+                "Local state is at rev #{}, while cloud is at rev #{} (the cloud database may have been cleared, recreated, or rolled back). Sync is paused to protect {} local item(s); once verified, you can override the cloud with local data.",
                 cfg.last_sync_rev, remote_latest_rev, local_total
             ),
             affected_count: local_total,
@@ -1834,7 +2143,13 @@ fn evaluate_cloud_reset_guard(
             bookmarks_deleted: 0,
             vault_deleted: 0,
             whiteboards_deleted: 0,
-            sample_items: vec![format!("本地版本 rev #{} → 云端版本 rev #{}", cfg.last_sync_rev, remote_latest_rev)],
+            sample_items: vec![crate::tr_fmt!(
+                "本地版本 rev #{} → 云端版本 rev #{}",
+                "本機版本 rev #{} → 雲端版本 rev #{}",
+                "Local rev #{} → Cloud rev #{}",
+                cfg.last_sync_rev,
+                remote_latest_rev
+            )],
         });
     }
     None
@@ -1853,7 +2168,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 ) -> Result<CloudSyncRunReport, String> {
     let mut cfg = load_stored_config();
     if !cfg.enabled {
-        return Err("云端模式已关闭，当前为纯本地运行".to_string());
+        return Err(crate::tr!(
+            "云端模式已关闭，当前为纯本地运行",
+            "雲端模式已關閉，目前為純本機執行",
+            "Cloud mode is disabled; running in local-only mode"
+        )
+        .to_string());
     }
     let base = endpoint_base(&cfg)?;
     let (smk, salt, auth_proof) = decode_sync_keys(&cfg)?;
@@ -1864,11 +2184,23 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     // destructive sync, triggers local-to-cloud override, or restores local from cloud.
     if opts.bypass_safety_guard || opts.force_push_local_authority || opts.force_pull_cloud_authority {
         let note = if opts.force_push_local_authority {
-            "以本地强制覆盖云端前自动保护快照"
+            crate::tr!(
+                "以本地强制覆盖云端前自动保护快照",
+                "以本機強制覆蓋雲端前自動保護快照",
+                "Auto-protection snapshot before overriding cloud with local data"
+            )
         } else if opts.force_pull_cloud_authority {
-            "以云端恢复本地前自动保护快照"
+            crate::tr!(
+                "以云端恢复本地前自动保护快照",
+                "以雲端還原本機前自動保護快照",
+                "Auto-protection snapshot before restoring local data from cloud"
+            )
         } else {
-            "放行高风险同步前自动保护快照"
+            crate::tr!(
+                "放行高风险同步前自动保护快照",
+                "放行高風險同步前自動保護快照",
+                "Auto-protection snapshot before approving high-risk sync"
+            )
         };
         let _ = tokio::task::spawn_blocking(move || crate::services::backup::create_snapshot("pre_sync", note)).await;
     }
@@ -1906,7 +2238,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let ev_start = make_ev(
         "running",
         "quota",
-        "准备检查云端增量变更…".into(),
+        crate::tr!(
+            "准备检查云端增量变更…",
+            "準備檢查雲端增量變更…",
+            "Checking cloud delta changes…"
+        )
+        .into(),
         0,
         0,
         5,
@@ -1914,7 +2251,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         0,
         0,
         0,
-        "边缘止损熔断由云端 Worker 自动实时护航".into(),
+        crate::tr!(
+            "边缘止损熔断由云端 Worker 自动实时护航",
+            "邊緣止損熔斷由雲端 Worker 自動即時護航",
+            "Edge quota stop-loss is enforced in real time by the cloud Worker"
+        )
+        .into(),
     );
     emit_sync_progress(app, &ev_start);
     // Avoid wasting 1 Worker request + 1 D1 write on idle no-op sync checks; only report live job
@@ -1933,11 +2275,26 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         "running",
         "pull",
         if opts.force_push_local_authority {
-            "正在核对云端记录（以本地为准覆盖模式）…".into()
+            crate::tr!(
+                "正在核对云端记录（以本地为准覆盖模式）…",
+                "正在核對雲端記錄（以本機為準覆蓋模式）…",
+                "Auditing cloud records (local-authority override mode)…"
+            )
+            .into()
         } else if opts.force_pull_cloud_authority {
-            "正在以云端为准全量恢复本地数据…".into()
+            crate::tr!(
+                "正在以云端为准全量恢复本地数据…",
+                "正在以雲端為準全量還原本機資料…",
+                "Performing full restore from cloud…"
+            )
+            .into()
         } else {
-            "正在拉取云端增量变更…".into()
+            crate::tr!(
+                "正在拉取云端增量变更…",
+                "正在拉取雲端增量變更…",
+                "Pulling cloud delta changes…"
+            )
+            .into()
         },
         0,
         0,
@@ -1947,18 +2304,39 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         0,
         0,
         if opts.force_push_local_authority {
-            "跳过云端覆写，准备以本地数据为权威覆盖云端".into()
+            crate::tr!(
+                "跳过云端覆写，准备以本地数据为权威覆盖云端",
+                "略過雲端覆寫，準備以本機資料為權威覆蓋雲端",
+                "Skipping cloud overwrite; preparing to override cloud with local data"
+            )
+            .into()
         } else if opts.force_pull_cloud_authority {
-            "从云端版本 rev #0 拉取完整记录并智能对齐本地数据".into()
+            crate::tr!(
+                "从云端版本 rev #0 拉取完整记录并智能对齐本地数据",
+                "從雲端版本 rev #0 拉取完整記錄並智慧對齊本機資料",
+                "Pulling full history from rev #0 to align local data"
+            )
+            .into()
         } else {
-            format!("从版本 rev #{} 增量拉取", cfg.last_sync_rev)
+            crate::tr_fmt!(
+                "从版本 rev #{} 增量拉取",
+                "從版本 rev #{} 增量拉取",
+                "Pulling delta from rev #{}",
+                cfg.last_sync_rev
+            )
         },
     );
     emit_sync_progress(app, &ev_pull);
 
     // Strictly fail if local DB cannot be read — NEVER treat a DB error as an empty library!
-    let local_notes = note_store::get_all_notes()
-        .map_err(|e| format!("读取本地笔记库失败，已中止同步以防误删: {e}"))?;
+    let local_notes = note_store::get_all_notes().map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地笔记库失败，已中止同步以防误删: {}",
+            "讀取本機筆記庫失敗，已中止同步以防誤刪: {}",
+            "Failed to read local notes database; sync aborted to prevent accidental deletion: {}",
+            e
+        )
+    })?;
     let active_local_notes = local_notes
         .iter()
         .filter(|n| !n.is_delete.unwrap_or(false))
@@ -1970,16 +2348,28 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         }
     }
 
-    let local_files = note_store::get_all_file_summaries()
-        .map_err(|e| format!("读取本地附件元数据失败，已中止同步: {e}"))?;
+    let local_files = note_store::get_all_file_summaries().map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地附件元数据失败，已中止同步: {}",
+            "讀取本機附件中繼資料失敗，已中止同步: {}",
+            "Failed to read local attachment metadata; sync aborted: {}",
+            e
+        )
+    })?;
     let mut local_file_hashes: HashSet<String> = local_files
         .iter()
         .map(|f| f.hash.to_ascii_lowercase())
         .collect();
     drop(local_files);
 
-    let local_board_snapshot = bookmark::get_board()
-        .map_err(|e| format!("读取本地书签库失败，已中止同步以防误删: {e}"))?;
+    let local_board_snapshot = bookmark::get_board().map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地书签库失败，已中止同步以防误删: {}",
+            "讀取本機書籤庫失敗，已中止同步以防誤刪: {}",
+            "Failed to read local bookmarks database; sync aborted to prevent accidental deletion: {}",
+            e
+        )
+    })?;
     let local_bookmark_ids: HashSet<String> = local_board_snapshot
         .items
         .iter()
@@ -2001,8 +2391,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     } else {
         0
     };
-    let local_whiteboards = whiteboard::list_all_board_records()
-        .map_err(|e| format!("读取本地白板库失败，已中止同步以防误删: {e}"))?;
+    let local_whiteboards = whiteboard::list_all_board_records().map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地白板库失败，已中止同步以防误删: {}",
+            "讀取本機白板庫失敗，已中止同步以防誤刪: {}",
+            "Failed to read local whiteboards database; sync aborted to prevent accidental deletion: {}",
+            e
+        )
+    })?;
     let mut local_wb_by_id: HashMap<String, WhiteboardRecord> = HashMap::new();
     for wb in local_whiteboards {
         local_wb_by_id.insert(wb.id.clone(), wb);
@@ -2035,7 +2431,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 .bearer_auth(&*auth_proof)
                 .send()
                 .await
-                .map_err(|e| format!("读取云端记录目录失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "读取云端记录目录失败: {}",
+                        "讀取雲端記錄目錄失敗: {}",
+                        "Failed to read cloud record index: {}",
+                        e
+                    )
+                })?;
             let st = pull_resp.status();
             let text = pull_resp.text().await.unwrap_or_default();
             if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -2059,12 +2462,28 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 });
             }
             if !st.is_success() {
-                return Err(format!("读取云端记录目录失败（HTTP {}）", st.as_u16()));
+                return Err(crate::tr_fmt!(
+                    "读取云端记录目录失败（HTTP {}）",
+                    "讀取雲端記錄目錄失敗（HTTP {}）",
+                    "Failed to read cloud record index (HTTP {})",
+                    st.as_u16()
+                ));
             }
-            let parsed: PullResp =
-                serde_json::from_str(&text).map_err(|e| format!("解析云端目录失败: {e}"))?;
+            let parsed: PullResp = serde_json::from_str(&text).map_err(|e| {
+                crate::tr_fmt!(
+                    "解析云端目录失败: {}",
+                    "解析雲端目錄失敗: {}",
+                    "Failed to parse cloud record index: {}",
+                    e
+                )
+            })?;
             if !parsed.ok {
-                return Err("云端返回目录异常".to_string());
+                return Err(crate::tr!(
+                    "云端返回目录异常",
+                    "雲端回傳目錄異常",
+                    "Cloud returned an invalid record index"
+                )
+                .to_string());
             }
             if parsed.latest_rev > remote_latest {
                 remote_latest = parsed.latest_rev;
@@ -2118,7 +2537,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 )
                 .send()
                 .await
-                .map_err(|e| format!("拉取云端增量失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "拉取云端增量失败: {}",
+                        "拉取雲端增量失敗: {}",
+                        "Failed to pull cloud delta: {}",
+                        e
+                    )
+                })?;
             let st = pull_resp.status();
             let text = pull_resp.text().await.unwrap_or_default();
             if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -2142,12 +2568,28 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 });
             }
             if !st.is_success() {
-                return Err(format!("拉取云端增量失败（HTTP {}）", st.as_u16()));
+                return Err(crate::tr_fmt!(
+                    "拉取云端增量失败（HTTP {}）",
+                    "拉取雲端增量失敗（HTTP {}）",
+                    "Failed to pull cloud delta (HTTP {})",
+                    st.as_u16()
+                ));
             }
-            let parsed: PullResp =
-                serde_json::from_str(&text).map_err(|e| format!("解析拉取结果失败: {e}"))?;
+            let parsed: PullResp = serde_json::from_str(&text).map_err(|e| {
+                crate::tr_fmt!(
+                    "解析拉取结果失败: {}",
+                    "解析拉取結果失敗: {}",
+                    "Failed to parse pull response: {}",
+                    e
+                )
+            })?;
             if !parsed.ok {
-                return Err("云端返回拉取异常".to_string());
+                return Err(crate::tr!(
+                    "云端返回拉取异常",
+                    "雲端回傳拉取異常",
+                    "Cloud returned an invalid pull response"
+                )
+                .to_string());
             }
 
             // Detect cloud wipe / rollback before applying anything!
@@ -2265,8 +2707,18 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                         .title
                                         .as_deref()
                                         .filter(|s| !s.trim().is_empty())
-                                        .unwrap_or("未命名笔记");
-                                    push_sample(&mut impact.sample_items, format!("删除笔记：{t}"));
+                                        .unwrap_or_else(|| {
+                                            crate::tr!("未命名笔记", "未命名筆記", "Untitled Note")
+                                        });
+                                    push_sample(
+                                        &mut impact.sample_items,
+                                        crate::tr_fmt!(
+                                            "删除笔记：{}",
+                                            "刪除筆記：{}",
+                                            "Delete note: {}",
+                                            t
+                                        ),
+                                    );
                                 }
                             }
                         } else if let Ok(p) = serde_json::from_slice::<SyncedNotePayload>(&plaintext)
@@ -2281,8 +2733,18 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                         .title
                                         .as_deref()
                                         .filter(|s| !s.trim().is_empty())
-                                        .unwrap_or("未命名笔记");
-                                    push_sample(&mut impact.sample_items, format!("移入回收站：{t}"));
+                                        .unwrap_or_else(|| {
+                                            crate::tr!("未命名笔记", "未命名筆記", "Untitled Note")
+                                        });
+                                    push_sample(
+                                        &mut impact.sample_items,
+                                        crate::tr_fmt!(
+                                            "移入回收站：{}",
+                                            "移至垃圾桶：{}",
+                                            "Move to Trash: {}",
+                                            t
+                                        ),
+                                    );
                                 } else if !p.is_delete
                                     && (p.update_date >= local_upd || trash_state_changed)
                                 {
@@ -2297,10 +2759,23 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                             .title
                                             .as_deref()
                                             .filter(|s| !s.trim().is_empty())
-                                            .unwrap_or("未命名笔记");
+                                            .unwrap_or_else(|| {
+                                                crate::tr!(
+                                                    "未命名笔记",
+                                                    "未命名筆記",
+                                                    "Untitled Note"
+                                                )
+                                            });
                                         push_sample(
                                             &mut impact.sample_items,
-                                            format!("内容骤减：{t}（{old_len}字 → {new_len}字）"),
+                                            crate::tr_fmt!(
+                                                "内容骤减：{}（{}字 → {}字）",
+                                                "內容驟減：{}（{}字 → {}字）",
+                                                "Content shrank: {} ({} → {} chars)",
+                                                t,
+                                                old_len,
+                                                new_len
+                                            ),
                                         );
                                     }
                                 }
@@ -2312,7 +2787,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             impact.bookmarks_deleted += 1;
                             push_sample(
                                 &mut impact.sample_items,
-                                format!("删除书签：{}", rec.entity_id),
+                                crate::tr_fmt!(
+                                    "删除书签：{}",
+                                    "刪除書籤：{}",
+                                    "Delete bookmark: {}",
+                                    rec.entity_id
+                                ),
                             );
                         }
                     }
@@ -2322,7 +2802,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 impact.whiteboards_deleted += 1;
                                 push_sample(
                                     &mut impact.sample_items,
-                                    format!("删除白板：{}", existing.title),
+                                    crate::tr_fmt!(
+                                        "删除白板：{}",
+                                        "刪除白板：{}",
+                                        "Delete whiteboard: {}",
+                                        existing.title
+                                    ),
                                 );
                             }
                         }
@@ -2337,7 +2822,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 impact.vault_deleted += 1;
                                 push_sample(
                                     &mut impact.sample_items,
-                                    format!("删除密码条目：{}", rec.entity_id),
+                                    crate::tr_fmt!(
+                                        "删除密码条目：{}",
+                                        "刪除密碼項目：{}",
+                                        "Delete vault item: {}",
+                                        rec.entity_id
+                                    ),
                                 );
                             }
                         }
@@ -3207,7 +3697,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let ev_scan = make_ev(
         "running",
         "scan",
-        "正在对比本地内容指纹（仅同步增量变更）…".into(),
+        crate::tr!(
+            "正在对比本地内容指纹（仅同步增量变更）…",
+            "正在比對本機內容指紋（僅同步增量變更）…",
+            "Comparing local content fingerprints (incremental changes only)..."
+        )
+        .into(),
         0,
         0,
         28,
@@ -3215,7 +3710,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         0,
         0,
         0,
-        "扫描笔记、书签、附件与密码库变更".into(),
+        crate::tr!(
+            "扫描笔记、书签、附件与密码库变更",
+            "掃描筆記、書籤、附件與密碼庫變更",
+            "Scanning notes, bookmarks, attachments, and vault changes"
+        )
+        .into(),
     );
     emit_sync_progress(app, &ev_scan);
     if pulled_count > 0 && last_cloud_report.elapsed() >= Duration::from_millis(1200) {
@@ -3229,8 +3729,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     // 2a. Notes (supports automatic R2 encrypted overflow for >800KB notes so D1 1MB limit never fails!)
     let mut skipped_oversized_notes = 0usize;
     let mut local_referenced_note_img_hashes: HashSet<String> = HashSet::new();
-    let all_notes = note_store::get_all_notes()
-        .map_err(|e| format!("读取本地笔记库失败，已中止推送以防误删云端: {e}"))?;
+    let all_notes = note_store::get_all_notes().map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地笔记库失败，已中止推送以防误删云端: {}",
+            "讀取本機筆記庫失敗，已中止推送以防誤刪雲端: {}",
+            "Failed to read local notes database; push aborted to prevent accidental cloud deletion: {}",
+            e
+        )
+    })?;
     for mut n in all_notes {
         // Ensure every note (including Trash items so Trash state syncs consistently) has a stable hash
         if n.hash.as_deref().map(str::trim).unwrap_or("").is_empty() {
@@ -3266,7 +3772,9 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             payload.is_delete,
         );
         if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
-            let json_bytes = serde_json::to_vec(&payload).map_err(|e| format!("序列化笔记失败: {e}"))?;
+            let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
+                crate::tr_fmt!("序列化笔记失败: {}", "序列化筆記失敗: {}", "Failed to serialize note: {}", e)
+            })?;
             let r2_blob_sha = sha256_hex(&json_bytes);
             let mut new_overflow_hash: Option<String> = None;
             let mut ct = encrypt_record(&data_keys.record_key, "note", &payload.hash, &json_bytes)?;
@@ -3283,7 +3791,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             .body(enc_blob)
                             .send()
                             .await
-                            .map_err(|e| format!("上传超大笔记到 R2 失败: {e}"))?;
+                            .map_err(|e| {
+                                crate::tr_fmt!(
+                                    "上传超大笔记到 R2 失败: {}",
+                                    "上傳超大筆記到 R2 失敗: {}",
+                                    "Failed to upload oversized note to R2: {}",
+                                    e
+                                )
+                            })?;
                         let st = resp.status();
                         let text = resp.text().await.unwrap_or_default();
                         if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -3307,8 +3822,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             });
                         }
                         if !st.is_success() {
-                            return Err(format!(
+                            return Err(crate::tr_fmt!(
                                 "上传超大笔记到 R2 失败（HTTP {}）",
+                                "上傳超大筆記到 R2 失敗（HTTP {}）",
+                                "Failed to upload oversized note to R2 (HTTP {})",
                                 st.as_u16()
                             ));
                         }
@@ -3362,8 +3879,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 
     // 2a-tags. Note Tags (grouped per note_hash, deterministic sorted tag set)
     {
-        let grouped_tags = note_tags::list_all_note_tags_grouped()
-            .map_err(|e| format!("读取本地笔记标签失败，已中止推送以防误删云端: {e}"))?;
+        let grouped_tags = note_tags::list_all_note_tags_grouped().map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地笔记标签失败，已中止推送以防误删云端: {}",
+                "讀取本機筆記標籤失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to read local note tags; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
         let mut sorted_hashes: Vec<String> = grouped_tags.keys().cloned().collect();
         sorted_hashes.sort();
         for note_hash in sorted_hashes {
@@ -3387,8 +3910,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                     tags: tags.clone(),
                     updated_at: ts,
                 };
-                let json_bytes = serde_json::to_vec(&payload)
-                    .map_err(|e| format!("序列化笔记标签失败: {e}"))?;
+                let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
+                    crate::tr_fmt!(
+                        "序列化笔记标签失败: {}",
+                        "序列化筆記標籤失敗: {}",
+                        "Failed to serialize note tags: {}",
+                        e
+                    )
+                })?;
                 let ct = encrypt_record(
                     &data_keys.record_key,
                     "note_tags",
@@ -3419,8 +3948,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     // 2b. Note image files (R2 only) — 仅加载元信息摘要，按需单文件读取未上传附件的原始字节
     let mut assets_to_upload_total = 0usize;
     if cfg.r2_enabled {
-        let files = note_store::get_all_file_summaries()
-            .map_err(|e| format!("读取本地附件列表失败，已中止同步: {e}"))?;
+        let files = note_store::get_all_file_summaries().map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地附件列表失败，已中止同步: {}",
+                "讀取本機附件列表失敗，已中止同步: {}",
+                "Failed to read local attachments list; sync aborted: {}",
+                e
+            )
+        })?;
         let valid_files: Vec<(NoteFileDto, String)> = files
             .into_iter()
             .filter_map(|f| {
@@ -3459,7 +3994,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 let ev_a = make_ev(
                     "running",
                     "assets",
-                    format!("正在加密上传附件到 R2 ({asset_idx} / {assets_to_upload_total})"),
+                    crate::tr_fmt!(
+                        "正在加密上传附件到 R2 ({} / {})",
+                        "正在加密上傳附件到 R2 ({} / {})",
+                        "Encrypting and uploading attachments to R2 ({} / {})",
+                        asset_idx,
+                        assets_to_upload_total
+                    ),
                     asset_idx,
                     assets_to_upload_total,
                     pct,
@@ -3468,7 +4009,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                     assets_uploaded,
                     assets_to_upload_total,
                     if f.name.is_empty() {
-                        format!("加密块 {}", &h_lower[..12])
+                        crate::tr_fmt!(
+                            "加密块 {}",
+                            "加密區塊 {}",
+                            "Encrypted blob {}",
+                            &h_lower[..12]
+                        )
                     } else {
                         f.name.clone()
                     },
@@ -3501,7 +4047,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             .body(enc_blob)
                             .send()
                             .await
-                            .map_err(|e| format!("上传加密图片到 R2 失败: {e}"))?;
+                            .map_err(|e| {
+                                crate::tr_fmt!(
+                                    "上传加密图片到 R2 失败: {}",
+                                    "上傳加密圖片到 R2 失敗: {}",
+                                    "Failed to upload encrypted image to R2: {}",
+                                    e
+                                )
+                            })?;
                         let st = resp.status();
                         let text = resp.text().await.unwrap_or_default();
                         if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -3510,7 +4063,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             let ev_stop = make_ev(
                                 "error",
                                 "error",
-                                "已触发额度止损熔断".into(),
+                                crate::tr!(
+                                    "已触发额度止损熔断",
+                                    "已觸發額度止損熔斷",
+                                    "Quota stop-loss breaker tripped"
+                                )
+                                .into(),
                                 asset_idx,
                                 assets_to_upload_total,
                                 100,
@@ -3588,8 +4146,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 
     // 2c. Bookmarks (Spaces, Categories, Items)
     {
-        let board = bookmark::get_board()
-            .map_err(|e| format!("读取本地书签库失败，已中止推送以防误删云端: {e}"))?;
+        let board = bookmark::get_board().map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地书签库失败，已中止推送以防误删云端: {}",
+                "讀取本機書籤庫失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to read local bookmarks database; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
         for sp in board.spaces {
             let key = format!("bookmark_space:{}", sp.id);
             live_keys.insert(key.clone());
@@ -3658,14 +4222,27 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     // 2c-wb. Whiteboards + Whiteboard Assets (supports automatic R2 encrypted overflow >800KB)
     {
         let mut wb_asset_sha_cache: HashMap<String, String> = HashMap::new();
-        let all_wbs = whiteboard::list_all_board_records()
-            .map_err(|e| format!("读取本地白板库失败，已中止推送以防误删云端: {e}"))?;
+        let all_wbs = whiteboard::list_all_board_records().map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地白板库失败，已中止推送以防误删云端: {}",
+                "讀取本機白板庫失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to read local whiteboards database; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
         for wb in all_wbs {
             let fp = whiteboard::canonical_whiteboard_fingerprint(&wb);
             let payload = whiteboard_to_payload(&wb);
             let key = format!("whiteboard:{}", payload.id);
             live_keys.insert(key.clone());
-            let json_bytes = serde_json::to_vec(&payload).map_err(|e| format!("序列化白板失败: {e}"))?;
+            let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
+                crate::tr_fmt!(
+                    "序列化白板失败: {}",
+                    "序列化白板失敗: {}",
+                    "Failed to serialize whiteboard: {}",
+                    e
+                )
+            })?;
             if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
                 let mut new_overflow_hash: Option<String> = None;
                 let mut ct = encrypt_record(&data_keys.record_key, "whiteboard", &payload.id, &json_bytes)?;
@@ -3682,7 +4259,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 .body(enc_blob)
                                 .send()
                                 .await
-                                .map_err(|e| format!("上传超大白板到 R2 失败: {e}"))?;
+                                .map_err(|e| {
+                                    crate::tr_fmt!(
+                                        "上传超大白板到 R2 失败: {}",
+                                        "上傳超大白板到 R2 失敗: {}",
+                                        "Failed to upload oversized whiteboard to R2: {}",
+                                        e
+                                    )
+                                })?;
                             let st = resp.status();
                             let text = resp.text().await.unwrap_or_default();
                             if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -3706,7 +4290,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 });
                             }
                             if !st.is_success() {
-                                return Err(format!("上传超大白板到 R2 失败（HTTP {}）", st.as_u16()));
+                                return Err(crate::tr_fmt!(
+                                    "上传超大白板到 R2 失败（HTTP {}）",
+                                    "上傳超大白板到 R2 失敗（HTTP {}）",
+                                    "Failed to upload oversized whiteboard to R2 (HTTP {})",
+                                    st.as_u16()
+                                ));
                             }
                             cfg.uploaded_assets.insert(blob_hash.clone());
                             assets_uploaded += 1;
@@ -3793,7 +4382,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                             .body(enc_blob)
                             .send()
                             .await
-                            .map_err(|e| format!("上传白板附件到 R2 失败: {e}"))?;
+                            .map_err(|e| {
+                                crate::tr_fmt!(
+                                    "上传白板附件到 R2 失败: {}",
+                                    "上傳白板附件到 R2 失敗: {}",
+                                    "Failed to upload whiteboard attachment to R2: {}",
+                                    e
+                                )
+                            })?;
                         let st = resp.status();
                         let text = resp.text().await.unwrap_or_default();
                         if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -3886,7 +4482,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     .body(enc_blob)
                                     .send()
                                     .await
-                                    .map_err(|e| format!("上传超大白板快照到 R2 失败: {e}"))?;
+                                    .map_err(|e| {
+                                        crate::tr_fmt!(
+                                            "上传超大白板快照到 R2 失败: {}",
+                                            "上傳超大白板快照到 R2 失敗: {}",
+                                            "Failed to upload oversized whiteboard snapshot to R2: {}",
+                                            e
+                                        )
+                                    })?;
                                 let st = resp.status();
                                 let text = resp.text().await.unwrap_or_default();
                                 if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -3910,8 +4513,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     });
                                 }
                                 if !st.is_success() {
-                                    return Err(format!(
+                                    return Err(crate::tr_fmt!(
                                         "上传超大白板快照到 R2 失败（HTTP {}）",
+                                        "上傳超大白板快照到 R2 失敗（HTTP {}）",
+                                        "Failed to upload oversized whiteboard snapshot to R2 (HTTP {})",
                                         st.as_u16()
                                     ));
                                 }
@@ -4047,8 +4652,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 entries,
                                 updated_at,
                             };
-                            let json_bytes = serde_json::to_vec(&payload)
-                                .map_err(|e| format!("序列化密码库布局失败: {e}"))?;
+                            let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
+                                crate::tr_fmt!(
+                                    "序列化密码库布局失败: {}",
+                                    "序列化密碼庫佈局失敗: {}",
+                                    "Failed to serialize vault layout: {}",
+                                    e
+                                )
+                            })?;
                             let mut ct = encrypt_record(
                                 &data_keys.record_key,
                                 "vault_layout",
@@ -4075,7 +4686,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                             .send()
                                             .await
                                             .map_err(|e| {
-                                                format!("上传超大密码库布局到 R2 失败: {e}")
+                                                crate::tr_fmt!(
+                                                    "上传超大密码库布局到 R2 失败: {}",
+                                                    "上傳超大密碼庫佈局到 R2 失敗: {}",
+                                                    "Failed to upload oversized vault layout to R2: {}",
+                                                    e
+                                                )
                                             })?;
                                         let st = resp.status();
                                         let text = resp.text().await.unwrap_or_default();
@@ -4100,8 +4716,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                             });
                                         }
                                         if !st.is_success() {
-                                            return Err(format!(
+                                            return Err(crate::tr_fmt!(
                                                 "上传超大密码库布局到 R2 失败（HTTP {}）",
+                                                "上傳超大密碼庫佈局到 R2 失敗（HTTP {}）",
+                                                "Failed to upload oversized vault layout to R2 (HTTP {})",
                                                 st.as_u16()
                                             ));
                                         }
@@ -4258,7 +4876,16 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                         _ => {}
                     }
                     if !matches!(etype, "whiteboard_snapshot" | "note_tags" | "vault_layout") {
-                        push_sample(&mut push_del_samples, format!("云端删除 {etype}:{eid}"));
+                        push_sample(
+                            &mut push_del_samples,
+                            crate::tr_fmt!(
+                                "云端删除 {}:{}",
+                                "雲端刪除 {}:{}",
+                                "Cloud delete {}:{}",
+                                etype,
+                                eid
+                            ),
+                        );
                     }
                 }
                 pending.push(PendingMutation {
@@ -4371,7 +4998,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         let ev_push = make_ev(
             "running",
             "push",
-            format!("正在增量推送密文 ({next_done} / {total_to_push})"),
+            crate::tr_fmt!(
+                "正在增量推送密文 ({} / {})",
+                "正在增量推送密文 ({} / {})",
+                "Pushing incremental ciphertext ({} / {})",
+                next_done,
+                total_to_push
+            ),
             next_done,
             total_to_push,
             pct,
@@ -4379,7 +5012,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             pushed_count,
             assets_uploaded,
             assets_to_upload_total,
-            format!("第 {}/{} 批 · 原子批量写入 D1", batch_idx + 1, batches.len()),
+            crate::tr_fmt!(
+                "第 {}/{} 批 · 原子批量写入 D1",
+                "第 {}/{} 批 · 原子批次寫入 D1",
+                "Batch {}/{} · atomic batch write to D1",
+                batch_idx + 1,
+                batches.len()
+            ),
         );
         emit_sync_progress(app, &ev_push);
 
@@ -4416,7 +5055,14 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             }))
             .send()
             .await
-            .map_err(|e| format!("推送本地增量失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "推送本地增量失败: {}",
+                    "推送本機增量失敗: {}",
+                    "Failed to push local changes: {}",
+                    e
+                )
+            })?;
         let st = resp.status();
         let text = resp.text().await.unwrap_or_default();
         if let Some(stop_msg) = check_stop_loss_error(st, &text) {
@@ -4425,7 +5071,12 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             let ev_stop = make_ev(
                 "error",
                 "error",
-                "已触发额度止损熔断".into(),
+                crate::tr!(
+                    "已触发额度止损熔断",
+                    "已觸發額度止損熔斷",
+                    "Quota stop-loss breaker tripped"
+                )
+                .into(),
                 pushed_count,
                 total_to_push,
                 100,
@@ -4465,7 +5116,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                 })
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| text.chars().take(160).collect());
-            return Err(format!("推送本地增量失败（HTTP {}: {detail}）", st.as_u16()));
+            return Err(crate::tr_fmt!(
+                "推送本地增量失败（HTTP {}: {}）",
+                "推送本機增量失敗（HTTP {}: {}）",
+                "Failed to push local changes (HTTP {}: {})",
+                st.as_u16(),
+                detail
+            ));
         }
 
         let val: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -4530,27 +5187,45 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 
     let now_ts = create_timestamp();
     let skip_note_hint = if skipped_oversized_notes > 0 {
-        format!("（跳过 {skipped_oversized_notes} 篇超 1MB 笔记，需启用 R2 存储）")
+        crate::tr_fmt!(
+            "（跳过 {} 篇超 1MB 笔记，需启用 R2 存储）",
+            "（跳過 {} 篇超過 1MB 筆記，需啟用 R2 儲存）",
+            " (skipped {} note(s) over 1MB; enable R2 storage to sync)",
+            skipped_oversized_notes
+        )
+    } else {
+        String::new()
+    };
+    let attach_hint = if assets_uploaded + assets_downloaded > 0 {
+        crate::tr_fmt!(
+            "，附件 ↑{} / ↓{}",
+            "，附件 ↑{} / ↓{}",
+            ", attachments ↑{} / ↓{}",
+            assets_uploaded,
+            assets_downloaded
+        )
     } else {
         String::new()
     };
     let summary = if vault_unlocked {
-        format!(
-            "同步完成：拉取 {pulled_count} 条，推送 {pushed_count} 条（含密码库）{}{skip_note_hint}",
-            if assets_uploaded + assets_downloaded > 0 {
-                format!("，附件 ↑{assets_uploaded} / ↓{assets_downloaded}")
-            } else {
-                String::new()
-            }
+        crate::tr_fmt!(
+            "同步完成：拉取 {} 条，推送 {} 条（含密码库）{}{}",
+            "同步完成：拉取 {} 筆，推送 {} 筆（含密碼庫）{}{}",
+            "Sync completed: pulled {}, pushed {} (including vault){}{}",
+            pulled_count,
+            pushed_count,
+            attach_hint,
+            skip_note_hint
         )
     } else {
-        format!(
-            "同步完成：拉取 {pulled_count} 条，推送 {pushed_count} 条（密码库未解锁，已跳过密码条目）{}{skip_note_hint}",
-            if assets_uploaded + assets_downloaded > 0 {
-                format!("，附件 ↑{assets_uploaded} / ↓{assets_downloaded}")
-            } else {
-                String::new()
-            }
+        crate::tr_fmt!(
+            "同步完成：拉取 {} 条，推送 {} 条（密码库未解锁，已跳过密码条目）{}{}",
+            "同步完成：拉取 {} 筆，推送 {} 筆（密碼庫未解鎖，已跳過密碼項目）{}{}",
+            "Sync completed: pulled {}, pushed {} (vault locked, password items skipped){}{}",
+            pulled_count,
+            pushed_count,
+            attach_hint,
+            skip_note_hint
         )
     };
 
@@ -4564,11 +5239,21 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         "done",
         "done",
         if opts.force_push_local_authority {
-            "已以本地为准完成云端覆盖".into()
+            crate::tr!(
+                "已以本地为准完成云端覆盖",
+                "已以本機為準完成雲端覆寫",
+                "Cloud overwritten using local data"
+            )
+            .into()
         } else if opts.force_pull_cloud_authority {
-            "已以云端为准安全恢复本地数据".into()
+            crate::tr!(
+                "已以云端为准安全恢复本地数据",
+                "已以雲端為準安全還原本機資料",
+                "Local data safely restored from cloud"
+            )
+            .into()
         } else {
-            "增量同步已完成".into()
+            crate::tr!("增量同步已完成", "增量同步已完成", "Incremental sync completed").into()
         },
         total_to_push,
         total_to_push,
@@ -4643,14 +5328,19 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 pub async fn sync_whiteboard_asset_upload_now(asset_id: &str) -> Result<SyncedWhiteboardAssetMeta, String> {
     let clean_id = asset_id.trim();
     if clean_id.is_empty() {
-        return Err("无效附件 ID".to_string());
+        return Err(crate::tr!("无效附件 ID", "無效的附件 ID", "Invalid attachment ID").to_string());
     }
     let mut cfg = load_stored_config();
     if !cfg.enabled || !cfg.sync_initialized {
-        return Err("云端同步未开启".to_string());
+        return Err(crate::tr!("云端同步未开启", "雲端同步未開啟", "Cloud sync is not enabled").to_string());
     }
     if !cfg.r2_enabled {
-        return Err("当前云端未开启 R2 附件存储".to_string());
+        return Err(crate::tr!(
+            "当前云端未开启 R2 附件存储",
+            "目前雲端未開啟 R2 附件儲存",
+            "R2 attachment storage is not enabled in the current cloud deployment"
+        )
+        .to_string());
     }
     let base = endpoint_base(&cfg)?;
     let (smk, salt, auth_proof) = decode_sync_keys(&cfg)?;
@@ -4660,7 +5350,12 @@ pub async fn sync_whiteboard_asset_upload_now(asset_id: &str) -> Result<SyncedWh
     let raw = whiteboard::read_asset_raw_bytes(clean_id)
         .map_err(|e| format!("LOCAL_ASSET_MISSING: {e}"))?;
     if raw.is_empty() || raw.len() > 24 * 1024 * 1024 {
-        return Err("附件大小超出 24MB 限制或为空".to_string());
+        return Err(crate::tr!(
+            "附件大小超出 24MB 限制或为空",
+            "附件大小超出 24MB 限制或為空",
+            "Attachment is empty or exceeds the 24MB limit"
+        )
+        .to_string());
     }
     let sha_lower = sha256_hex(&raw);
     let mime = whiteboard::mime_for_asset_id(clean_id).to_string();
@@ -4683,9 +5378,21 @@ pub async fn sync_whiteboard_asset_upload_now(asset_id: &str) -> Result<SyncedWh
                 .body(enc_blob)
                 .send()
                 .await
-                .map_err(|e| format!("即时上传白板图片到 R2 失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "即时上传白板图片到 R2 失败: {}",
+                        "即時上傳白板圖片到 R2 失敗: {}",
+                        "Failed to upload whiteboard image to R2: {}",
+                        e
+                    )
+                })?;
             if !resp.status().is_success() {
-                return Err(format!("即时上传白板图片失败（HTTP {}）", resp.status().as_u16()));
+                return Err(crate::tr_fmt!(
+                    "即时上传白板图片失败（HTTP {}）",
+                    "即時上傳白板圖片失敗（HTTP {}）",
+                    "Failed to upload whiteboard image (HTTP {})",
+                    resp.status().as_u16()
+                ));
             }
         }
         cfg.uploaded_assets.insert(sha_lower.clone());
@@ -4748,14 +5455,19 @@ pub async fn sync_whiteboard_asset_download_now(asset_id: &str, sha256: &str) ->
     let clean_id = asset_id.trim();
     let sha_lower = sha256.trim().to_ascii_lowercase();
     if clean_id.is_empty() || sha_lower.len() < 16 {
-        return Err("无效附件参数".to_string());
+        return Err(crate::tr!("无效附件参数", "無效的附件參數", "Invalid attachment parameters").to_string());
     }
     if whiteboard::read_asset_raw_bytes(clean_id).is_ok() {
         return Ok(false);
     }
     let cfg = load_stored_config();
     if !cfg.enabled || !cfg.sync_initialized || !cfg.r2_enabled {
-        return Err("云端 R2 附件未启用".to_string());
+        return Err(crate::tr!(
+            "云端 R2 附件未启用",
+            "雲端 R2 附件未啟用",
+            "Cloud R2 attachments are not enabled"
+        )
+        .to_string());
     }
     let base = endpoint_base(&cfg)?;
     let (smk, salt, auth_proof) = decode_sync_keys(&cfg)?;
@@ -4767,14 +5479,30 @@ pub async fn sync_whiteboard_asset_download_now(asset_id: &str, sha256: &str) ->
         .bearer_auth(&*auth_proof)
         .send()
         .await
-        .map_err(|e| format!("即时下载白板图片失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "即时下载白板图片失败: {}",
+                "即時下載白板圖片失敗: {}",
+                "Failed to download whiteboard image: {}",
+                e
+            )
+        })?;
     if !resp.status().is_success() {
-        return Err(format!("即时下载白板图片失败（HTTP {}）", resp.status().as_u16()));
+        return Err(crate::tr_fmt!(
+            "即时下载白板图片失败（HTTP {}）",
+            "即時下載白板圖片失敗（HTTP {}）",
+            "Failed to download whiteboard image (HTTP {})",
+            resp.status().as_u16()
+        ));
     }
-    let enc_bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("读取白板图片密文失败: {e}"))?;
+    let enc_bytes = resp.bytes().await.map_err(|e| {
+        crate::tr_fmt!(
+            "读取白板图片密文失败: {}",
+            "讀取白板圖片密文失敗: {}",
+            "Failed to read whiteboard image ciphertext: {}",
+            e
+        )
+    })?;
     let plain = decrypt_asset(&data_keys.asset_key, &sha_lower, &enc_bytes)?;
     whiteboard::write_synced_asset_raw_bytes(clean_id, &plain)?;
     Ok(true)
@@ -5049,14 +5777,30 @@ async fn backfill_cloud_asset_refs(
             .bearer_auth(auth_proof)
             .send()
             .await
-            .map_err(|e| format!("拉取云端引用回填失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "拉取云端引用回填失败: {}",
+                    "拉取雲端參照回填失敗: {}",
+                    "Failed to pull cloud records for asset-reference backfill: {}",
+                    e
+                )
+            })?;
         if !resp.status().is_success() {
-            return Err(format!("拉取云端引用回填失败（HTTP {}）", resp.status().as_u16()));
+            return Err(crate::tr_fmt!(
+                "拉取云端引用回填失败（HTTP {}）",
+                "拉取雲端參照回填失敗（HTTP {}）",
+                "Failed to pull cloud records for asset-reference backfill (HTTP {})",
+                resp.status().as_u16()
+            ));
         }
-        let body: PullResp = resp
-            .json()
-            .await
-            .map_err(|e| format!("解析云端引用回填失败: {e}"))?;
+        let body: PullResp = resp.json().await.map_err(|e| {
+            crate::tr_fmt!(
+                "解析云端引用回填失败: {}",
+                "解析雲端參照回填失敗: {}",
+                "Failed to parse cloud asset-reference backfill response: {}",
+                e
+            )
+        })?;
         for rec in &body.records {
             if rec.deleted || rec.ciphertext_b64.trim().is_empty() {
                 continue;
@@ -5221,13 +5965,25 @@ async fn backfill_cloud_asset_refs(
             .json(&json!({ "entries": chunk }))
             .send()
             .await
-            .map_err(|e| format!("回填云端 R2 引用索引失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "回填云端 R2 引用索引失败: {}",
+                    "回填雲端 R2 參照索引失敗: {}",
+                    "Failed to backfill cloud R2 reference index: {}",
+                    e
+                )
+            })?;
         if resp.status() == reqwest::StatusCode::NOT_FOUND {
             // Older Worker version without /api/assets/refs/sync — silently defer until Worker is upgraded
             return Ok(false);
         }
         if !resp.status().is_success() {
-            return Err(format!("回填云端 R2 引用索引失败（HTTP {}）", resp.status().as_u16()));
+            return Err(crate::tr_fmt!(
+                "回填云端 R2 引用索引失败（HTTP {}）",
+                "回填雲端 R2 參照索引失敗（HTTP {}）",
+                "Failed to backfill cloud R2 reference index (HTTP {})",
+                resp.status().as_u16()
+            ));
         }
         if let Ok(v) = resp.json::<Value>().await {
             coverage_complete = v.get("coverage_complete").and_then(Value::as_bool).unwrap_or(false);
@@ -5248,10 +6004,20 @@ pub async fn gc_orphan_r2_assets(
 ) -> Result<CloudR2GcReport, String> {
     let mut cfg = load_stored_config();
     if !cfg.enabled || !cfg.sync_initialized {
-        return Err("请先配置并解锁云端同步".to_string());
+        return Err(crate::tr!(
+            "请先配置并解锁云端同步",
+            "請先設定並解鎖雲端同步",
+            "Please configure and unlock cloud sync first"
+        )
+        .to_string());
     }
     if !cfg.r2_enabled {
-        return Err("当前云端部署未启用 R2 存储".to_string());
+        return Err(crate::tr!(
+            "当前云端部署未启用 R2 存储",
+            "目前雲端部署未啟用 R2 儲存",
+            "R2 storage is not enabled in the current cloud deployment"
+        )
+        .to_string());
     }
     let base = endpoint_base(&cfg)?;
     let (smk, salt, auth_proof) = decode_sync_keys(&cfg)?;
@@ -5319,14 +6085,30 @@ pub async fn gc_orphan_r2_assets(
             .bearer_auth(&*auth_proof)
             .send()
             .await
-            .map_err(|e| format!("拉取云端引用索引失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "拉取云端引用索引失败: {}",
+                    "拉取雲端參照索引失敗: {}",
+                    "Failed to pull cloud reference index: {}",
+                    e
+                )
+            })?;
         if !resp.status().is_success() {
-            return Err(format!("拉取云端引用索引失败（HTTP {}）", resp.status().as_u16()));
+            return Err(crate::tr_fmt!(
+                "拉取云端引用索引失败（HTTP {}）",
+                "拉取雲端參照索引失敗（HTTP {}）",
+                "Failed to pull cloud reference index (HTTP {})",
+                resp.status().as_u16()
+            ));
         }
-        let body: PullResp = resp
-            .json()
-            .await
-            .map_err(|e| format!("解析云端引用索引失败: {e}"))?;
+        let body: PullResp = resp.json().await.map_err(|e| {
+            crate::tr_fmt!(
+                "解析云端引用索引失败: {}",
+                "解析雲端參照索引失敗: {}",
+                "Failed to parse cloud reference index: {}",
+                e
+            )
+        })?;
         for rec in &body.records {
             if rec.deleted || rec.ciphertext_b64.trim().is_empty() {
                 continue;
@@ -5348,9 +6130,12 @@ pub async fn gc_orphan_r2_assets(
                             | "whiteboard_asset_meta"
                             | "vault_layout"
                     ) {
-                        return Err(format!(
+                        return Err(crate::tr_fmt!(
                             "存在无法解密的云端记录 ({}:{})，为防止误删已中止扫描",
-                            rec.entity_type, rec.entity_id
+                            "存在無法解密的雲端記錄 ({}:{})，為防止誤刪已中止掃描",
+                            "Found undecryptable cloud record ({}:{}); scan aborted to prevent accidental deletion",
+                            rec.entity_type,
+                            rec.entity_id
                         ));
                     }
                     continue;
@@ -5375,21 +6160,37 @@ pub async fn gc_orphan_r2_assets(
                     .unwrap_or(&rec.entity_id);
                 if rec.entity_type == "note" {
                     let trash_tag = if val.get("is_delete").and_then(Value::as_bool).unwrap_or(false) {
-                        "（回收站）"
+                        crate::tr!("（回收站）", "（資源回收桶）", " (Trash)")
                     } else {
                         ""
                     };
-                    active_note_overflow_labels
-                        .insert(ov_hash.clone(), format!("超长笔记：{title_hint}{trash_tag}"));
+                    active_note_overflow_labels.insert(
+                        ov_hash.clone(),
+                        crate::tr_fmt!(
+                            "超长笔记：{}{}",
+                            "超長筆記：{}{}",
+                            "Oversized note: {}{}",
+                            title_hint,
+                            trash_tag
+                        ),
+                    );
                 } else {
                     let kind_label = match rec.entity_type.as_str() {
-                        "whiteboard" => "大白板",
-                        "whiteboard_snapshot" => "白板快照",
-                        "vault_layout" => "密码库布局",
+                        "whiteboard" => crate::tr!("大白板", "大白板", "Large whiteboard"),
+                        "whiteboard_snapshot" => crate::tr!("白板快照", "白板快照", "Whiteboard snapshot"),
+                        "vault_layout" => crate::tr!("密码库布局", "密碼庫佈局", "Vault layout"),
                         other => other,
                     };
-                    active_other_overflow_labels
-                        .insert(ov_hash.clone(), format!("{kind_label}：{title_hint}"));
+                    active_other_overflow_labels.insert(
+                        ov_hash.clone(),
+                        crate::tr_fmt!(
+                            "{}：{}",
+                            "{}：{}",
+                            "{}: {}",
+                            kind_label,
+                            title_hint
+                        ),
+                    );
                 }
                 if rec.entity_type == "whiteboard" || rec.entity_type == "whiteboard_snapshot" {
                     let ov_resp = client
@@ -5397,19 +6198,38 @@ pub async fn gc_orphan_r2_assets(
                         .bearer_auth(&*auth_proof)
                         .send()
                         .await
-                        .map_err(|e| format!("读取大白板 R2 引用失败，为防误删已中止: {e}"))?;
+                        .map_err(|e| {
+                            crate::tr_fmt!(
+                                "读取大白板 R2 引用失败，为防误删已中止: {}",
+                                "讀取大白板 R2 參照失敗，為防誤刪已中止: {}",
+                                "Failed to read large whiteboard R2 reference; aborted to prevent accidental deletion: {}",
+                                e
+                            )
+                        })?;
                     if !ov_resp.status().is_success() {
-                        return Err(format!(
+                        return Err(crate::tr_fmt!(
                             "大白板引用对象缺失 (HTTP {})，为防误删已中止扫描",
+                            "大白板參照物件缺失 (HTTP {})，為防誤刪已中止掃描",
+                            "Large whiteboard referenced object missing (HTTP {}); scan aborted to prevent accidental deletion",
                             ov_resp.status().as_u16()
                         ));
                     }
-                    let enc = ov_resp
-                        .bytes()
-                        .await
-                        .map_err(|e| format!("读取大白板 R2 字节失败: {e}"))?;
-                    let dec = decrypt_asset(&data_keys.asset_key, &ov_hash, &enc)
-                        .map_err(|e| format!("解密大白板 R2 对象失败，为防误删已中止: {e}"))?;
+                    let enc = ov_resp.bytes().await.map_err(|e| {
+                        crate::tr_fmt!(
+                            "读取大白板 R2 字节失败: {}",
+                            "讀取大白板 R2 位元組失敗: {}",
+                            "Failed to read large whiteboard R2 bytes: {}",
+                            e
+                        )
+                    })?;
+                    let dec = decrypt_asset(&data_keys.asset_key, &ov_hash, &enc).map_err(|e| {
+                        crate::tr_fmt!(
+                            "解密大白板 R2 对象失败，为防误删已中止: {}",
+                            "解密大白板 R2 物件失敗，為防誤刪已中止: {}",
+                            "Failed to decrypt large whiteboard R2 object; aborted to prevent accidental deletion: {}",
+                            e
+                        )
+                    })?;
                     overflow_plain = Some(dec);
                 }
             }
@@ -5445,7 +6265,7 @@ pub async fn gc_orphan_r2_assets(
                             .map(str::trim)
                             .filter(|s| !s.is_empty())
                             .or_else(|| val.get("mime").and_then(Value::as_str))
-                            .unwrap_or("笔记图片");
+                            .unwrap_or(crate::tr!("笔记图片", "筆記圖片", "Note image"));
                         note_file_labels.entry(h).or_insert_with(|| name.to_string());
                     }
                 }
@@ -5488,12 +6308,26 @@ pub async fn gc_orphan_r2_assets(
     for aid in &active_wb_asset_ids {
         if let Some(sha) = wb_meta_sha_by_asset_id.get(aid) {
             referenced_hashes.insert(sha.clone());
-            active_wb_asset_labels.entry(sha.clone()).or_insert_with(|| format!("白板附件：{aid}"));
+            active_wb_asset_labels.entry(sha.clone()).or_insert_with(|| {
+                crate::tr_fmt!(
+                    "白板附件：{}",
+                    "白板附件：{}",
+                    "Whiteboard attachment: {}",
+                    aid
+                )
+            });
         } else if let Ok(raw) = whiteboard::read_asset_raw_bytes(aid) {
             if !raw.is_empty() {
                 let sha = sha256_hex(&raw);
                 referenced_hashes.insert(sha.clone());
-                active_wb_asset_labels.entry(sha).or_insert_with(|| format!("白板附件：{aid}"));
+                active_wb_asset_labels.entry(sha).or_insert_with(|| {
+                    crate::tr_fmt!(
+                        "白板附件：{}",
+                        "白板附件：{}",
+                        "Whiteboard attachment: {}",
+                        aid
+                    )
+                });
             }
         }
     }
@@ -5517,17 +6351,41 @@ pub async fn gc_orphan_r2_assets(
             .bearer_auth(&*auth_proof)
             .send()
             .await
-            .map_err(|e| format!("枚举云端 R2 附件失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "枚举云端 R2 附件失败: {}",
+                    "列舉雲端 R2 附件失敗: {}",
+                    "Failed to list cloud R2 attachments: {}",
+                    e
+                )
+            })?;
         let st = resp.status();
         let text = resp.text().await.unwrap_or_default();
         if st == reqwest::StatusCode::NOT_FOUND {
-            return Err("云端 Worker 版本较旧，请先一键升级云端服务到 v2.22.0 后再清理 R2 孤儿附件".to_string());
+            return Err(crate::tr!(
+                "云端 Worker 版本较旧，请先一键升级云端服务到 v2.22.0 后再清理 R2 孤儿附件",
+                "雲端 Worker 版本較舊，請先一鍵升級雲端服務至 v2.22.0 後再清理 R2 孤兒附件",
+                "Cloud Worker is outdated; please upgrade your cloud service to v2.22.0 before cleaning orphaned R2 attachments"
+            )
+            .to_string());
         }
         if !st.is_success() {
-            return Err(format!("枚举云端 R2 附件失败（HTTP {}）: {}", st.as_u16(), text.chars().take(160).collect::<String>()));
+            return Err(crate::tr_fmt!(
+                "枚举云端 R2 附件失败（HTTP {}）: {}",
+                "列舉雲端 R2 附件失敗（HTTP {}）: {}",
+                "Failed to list cloud R2 attachments (HTTP {}): {}",
+                st.as_u16(),
+                text.chars().take(160).collect::<String>()
+            ));
         }
-        let parsed: Value = serde_json::from_str(&text)
-            .map_err(|e| format!("解析云端 R2 附件列表失败: {e}"))?;
+        let parsed: Value = serde_json::from_str(&text).map_err(|e| {
+            crate::tr_fmt!(
+                "解析云端 R2 附件列表失败: {}",
+                "解析雲端 R2 附件列表失敗: {}",
+                "Failed to parse cloud R2 attachment list: {}",
+                e
+            )
+        })?;
         if let Some(arr) = parsed.get("objects").and_then(Value::as_array) {
             for item in arr {
                 if let Ok(obj) = serde_json::from_value::<CloudR2AssetObject>(item.clone()) {
@@ -5566,26 +6424,57 @@ pub async fn gc_orphan_r2_assets(
         let (cat_label, detail, is_orphan) = if let Some(lbl) = active_note_overflow_labels.get(&h) {
             cat_note_ov.0 += 1;
             cat_note_ov.1 += obj.size;
-            ("活跃超长笔记".to_string(), lbl.clone(), false)
+            (
+                crate::tr!("活跃超长笔记", "活躍超長筆記", "Active oversized note").to_string(),
+                lbl.clone(),
+                false,
+            )
         } else if let Some(lbl) = active_other_overflow_labels.get(&h) {
             cat_other_ov.0 += 1;
             cat_other_ov.1 += obj.size;
-            ("活跃大白板/快照/布局".to_string(), lbl.clone(), false)
+            (
+                crate::tr!(
+                    "活跃大白板/快照/布局",
+                    "活躍大白板/快照/佈局",
+                    "Active large whiteboard / snapshot / layout"
+                )
+                .to_string(),
+                lbl.clone(),
+                false,
+            )
         } else if let Some(lbl) = active_wb_asset_labels.get(&h) {
             cat_wb_assets.0 += 1;
             cat_wb_assets.1 += obj.size;
-            ("活跃白板附件".to_string(), lbl.clone(), false)
+            (
+                crate::tr!("活跃白板附件", "活躍白板附件", "Active whiteboard attachment").to_string(),
+                lbl.clone(),
+                false,
+            )
         } else if let Some(lbl) = note_file_labels.get(&h) {
             if note_body_referenced_hashes.contains(&h) {
                 cat_note_img_active.0 += 1;
                 cat_note_img_active.1 += obj.size;
-                ("活跃笔记图片".to_string(), lbl.clone(), false)
+                (
+                    crate::tr!("活跃笔记图片", "活躍筆記圖片", "Active note image").to_string(),
+                    lbl.clone(),
+                    false,
+                )
             } else {
                 cat_note_img_zombie.0 += 1;
                 cat_note_img_zombie.1 += obj.size;
                 (
-                    "未被引用的笔记图片".to_string(),
-                    format!("{lbl}（表内残留，正文未引用）"),
+                    crate::tr!(
+                        "未被引用的笔记图片",
+                        "未被引用的筆記圖片",
+                        "Unreferenced note image"
+                    )
+                    .to_string(),
+                    crate::tr_fmt!(
+                        "{}（表内残留，正文未引用）",
+                        "{}（表內殘留，內文未引用）",
+                        "{} (table residue, unreferenced in note body)",
+                        lbl
+                    ),
                     include_zombie_note_images,
                 )
             }
@@ -5593,14 +6482,28 @@ pub async fn gc_orphan_r2_assets(
             cat_orphan_large.0 += 1;
             cat_orphan_large.1 += obj.size;
             (
-                "孤儿大对象".to_string(),
-                "疑似历史编辑产生的过期超长笔记/大白板溢出副本".to_string(),
+                crate::tr!("孤儿大对象", "孤兒大物件", "Orphaned large object").to_string(),
+                crate::tr!(
+                    "疑似历史编辑产生的过期超长笔记/大白板溢出副本",
+                    "疑似歷史編輯產生的過期超長筆記/大白板溢位副本",
+                    "Likely stale oversized note/whiteboard overflow blob from past edits"
+                )
+                .to_string(),
                 true,
             )
         } else {
             cat_orphan_small.0 += 1;
             cat_orphan_small.1 += obj.size;
-            ("孤儿小附件".to_string(), "未被任何笔记或白板引用".to_string(), true)
+            (
+                crate::tr!("孤儿小附件", "孤兒小附件", "Orphaned small attachment").to_string(),
+                crate::tr!(
+                    "未被任何笔记或白板引用",
+                    "未被任何筆記或白板引用",
+                    "Not referenced by any note or whiteboard"
+                )
+                .to_string(),
+                true,
+            )
         };
         classified_objs.push(CloudR2TopObject {
             sha256: h,
@@ -5630,13 +6533,83 @@ pub async fn gc_orphan_r2_assets(
             });
         }
     };
-    push_cat(&mut breakdown, "orphan_large_overflow", "孤儿大对象（历史过期溢出副本）", cat_orphan_large, "orphan");
-    push_cat(&mut breakdown, "orphan_small_assets", "孤儿小附件（已删白板图/语音等）", cat_orphan_small, "orphan");
-    push_cat(&mut breakdown, "unreferenced_note_images", "未被正文引用的笔记图片（表内僵尸）", cat_note_img_zombie, "warn");
-    push_cat(&mut breakdown, "active_note_overflow", "活跃超长笔记溢出块", cat_note_ov, "active");
-    push_cat(&mut breakdown, "active_other_overflow", "活跃大白板 / 快照 / 布局溢出块", cat_other_ov, "active");
-    push_cat(&mut breakdown, "active_note_images", "活跃笔记图片（正文实引）", cat_note_img_active, "active");
-    push_cat(&mut breakdown, "active_wb_assets", "活跃白板附件（图片/语音）", cat_wb_assets, "active");
+    push_cat(
+        &mut breakdown,
+        "orphan_large_overflow",
+        crate::tr!(
+            "孤儿大对象（历史过期溢出副本）",
+            "孤兒大物件（歷史過期溢位副本）",
+            "Orphaned large objects (stale overflow blobs)"
+        ),
+        cat_orphan_large,
+        "orphan",
+    );
+    push_cat(
+        &mut breakdown,
+        "orphan_small_assets",
+        crate::tr!(
+            "孤儿小附件（已删白板图/语音等）",
+            "孤兒小附件（已刪白板圖/語音等）",
+            "Orphaned small attachments (deleted whiteboard images/audio, etc.)"
+        ),
+        cat_orphan_small,
+        "orphan",
+    );
+    push_cat(
+        &mut breakdown,
+        "unreferenced_note_images",
+        crate::tr!(
+            "未被正文引用的笔记图片（表内僵尸）",
+            "未被內文引用的筆記圖片（表內殭屍）",
+            "Note images unreferenced in body (stale table entries)"
+        ),
+        cat_note_img_zombie,
+        "warn",
+    );
+    push_cat(
+        &mut breakdown,
+        "active_note_overflow",
+        crate::tr!(
+            "活跃超长笔记溢出块",
+            "活躍超長筆記溢位區塊",
+            "Active oversized note overflow blobs"
+        ),
+        cat_note_ov,
+        "active",
+    );
+    push_cat(
+        &mut breakdown,
+        "active_other_overflow",
+        crate::tr!(
+            "活跃大白板 / 快照 / 布局溢出块",
+            "活躍大白板 / 快照 / 佈局溢位區塊",
+            "Active large whiteboard / snapshot / layout overflow blobs"
+        ),
+        cat_other_ov,
+        "active",
+    );
+    push_cat(
+        &mut breakdown,
+        "active_note_images",
+        crate::tr!(
+            "活跃笔记图片（正文实引）",
+            "活躍筆記圖片（內文實引）",
+            "Active note images (referenced in body)"
+        ),
+        cat_note_img_active,
+        "active",
+    );
+    push_cat(
+        &mut breakdown,
+        "active_wb_assets",
+        crate::tr!(
+            "活跃白板附件（图片/语音）",
+            "活躍白板附件（圖片/語音）",
+            "Active whiteboard attachments (images/audio)"
+        ),
+        cat_wb_assets,
+        "active",
+    );
     breakdown.sort_by(|a, b| b.bytes.cmp(&a.bytes));
 
     // Also read cloud _snapshots/ total & D1 sync_assets_index reported bytes (read-only, best-effort)
@@ -5695,11 +6668,24 @@ pub async fn gc_orphan_r2_assets(
                 .json(&json!({ "hashes": hashes }))
                 .send()
                 .await
-                .map_err(|e| format!("清理云端 R2 孤儿附件失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "清理云端 R2 孤儿附件失败: {}",
+                        "清理雲端 R2 孤兒附件失敗: {}",
+                        "Failed to clean orphaned cloud R2 attachments: {}",
+                        e
+                    )
+                })?;
             let st = resp.status();
             let text = resp.text().await.unwrap_or_default();
             if !st.is_success() {
-                return Err(format!("清理云端 R2 孤儿附件失败（HTTP {}）: {}", st.as_u16(), text.chars().take(160).collect::<String>()));
+                return Err(crate::tr_fmt!(
+                    "清理云端 R2 孤儿附件失败（HTTP {}）: {}",
+                    "清理雲端 R2 孤兒附件失敗（HTTP {}）: {}",
+                    "Failed to clean orphaned cloud R2 attachments (HTTP {}): {}",
+                    st.as_u16(),
+                    text.chars().take(160).collect::<String>()
+                ));
             }
             let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
             deleted_count += parsed.get("deleted_count").and_then(Value::as_u64).unwrap_or(hashes.len() as u64) as usize;
@@ -5776,43 +6762,91 @@ pub async fn gc_orphan_r2_assets(
 
     let message = if dry_run {
         if orphan_count == 0 && local_orphan_count == 0 {
-            format!(
-                "扫描完成：云端共 {total_r2_objects} 个 R2 对象、本地共 {local_wb_assets_total} 个白板图片缓存，均未发现未引用孤儿附件。"
+            crate::tr_fmt!(
+                "扫描完成：云端共 {} 个 R2 对象、本地共 {} 个白板图片缓存，均未发现未引用孤儿附件。",
+                "掃描完成：雲端共 {} 個 R2 物件、本機共 {} 個白板圖片快取，均未發現未引用孤兒附件。",
+                "Scan complete: checked {} cloud R2 objects and {} local whiteboard image cache files; no unreferenced orphaned attachments found.",
+                total_r2_objects,
+                local_wb_assets_total
             )
         } else {
             let grace_note = if skipped_recent_count > 0 {
-                format!("（已自动保护最近 10 分钟内的 {skipped_recent_count} 个对象）")
+                crate::tr_fmt!(
+                    "（已自动保护最近 10 分钟内的 {} 个对象）",
+                    "（已自動保護最近 10 分鐘內的 {} 個物件）",
+                    " (automatically protected {} object(s) from the last 10 minutes)",
+                    skipped_recent_count
+                )
             } else {
                 String::new()
             };
-            format!(
-                "扫描完成：云端 R2 发现 {orphan_count} 个孤儿附件（可释放 {r2_orphan_mb:.2} MB），本地白板缓存发现 {local_orphan_count} 个未引用文件（可释放 {local_orphan_mb:.2} MB）{grace_note}。"
+            crate::tr_fmt!(
+                "扫描完成：云端 R2 发现 {} 个孤儿附件（可释放 {:.2} MB），本地白板缓存发现 {} 个未引用文件（可释放 {:.2} MB）{}。",
+                "掃描完成：雲端 R2 發現 {} 個孤兒附件（可釋放 {:.2} MB），本機白板快取發現 {} 個未引用檔案（可釋放 {:.2} MB）{}。",
+                "Scan complete: found {} orphaned cloud R2 attachment(s) ({:.2} MB reclaimable) and {} unreferenced local whiteboard cache file(s) ({:.2} MB reclaimable){}.",
+                orphan_count,
+                r2_orphan_mb,
+                local_orphan_count,
+                local_orphan_mb,
+                grace_note
             )
         }
     } else if deleted_count == 0 && local_deleted_count == 0 {
         if !include_local && local_orphan_count > 0 {
-            format!(
-                "云端 R2 无孤儿附件需要清理；本地仍有 {local_orphan_count} 个未引用白板缓存（{local_orphan_mb:.2} MB，已按选项保留）。"
+            crate::tr_fmt!(
+                "云端 R2 无孤儿附件需要清理；本地仍有 {} 个未引用白板缓存（{:.2} MB，已按选项保留）。",
+                "雲端 R2 無孤兒附件需要清理；本機仍有 {} 個未引用白板快取（{:.2} MB，已依選項保留）。",
+                "No orphaned cloud R2 attachments to clean; {} unreferenced local whiteboard cache file(s) ({:.2} MB) kept as requested.",
+                local_orphan_count,
+                local_orphan_mb
             )
         } else {
-            "没有需要清理的云端 R2 或本地白板孤儿附件。".to_string()
+            crate::tr!(
+                "没有需要清理的云端 R2 或本地白板孤儿附件。",
+                "沒有需要清理的雲端 R2 或本機白板孤兒附件。",
+                "No orphaned cloud R2 or local whiteboard attachments to clean."
+            )
+            .to_string()
         }
     } else {
         let mut parts: Vec<String> = Vec::new();
         if deleted_count > 0 {
-            parts.push(format!("云端 R2 {deleted_count} 个（释放 {r2_freed_mb:.2} MB）"));
+            parts.push(crate::tr_fmt!(
+                "云端 R2 {} 个（释放 {:.2} MB）",
+                "雲端 R2 {} 個（釋放 {:.2} MB）",
+                "{} cloud R2 object(s) (freed {:.2} MB)",
+                deleted_count,
+                r2_freed_mb
+            ));
         }
         if local_deleted_count > 0 {
-            parts.push(format!(
-                "Mac 本地白板缓存 {local_deleted_count} 个（释放 {local_freed_mb:.2} MB）"
+            parts.push(crate::tr_fmt!(
+                "Mac 本地白板缓存 {} 个（释放 {:.2} MB）",
+                "Mac 本機白板快取 {} 個（釋放 {:.2} MB）",
+                "{} local Mac whiteboard cache file(s) (freed {:.2} MB)",
+                local_deleted_count,
+                local_freed_mb
             ));
         }
         let kept_note = if !include_local && local_orphan_count > 0 {
-            format!("；本地 {local_orphan_count} 个未引用缓存已按选项保留")
+            crate::tr_fmt!(
+                "；本地 {} 个未引用缓存已按选项保留",
+                "；本機 {} 個未引用快取已依選項保留",
+                "; {} unreferenced local cache file(s) kept as requested",
+                local_orphan_count
+            )
         } else {
             String::new()
         };
-        format!("已清理 {}{kept_note}。", parts.join("、"))
+        let sep = crate::tr!("、", "、", ", ");
+        let joined = parts.join(sep);
+        crate::tr_fmt!(
+            "已清理 {}{}。",
+            "已清理 {}{}。",
+            "Cleaned {}{}.",
+            joined,
+            kept_note
+        )
     };
 
     Ok(CloudR2GcReport {

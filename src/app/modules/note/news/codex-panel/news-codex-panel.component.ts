@@ -24,13 +24,14 @@ import { ArticleCodexSession, CodexChatMessage, NewsConversationService } from '
 import { NewsWritingPenComponent } from './news-writing-pen.component';
 import { NewsReaderComponent } from './news-reader.component';
 import { AiGateService } from '../../../../share/services/ai-gate.service';
+import { I18nService, TPipe } from '../../../../share/i18n';
 
 const MODEL_PREF_KEY = 'racoon.news.codex.model';
 
 @Component({
   selector: 'racoon-news-codex-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, NewsWritingPenComponent, NewsReaderComponent],
+  imports: [CommonModule, FormsModule, NewsWritingPenComponent, NewsReaderComponent, TPipe],
   templateUrl: './news-codex-panel.component.html',
   styleUrls: ['./news-codex-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,19 +62,25 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   copyFailed = false;
   showJump = false;
 
-  readonly quickPrompts = [
-    '用三句话讲清这篇报道',
-    '举个例子，讲讲背后的原理',
-    '这件事会影响谁？',
-    '哪些说法还需要核实？',
-  ];
-  readonly excerptPrompts = [
-    '用通俗的话解释这段',
-    '能举个具体的例子吗？',
-    '这段话的依据是什么？',
-  ];
+  get quickPrompts(): string[] {
+    return [
+      this.i18n.t('news.companion.quick1'),
+      this.i18n.t('news.companion.quick2'),
+      this.i18n.t('news.companion.quick3'),
+      this.i18n.t('news.companion.quick4'),
+    ];
+  }
+
+  get excerptPrompts(): string[] {
+    return [
+      this.i18n.t('news.companion.excerpt1'),
+      this.i18n.t('news.companion.excerpt2'),
+      this.i18n.t('news.companion.excerpt3'),
+    ];
+  }
 
   private changes?: Subscription;
+  private localeSub?: Subscription;
   private destroyed = false;
   private copiedTimer?: ReturnType<typeof setTimeout>;
   private scrollFrame = 0;
@@ -81,6 +88,7 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   constructor(
     public aiGate: AiGateService,
     private conversation: NewsConversationService,
+    private i18n: I18nService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
   ) {}
@@ -91,6 +99,8 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
     } catch {
       this.selectedModel = '';
     }
+
+    this.localeSub = this.i18n.locale$.subscribe(() => this.cdr.markForCheck());
 
     this.changes = this.conversation.changed.subscribe(session => {
       if (session !== this.currentSession || !this.open) return;
@@ -135,6 +145,7 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.destroyed = true;
     this.messages?.removeEventListener('scroll', this.updateScrollState);
     this.changes?.unsubscribe();
+    this.localeSub?.unsubscribe();
     cancelAnimationFrame(this.scrollFrame);
     if (this.copiedTimer) clearTimeout(this.copiedTimer);
   }
@@ -145,8 +156,8 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   modelLabel(name: string): string {
-    // 只改显示名，切换、保存及调用仍使用原始模型 ID。
-    return name.replace(/codex/gi, '编程版');
+    // Only adjust display name; switching, saving, and API calls still use raw model ID.
+    return name.replace(/codex/gi, this.i18n.t('news.companion.codexEdition'));
   }
 
   get canSend(): boolean {
@@ -155,8 +166,10 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   get connectionLabel(): string {
-    if (this.connecting) return '正在连接…';
-    return this.status?.available ? '登录后即可提问' : '连接后即可提问';
+    if (this.connecting) return this.i18n.t('news.companion.connecting');
+    return this.status?.available
+      ? this.i18n.t('news.companion.signInToAsk')
+      : this.i18n.t('news.companion.connectToAsk');
   }
 
   get isReady(): boolean {
@@ -185,7 +198,7 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
         account_label: null,
         default_model: null,
         models: [],
-        error: String(err || '伴读连接失败'),
+        error: String(err || this.i18n.t('news.companion.connectFailed')),
       };
     } finally {
       this.connecting = false;

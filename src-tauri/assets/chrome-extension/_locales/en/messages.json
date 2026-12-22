@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Racoon Vault · Touch ID Autofill",
+    "description": "Extension display name"
+  },
+  "extDesc": {
+    "message": "Connect to your local Racoon Vault to securely autofill usernames, passwords, and 2FA codes with macOS Touch ID (no Accessibility permission required, plaintext never touches disk).",
+    "description": "Extension description"
+  },
+  "actionTitle": {
+    "message": "Racoon Touch ID Autofill",
+    "description": "Toolbar button tooltip"
+  }
+}

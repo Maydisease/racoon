@@ -210,18 +210,18 @@ fn now_ms() -> i64 {
 fn default_db_path() -> Result<PathBuf, String> {
     global_variable::get("PATH_DB_SAVE_PATH")
         .map(PathBuf::from)
-        .ok_or_else(|| "PATH_DB_SAVE_PATH 未初始化".to_string())
+        .ok_or_else(|| crate::tr!("PATH_DB_SAVE_PATH 未初始化", "PATH_DB_SAVE_PATH 尚未初始化", "PATH_DB_SAVE_PATH is not initialized").to_string())
 }
 
 fn default_assets_dir() -> Result<PathBuf, String> {
     let base = global_variable::get("PATH_APP_DIR")
-        .ok_or_else(|| "PATH_APP_DIR 未初始化".to_string())?;
+        .ok_or_else(|| crate::tr!("PATH_APP_DIR 未初始化", "PATH_APP_DIR 尚未初始化", "PATH_APP_DIR is not initialized").to_string())?;
     Ok(PathBuf::from(base).join("whiteboard_assets"))
 }
 
 fn open_db(db_path: &Path) -> Result<Connection, String> {
     let conn = crate::services::app_db::open_app_db_at(db_path)
-        .map_err(|e| format!("打开白板数据库失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("打开白板数据库失败: {}", "開啟白板資料庫失敗: {}", "Failed to open whiteboard database: {}", e))?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS whiteboard (
             id TEXT PRIMARY KEY,
@@ -252,7 +252,7 @@ fn open_db(db_path: &Path) -> Result<Connection, String> {
         );
         CREATE INDEX IF NOT EXISTS idx_wb_snap_board ON whiteboard_snapshots (board_id, created_at DESC);",
     )
-    .map_err(|e| format!("初始化白板表失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("初始化白板表失败: {}", "初始化白板資料表失敗: {}", "Failed to initialize whiteboard table: {}", e))?;
     // 兼容已存在的旧表：若无 thumbnail / kind 列则自动补齐
     let _ = conn.execute(
         "ALTER TABLE whiteboard ADD COLUMN thumbnail TEXT NOT NULL DEFAULT ''",
@@ -277,7 +277,7 @@ pub fn list_boards_at(db_path: &Path) -> Result<Vec<WhiteboardSummary>, String> 
              FROM whiteboard
              ORDER BY pinned DESC, updated_at DESC",
         )
-        .map_err(|e| format!("查询白板列表失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询白板列表失败: {}", "查詢白板列表失敗: {}", "Failed to query whiteboards: {}", e))?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -292,11 +292,11 @@ pub fn list_boards_at(db_path: &Path) -> Result<Vec<WhiteboardSummary>, String> 
                 updated_at: row.get(7)?,
             })
         })
-        .map_err(|e| format!("读取白板列表失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板列表失败: {}", "讀取白板列表失敗: {}", "Failed to read whiteboards: {}", e))?;
 
     let mut list = Vec::new();
     for item in rows {
-        list.push(item.map_err(|e| format!("解析白板摘要失败: {}", e))?);
+        list.push(item.map_err(|e| crate::tr_fmt!("解析白板摘要失败: {}", "解析白板摘要失敗: {}", "Failed to parse whiteboard summary: {}", e))?);
     }
     Ok(list)
 }
@@ -326,7 +326,7 @@ pub fn get_board_at(db_path: &Path, id: &str) -> Result<WhiteboardRecord, String
             })
         },
     )
-    .map_err(|e| format!("未找到白板 ({}): {}", id, e))
+    .map_err(|e| crate::tr_fmt!("未找到白板 ({}): {}", "找不到白板 ({}): {}", "Whiteboard not found ({}): {}", id, e))
 }
 
 pub fn create_board(title: Option<String>) -> Result<WhiteboardRecord, String> {
@@ -343,7 +343,7 @@ pub fn create_board_at(db_path: &Path, title: Option<String>) -> Result<Whiteboa
     let clean_title = title
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "无标题白板".to_string());
+        .unwrap_or_else(|| crate::tr!("无标题白板", "無標題白板", "Untitled Whiteboard").to_string());
 
     conn.execute(
         "INSERT INTO whiteboard (id, title, kind, pinned, node_count, thumbnail, viewport_json, doc_json, created_at, updated_at)
@@ -358,7 +358,7 @@ pub fn create_board_at(db_path: &Path, title: Option<String>) -> Result<Whiteboa
             now
         ],
     )
-    .map_err(|e| format!("创建白板失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("创建白板失败: {}", "建立白板失敗: {}", "Failed to create whiteboard: {}", e))?;
 
     Ok(WhiteboardRecord {
         id,
@@ -409,7 +409,7 @@ pub fn save_board_at(
     let now = now_ms();
     let clean_title = title.trim();
     let final_title = if clean_title.is_empty() {
-        "无标题白板"
+        crate::tr!("无标题白板", "無標題白板", "Untitled Whiteboard")
     } else {
         clean_title
     };
@@ -421,7 +421,7 @@ pub fn save_board_at(
              WHERE id = ?1",
             params![id, final_title, viewport_json, doc_json, node_count, thumb, now],
         )
-        .map_err(|e| format!("保存白板失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("保存白板失败: {}", "儲存白板失敗: {}", "Failed to save whiteboard: {}", e))?
     } else {
         conn.execute(
             "UPDATE whiteboard
@@ -429,11 +429,11 @@ pub fn save_board_at(
              WHERE id = ?1",
             params![id, final_title, viewport_json, doc_json, node_count, now],
         )
-        .map_err(|e| format!("保存白板失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("保存白板失败: {}", "儲存白板失敗: {}", "Failed to save whiteboard: {}", e))?
     };
 
     if updated == 0 {
-        return Err(format!("白板不存在: {}", id));
+        return Err(crate::tr_fmt!("白板不存在: {}", "白板不存在: {}", "Whiteboard does not exist: {}", id));
     }
 
     if node_count > 0 {
@@ -456,7 +456,7 @@ pub fn save_board_at(
             })
         },
     )
-    .map_err(|e| format!("回读白板摘要失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("回读白板摘要失败: {}", "回讀白板摘要失敗: {}", "Failed to read back whiteboard summary: {}", e))
 }
 
 pub fn rename_board(id: &str, title: &str) -> Result<WhiteboardSummary, String> {
@@ -471,16 +471,16 @@ pub fn rename_board_at(db_path: &Path, id: &str, title: &str) -> Result<Whiteboa
     let now = now_ms();
     let clean = title.trim();
     if clean.is_empty() {
-        return Err("白板名称不能为空".to_string());
+        return Err(crate::tr!("白板名称不能为空", "白板名稱不能為空", "Whiteboard name cannot be empty").to_string());
     }
     let updated = conn
         .execute(
             "UPDATE whiteboard SET title = ?2, updated_at = ?3 WHERE id = ?1",
             params![id, clean, now],
         )
-        .map_err(|e| format!("重命名白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("重命名白板失败: {}", "重新命名白板失敗: {}", "Failed to rename whiteboard: {}", e))?;
     if updated == 0 {
-        return Err(format!("白板不存在: {}", id));
+        return Err(crate::tr_fmt!("白板不存在: {}", "白板不存在: {}", "Whiteboard does not exist: {}", id));
     }
     conn.query_row(
         "SELECT id, title, kind, pinned, node_count, thumbnail, created_at, updated_at FROM whiteboard WHERE id = ?1",
@@ -498,7 +498,7 @@ pub fn rename_board_at(db_path: &Path, id: &str, title: &str) -> Result<Whiteboa
             })
         },
     )
-    .map_err(|e| format!("回读白板失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("回读白板失败: {}", "回讀白板失敗: {}", "Failed to read back whiteboard: {}", e))
 }
 
 pub fn set_pinned(id: &str, pinned: bool) -> Result<WhiteboardSummary, String> {
@@ -516,9 +516,9 @@ pub fn set_pinned_at(db_path: &Path, id: &str, pinned: bool) -> Result<Whiteboar
             "UPDATE whiteboard SET pinned = ?2 WHERE id = ?1",
             params![id, flag],
         )
-        .map_err(|e| format!("更新置顶状态失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新置顶状态失败: {}", "更新置頂狀態失敗: {}", "Failed to update pin status: {}", e))?;
     if updated == 0 {
-        return Err(format!("白板不存在: {}", id));
+        return Err(crate::tr_fmt!("白板不存在: {}", "白板不存在: {}", "Whiteboard does not exist: {}", id));
     }
     conn.query_row(
         "SELECT id, title, kind, pinned, node_count, thumbnail, created_at, updated_at FROM whiteboard WHERE id = ?1",
@@ -536,7 +536,7 @@ pub fn set_pinned_at(db_path: &Path, id: &str, pinned: bool) -> Result<Whiteboar
             })
         },
     )
-    .map_err(|e| format!("回读白板失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("回读白板失败: {}", "回讀白板失敗: {}", "Failed to read back whiteboard: {}", e))
 }
 
 pub fn duplicate_board(id: &str) -> Result<WhiteboardRecord, String> {
@@ -551,7 +551,7 @@ pub fn duplicate_board_at(db_path: &Path, id: &str) -> Result<WhiteboardRecord, 
     let conn = open_db(db_path)?;
     let new_id = Uuid::new_v4().to_string();
     let now = now_ms();
-    let new_title = format!("{} 副本", src.title);
+    let new_title = crate::tr_fmt!("{} 副本", "{} 副本", "{} Copy", src.title);
 
     conn.execute(
         "INSERT INTO whiteboard (id, title, kind, pinned, node_count, thumbnail, viewport_json, doc_json, created_at, updated_at)
@@ -568,7 +568,7 @@ pub fn duplicate_board_at(db_path: &Path, id: &str) -> Result<WhiteboardRecord, 
             now
         ],
     )
-    .map_err(|e| format!("复制白板失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("复制白板失败: {}", "複製白板失敗: {}", "Failed to duplicate whiteboard: {}", e))?;
 
     Ok(WhiteboardRecord {
         id: new_id,
@@ -593,11 +593,11 @@ pub fn delete_board(id: &str) -> Result<(), String> {
 
 pub fn delete_board_at(db_path: &Path, id: &str) -> Result<(), String> {
     if id == QUICK_STICKY_BOARD_ID {
-        return Err("系统「随手便签」白板不可删除".to_string());
+        return Err(crate::tr!("系统「随手便签」白板不可删除", "系統「隨手便籤」白板不可刪除", "The system Quick Sticky board cannot be deleted").to_string());
     }
     let conn = open_db(db_path)?;
     conn.execute("DELETE FROM whiteboard WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除白板失败: {}", "刪除白板失敗: {}", "Failed to delete whiteboard: {}", e))?;
     let _ = conn.execute(
         "DELETE FROM whiteboard_snapshots WHERE board_id = ?1",
         params![id],
@@ -623,7 +623,7 @@ pub fn ensure_quick_sticky_board_at(db_path: &Path) -> Result<WhiteboardRecord, 
          VALUES (?1, ?2, ?3, 0, 0, '', ?4, ?5, ?6, ?7)",
         params![
             QUICK_STICKY_BOARD_ID,
-            "随手便签",
+            crate::tr!("随手便签", "隨手便籤", "Quick Sticky"),
             BOARD_KIND_QUICK_STICKY,
             vp,
             DEFAULT_DOC_JSON,
@@ -686,9 +686,9 @@ pub fn list_quick_sticky_nodes_at(db_path: &Path) -> Result<Vec<QuickStickyNodeS
         let voice_clips = parse_voice_clips(data);
         let title: String = match text.lines().map(|l| l.trim()).find(|l| !l.is_empty()) {
             Some(line) => line.chars().take(28).collect(),
-            None if !voice_clips.is_empty() => format!("语音便签 ({} 条)", voice_clips.len()),
-            None if !attachments.is_empty() => format!("图片便签 ({} 张)", attachments.len()),
-            None => "空白便签".to_string(),
+            None if !voice_clips.is_empty() => crate::tr_fmt!("语音便签 ({} 条)", "語音便籤 ({} 則)", "Voice Sticky ({})", voice_clips.len()),
+            None if !attachments.is_empty() => crate::tr_fmt!("图片便签 ({} 张)", "圖片便籤 ({} 張)", "Image Sticky ({})", attachments.len()),
+            None => crate::tr!("空白便签", "空白便籤", "Empty Sticky").to_string(),
         };
         out.push(QuickStickyNodeSummary {
             id: id.to_string(),
@@ -921,7 +921,7 @@ pub fn upsert_quick_sticky_node_at(
 
     let node_count = nodes.len() as i64;
     let next_doc_json = serde_json::to_string(&doc)
-        .map_err(|e| format!("序列化便签白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("序列化便签白板失败: {}", "序列化便籤白板失敗: {}", "Failed to serialize sticky board: {}", e))?;
 
     save_board_at(
         db_path,
@@ -970,7 +970,7 @@ pub fn delete_quick_sticky_node_at(
         .map(|a| a.len() as i64)
         .unwrap_or(0);
     let next_doc_json = serde_json::to_string(&doc)
-        .map_err(|e| format!("序列化便签白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("序列化便签白板失败: {}", "序列化便籤白板失敗: {}", "Failed to serialize sticky board: {}", e))?;
 
     save_board_at(
         db_path,
@@ -1110,9 +1110,9 @@ pub fn save_asset_at(
         .trim();
     let bytes = BASE64
         .decode(trimmed)
-        .map_err(|e| format!("解码白板图片失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("解码白板图片失败: {}", "解碼白板圖片失敗: {}", "Failed to decode whiteboard image: {}", e))?;
     if bytes.is_empty() {
-        return Err("白板图片数据为空".to_string());
+        return Err(crate::tr!("白板图片数据为空", "白板圖片資料為空", "Whiteboard image data is empty").to_string());
     }
 
     let clean_ext = sanitize_ext(ext);
@@ -1121,11 +1121,11 @@ pub fn save_asset_at(
     let hash_hex = hex::encode(hasher.finalize());
     let asset_id = format!("{}.{}", &hash_hex[..32], clean_ext);
 
-    fs::create_dir_all(assets_dir).map_err(|e| format!("创建白板资源目录失败: {}", e))?;
+    fs::create_dir_all(assets_dir).map_err(|e| crate::tr_fmt!("创建白板资源目录失败: {}", "建立白板資源目錄失敗: {}", "Failed to create whiteboard assets directory: {}", e))?;
     let target = assets_dir.join(&asset_id);
     if !target.exists() {
         crate::services::app_db::write_asset_bytes(assets_dir, &asset_id, &bytes)
-            .map_err(|e| format!("写入白板图片失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("写入白板图片失败: {}", "寫入白板圖片失敗: {}", "Failed to write whiteboard image: {}", e))?;
     }
 
     Ok(WhiteboardAssetMeta {
@@ -1141,11 +1141,11 @@ pub fn read_asset(asset_id: &str) -> Result<WhiteboardAssetData, String> {
 
 pub fn read_asset_at(assets_dir: &Path, asset_id: &str) -> Result<WhiteboardAssetData, String> {
     if !is_safe_asset_id(asset_id) {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     let path = assets_dir.join(asset_id);
     let bytes = crate::services::app_db::read_asset_bytes(assets_dir, asset_id)
-        .map_err(|e| format!("读取白板图片失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板图片失败: {}", "讀取白板圖片失敗: {}", "Failed to read whiteboard image: {}", e))?;
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -1193,11 +1193,11 @@ pub fn gc_orphan_assets_at(
     let conn = open_db(db_path)?;
     let mut stmt = conn
         .prepare("SELECT doc_json FROM whiteboard")
-        .map_err(|e| format!("查询白板文档失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询白板文档失败: {}", "查詢白板文件失敗: {}", "Failed to query whiteboard documents: {}", e))?;
     let mut referenced = std::collections::HashSet::<String>::new();
     let rows = stmt
         .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("读取白板文档失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板文档失败: {}", "讀取白板文件失敗: {}", "Failed to read whiteboard documents: {}", e))?;
     for row in rows {
         if let Ok(doc_json) = row {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&doc_json) {
@@ -1219,7 +1219,7 @@ pub fn gc_orphan_assets_at(
     let mut freed_bytes = 0u64;
 
     let entries = fs::read_dir(assets_dir)
-        .map_err(|e| format!("读取白板资源目录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板资源目录失败: {}", "讀取白板資源目錄失敗: {}", "Failed to read whiteboard assets directory: {}", e))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_file() {
@@ -1260,7 +1260,7 @@ pub fn upsert_ocr_text(asset_id: &str, text: &str) -> Result<(), String> {
 
 pub fn upsert_ocr_text_at(db_path: &Path, asset_id: &str, text: &str) -> Result<(), String> {
     if !is_safe_asset_id(asset_id) {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     let conn = open_db(db_path)?;
     conn.execute(
@@ -1269,7 +1269,7 @@ pub fn upsert_ocr_text_at(db_path: &Path, asset_id: &str, text: &str) -> Result<
          ON CONFLICT(asset_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at",
         params![asset_id, text, now_ms()],
     )
-    .map_err(|e| format!("写入 OCR 缓存失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("写入 OCR 缓存失败: {}", "寫入 OCR 快取失敗: {}", "Failed to write OCR cache: {}", e))?;
     Ok(())
 }
 
@@ -1277,11 +1277,11 @@ pub fn get_ocr_text_at(db_path: &Path, asset_id: &str) -> Result<Option<String>,
     let conn = open_db(db_path)?;
     let mut stmt = conn
         .prepare("SELECT text FROM whiteboard_ocr_cache WHERE asset_id = ?1")
-        .map_err(|e| format!("查询 OCR 缓存失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询 OCR 缓存失败: {}", "查詢 OCR 快取失敗: {}", "Failed to query OCR cache: {}", e))?;
     match stmt.query_row(params![asset_id], |row| row.get::<_, String>(0)) {
         Ok(text) => Ok(Some(text)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("读取 OCR 缓存失败: {}", e)),
+        Err(e) => Err(crate::tr_fmt!("读取 OCR 缓存失败: {}", "讀取 OCR 快取失敗: {}", "Failed to read OCR cache: {}", e)),
     }
 }
 
@@ -1295,17 +1295,17 @@ pub fn ensure_asset_ocr_at(
     asset_id: &str,
 ) -> Result<String, String> {
     if !is_safe_asset_id(asset_id) {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     if let Some(cached) = get_ocr_text_at(db_path, asset_id)? {
         return Ok(cached);
     }
     let path = assets_dir.join(asset_id);
     if !path.is_file() {
-        return Err("图片资源不存在".to_string());
+        return Err(crate::tr!("图片资源不存在", "圖片資源不存在", "Image asset does not exist").to_string());
     }
     let bytes = crate::services::app_db::read_asset_bytes(assets_dir, asset_id)
-        .map_err(|e| format!("读取白板图片失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板图片失败: {}", "讀取白板圖片失敗: {}", "Failed to read whiteboard image: {}", e))?;
     let ocr = crate::services::vision_ocr::recognize_text(&bytes)?;
     let joined = ocr
         .blocks
@@ -1332,10 +1332,10 @@ pub fn index_missing_ocr_at(
     {
         let mut stmt = conn
             .prepare("SELECT doc_json FROM whiteboard")
-            .map_err(|e| format!("查询白板文档失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询白板文档失败: {}", "查詢白板文件失敗: {}", "Failed to query whiteboard documents: {}", e))?;
         let rows = stmt
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| format!("读取白板文档失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取白板文档失败: {}", "讀取白板文件失敗: {}", "Failed to read whiteboard documents: {}", e))?;
         for row in rows.flatten() {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&row) {
                 collect_asset_ids(&val, &mut referenced);
@@ -1346,10 +1346,10 @@ pub fn index_missing_ocr_at(
     {
         let mut stmt = conn
             .prepare("SELECT asset_id FROM whiteboard_ocr_cache")
-            .map_err(|e| format!("查询 OCR 索引失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询 OCR 索引失败: {}", "查詢 OCR 索引失敗: {}", "Failed to query OCR index: {}", e))?;
         let rows = stmt
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| format!("读取 OCR 索引失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取 OCR 索引失败: {}", "讀取 OCR 索引失敗: {}", "Failed to read OCR index: {}", e))?;
         for row in rows.flatten() {
             cached_ids.insert(row);
         }
@@ -1481,12 +1481,12 @@ pub fn search_global_at(db_path: &Path, query: &str) -> Result<Vec<WhiteboardSea
     {
         let mut stmt = conn
             .prepare("SELECT asset_id, text FROM whiteboard_ocr_cache WHERE text != ''")
-            .map_err(|e| format!("读取 OCR 索引失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取 OCR 索引失败: {}", "讀取 OCR 索引失敗: {}", "Failed to read OCR index: {}", e))?;
         let rows = stmt
             .query_map([], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })
-            .map_err(|e| format!("扫描 OCR 索引失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("扫描 OCR 索引失败: {}", "掃描 OCR 索引失敗: {}", "Failed to scan OCR index: {}", e))?;
         for row in rows.flatten() {
             ocr_map.insert(row.0, row.1);
         }
@@ -1498,7 +1498,7 @@ pub fn search_global_at(db_path: &Path, query: &str) -> Result<Vec<WhiteboardSea
              FROM whiteboard
              ORDER BY updated_at DESC",
         )
-        .map_err(|e| format!("查询白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询白板失败: {}", "查詢白板失敗: {}", "Failed to query whiteboard: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
@@ -1509,7 +1509,7 @@ pub fn search_global_at(db_path: &Path, query: &str) -> Result<Vec<WhiteboardSea
                 row.get::<_, i64>(4)?,
             ))
         })
-        .map_err(|e| format!("读取白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板失败: {}", "讀取白板失敗: {}", "Failed to read whiteboard: {}", e))?;
 
     let mut hits: Vec<WhiteboardSearchHit> = Vec::new();
     const MAX_HITS: usize = 60;
@@ -1522,7 +1522,7 @@ pub fn search_global_at(db_path: &Path, query: &str) -> Result<Vec<WhiteboardSea
         let is_quick_sticky =
             board_id == QUICK_STICKY_BOARD_ID || kind == BOARD_KIND_QUICK_STICKY;
         let display_board_title = if is_quick_sticky {
-            "便签白板".to_string()
+            crate::tr!("便签白板", "便籤白板", "Quick Sticky Board").to_string()
         } else {
             board_title.clone()
         };
@@ -1645,10 +1645,10 @@ pub fn transfer_nodes_at(
     remove_from_source: bool,
 ) -> Result<WhiteboardTransferResult, String> {
     if source_board_id == target_board_id {
-        return Err("目标看板不能与当前看板相同".to_string());
+        return Err(crate::tr!("目标看板不能与当前看板相同", "目標白板不能與目前白板相同", "Target whiteboard cannot be the same as the current whiteboard").to_string());
     }
     if node_ids.is_empty() {
-        return Err("请先选择至少一个元素".to_string());
+        return Err(crate::tr!("请先选择至少一个元素", "請先選擇至少一個元素", "Please select at least one element first").to_string());
     }
 
     let source_rec = get_board_at(db_path, source_board_id)?;
@@ -1679,7 +1679,7 @@ pub fn transfer_nodes_at(
         .cloned()
         .collect();
     if picked_nodes.is_empty() {
-        return Err("未找到要迁移的节点".to_string());
+        return Err(crate::tr!("未找到要迁移的节点", "找不到要遷移的節點", "No nodes found to transfer").to_string());
     }
 
     // Compute source bounding box so relative geometry is preserved intact
@@ -1699,11 +1699,11 @@ pub fn transfer_nodes_at(
     // Place cleanly to the right of existing target content (or origin if empty)
     let target_nodes = target_doc
         .as_object_mut()
-        .ok_or_else(|| "目标白板文档损坏".to_string())?
+        .ok_or_else(|| crate::tr!("目标白板文档损坏", "目標白板文件損毀", "Target whiteboard document is corrupted").to_string())?
         .entry("nodes")
         .or_insert_with(|| serde_json::json!([]))
         .as_array_mut()
-        .ok_or_else(|| "目标白板节点列表异常".to_string())?;
+        .ok_or_else(|| crate::tr!("目标白板节点列表异常", "目標白板節點列表異常", "Target whiteboard node list is invalid").to_string())?;
 
     let mut tgt_max_x = f64::NEG_INFINITY;
     let mut tgt_min_y = f64::INFINITY;
@@ -1763,11 +1763,11 @@ pub fn transfer_nodes_at(
     // Also transfer edges strictly internal to the selected subgraph
     let target_edges = target_doc
         .as_object_mut()
-        .ok_or_else(|| "目标白板文档损坏".to_string())?
+        .ok_or_else(|| crate::tr!("目标白板文档损坏", "目標白板文件損毀", "Target whiteboard document is corrupted").to_string())?
         .entry("edges")
         .or_insert_with(|| serde_json::json!([]))
         .as_array_mut()
-        .ok_or_else(|| "目标白板连线列表异常".to_string())?;
+        .ok_or_else(|| crate::tr!("目标白板连线列表异常", "目標白板連線列表異常", "Target whiteboard edge list is invalid").to_string())?;
 
     for mut e in source_edges.iter().cloned() {
         let from_id = e.get("fromNodeId").and_then(|v| v.as_str()).unwrap_or("");
@@ -1789,7 +1789,7 @@ pub fn transfer_nodes_at(
     }
 
     let target_doc_str = serde_json::to_string(&target_doc)
-        .map_err(|e| format!("序列化目标白板失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("序列化目标白板失败: {}", "序列化目標白板失敗: {}", "Failed to serialize target whiteboard: {}", e))?;
     // Clear target thumbnail so gallery regenerates a fresh one automatically
     let saved_target = save_board_at(
         db_path,
@@ -1819,7 +1819,7 @@ pub fn transfer_nodes_at(
         source_doc["nodes"] = serde_json::Value::Array(kept_nodes);
         source_doc["edges"] = serde_json::Value::Array(kept_edges);
         let source_doc_str = serde_json::to_string(&source_doc)
-            .map_err(|e| format!("序列化源白板失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("序列化源白板失败: {}", "序列化來源白板失敗: {}", "Failed to serialize source whiteboard: {}", e))?;
         save_board_at(
             db_path,
             &source_rec.id,
@@ -1889,9 +1889,9 @@ fn maybe_auto_snapshot_conn(
     conn.execute(
         "INSERT INTO whiteboard_snapshots (id, board_id, label, node_count, viewport_json, doc_json, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![snap_id, board_id, "自动快照", node_count, viewport_json, doc_json, now],
+        params![snap_id, board_id, crate::tr!("自动快照", "自動快照", "Auto Snapshot"), node_count, viewport_json, doc_json, now],
     )
-    .map_err(|e| format!("写入白板快照失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("写入白板快照失败: {}", "寫入白板快照失敗: {}", "Failed to write whiteboard snapshot: {}", e))?;
     prune_snapshots_conn(conn, board_id);
     Ok(())
 }
@@ -1913,7 +1913,7 @@ pub fn list_snapshots_at(
              ORDER BY created_at DESC
              LIMIT 30",
         )
-        .map_err(|e| format!("查询历史快照失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询历史快照失败: {}", "查詢歷史快照失敗: {}", "Failed to query snapshots: {}", e))?;
     let rows = stmt
         .query_map(params![board_id], |row| {
             Ok(WhiteboardSnapshotSummary {
@@ -1924,10 +1924,10 @@ pub fn list_snapshots_at(
                 created_at: row.get(4)?,
             })
         })
-        .map_err(|e| format!("读取历史快照失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取历史快照失败: {}", "讀取歷史快照失敗: {}", "Failed to read snapshots: {}", e))?;
     let mut out = Vec::new();
     for item in rows {
-        out.push(item.map_err(|e| format!("解析历史快照失败: {}", e))?);
+        out.push(item.map_err(|e| crate::tr_fmt!("解析历史快照失败: {}", "解析歷史快照失敗: {}", "Failed to parse snapshots: {}", e))?);
     }
     Ok(out)
 }
@@ -1954,7 +1954,7 @@ pub fn create_snapshot_at(
     let clean_label = label
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "手动快照".to_string());
+        .unwrap_or_else(|| crate::tr!("手动快照", "手動快照", "Manual Snapshot").to_string());
 
     conn.execute(
         "INSERT INTO whiteboard_snapshots (id, board_id, label, node_count, viewport_json, doc_json, created_at)
@@ -1969,7 +1969,7 @@ pub fn create_snapshot_at(
             now
         ],
     )
-    .map_err(|e| format!("创建白板快照失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("创建白板快照失败: {}", "建立白板快照失敗: {}", "Failed to create whiteboard snapshot: {}", e))?;
     prune_snapshots_conn(&conn, board_id);
 
     Ok(WhiteboardSnapshotSummary {
@@ -2003,7 +2003,7 @@ pub fn restore_snapshot_at(
             params![snapshot_id, board_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
-        .map_err(|e| format!("未找到对应历史快照: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("未找到对应历史快照: {}", "找不到對應歷史快照: {}", "Snapshot not found: {}", e))?;
 
     // Lossless safeguard: snapshot current board right before restoring
     if current.doc_json != doc_json {
@@ -2015,7 +2015,7 @@ pub fn restore_snapshot_at(
             params![
                 backup_id,
                 board_id,
-                "恢复前备份",
+                crate::tr!("恢复前备份", "復原前備份", "Pre-restore Backup"),
                 current.node_count,
                 current.viewport_json,
                 current.doc_json,
@@ -2032,7 +2032,7 @@ pub fn restore_snapshot_at(
          WHERE id = ?1",
         params![board_id, viewport_json, doc_json, node_count, now],
     )
-    .map_err(|e| format!("恢复历史快照失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("恢复历史快照失败: {}", "復原歷史快照失敗: {}", "Failed to restore snapshot: {}", e))?;
 
     get_board_at(db_path, board_id)
 }
@@ -2077,11 +2077,11 @@ pub fn export_board_package_at(
     };
 
     let bytes =
-        serde_json::to_vec_pretty(&pkg).map_err(|e| format!("序列化看板备份包失败: {}", e))?;
+        serde_json::to_vec_pretty(&pkg).map_err(|e| crate::tr_fmt!("序列化看板备份包失败: {}", "序列化白板備份套件失敗: {}", "Failed to serialize board package: {}", e))?;
     if let Some(parent) = file_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    fs::write(file_path, &bytes).map_err(|e| format!("写入看板备份包失败: {}", e))?;
+    fs::write(file_path, &bytes).map_err(|e| crate::tr_fmt!("写入看板备份包失败: {}", "寫入白板備份套件失敗: {}", "Failed to write board package: {}", e))?;
 
     Ok(WhiteboardExportPackageResult {
         saved_path: file_path.to_string_lossy().into_owned(),
@@ -2099,11 +2099,11 @@ pub fn import_board_package_at(
     assets_dir: &Path,
     file_path: &Path,
 ) -> Result<(WhiteboardRecord, Vec<String>), String> {
-    let raw = fs::read(file_path).map_err(|e| format!("读取看板备份包失败: {}", e))?;
+    let raw = fs::read(file_path).map_err(|e| crate::tr_fmt!("读取看板备份包失败: {}", "讀取白板備份套件失敗: {}", "Failed to read board package: {}", e))?;
     let pkg: WhiteboardExportPackage =
-        serde_json::from_slice(&raw).map_err(|e| format!("看板备份包格式无效: {}", e))?;
+        serde_json::from_slice(&raw).map_err(|e| crate::tr_fmt!("看板备份包格式无效: {}", "白板備份套件格式無效: {}", "Invalid board package format: {}", e))?;
     if pkg.format != BOARD_PACKAGE_FORMAT {
-        return Err(format!("不支持的看板备份格式: {}", pkg.format));
+        return Err(crate::tr_fmt!("不支持的看板备份格式: {}", "不支援的白板備份格式: {}", "Unsupported board package format: {}", pkg.format));
     }
 
     let mut imported_assets = Vec::new();
@@ -2119,7 +2119,7 @@ pub fn import_board_package_at(
     }
 
     let doc_val: serde_json::Value = serde_json::from_str(&pkg.doc_json)
-        .map_err(|e| format!("备份包内白板文档损坏: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("备份包内白板文档损坏: {}", "備份套件內白板文件損毀: {}", "Corrupted whiteboard document in package: {}", e))?;
     let node_count = doc_val
         .get("nodes")
         .and_then(|v| v.as_array())
@@ -2127,7 +2127,7 @@ pub fn import_board_package_at(
         .unwrap_or(0);
 
     let title = if pkg.title.trim().is_empty() {
-        "导入的白板".to_string()
+        crate::tr!("导入的白板", "匯入的白板", "Imported Whiteboard").to_string()
     } else {
         pkg.title.trim().to_string()
     };
@@ -2168,7 +2168,7 @@ pub fn list_all_board_records_at(db_path: &Path) -> Result<Vec<WhiteboardRecord>
              FROM whiteboard
              ORDER BY pinned DESC, updated_at DESC",
         )
-        .map_err(|e| format!("查询全部白板记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询全部白板记录失败: {}", "查詢全部白板紀錄失敗: {}", "Failed to query all whiteboards: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok(WhiteboardRecord {
@@ -2184,7 +2184,7 @@ pub fn list_all_board_records_at(db_path: &Path) -> Result<Vec<WhiteboardRecord>
                 updated_at: row.get(9)?,
             })
         })
-        .map_err(|e| format!("读取全部白板记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取全部白板记录失败: {}", "讀取全部白板紀錄失敗: {}", "Failed to read all whiteboards: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(rec) = r {
@@ -2197,11 +2197,11 @@ pub fn list_all_board_records_at(db_path: &Path) -> Result<Vec<WhiteboardRecord>
 fn insert_whiteboard_conflict_copy_conn(conn: &Connection, rec: &WhiteboardRecord) {
     let suffix = chrono::Local::now().format("%m-%d %H:%M").to_string();
     let base_title = if rec.title.trim().is_empty() {
-        "未命名白板"
+        crate::tr!("未命名白板", "未命名白板", "Untitled Whiteboard")
     } else {
         rec.title.trim()
     };
-    let copy_title = format!("{base_title}（冲突副本 {suffix}）");
+    let copy_title = crate::tr_fmt!("{}（冲突副本 {}）", "{}（衝突副本 {}）", "{} (Conflict Copy {})", base_title, suffix);
     let new_id = Uuid::new_v4().to_string();
     let now = now_ms();
     let _ = conn.execute(
@@ -2396,7 +2396,7 @@ pub fn upsert_synced_board_at(
                     rec.updated_at.max(1),
                 ],
             )
-            .map_err(|e| format!("写入云同步白板失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("写入云同步白板失败: {}", "寫入雲端同步白板失敗: {}", "Failed to write synced whiteboard: {}", e))?;
             Ok(WhiteboardSyncOutcome::Applied)
         }
         Some(local) => {
@@ -2411,7 +2411,7 @@ pub fn upsert_synced_board_at(
                         "UPDATE whiteboard SET thumbnail = ?2 WHERE id = ?1",
                         params![rec.id, rec.thumbnail],
                     )
-                    .map_err(|e| format!("更新云同步白板缩略图失败: {}", e))?;
+                    .map_err(|e| crate::tr_fmt!("更新云同步白板缩略图失败: {}", "更新雲端同步白板縮圖失敗: {}", "Failed to update synced whiteboard thumbnail: {}", e))?;
                     return Ok(WhiteboardSyncOutcome::Applied);
                 }
                 return Ok(WhiteboardSyncOutcome::Unchanged);
@@ -2454,7 +2454,7 @@ pub fn upsert_synced_board_at(
                             merged_updated_at,
                         ],
                     )
-                    .map_err(|e| format!("合并云同步白板失败: {}", e))?;
+                    .map_err(|e| crate::tr_fmt!("合并云同步白板失败: {}", "合併雲端同步白板失敗: {}", "Failed to merge synced whiteboard: {}", e))?;
                     return Ok(WhiteboardSyncOutcome::Applied);
                 }
 
@@ -2493,7 +2493,7 @@ pub fn upsert_synced_board_at(
                         rec.updated_at.max(1),
                     ],
                 )
-                .map_err(|e| format!("更新云同步白板失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("更新云同步白板失败: {}", "更新雲端同步白板失敗: {}", "Failed to update synced whiteboard: {}", e))?;
                 Ok(if local_modified && docs_differ {
                     WhiteboardSyncOutcome::ConflictCopyCreated
                 } else {
@@ -2548,7 +2548,7 @@ pub fn list_all_snapshots_for_sync_at(
              FROM whiteboard_snapshots
              ORDER BY created_at DESC",
         )
-        .map_err(|e| format!("查询全部白板快照失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询全部白板快照失败: {}", "查詢全部白板快照失敗: {}", "Failed to query all whiteboard snapshots: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok(WhiteboardSnapshotSyncRecord {
@@ -2561,7 +2561,7 @@ pub fn list_all_snapshots_for_sync_at(
                 created_at: row.get(6)?,
             })
         })
-        .map_err(|e| format!("读取全部白板快照失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取全部白板快照失败: {}", "讀取全部白板快照失敗: {}", "Failed to read all whiteboard snapshots: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(rec) = r {
@@ -2632,7 +2632,7 @@ pub fn upsert_synced_snapshot_at(
                     created_at
                 ],
             )
-            .map_err(|e| format!("写入云同步白板快照失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("写入云同步白板快照失败: {}", "寫入雲端同步白板快照失敗: {}", "Failed to write synced whiteboard snapshot: {}", e))?;
             Ok(true)
         }
         Some(local) => {
@@ -2659,7 +2659,7 @@ pub fn upsert_synced_snapshot_at(
                     created_at
                 ],
             )
-            .map_err(|e| format!("更新云同步白板快照失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("更新云同步白板快照失败: {}", "更新雲端同步白板快照失敗: {}", "Failed to update synced whiteboard snapshot: {}", e))?;
             Ok(true)
         }
     }
@@ -2676,7 +2676,7 @@ pub fn delete_synced_snapshot_at(db_path: &Path, id: &str) -> Result<bool, Strin
     let conn = open_db(db_path)?;
     let affected = conn
         .execute("DELETE FROM whiteboard_snapshots WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除云同步白板快照失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除云同步白板快照失败: {}", "刪除雲端同步白板快照失敗: {}", "Failed to delete synced whiteboard snapshot: {}", e))?;
     Ok(affected > 0)
 }
 
@@ -2688,10 +2688,10 @@ pub fn list_all_snapshot_doc_jsons_at(db_path: &Path) -> Result<Vec<String>, Str
     let conn = open_db(db_path)?;
     let mut stmt = conn
         .prepare("SELECT doc_json FROM whiteboard_snapshots")
-        .map_err(|e| format!("查询白板快照文档失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询白板快照文档失败: {}", "查詢白板快照文件失敗: {}", "Failed to query whiteboard snapshot documents: {}", e))?;
     let rows = stmt
         .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("读取白板快照文档失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取白板快照文档失败: {}", "讀取白板快照文件失敗: {}", "Failed to read whiteboard snapshot documents: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(doc) = r {
@@ -2707,7 +2707,7 @@ pub fn list_local_asset_ids() -> Result<Vec<String>, String> {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|e| format!("读取白板附件目录失败: {}", e))?.flatten() {
+    for entry in fs::read_dir(&dir).map_err(|e| crate::tr_fmt!("读取白板附件目录失败: {}", "讀取白板附件目錄失敗: {}", "Failed to read whiteboard attachment directory: {}", e))?.flatten() {
         let p = entry.path();
         if !p.is_file() {
             continue;
@@ -2732,7 +2732,7 @@ pub fn list_local_asset_files_with_meta_at(dir: &Path) -> Result<Vec<(String, u6
     }
     let mut out = Vec::new();
     for entry in fs::read_dir(dir)
-        .map_err(|e| format!("读取白板附件目录失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取白板附件目录失败: {}", "讀取白板附件目錄失敗: {}", "Failed to read whiteboard attachment directory: {}", e))?
         .flatten()
     {
         let p = entry.path();
@@ -2777,17 +2777,17 @@ pub fn delete_local_asset_file(asset_id: &str) -> Result<u64, String> {
 
 pub fn delete_local_asset_file_at(dir: &Path, asset_id: &str) -> Result<u64, String> {
     if !is_safe_asset_id(asset_id) || asset_id.starts_with('.') {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     let path = dir.join(asset_id);
     if !path.exists() {
         return Ok(0);
     }
     if !path.is_file() {
-        return Err("目标白板资源不是普通文件".to_string());
+        return Err(crate::tr!("目标白板资源不是普通文件", "目標白板資源不是一般檔案", "Target whiteboard asset is not a regular file").to_string());
     }
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    fs::remove_file(&path).map_err(|e| format!("删除本地白板资源失败: {}", e))?;
+    fs::remove_file(&path).map_err(|e| crate::tr_fmt!("删除本地白板资源失败: {}", "刪除本機白板資源失敗: {}", "Failed to delete local whiteboard asset: {}", e))?;
     Ok(size)
 }
 
@@ -2802,7 +2802,7 @@ pub fn mime_for_asset_id(asset_id: &str) -> &'static str {
 
 pub fn read_asset_raw_bytes(asset_id: &str) -> Result<Vec<u8>, String> {
     if !is_safe_asset_id(asset_id) {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     let dir = default_assets_dir()?;
     crate::services::app_db::read_asset_bytes(&dir, asset_id)
@@ -2810,13 +2810,13 @@ pub fn read_asset_raw_bytes(asset_id: &str) -> Result<Vec<u8>, String> {
 
 pub fn write_synced_asset_raw_bytes(asset_id: &str, raw_bytes: &[u8]) -> Result<(), String> {
     if !is_safe_asset_id(asset_id) {
-        return Err("非法的白板资源 ID".to_string());
+        return Err(crate::tr!("非法的白板资源 ID", "無效的白板資源 ID", "Invalid whiteboard asset ID").to_string());
     }
     if raw_bytes.is_empty() {
-        return Err("白板附件内容为空".to_string());
+        return Err(crate::tr!("白板附件内容为空", "白板附件內容為空", "Whiteboard attachment content is empty").to_string());
     }
     let dir = default_assets_dir()?;
-    fs::create_dir_all(&dir).map_err(|e| format!("创建白板附件目录失败: {}", e))?;
+    fs::create_dir_all(&dir).map_err(|e| crate::tr_fmt!("创建白板附件目录失败: {}", "建立白板附件目錄失敗: {}", "Failed to create whiteboard attachment directory: {}", e))?;
     if !dir.join(asset_id).exists() {
         crate::services::app_db::write_asset_bytes(&dir, asset_id, raw_bytes)?;
     }

@@ -28,6 +28,7 @@ import {
   WhiteboardNode,
 } from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+import {I18nService} from '../../../share/i18n';
 
 type MapDrawTool = 'pan' | 'marker' | 'polyline' | 'polygon';
 
@@ -94,7 +95,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               src="assets/amap-sandbox.html"
               sandbox="allow-scripts"
               referrerpolicy="no-referrer"
-              title="高德地图沙箱视图"
+              [title]="'whiteboard.map.sandboxTitle' | t"
               (load)="onSandboxFrameLoad()"
             ></iframe>
           }
@@ -116,7 +117,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               <button
                 type="button"
                 class="wb-map-fbtn"
-                title="适配全部标注视野"
+                [title]="'whiteboard.map.fitAllTip' | t"
                 (click)="fitAllAnnotations($event)"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
@@ -130,7 +131,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               <button
                 type="button"
                 class="wb-map-fbtn"
-                [title]="'切换底图：' + currentStyleLabel"
+                [title]="'whiteboard.map.switchStyleTip' | t:{style: currentStyleLabel}"
                 (click)="cycleMapStyle()"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -145,7 +146,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               class="wb-map-fbtn"
               [class.active]="drawerOpen"
               [class.has-count]="totalAnnotationCount > 0"
-              title="标注列表"
+              [title]="'whiteboard.map.annotationsListTip' | t"
               (click)="toggleDrawer($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
@@ -160,7 +161,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               type="button"
               class="wb-map-fbtn"
               [class.active]="showConfigForm"
-              title="配置高德地图 Key"
+              [title]="'whiteboard.map.configKeyTip' | t"
               (click)="toggleConfigForm($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
@@ -175,7 +176,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               [class.active]="editing"
               (click)="toggleInteractive($event)"
             >
-              {{ editing ? '完成' : '标注' }}
+              {{ (editing ? 'common.done' : 'whiteboard.map.annotateBtn') | t }}
             </button>
           </div>
         }
@@ -184,7 +185,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
         @if (loadingSdk && !needsConfig && !showConfigForm) {
           <div class="wb-map-overlay">
             <div class="wb-map-spinner"></div>
-            <div class="wb-map-state-text">正在加载高德地图…</div>
+            <div class="wb-map-state-text">{{ 'whiteboard.map.loading' | t }}</div>
           </div>
         }
 
@@ -195,11 +196,11 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
           >
-            <div class="wb-map-err-title">地图加载失败</div>
+            <div class="wb-map-err-title">{{ 'whiteboard.map.loadFailedTitle' | t }}</div>
             <div class="wb-map-err-desc">{{ loadError }}</div>
             <div class="wb-map-err-actions">
-              <button type="button" class="wb-map-btn primary" (click)="retryLoad()">重试</button>
-              <button type="button" class="wb-map-btn" (click)="openConfigForm()">检查 Key 配置</button>
+              <button type="button" class="wb-map-btn primary" (click)="retryLoad()">{{ 'common.retry' | t }}</button>
+              <button type="button" class="wb-map-btn" (click)="openConfigForm()">{{ 'whiteboard.map.checkKeyConfig' | t }}</button>
             </div>
           </div>
         }
@@ -213,28 +214,28 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
             (wheel)="$event.stopPropagation()"
           >
             <div class="wb-map-cfg-card">
-              <div class="wb-map-cfg-title">配置高德地图（个人开发者免费）</div>
+              <div class="wb-map-cfg-title">{{ 'whiteboard.map.configTitle' | t }}</div>
               <div class="wb-map-cfg-sub">
-                在高德开放平台创建应用 → 添加 Key 时选择 <strong>Web端(JS API)</strong>，填入下方即可永久保存。
+                {{ 'whiteboard.map.configSubBefore' | t }}<strong>{{ 'whiteboard.map.configSubBold' | t }}</strong>{{ 'whiteboard.map.configSubAfter' | t }}
               </div>
 
               <label class="wb-map-cfg-label">
-                <span>Web 端 (JS API) Key *</span>
+                <span>{{ 'whiteboard.map.configKeyLabel' | t }}</span>
                 <input
                   type="text"
                   class="wb-map-cfg-input"
-                  placeholder="粘贴高德 JS API Key"
+                  [placeholder]="'whiteboard.map.configKeyPlaceholder' | t"
                   [ngModel]="configKeyInput"
                   (ngModelChange)="configKeyInput = $event"
                 />
               </label>
 
               <label class="wb-map-cfg-label">
-                <span>安全密钥 securityJsCode（推荐，用于地点搜索与自动地名）</span>
+                <span>{{ 'whiteboard.map.configSecLabel' | t }}</span>
                 <input
                   type="text"
                   class="wb-map-cfg-input"
-                  placeholder="粘贴安全密钥（可选）"
+                  [placeholder]="'whiteboard.map.configSecPlaceholder' | t"
                   [ngModel]="configSecInput"
                   (ngModelChange)="configSecInput = $event"
                 />
@@ -246,11 +247,11 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
 
               <div class="wb-map-cfg-actions">
                 <button type="button" class="wb-map-btn" (click)="openAmapConsole()">
-                  前往高德控制台 ↗
+                  {{ 'whiteboard.map.openConsole' | t }}
                 </button>
                 <div class="wb-map-cfg-right">
                   @if (!needsConfig) {
-                    <button type="button" class="wb-map-btn" (click)="showConfigForm = false">取消</button>
+                    <button type="button" class="wb-map-btn" (click)="showConfigForm = false">{{ 'common.cancel' | t }}</button>
                   }
                   <button
                     type="button"
@@ -258,7 +259,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                     [disabled]="savingConfig"
                     (click)="saveInlineConfig()"
                   >
-                    {{ savingConfig ? '保存中…' : '保存并加载' }}
+                    {{ (savingConfig ? 'common.saving' : 'whiteboard.map.saveAndLoad') | t }}
                   </button>
                 </div>
               </div>
@@ -282,7 +283,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               <input
                 type="text"
                 class="wb-map-search-input"
-                placeholder="搜索地点定位 / 标点…"
+                [placeholder]="'whiteboard.map.searchPlaceholder' | t"
                 [ngModel]="searchQuery"
                 (ngModelChange)="searchQuery = $event"
                 (keydown.enter)="runPlaceSearch()"
@@ -297,7 +298,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                 [disabled]="searching || !searchQuery.trim()"
                 (click)="runPlaceSearch()"
               >
-                {{ searching ? '…' : '搜' }}
+                {{ searching ? '…' : ('whiteboard.map.searchGo' | t) }}
               </button>
             </div>
 
@@ -318,10 +319,10 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                     <button
                       type="button"
                       class="wb-map-search-pin"
-                      title="定位并添加标点"
+                      [title]="'whiteboard.map.pinPlaceTip' | t"
                       (click)="flyToSearchItem(item, true, $event)"
                     >
-                      + 标点
+                      {{ 'whiteboard.map.pinPlace' | t }}
                     </button>
                   </div>
                 }
@@ -339,24 +340,24 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
           >
             <span class="wb-map-draw-tip">
               @if (draftPoints.length === 0) {
-                点击地图添加{{ drawTool === 'polygon' ? '区域' : '路线' }}顶点
+                {{ (drawTool === 'polygon' ? 'whiteboard.map.drawClickPolygon' : 'whiteboard.map.drawClickPolyline') | t }}
               } @else {
-                已选 {{ draftPoints.length }} 点
+                {{ 'whiteboard.map.drawSelectedPoints' | t:{count: draftPoints.length} }}
                 @if (draftDistanceLabel) {
                   · {{ draftDistanceLabel }}
                 }
               }
             </span>
             @if (draftPoints.length > 0) {
-              <button type="button" class="wb-map-mini-btn" (click)="undoDraftPoint()">撤销点</button>
+              <button type="button" class="wb-map-mini-btn" (click)="undoDraftPoint()">{{ 'whiteboard.map.undoPoint' | t }}</button>
             }
             <button
               type="button"
               class="wb-map-mini-btn primary"
               [disabled]="draftPoints.length < (drawTool === 'polygon' ? 3 : 2)"
               (click)="commitDraftPath()"
-            >完成</button>
-            <button type="button" class="wb-map-mini-btn" (click)="cancelDraftPath()">取消</button>
+            >{{ 'common.done' | t }}</button>
+            <button type="button" class="wb-map-mini-btn" (click)="cancelDraftPath()">{{ 'common.cancel' | t }}</button>
           </div>
         }
 
@@ -370,14 +371,14 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
           >
             <div class="wb-map-mk-head">
               <span class="wb-map-mk-dot" [style.background]="mk.color"></span>
-              <span>编辑标点</span>
+              <span>{{ 'whiteboard.map.editMarker' | t }}</span>
               <button type="button" class="wb-map-pop-close" (click)="selectedMarkerId = null">×</button>
             </div>
 
             <input
               type="text"
               class="wb-map-mk-input"
-              placeholder="地点名称"
+              [placeholder]="'whiteboard.map.placeNamePlaceholder' | t"
               [value]="mk.title"
               (input)="updateMarkerField(mk.id, {title: $any($event.target).value})"
             />
@@ -385,7 +386,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
             <textarea
               class="wb-map-mk-note"
               rows="2"
-              placeholder="添加备注说明…"
+              [placeholder]="'whiteboard.map.placeNotePlaceholder' | t"
               [value]="mk.note || ''"
               (input)="updateMarkerField(mk.id, {note: $any($event.target).value})"
             ></textarea>
@@ -404,7 +405,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
 
             <div class="wb-map-mk-foot">
               <span class="wb-map-mk-coord">{{ mk.lng.toFixed(5) }}, {{ mk.lat.toFixed(5) }}</span>
-              <button type="button" class="wb-map-mk-del" (click)="deleteMarker(mk.id)">删除</button>
+              <button type="button" class="wb-map-mk-del" (click)="deleteMarker(mk.id)">{{ 'common.delete' | t }}</button>
             </div>
           </div>
         }
@@ -422,7 +423,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                 type="text"
                 class="wb-map-drawer-title"
                 [value]="data.title || ''"
-                placeholder="地图名称"
+                [placeholder]="'whiteboard.map.titlePlaceholder' | t"
                 (input)="onTitleInput($event)"
               />
               <span class="wb-map-drawer-cnt">{{ totalAnnotationCount }}</span>
@@ -437,7 +438,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                 >
                   <span class="wb-map-drawer-num" [style.background]="mk.color">{{ idx + 1 }}</span>
                   <div class="wb-map-drawer-info">
-                    <div class="wb-map-drawer-name">{{ mk.title || ('标记 ' + (idx + 1)) }}</div>
+                    <div class="wb-map-drawer-name">{{ mk.title || ('whiteboard.map.markerIndexed' | t:{index: idx + 1}) }}</div>
                     @if (mk.note) {
                       <div class="wb-map-drawer-sub">{{ mk.note }}</div>
                     }
@@ -445,7 +446,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                   <button
                     type="button"
                     class="wb-map-drawer-del"
-                    title="删除标点"
+                    [title]="'whiteboard.map.deleteMarkerTip' | t"
                     (click)="deleteMarker(mk.id, $event)"
                   >×</button>
                 </div>
@@ -457,13 +458,13 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                   <div class="wb-map-drawer-info">
                     <div class="wb-map-drawer-name">{{ pt.title }}</div>
                     <div class="wb-map-drawer-sub">
-                      {{ pt.kind === 'polygon' ? '区域' : '折线' }} · {{ pt.points.length }} 点 · {{ formatPathLength(pt) }}
+                      {{ 'whiteboard.map.pathMeta' | t:{kind: ((pt.kind === 'polygon' ? 'whiteboard.map.area' : 'whiteboard.map.polyline') | t), count: pt.points.length, dist: formatPathLength(pt)} }}
                     </div>
                   </div>
                   <button
                     type="button"
                     class="wb-map-drawer-del"
-                    title="删除绘制"
+                    [title]="'whiteboard.map.deletePathTip' | t"
                     (click)="deletePath(pt.id, $event)"
                   >×</button>
                 </div>
@@ -471,7 +472,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
 
               @if (totalAnnotationCount === 0) {
                 <div class="wb-map-drawer-empty">
-                  点击右上角「标注」，在地图上点击标点或绘制路线/区域，所有标注会自动保存到白板。
+                  {{ 'whiteboard.map.drawerEmpty' | t }}
                 </div>
               }
             </div>
@@ -489,34 +490,34 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               type="button"
               class="wb-map-tbtn"
               [class.active]="drawTool === 'pan'"
-              title="拖拽浏览地图"
+              [title]="'whiteboard.map.toolPanTip' | t"
               (click)="setDrawTool('pan')"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5.8 8.4V4.2a.85.85 0 1 1 1.7 0v3.5m0-4.1a.85.85 0 1 1 1.7 0v4.1m0-3.3a.85.85 0 1 1 1.7 0v3.7m0-2.4a.85.85 0 1 1 1.7 0v3.6c0 2.4-1.6 3.8-4 3.8-2 0-3.4-1.1-4.3-3l-1-2a.85.85 0 0 1 1.45-.9l1.05 1.3"/>
               </svg>
-              <span>浏览</span>
+              <span>{{ 'whiteboard.map.toolPan' | t }}</span>
             </button>
 
             <button
               type="button"
               class="wb-map-tbtn"
               [class.active]="drawTool === 'marker'"
-              title="点击地图添加标点（标点可拖拽移动）"
+              [title]="'whiteboard.map.toolMarkerTip' | t"
               (click)="setDrawTool('marker')"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M8 14s4.2-3.5 4.2-7a4.2 4.2 0 1 0-8.4 0c0 3.5 4.2 7 4.2 7Z"/>
                 <circle cx="8" cy="6.9" r="1.4"/>
               </svg>
-              <span>标点</span>
+              <span>{{ 'whiteboard.map.toolMarker' | t }}</span>
             </button>
 
             <button
               type="button"
               class="wb-map-tbtn"
               [class.active]="drawTool === 'polyline'"
-              title="在地图上绘制路线/折线"
+              [title]="'whiteboard.map.toolPolylineTip' | t"
               (click)="setDrawTool('polyline')"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
@@ -525,20 +526,20 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
                 <circle cx="12.8" cy="9.6" r="1.4"/>
                 <path d="M4.2 10.6 7.1 5.6M9 5.5l2.8 3"/>
               </svg>
-              <span>折线</span>
+              <span>{{ 'whiteboard.map.polyline' | t }}</span>
             </button>
 
             <button
               type="button"
               class="wb-map-tbtn"
               [class.active]="drawTool === 'polygon'"
-              title="在地图上绘制区域多边形"
+              [title]="'whiteboard.map.toolPolygonTip' | t"
               (click)="setDrawTool('polygon')"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
                 <polygon points="8,2.6 13.4,6.4 11.4,12.8 4.6,12.8 2.6,6.4" fill="currentColor" fill-opacity="0.18"/>
               </svg>
-              <span>区域</span>
+              <span>{{ 'whiteboard.map.area' | t }}</span>
             </button>
 
             <span class="wb-map-tsep"></span>
@@ -560,7 +561,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
             <button
               type="button"
               class="wb-map-tbtn compact"
-              [title]="'切换底图风格：' + currentStyleLabel"
+              [title]="'whiteboard.map.switchStyleFullTip' | t:{style: currentStyleLabel}"
               (click)="cycleMapStyle()"
             >
               <span>{{ currentStyleLabel }}</span>
@@ -570,10 +571,10 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
               type="button"
               class="wb-map-tbtn compact"
               [class.active]="!!data.showTraffic"
-              title="实时路况图层"
+              [title]="'whiteboard.map.trafficTip' | t"
               (click)="toggleTraffic()"
             >
-              <span>路况</span>
+              <span>{{ 'whiteboard.map.traffic' | t }}</span>
             </button>
           </div>
         }
@@ -1462,6 +1463,7 @@ export class MapWidgetComponent
     private amapService: AmapService,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   get data(): MapNodeData {
@@ -1492,7 +1494,7 @@ export class MapWidgetComponent
 
   get currentStyleLabel(): string {
     const found = MAP_STYLE_OPTIONS.find((s) => s.kind === (this.data.mapStyle || 'dark'));
-    return found?.label || '暗夜黑';
+    return this.i18n.t(found?.labelKey || 'whiteboard.map.style.dark');
   }
 
   get draftDistanceLabel(): string {
@@ -1629,6 +1631,7 @@ export class MapWidgetComponent
       this.postToSandbox('init', {
         key: cfg.key,
         securityJsCode: cfg.securityJsCode || '',
+        locale: this.i18n.current,
         state: this.buildSandboxStatePayload(),
       });
     }
@@ -1647,6 +1650,7 @@ export class MapWidgetComponent
         this.postToSandbox('init', {
           key: cfg.key,
           securityJsCode: cfg.securityJsCode || '',
+          locale: this.i18n.current,
           state: this.buildSandboxStatePayload(),
         });
       }
@@ -1668,7 +1672,7 @@ export class MapWidgetComponent
         this.zone.run(() => {
           this.loadingSdk = false;
           this.mapReady = false;
-          this.loadError = String(msg.payload?.message || '高德地图加载失败');
+          this.loadError = String(msg.payload?.message || this.i18n.t('whiteboard.map.loadFailedDefault'));
           this.cdr.markForCheck();
         });
         break;
@@ -1748,10 +1752,10 @@ export class MapWidgetComponent
         let errText = '';
         if (errCode === 'error') {
           errText = this.amapService.currentConfig.securityJsCode
-            ? '搜索失败，请确认高德 Key 与安全密钥匹配'
-            : '地点搜索需要在右上角设置中填写「安全密钥 securityJsCode」';
+            ? this.i18n.t('whiteboard.map.searchErrMatch')
+            : this.i18n.t('whiteboard.map.searchErrNoSec');
         } else if (errCode === 'empty') {
-          errText = '未找到相关地点';
+          errText = this.i18n.t('whiteboard.map.searchErrEmpty');
         } else if (errCode) {
           errText = errCode;
         }
@@ -1802,6 +1806,7 @@ export class MapWidgetComponent
       this.postToSandbox('init', {
         key: cfg.key,
         securityJsCode: cfg.securityJsCode || '',
+        locale: this.i18n.current,
         state: this.buildSandboxStatePayload(),
       });
     }
@@ -1870,7 +1875,7 @@ export class MapWidgetComponent
     const key = this.configKeyInput.trim();
     const sec = this.configSecInput.trim();
     if (!key) {
-      this.configErr = '请先输入高德 Web 端 (JS API) Key';
+      this.configErr = this.i18n.t('whiteboard.map.errEnterKey');
       this.cdr.markForCheck();
       return;
     }
@@ -1891,7 +1896,7 @@ export class MapWidgetComponent
         }
       });
     } catch (err: any) {
-      this.configErr = String(err?.message || err || '保存失败');
+      this.configErr = String(err?.message || err || this.i18n.t('whiteboard.map.errSaveFailed'));
     } finally {
       this.savingConfig = false;
       this.cdr.markForCheck();
@@ -1944,7 +1949,7 @@ export class MapWidgetComponent
 
   private addMarkerAt(lng: number, lat: number, presetTitle?: string, presetNote?: string): void {
     const nextIdx = this.markers.length + 1;
-    const defaultTitle = presetTitle?.trim() || `标记 ${nextIdx}`;
+    const defaultTitle = presetTitle?.trim() || this.i18n.t('whiteboard.map.markerIndexed', {index: nextIdx});
     const item: MapMarkerItem = {
       id: makeId('mk'),
       lng,
@@ -2015,7 +2020,9 @@ export class MapWidgetComponent
     const item: MapPathItem = {
       id: makeId(isPoly ? 'pg' : 'pl'),
       kind: isPoly ? 'polygon' : 'polyline',
-      title: isPoly ? `区域 ${count}` : `路线 ${count}`,
+      title: isPoly
+        ? this.i18n.t('whiteboard.map.areaIndexed', {index: count})
+        : this.i18n.t('whiteboard.map.routeIndexed', {index: count}),
       color: this.activeColor,
       points: [...this.draftPoints],
       createdAt: Date.now(),

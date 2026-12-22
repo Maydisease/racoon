@@ -1,4 +1,5 @@
 import {Component, ElementRef, OnDestroy, ViewChild} from '@angular/core';
+import {i18nT} from '../../../../share/i18n';
 
 let nextDocMaskUid = 0;
 
@@ -125,8 +126,8 @@ let nextDocMaskUid = 0;
         </div>
 
         <div class="dlm-copy">
-          <div #labelEl class="dlm-label">正在打开文档…</div>
-          <div #subEl class="dlm-sub">超大 Markdown 文档解析中</div>
+          <div #labelEl class="dlm-label">{{ 'note.mask.opening' | t }}</div>
+          <div #subEl class="dlm-sub">{{ 'note.mask.parsingLarge' | t }}</div>
         </div>
       </div>
     </div>
@@ -345,16 +346,18 @@ export class DocLoadingMaskComponent implements OnDestroy {
   private hideTimer: any = null;
   private watchdogTimer: any = null;
 
-  public show(title?: string, subtitle = '超大 Markdown 文档解析中'): void {
+  public show(title?: string, subtitle?: string): void {
     const el = this.maskEl?.nativeElement;
     if (!el) return;
     clearTimeout(this.hideTimer);
     clearTimeout(this.watchdogTimer);
     if (this.labelEl?.nativeElement) {
-      this.labelEl.nativeElement.textContent = title ? `正在打开 ${title}…` : '正在打开文档…';
+      this.labelEl.nativeElement.textContent = title
+        ? i18nT('note.mask.openingTitle', {title})
+        : i18nT('note.mask.opening');
     }
     if (this.subEl?.nativeElement) {
-      this.subEl.nativeElement.textContent = subtitle || '超大 Markdown 文档解析中';
+      this.subEl.nativeElement.textContent = subtitle || i18nT('note.mask.parsingLarge');
     }
     if (!el.classList.contains('is-visible')) {
       this.shownAt = performance.now();

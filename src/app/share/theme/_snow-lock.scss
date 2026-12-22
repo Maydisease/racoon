@@ -2,27 +2,34 @@
 :root[data-theme="snow"] vault-lock .lock-screen {
   .lock-opaque {
     background:
-      radial-gradient(ellipse 54% 62% at 50% 44%, #fffefa, transparent),
-      radial-gradient(ellipse 62% 58% at 96% 0%, #fff0dcba, transparent),
-      linear-gradient(155deg, #dfedef, #eff5f5 52%, #dbe9ec);
+      radial-gradient(ellipse 33% 47% at 50% 52%, #f8fcfcf2, transparent),
+      radial-gradient(ellipse 36% 32% at 76% 28%, #fff6e7bd, transparent),
+      linear-gradient(155deg, #8caec2, transparent 54%),
+      linear-gradient(180deg, #aec8d7, #e3eef1 48%, #f5f8f8 78%, #c8dce6);
 
-    &::before {
-      content: "";
+    .lock-forest {
       position: absolute;
       inset: auto 0 0;
-      height: min(42vw, 65%);
-      background: url('/assets/themes/snow/alpine.webp') center bottom / 100% auto no-repeat;
+      width: 100%;
+      height: min(46vw, 79%);
+      pointer-events: none;
+      mask-image: linear-gradient(transparent, #0009 23%, black 74%);
+    }
+    img.lock-forest {
       mix-blend-mode: multiply;
-      opacity: .32;
-      mask-image: linear-gradient(transparent, black 50%);
+      opacity: .7;
     }
 
-    .lock-arc {
-      border: none;
-      background: none;
-      box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(170deg, transparent 48%, #5791af38 90%),
+        radial-gradient(ellipse 40% 33% at 45% 85%, #f8fcfc88, transparent);
+      pointer-events: none;
     }
-    .star-trails-canvas { opacity: .55; }
+
+    .lock-scene { z-index: 1; }
   }
 
   .note, .lead, .status { color: var(--rc-muted); }
@@ -32,39 +39,39 @@
   .panel {
     .lock-emblem img { filter: drop-shadow(0 4px 4px #21434d24); }
     .lock-badge {
-      color: var(--snow-key-ink);
+      color: var(--rc-button-ink);
       background: #fffefa;
       box-shadow: inset 0 0 0 1px #607c85, 0 1px #607c85;
-      svg path:last-child { stroke: var(--snow-paper); }
+      svg path:last-child { stroke: var(--rc-bg-panel); }
     }
     .lock-emblem.open .lock-badge {
-      background: var(--snow-key-mint);
-      color: var(--snow-key-edge);
+      background: var(--rc-button-selection);
+      color: var(--rc-button-edge);
     }
 
     // 保持原有滑动距离与进度，沿轨道铺开薄荷色。
     .glass-slider {
       --track-edge: #607c85;
       background: #fffefad9;
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--track-edge), 0 2px var(--track-edge);
+      box-shadow: inset 0 0 0 var(--rc-button-width) var(--track-edge), 0 2px var(--track-edge);
       &::before { display: none; }
-      &:hover:enabled, &.dragging, &.open { --track-edge: var(--snow-key-selected); }
+      &:hover:enabled, &.dragging, &.open { --track-edge: var(--rc-button-selected-border); }
       > racoon-liquid-glass { opacity: .32; }
 
       .slider-track-label span { font-size: 14px; }
-      .slider-track-label .label-idle { color: var(--snow-key-ink); }
-      .slider-track-label .label-active { color: var(--snow-key-edge); }
+      .slider-track-label .label-idle { color: var(--rc-button-ink); }
+      .slider-track-label .label-active { color: var(--rc-button-edge); }
       // 实色指纹键经过文字前先淡出提示，避免放大镜里的字压到指纹上。
       &.dragging .slider-track-label .label-idle {
         opacity: calc(1 - var(--p) * 6);
         transition: none;
       }
       .slider-chevron {
-        color: var(--snow-key-pine);
+        color: var(--rc-button-primary);
         opacity: calc(1 - var(--p));
       }
       .slider-fill {
-        background: var(--snow-key-mint);
+        background: var(--rc-button-selection);
         box-shadow: none;
       }
       .slider-thumb {
@@ -77,15 +84,15 @@
     .glass-slider .slider-thumb, .submit, .pill {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-      background: var(--snow-key-pine);
+      background: var(--rc-button-primary);
       color: #fffef6;
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-edge),
-        inset 0 3px #60a498, 0 var(--key-depth, 1px) var(--snow-key-edge);
+      box-shadow: inset 0 0 0 var(--rc-button-width) var(--rc-button-edge),
+        inset 0 3px #60a498, 0 var(--key-depth, 1px) var(--rc-button-edge);
       > racoon-liquid-glass { opacity: .04; }
     }
     .pill {
       --key-depth: 2px;
-      border-radius: var(--snow-key-radius);
+      border-radius: var(--rc-button-radius);
       font-size: 14px;
     }
     .glass-slider:hover:enabled .slider-thumb, .submit:hover:enabled, .pill:hover:enabled {
@@ -93,23 +100,23 @@
     }
     .submit:active:enabled, .pill:active:enabled {
       transform: translateY(1px);
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-edge);
+      box-shadow: inset 0 0 0 var(--rc-button-width) var(--rc-button-edge);
     }
     .submit:disabled, .pill:disabled {
       background: #e4edec;
       color: #52696e;
       box-shadow: inset 0 0 0 1px #b2c5c7;
     }
-    .spinner { border-top-color: var(--snow-key-pine); }
+    .spinner { border-top-color: var(--rc-button-primary); }
 
     .field {
       background: #ffffffd9;
       box-shadow: inset 0 0 0 1px #91a9ad, 0 1px #c6d6d7;
       &:hover { box-shadow: inset 0 0 0 1px #607c85, 0 1px #a4b9bc; }
-      &:focus-within { box-shadow: inset 0 0 0 2px var(--snow-key-pine); }
+      &:focus-within { box-shadow: inset 0 0 0 2px var(--rc-button-primary); }
       > racoon-liquid-glass { opacity: .24; }
       .text-input, .secret-input.plain input {
-        caret-color: var(--snow-key-pine);
+        caret-color: var(--rc-button-primary);
         &::placeholder { color: var(--rc-muted); opacity: 1; }
       }
     }
@@ -119,22 +126,22 @@
       color: var(--rc-link);
     }
     .link:hover:enabled, .secret-input.plain button:hover {
-      background: var(--snow-key-mint);
-      color: var(--snow-key-edge);
+      background: var(--rc-button-selection);
+      color: var(--rc-button-edge);
     }
     .touch-offer input {
       background: var(--rc-switch-track);
-      &:checked { background: var(--snow-key-pine); }
+      &:checked { background: var(--rc-button-primary); }
     }
     :is(button, input[type="checkbox"]):focus-visible {
-      outline: 2px solid var(--snow-key-pine);
+      outline: 2px solid var(--rc-button-primary);
       outline-offset: 3px;
     }
     vault-strength .strength {
       &[data-score="0"], &[data-score="1"] { --strength-color: var(--rc-danger); }
       &[data-score="2"] { --strength-color: var(--rc-warning); }
       &[data-score="3"] { --strength-color: #426b36; }
-      &[data-score="4"] { --strength-color: var(--snow-pine); }
+      &[data-score="4"] { --strength-color: var(--rc-accent); }
       .time { color: var(--rc-muted); }
     }
   }

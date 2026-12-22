@@ -1,4 +1,5 @@
 import {Type} from '@angular/core';
+import {i18nT} from '../../share/i18n';
 import {
   ChecklistNodeData,
   CodeNodeData,
@@ -38,7 +39,8 @@ import {EmbedWidgetComponent} from './widgets/embed-widget.component';
 
 export interface WhiteboardWidgetDefinition<T = any> {
   type: string;
-  label: string;
+  labelKey: string;
+  readonly label: string;
   category: 'basic' | 'media' | 'card' | 'container';
   defaultSize: {width: number; height: number};
   minSize: {width: number; height: number};
@@ -50,7 +52,8 @@ export interface WhiteboardWidgetDefinition<T = any> {
 
 const stickyDef: WhiteboardWidgetDefinition<StickyNodeData> = {
   type: 'sticky',
-  label: '便签',
+  labelKey: 'whiteboard.widgetType.sticky',
+  get label() { return i18nT(this.labelKey); },
   category: 'basic',
   defaultSize: {width: 224, height: 212},
   minSize: {width: 140, height: 120},
@@ -66,7 +69,8 @@ const stickyDef: WhiteboardWidgetDefinition<StickyNodeData> = {
 
 const textDef: WhiteboardWidgetDefinition<TextNodeData> = {
   type: 'text',
-  label: '文本',
+  labelKey: 'whiteboard.widgetType.text',
+  get label() { return i18nT(this.labelKey); },
   category: 'basic',
   defaultSize: {width: 240, height: 64},
   minSize: {width: 96, height: 42},
@@ -84,7 +88,8 @@ const textDef: WhiteboardWidgetDefinition<TextNodeData> = {
 
 const shapeDef: WhiteboardWidgetDefinition<ShapeNodeData> = {
   type: 'shape',
-  label: '形状',
+  labelKey: 'whiteboard.widgetType.shape',
+  get label() { return i18nT(this.labelKey); },
   category: 'basic',
   defaultSize: {width: 200, height: 126},
   minSize: {width: 96, height: 64},
@@ -105,14 +110,15 @@ const shapeDef: WhiteboardWidgetDefinition<ShapeNodeData> = {
 
 const frameDef: WhiteboardWidgetDefinition<FrameNodeData> = {
   type: 'frame',
-  label: '分组区域',
+  labelKey: 'whiteboard.widgetType.frame',
+  get label() { return i18nT(this.labelKey); },
   category: 'container',
   defaultSize: {width: 560, height: 380},
   minSize: {width: 220, height: 160},
   doubleClickToEdit: true,
   component: FrameWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '分组区域',
+    title: i18nT('whiteboard.widgetType.frame'),
     tint: FRAME_PALETTES[1].tint,
     border: FRAME_PALETTES[1].border,
     accent: FRAME_PALETTES[1].accent,
@@ -122,7 +128,8 @@ const frameDef: WhiteboardWidgetDefinition<FrameNodeData> = {
 
 const imageDef: WhiteboardWidgetDefinition<ImageNodeData> = {
   type: 'image',
-  label: '图片',
+  labelKey: 'whiteboard.widgetType.image',
+  get label() { return i18nT(this.labelKey); },
   category: 'media',
   defaultSize: {width: 360, height: 240},
   minSize: {width: 100, height: 80},
@@ -131,7 +138,7 @@ const imageDef: WhiteboardWidgetDefinition<ImageNodeData> = {
   component: ImageWidgetComponent,
   createDefaultData: (overrides) => ({
     assetId: '',
-    name: '截图.png',
+    name: i18nT('whiteboard.defaultImageName'),
     naturalWidth: 360,
     naturalHeight: 240,
     rounded: true,
@@ -142,15 +149,16 @@ const imageDef: WhiteboardWidgetDefinition<ImageNodeData> = {
 
 const markdownDef: WhiteboardWidgetDefinition<MarkdownNodeData> = {
   type: 'markdown',
-  label: 'Markdown 卡片',
+  labelKey: 'whiteboard.widgetType.markdown',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 340, height: 268},
   minSize: {width: 220, height: 150},
   doubleClickToEdit: true,
   component: MarkdownWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '笔记卡片',
-    markdown: '### 想法要点\n\n- 支持 **Markdown** 实时渲染\n- 支持代码块、列表与待办\n- 双击即可直接编辑',
+    title: i18nT('whiteboard.defaults.markdownTitle'),
+    markdown: i18nT('whiteboard.defaults.markdownBody'),
     accent: '#5CB8F6',
     ...overrides,
   }),
@@ -158,7 +166,8 @@ const markdownDef: WhiteboardWidgetDefinition<MarkdownNodeData> = {
 
 const linkDef: WhiteboardWidgetDefinition<LinkNodeData> = {
   type: 'link',
-  label: '链接书签',
+  labelKey: 'whiteboard.widgetType.link',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 300, height: 136},
   minSize: {width: 210, height: 106},
@@ -166,7 +175,7 @@ const linkDef: WhiteboardWidgetDefinition<LinkNodeData> = {
   component: LinkWidgetComponent,
   createDefaultData: (overrides) => ({
     url: 'https://',
-    title: '网页链接',
+    title: i18nT('whiteboard.defaults.linkTitle'),
     note: '',
     accent: '#4AD2A2',
     ...overrides,
@@ -175,7 +184,8 @@ const linkDef: WhiteboardWidgetDefinition<LinkNodeData> = {
 
 const noteRefDef: WhiteboardWidgetDefinition<NoteRefNodeData> = {
   type: 'note_ref',
-  label: '笔记引用',
+  labelKey: 'whiteboard.widgetType.note_ref',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 280, height: 396},
   minSize: {width: 200, height: 220},
@@ -184,7 +194,7 @@ const noteRefDef: WhiteboardWidgetDefinition<NoteRefNodeData> = {
   createDefaultData: (overrides) => ({
     noteId: 0,
     noteHash: '',
-    title: '未关联笔记',
+    title: i18nT('whiteboard.defaults.noteRefTitle'),
     excerpt: '',
     updatedAt: 0,
     accent: '#F39A56',
@@ -194,19 +204,20 @@ const noteRefDef: WhiteboardWidgetDefinition<NoteRefNodeData> = {
 
 const checklistDef: WhiteboardWidgetDefinition<ChecklistNodeData> = {
   type: 'checklist',
-  label: '待办清单',
+  labelKey: 'whiteboard.widgetType.checklist',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 280, height: 240},
   minSize: {width: 210, height: 150},
   doubleClickToEdit: true,
   component: ChecklistWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '待办清单',
+    title: i18nT('whiteboard.widgetType.checklist'),
     accent: '#4AD2A2',
     items: [
-      {id: 'ci-1', text: '梳理核心想法', done: true},
-      {id: 'ci-2', text: '补充截图与资料', done: false},
-      {id: 'ci-3', text: '整理并归档结论', done: false},
+      {id: 'ci-1', text: i18nT('whiteboard.defaults.checklistItem1'), done: true},
+      {id: 'ci-2', text: i18nT('whiteboard.defaults.checklistItem2'), done: false},
+      {id: 'ci-3', text: i18nT('whiteboard.defaults.checklistItem3'), done: false},
     ],
     ...overrides,
   }),
@@ -214,14 +225,15 @@ const checklistDef: WhiteboardWidgetDefinition<ChecklistNodeData> = {
 
 const codeDef: WhiteboardWidgetDefinition<CodeNodeData> = {
   type: 'code',
-  label: '代码块',
+  labelKey: 'whiteboard.widgetType.code',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 360, height: 230},
   minSize: {width: 240, height: 140},
   doubleClickToEdit: true,
   component: CodeWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '代码片段',
+    title: i18nT('whiteboard.defaults.codeTitle'),
     language: 'typescript',
     code: 'export function hello(name: string): string {\n  return `Hello, ${name}!`;\n}',
     accent: '#A78BFA',
@@ -231,14 +243,15 @@ const codeDef: WhiteboardWidgetDefinition<CodeNodeData> = {
 
 const fileDef: WhiteboardWidgetDefinition<FileNodeData> = {
   type: 'file',
-  label: '本地文件',
+  labelKey: 'whiteboard.widgetType.file',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 300, height: 132},
   minSize: {width: 220, height: 112},
   doubleClickToEdit: false,
   component: FileWidgetComponent,
   createDefaultData: (overrides) => ({
-    name: '未命名文件',
+    name: i18nT('whiteboard.untitledFile'),
     path: '',
     size: 0,
     ext: '',
@@ -251,14 +264,15 @@ const fileDef: WhiteboardWidgetDefinition<FileNodeData> = {
 
 const mapDef: WhiteboardWidgetDefinition<MapNodeData> = {
   type: 'map',
-  label: '高德地图',
+  labelKey: 'whiteboard.widgetType.map',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 520, height: 380},
   minSize: {width: 320, height: 240},
   doubleClickToEdit: true,
   component: MapWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '高德地图',
+    title: i18nT('whiteboard.widgetType.map'),
     accent: '#3B82F6',
     center: [116.397428, 39.90923],
     zoom: 12,
@@ -272,26 +286,27 @@ const mapDef: WhiteboardWidgetDefinition<MapNodeData> = {
 
 const tableDef: WhiteboardWidgetDefinition<TableNodeData> = {
   type: 'table',
-  label: '轻表格',
+  labelKey: 'whiteboard.widgetType.table',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 460, height: 248},
   minSize: {width: 280, height: 150},
   doubleClickToEdit: true,
   component: TableWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '对比清单',
+    title: i18nT('whiteboard.defaults.tableTitle'),
     accent: '#4AD2A2',
     showSummary: true,
     columns: [
-      {id: 'c1', name: '项目', type: 'text'},
-      {id: 'c2', name: '状态', type: 'tag'},
-      {id: 'c3', name: '数值', type: 'number'},
-      {id: 'c4', name: '确认', type: 'check'},
+      {id: 'c1', name: i18nT('whiteboard.defaults.tableCol1'), type: 'text'},
+      {id: 'c2', name: i18nT('whiteboard.defaults.tableCol2'), type: 'tag'},
+      {id: 'c3', name: i18nT('whiteboard.defaults.tableCol3'), type: 'number'},
+      {id: 'c4', name: i18nT('whiteboard.defaults.tableCol4'), type: 'check'},
     ],
     rows: [
-      {id: 'r1', cells: {c1: '方案 A', c2: '已完成', c3: '120', c4: '1'}},
-      {id: 'r2', cells: {c1: '方案 B', c2: '进行中', c3: '260', c4: ''}},
-      {id: 'r3', cells: {c1: '方案 C', c2: '待开始', c3: '85', c4: ''}},
+      {id: 'r1', cells: {c1: i18nT('whiteboard.defaults.tableRow1'), c2: i18nT('whiteboard.table.tag.done'), c3: '120', c4: '1'}},
+      {id: 'r2', cells: {c1: i18nT('whiteboard.defaults.tableRow2'), c2: i18nT('whiteboard.table.tag.doing'), c3: '260', c4: ''}},
+      {id: 'r3', cells: {c1: i18nT('whiteboard.defaults.tableRow3'), c2: i18nT('whiteboard.table.tag.todo'), c3: '85', c4: ''}},
     ],
     ...overrides,
   }),
@@ -299,20 +314,21 @@ const tableDef: WhiteboardWidgetDefinition<TableNodeData> = {
 
 const timelineDef: WhiteboardWidgetDefinition<TimelineNodeData> = {
   type: 'timeline',
-  label: '时间轴',
+  labelKey: 'whiteboard.widgetType.timeline',
+  get label() { return i18nT(this.labelKey); },
   category: 'card',
   defaultSize: {width: 340, height: 310},
   minSize: {width: 220, height: 180},
   doubleClickToEdit: true,
   component: TimelineWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '里程碑排期',
+    title: i18nT('whiteboard.defaults.timelineTitle'),
     accent: '#5CB8F6',
     orientation: 'vertical',
     items: [
-      {id: 'tl-1', date: 'Day 1', title: '需求梳理与方案确认', detail: '确定核心目标与范围', status: 'done', color: '#10B981'},
-      {id: 'tl-2', date: 'Day 2', title: '核心开发与联调', detail: '完成主要节点与交互', status: 'doing', color: '#3B82F6'},
-      {id: 'tl-3', date: 'Day 3', title: '验收与发布归档', detail: '沉淀复盘笔记', status: 'todo', color: '#8B5CF6'},
+      {id: 'tl-1', date: 'Day 1', title: i18nT('whiteboard.defaults.timelineItem1Title'), detail: i18nT('whiteboard.defaults.timelineItem1Detail'), status: 'done', color: '#10B981'},
+      {id: 'tl-2', date: 'Day 2', title: i18nT('whiteboard.defaults.timelineItem2Title'), detail: i18nT('whiteboard.defaults.timelineItem2Detail'), status: 'doing', color: '#3B82F6'},
+      {id: 'tl-3', date: 'Day 3', title: i18nT('whiteboard.defaults.timelineItem3Title'), detail: i18nT('whiteboard.defaults.timelineItem3Detail'), status: 'todo', color: '#8B5CF6'},
     ],
     ...overrides,
   }),
@@ -320,14 +336,15 @@ const timelineDef: WhiteboardWidgetDefinition<TimelineNodeData> = {
 
 const embedDef: WhiteboardWidgetDefinition<EmbedNodeData> = {
   type: 'embed',
-  label: '网页嵌入',
+  labelKey: 'whiteboard.widgetType.embed',
+  get label() { return i18nT(this.labelKey); },
   category: 'media',
   defaultSize: {width: 520, height: 350},
   minSize: {width: 300, height: 220},
   doubleClickToEdit: true,
   component: EmbedWidgetComponent,
   createDefaultData: (overrides) => ({
-    title: '网页嵌入',
+    title: i18nT('whiteboard.widgetType.embed'),
     url: '',
     accent: '#38BDF8',
     ...overrides,

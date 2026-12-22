@@ -14,6 +14,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
 import type { RacoonImageHandlers, WysiwygSearchRange } from './types';
 import { RacoonCollabExtension } from './wysiwyg-collab';
+import { i18nT } from '../i18n';
 
 const lowlight = createLowlight(common);
 lowlight.registerAlias({
@@ -171,8 +172,8 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           zoomBtn = document.createElement('button');
           zoomBtn.type = 'button';
           zoomBtn.className = useResizeBtn ? 'rc-pm-img-action-btn rc-pm-img-zoom' : 'rc-pm-img-zoom';
-          zoomBtn.title = useResizeBtn ? '打开高清灯箱预览 (也可双击图片)' : '查看大图';
-          zoomBtn.setAttribute('aria-label', '查看大图');
+          zoomBtn.title = useResizeBtn ? i18nT('common.markdown.openLightboxTitle') : i18nT('common.wysiwyg.viewLargeImage');
+          zoomBtn.setAttribute('aria-label', i18nT('common.wysiwyg.viewLargeImage'));
           zoomBtn.innerHTML = useResizeBtn
             ? '<svg class="ico-loupe" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">' +
               '<circle cx="8.5" cy="8.5" r="5.25" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.35"/>' +
@@ -200,8 +201,8 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
             resizeBtn = document.createElement('button');
             resizeBtn.type = 'button';
             resizeBtn.className = 'rc-pm-img-action-btn rc-pm-img-resize';
-            resizeBtn.title = '调整图片尺寸';
-            resizeBtn.setAttribute('aria-label', '调整图片尺寸');
+            resizeBtn.title = i18nT('common.markdown.resizeImage');
+            resizeBtn.setAttribute('aria-label', i18nT('common.markdown.resizeImage'));
             resizeBtn.innerHTML =
               '<svg class="ico-resize" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">' +
               '<rect x="3" y="3" width="14" height="14" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2.3 2" opacity="0.58"/>' +
@@ -304,15 +305,15 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           if (disposed || currentSrc !== src) return;
           if (retryAttempt >= RETRY_DELAYS_MS.length) {
             fallback.textContent = currentAlt
-              ? `图片: ${currentAlt}（点击重试）`
-              : `图片 (${src.slice(0, 12)}…) · 点击重试`;
+              ? i18nT('common.wysiwyg.imageRetryAlt', { alt: currentAlt })
+              : i18nT('common.wysiwyg.imageRetrySrc', { src: src.slice(0, 12) });
             showError(true);
             return;
           }
           const delay = RETRY_DELAYS_MS[retryAttempt];
           fallback.textContent = currentAlt
-            ? `图片同步中: ${currentAlt}`
-            : `图片同步中 (${src.slice(0, 10)}…)`;
+            ? i18nT('common.wysiwyg.imageSyncingAlt', { alt: currentAlt })
+            : i18nT('common.wysiwyg.imageSyncingSrc', { src: src.slice(0, 10) });
           showError(true);
           clearRetry();
           retryTimer = setTimeout(() => {
@@ -361,7 +362,9 @@ export function createRacoonImageExtension(handlers: RacoonImageHandlers) {
           if (title) img.title = title;
           else img.removeAttribute('title');
           img.setAttribute('data-racoon-src', src);
-          fallback.textContent = alt ? `图片: ${alt}` : `图片 (${src.slice(0, 12)}…)`;
+          fallback.textContent = alt
+            ? i18nT('common.wysiwyg.imageFallbackAlt', { alt })
+            : i18nT('common.wysiwyg.imageFallbackSrc', { src: src.slice(0, 12) });
 
           if (!src) {
             showError(false);
@@ -549,7 +552,7 @@ export const RawHtmlBlock = Node.create({
 
       const badge = document.createElement('span');
       badge.className = 'rc-raw-badge';
-      badge.textContent = isComment ? 'HTML 注释' : 'HTML 块';
+      badge.textContent = isComment ? i18nT('common.wysiwyg.htmlComment') : i18nT('common.wysiwyg.htmlBlock');
 
       const preview = document.createElement('code');
       preview.className = 'rc-raw-preview';
@@ -698,7 +701,7 @@ const RacoonCodeBlock = CodeBlockLowlight.extend({
 
       const select = document.createElement('select');
       select.className = 'rc-pm-code-lang-select';
-      select.setAttribute('aria-label', '代码块语言');
+      select.setAttribute('aria-label', i18nT('common.wysiwyg.codeLangAria'));
 
       const ensureLangOption = (langVal: string) => {
         const normalized = (langVal || '').trim().toLowerCase();
@@ -1262,13 +1265,13 @@ export function createRacoonTipTapExtensions(opts: CreateRacoonExtensionsOptions
       placeholder: ({ node, editor }) => {
         if (node.type.name === 'heading') {
           const lv = Number(node.attrs?.['level'] || 0);
-          return lv > 0 ? `标题 ${lv}` : '标题';
+          return lv > 0 ? i18nT('common.wysiwyg.headingLevel', { level: lv }) : i18nT('common.wysiwyg.heading');
         }
         if (editor.isEmpty) {
-          return opts.placeholder || '开始输入内容，或输入 / 唤起块菜单…';
+          return opts.placeholder || i18nT('common.wysiwyg.emptyPlaceholder');
         }
         if (node.type.name === 'paragraph') {
-          return '输入 / 或点击左侧 + 插入标题、表格、代码、图片…';
+          return i18nT('common.wysiwyg.paragraphPlaceholder');
         }
         return '';
       },

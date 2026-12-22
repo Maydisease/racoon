@@ -31,7 +31,7 @@ interface MinimapBounds {
     <div
       #mapBox
       class="wb-minimap"
-      title="点击或拖拽快速定位画布"
+      [attr.title]="'whiteboard.minimap.tip' | t"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerup)="onPointerUp($event)"

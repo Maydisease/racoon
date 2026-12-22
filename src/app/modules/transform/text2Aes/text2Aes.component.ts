@@ -4,6 +4,7 @@ import {ChangeParams, SelectMenus} from "../../../share/components/select/baseLi
 import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/editor/editor.component";
 import {Invoke} from "../../../share/services/invokeInterface.service";
 import {HashUtil} from "../../../share/utils/hash.util";
+import {I18nService} from "../../../share/i18n";
 
 @Component({
   selector: 'text2Aes',
@@ -49,9 +50,9 @@ export class Text2AesComponent implements OnInit, OnDestroy {
   ]
 
   public keyLengthEnums: SelectMenus = [
-    {name: "128位", code: 128},
-    {name: "192位", code: 192},
-    {name: "256位", code: 256},
+    {name: "128", code: 128},
+    {name: "192", code: 192},
+    {name: "256", code: 256},
   ]
 
   public outputFormatEnums: SelectMenus = [
@@ -92,17 +93,17 @@ export class Text2AesComponent implements OnInit, OnDestroy {
   runEncodeHandle() {
 
     if (!this.form.key) {
-      dialog.message("请填写密钥（key）");
+      dialog.message(this.i18n.t('transform.aes.keyRequired'));
       return;
     }
 
     if (!this.form.iv) {
-      dialog.message("请填写偏移量（IV）");
+      dialog.message(this.i18n.t(this.form.mode === 'gcm' ? 'transform.aes.nonceRequired' : 'transform.aes.ivRequired'));
       return;
     }
 
     if (!this.form.content) {
-      dialog.message("请输入待加密的内容（content）");
+      dialog.message(this.i18n.t('transform.aes.contentRequired'));
       return;
     }
 
@@ -122,10 +123,10 @@ export class Text2AesComponent implements OnInit, OnDestroy {
       if (!err) {
         this.outputContentEditRef?.update(response.content);
         this.resultContentLen = response.content.length;
-        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "数据加密成功");
+        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.aes.encryptSuccess'));
       } else {
         console.log('err:response', err)
-        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `数据加密失败: ${err.message}`);
+        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.aes.encryptFailed', {error: err.message}));
         this.outputContentEditRef.update("");
       }
     });
@@ -152,9 +153,9 @@ export class Text2AesComponent implements OnInit, OnDestroy {
       if (!err) {
         this.outputContentEditRef?.update(response.content)
         this.resultContentLen = response.content.length;
-        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "数据解密成功");
+        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.aes.decryptSuccess'));
       } else {
-        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `数据解密失败: ${err.message}`);
+        this.inputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.aes.decryptFailed', {error: err.message}));
         this.outputContentEditRef.update("");
       }
     });
@@ -165,7 +166,7 @@ export class Text2AesComponent implements OnInit, OnDestroy {
     this.contentLen = this.form.content.length;
   }
 
-  constructor() {
+  constructor(private readonly i18n: I18nService) {
   }
 
   ngOnInit() {

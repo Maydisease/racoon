@@ -83,15 +83,36 @@ pub fn news_db_path() -> Result<PathBuf, String> {
 
 pub fn news_covers_dir() -> Result<PathBuf, String> {
     let dir = app_db::app_dir()?.join("news_covers");
-    fs::create_dir_all(&dir).map_err(|e| format!("创建 news_covers 目录失败: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建 news_covers 目录失败: {}",
+            "建立 news_covers 目錄失敗: {}",
+            "Failed to create news_covers directory: {}",
+            e
+        )
+    })?;
     Ok(dir)
 }
 
 pub fn open_news_db_at(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建新闻库目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建新闻库目录失败: {}",
+                "建立新聞資料庫目錄失敗: {}",
+                "Failed to create news database directory: {}",
+                e
+            )
+        })?;
     }
-    let conn = Connection::open(path).map_err(|e| format!("打开 news.sqlite3 失败: {e}"))?;
+    let conn = Connection::open(path).map_err(|e| {
+        crate::tr_fmt!(
+            "打开 news.sqlite3 失败: {}",
+            "開啟 news.sqlite3 失敗: {}",
+            "Failed to open news.sqlite3: {}",
+            e
+        )
+    })?;
     let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     let _ = conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     init_schema(&conn)?;
@@ -140,7 +161,14 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
             ON local_news_items (cover_status);
         "#,
     )
-    .map_err(|e| format!("初始化 news.sqlite3 表结构失败: {e}"))
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "初始化 news.sqlite3 表结构失败: {}",
+            "初始化 news.sqlite3 資料表結構失敗: {}",
+            "Failed to initialize news.sqlite3 schema: {}",
+            e
+        )
+    })
 }
 
 pub fn get_meta_conn(conn: &Connection, key: &str) -> Result<Option<String>, String> {
@@ -150,7 +178,14 @@ pub fn get_meta_conn(conn: &Connection, key: &str) -> Result<Option<String>, Str
         |row| row.get::<_, String>(0),
     )
     .optional()
-    .map_err(|e| format!("读取 news meta 失败: {e}"))
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "读取 news meta 失败: {}",
+            "讀取 news meta 失敗: {}",
+            "Failed to read news metadata: {}",
+            e
+        )
+    })
 }
 
 pub fn set_meta_conn(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
@@ -159,7 +194,14 @@ pub fn set_meta_conn(conn: &Connection, key: &str, value: &str) -> Result<(), St
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         params![key, value],
     )
-    .map_err(|e| format!("写入 news meta 失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "写入 news meta 失败: {}",
+            "寫入 news meta 失敗: {}",
+            "Failed to write news metadata: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -180,9 +222,14 @@ pub fn insert_pulled_items_conn(
     if items.is_empty() {
         return Ok((0, Vec::new()));
     }
-    let tx = conn
-        .transaction()
-        .map_err(|e| format!("开启 news 事务失败: {e}"))?;
+    let tx = conn.transaction().map_err(|e| {
+        crate::tr_fmt!(
+            "开启 news 事务失败: {}",
+            "開啟 news 交易失敗: {}",
+            "Failed to begin news transaction: {}",
+            e
+        )
+    })?;
     let mut inserted = 0usize;
     let mut jobs = Vec::new();
 
@@ -195,7 +242,14 @@ pub fn insert_pulled_items_conn(
                  published_at, created_at, is_read, is_saved_note, is_dismissed)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, '', ?14, ?15, ?16, 0, 0, 0)"#,
             )
-            .map_err(|e| format!("准备插入新闻失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "准备插入新闻失败: {}",
+                    "準備插入新聞失敗: {}",
+                    "Failed to prepare news insert statement: {}",
+                    e
+                )
+            })?;
 
         for item in items {
             let has_cover = !item.cover_media_id.trim().is_empty() || !item.cover_url.trim().is_empty();
@@ -220,7 +274,14 @@ pub fn insert_pulled_items_conn(
                     if item.published_at > 0 { item.published_at } else { item.created_at },
                     item.created_at,
                 ])
-                .map_err(|e| format!("插入本地新闻失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "插入本地新闻失败: {}",
+                        "插入本機新聞失敗: {}",
+                        "Failed to insert local news item: {}",
+                        e
+                    )
+                })?;
             if changed > 0 {
                 inserted += 1;
                 if has_cover {
@@ -234,7 +295,14 @@ pub fn insert_pulled_items_conn(
         }
     }
 
-    tx.commit().map_err(|e| format!("提交新闻事务失败: {e}"))?;
+    tx.commit().map_err(|e| {
+        crate::tr_fmt!(
+            "提交新闻事务失败: {}",
+            "提交新聞交易失敗: {}",
+            "Failed to commit news transaction: {}",
+            e
+        )
+    })?;
     Ok((inserted, jobs))
 }
 
@@ -281,18 +349,37 @@ pub fn list_local_items_conn(
                WHERE is_dismissed = 0
                ORDER BY seq DESC, created_at DESC"#,
         )
-        .map_err(|e| format!("查询本地新闻失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "查询本地新闻失败: {}",
+                "查詢本機新聞失敗: {}",
+                "Failed to query local news: {}",
+                e
+            )
+        })?;
 
-    let rows = stmt
-        .query_map([], row_to_item)
-        .map_err(|e| format!("读取本地新闻失败: {e}"))?;
+    let rows = stmt.query_map([], row_to_item).map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地新闻失败: {}",
+            "讀取本機新聞失敗: {}",
+            "Failed to read local news: {}",
+            e
+        )
+    })?;
 
     let mut all_active = Vec::new();
     let mut tag_set = BTreeSet::new();
     let mut unread_count = 0usize;
 
     for r in rows {
-        let item = r.map_err(|e| format!("解析新闻行失败: {e}"))?;
+        let item = r.map_err(|e| {
+            crate::tr_fmt!(
+                "解析新闻行失败: {}",
+                "解析新聞列失敗: {}",
+                "Failed to parse news row: {}",
+                e
+            )
+        })?;
         if !item.is_read {
             unread_count += 1;
         }
@@ -361,7 +448,14 @@ pub fn get_local_item(id: &str) -> Result<Option<LocalNewsItem>, String> {
         row_to_item,
     )
     .optional()
-    .map_err(|e| format!("读取单条新闻失败: {e}"))
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "读取单条新闻失败: {}",
+            "讀取單筆新聞失敗: {}",
+            "Failed to read news item: {}",
+            e
+        )
+    })
 }
 
 pub fn mark_item_read(id: &str, is_read: bool) -> Result<(), String> {
@@ -370,7 +464,14 @@ pub fn mark_item_read(id: &str, is_read: bool) -> Result<(), String> {
         "UPDATE local_news_items SET is_read = ?1 WHERE id = ?2",
         params![if is_read { 1 } else { 0 }, id],
     )
-    .map_err(|e| format!("更新已读状态失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "更新已读状态失败: {}",
+            "更新已讀狀態失敗: {}",
+            "Failed to update read status: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -380,7 +481,14 @@ pub fn mark_all_read() -> Result<(), String> {
         "UPDATE local_news_items SET is_read = 1 WHERE is_dismissed = 0 AND is_read = 0",
         [],
     )
-    .map_err(|e| format!("全部标为已读失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "全部标为已读失败: {}",
+            "全部標為已讀失敗: {}",
+            "Failed to mark all as read: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -390,7 +498,14 @@ pub fn mark_item_saved_note(id: &str) -> Result<(), String> {
         "UPDATE local_news_items SET is_saved_note = 1, is_read = 1 WHERE id = ?1",
         params![id],
     )
-    .map_err(|e| format!("标记已存笔记失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "标记已存笔记失败: {}",
+            "標記已存筆記失敗: {}",
+            "Failed to mark item as saved to notes: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -400,7 +515,14 @@ pub fn dismiss_item(id: &str) -> Result<(), String> {
         "UPDATE local_news_items SET is_dismissed = 1, is_read = 1 WHERE id = ?1",
         params![id],
     )
-    .map_err(|e| format!("隐藏新闻卡片失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "隐藏新闻卡片失败: {}",
+            "隱藏新聞卡片失敗: {}",
+            "Failed to dismiss news card: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -410,7 +532,14 @@ pub fn update_cover_state(id: &str, local_key: &str, status: &str) -> Result<(),
         "UPDATE local_news_items SET cover_local_key = ?1, cover_status = ?2 WHERE id = ?3",
         params![local_key, status, id],
     )
-    .map_err(|e| format!("更新封面缓存状态失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "更新封面缓存状态失败: {}",
+            "更新封面快取狀態失敗: {}",
+            "Failed to update cover cache status: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -424,7 +553,14 @@ pub fn list_pending_cover_jobs(limit: usize) -> Result<Vec<CoverDownloadJob>, St
                ORDER BY seq DESC, created_at DESC
                LIMIT ?1"#,
         )
-        .map_err(|e| format!("查询待缓存封面失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "查询待缓存封面失败: {}",
+                "查詢待快取封面失敗: {}",
+                "Failed to query pending cover jobs: {}",
+                e
+            )
+        })?;
     let rows = stmt
         .query_map(params![limit as i64], |r| {
             Ok(CoverDownloadJob {
@@ -433,10 +569,24 @@ pub fn list_pending_cover_jobs(limit: usize) -> Result<Vec<CoverDownloadJob>, St
                 cover_media_id: r.get(2)?,
             })
         })
-        .map_err(|e| format!("读取待缓存封面失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "读取待缓存封面失败: {}",
+                "讀取待快取封面失敗: {}",
+                "Failed to read pending cover jobs: {}",
+                e
+            )
+        })?;
     let mut out = Vec::new();
     for r in rows {
-        out.push(r.map_err(|e| format!("解析封面任务失败: {e}"))?);
+        out.push(r.map_err(|e| {
+            crate::tr_fmt!(
+                "解析封面任务失败: {}",
+                "解析封面任務失敗: {}",
+                "Failed to parse cover job: {}",
+                e
+            )
+        })?);
     }
     Ok(out)
 }

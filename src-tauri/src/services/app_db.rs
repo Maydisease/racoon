@@ -84,7 +84,7 @@ pub fn app_dir() -> Result<PathBuf, String> {
     global_variable::get("PATH_APP_DIR")
         .filter(|p| !p.trim().is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| "PATH_APP_DIR 未初始化".to_string())
+        .ok_or_else(|| crate::tr!("PATH_APP_DIR 未初始化", "PATH_APP_DIR 尚未初始化", "PATH_APP_DIR is not initialized").to_string())
 }
 
 pub fn default_db_path() -> Result<PathBuf, String> {
@@ -124,7 +124,7 @@ fn is_app_managed_asset_dir(dir: &Path) -> bool {
 
 fn validate_raw_hex_key(key_hex: &str) -> Result<(), String> {
     if key_hex.len() != 64 || !key_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("数据库密钥格式无效".to_string());
+        return Err(crate::tr!("数据库密钥格式无效", "資料庫金鑰格式無效", "Invalid database key format").to_string());
     }
     Ok(())
 }
@@ -132,20 +132,20 @@ fn validate_raw_hex_key(key_hex: &str) -> Result<(), String> {
 fn apply_sqlcipher_key(conn: &Connection, key_hex: &str) -> Result<(), String> {
     validate_raw_hex_key(key_hex)?;
     conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", key_hex))
-        .map_err(|e| format!("设置数据库密钥失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("设置数据库密钥失败: {}", "設定資料庫金鑰失敗: {}", "Failed to set database key: {}", e))?;
     // Verify the key can actually read the database header/schema (empty new DB returns 0).
     let _: i64 = conn
         .query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))
-        .map_err(|e| format!("数据库密钥校验失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("数据库密钥校验失败: {}", "資料庫金鑰校驗失敗: {}", "Database key verification failed: {}", e))?;
     Ok(())
 }
 
 /// Open a SQLCipher-encrypted database at an explicit path with a raw 64-hex-char key.
 pub fn open_encrypted_db_at(db_path: &Path, key_hex: &str) -> Result<Connection, String> {
     if let Some(parent) = db_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建数据目录失败: {}", e))?;
+        fs::create_dir_all(parent).map_err(|e| crate::tr_fmt!("创建数据目录失败: {}", "建立資料目錄失敗: {}", "Failed to create data directory: {}", e))?;
     }
-    let conn = Connection::open(db_path).map_err(|e| format!("打开数据库失败: {}", e))?;
+    let conn = Connection::open(db_path).map_err(|e| crate::tr_fmt!("打开数据库失败: {}", "開啟資料庫失敗: {}", "Failed to open database: {}", e))?;
     let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     apply_sqlcipher_key(&conn, key_hex)?;
     let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
@@ -165,14 +165,14 @@ pub fn open_app_db() -> Result<Connection, String> {
 pub fn open_app_db_at(db_path: &Path) -> Result<Connection, String> {
     if is_app_managed_db(db_path) {
         let key_hex = current_db_key_hex()
-            .ok_or_else(|| "应用已锁定，请先解锁后再访问数据".to_string())?;
+            .ok_or_else(|| crate::tr!("应用已锁定，请先解锁后再访问数据", "應用程式已鎖定，請先解鎖後再存取資料", "App is locked. Unlock before accessing data.").to_string())?;
         return open_encrypted_db_at(db_path, &key_hex);
     }
 
     if let Some(parent) = db_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建数据目录失败: {}", e))?;
+        fs::create_dir_all(parent).map_err(|e| crate::tr_fmt!("创建数据目录失败: {}", "建立資料目錄失敗: {}", "Failed to create data directory: {}", e))?;
     }
-    let conn = Connection::open(db_path).map_err(|e| format!("打开数据库失败: {}", e))?;
+    let conn = Connection::open(db_path).map_err(|e| crate::tr_fmt!("打开数据库失败: {}", "開啟資料庫失敗: {}", "Failed to open database: {}", e))?;
     let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     Ok(conn)
@@ -198,7 +198,7 @@ pub fn encrypt_asset_bytes_with_key(key: &[u8; 32], plaintext: &[u8]) -> Result<
                 aad: ASSET_AAD,
             },
         )
-        .map_err(|_| "附件加密失败".to_string())?;
+        .map_err(|_| crate::tr!("附件加密失败", "附件加密失敗", "Failed to encrypt attachment").to_string())?;
 
     let mut out = Vec::with_capacity(ASSET_HEADER_LEN + ciphertext.len());
     out.extend_from_slice(ASSET_MAGIC);
@@ -210,7 +210,7 @@ pub fn encrypt_asset_bytes_with_key(key: &[u8; 32], plaintext: &[u8]) -> Result<
 
 pub fn decrypt_asset_bytes_with_key(key: &[u8; 32], data: &[u8]) -> Result<Vec<u8>, String> {
     if !is_encrypted_asset_bytes(data) {
-        return Err("无效的加密附件格式".to_string());
+        return Err(crate::tr!("无效的加密附件格式", "無效的加密附件格式", "Invalid encrypted attachment format").to_string());
     }
     let cipher = XChaCha20Poly1305::new(key.as_slice().into());
     let nonce = XNonce::from_slice(&data[5..5 + ASSET_NONCE_LEN]);
@@ -223,7 +223,7 @@ pub fn decrypt_asset_bytes_with_key(key: &[u8; 32], data: &[u8]) -> Result<Vec<u
                 aad: ASSET_AAD,
             },
         )
-        .map_err(|_| "附件解密失败：密钥不匹配或文件已损坏".to_string())
+        .map_err(|_| crate::tr!("附件解密失败：密钥不匹配或文件已损坏", "附件解密失敗：金鑰不符或檔案已損毀", "Failed to decrypt attachment: key mismatch or corrupted file").to_string())
 }
 
 pub fn sanitize_asset_filename(name: &str) -> Result<String, String> {
@@ -232,24 +232,24 @@ pub fn sanitize_asset_filename(name: &str) -> Result<String, String> {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
         .collect();
     if clean.is_empty() || clean.starts_with('.') || clean.contains("..") {
-        return Err("非法附件文件名".to_string());
+        return Err(crate::tr!("非法附件文件名", "無效的附件檔案名稱", "Invalid attachment filename").to_string());
     }
     Ok(clean)
 }
 
 fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建附件目录失败: {}", e))?;
+        fs::create_dir_all(parent).map_err(|e| crate::tr_fmt!("创建附件目录失败: {}", "建立附件目錄失敗: {}", "Failed to create attachment directory: {}", e))?;
     }
     let file_name = target
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("asset");
     let tmp = target.with_file_name(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
-    fs::write(&tmp, bytes).map_err(|e| format!("写入附件临时文件失败: {}", e))?;
+    fs::write(&tmp, bytes).map_err(|e| crate::tr_fmt!("写入附件临时文件失败: {}", "寫入附件暫存檔案失敗: {}", "Failed to write temporary attachment file: {}", e))?;
     fs::rename(&tmp, target).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("落盘附件文件失败: {}", e)
+        crate::tr_fmt!("落盘附件文件失败: {}", "寫入附件檔案失敗: {}", "Failed to persist attachment file: {}", e)
     })
 }
 
@@ -260,7 +260,7 @@ pub fn write_asset_bytes(dir: &Path, file_name: &str, bytes: &[u8]) -> Result<()
     let target = dir.join(&clean);
     if is_app_managed_asset_dir(dir) {
         let key = current_asset_key()
-            .ok_or_else(|| "应用已锁定，请先解锁后再保存附件".to_string())?;
+            .ok_or_else(|| crate::tr!("应用已锁定，请先解锁后再保存附件", "應用程式已鎖定，請先解鎖後再儲存附件", "App is locked. Unlock before saving attachments.").to_string())?;
         let encrypted = encrypt_asset_bytes_with_key(&key, bytes)?;
         return write_atomic(&target, &encrypted);
     }
@@ -272,10 +272,10 @@ pub fn write_asset_bytes(dir: &Path, file_name: &str, bytes: &[u8]) -> Result<()
 pub fn read_asset_bytes(dir: &Path, file_name: &str) -> Result<Vec<u8>, String> {
     let clean = sanitize_asset_filename(file_name)?;
     let target = dir.join(&clean);
-    let raw = fs::read(&target).map_err(|e| format!("读取附件文件失败: {}", e))?;
+    let raw = fs::read(&target).map_err(|e| crate::tr_fmt!("读取附件文件失败: {}", "讀取附件檔案失敗: {}", "Failed to read attachment file: {}", e))?;
     if is_app_managed_asset_dir(dir) {
         let key = current_asset_key()
-            .ok_or_else(|| "应用已锁定，请先解锁后再读取附件".to_string())?;
+            .ok_or_else(|| crate::tr!("应用已锁定，请先解锁后再读取附件", "應用程式已鎖定，請先解鎖後再讀取附件", "App is locked. Unlock before reading attachments.").to_string())?;
         if is_encrypted_asset_bytes(&raw) {
             return decrypt_asset_bytes_with_key(&key, &raw);
         }
@@ -303,24 +303,24 @@ pub fn is_plaintext_sqlite_file(db_path: &Path) -> Result<bool, String> {
     if !db_path.exists() {
         return Ok(false);
     }
-    let meta = fs::metadata(db_path).map_err(|e| format!("读取数据库元信息失败: {}", e))?;
+    let meta = fs::metadata(db_path).map_err(|e| crate::tr_fmt!("读取数据库元信息失败: {}", "讀取資料庫中繼資訊失敗: {}", "Failed to read database metadata: {}", e))?;
     if meta.len() < SQLITE_PLAINTEXT_HEADER.len() as u64 {
         return Ok(false);
     }
-    let mut f = fs::File::open(db_path).map_err(|e| format!("打开数据库文件失败: {}", e))?;
+    let mut f = fs::File::open(db_path).map_err(|e| crate::tr_fmt!("打开数据库文件失败: {}", "開啟資料庫檔案失敗: {}", "Failed to open database file: {}", e))?;
     let mut buf = [0u8; 16];
     f.read_exact(&mut buf)
-        .map_err(|e| format!("读取数据库头部失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取数据库头部失败: {}", "讀取資料庫標頭失敗: {}", "Failed to read database header: {}", e))?;
     Ok(&buf == SQLITE_PLAINTEXT_HEADER)
 }
 
 fn collect_table_row_counts(conn: &Connection) -> Result<BTreeMap<String, i64>, String> {
     let mut stmt = conn
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC")
-        .map_err(|e| format!("读取表列表失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取表列表失败: {}", "讀取資料表列表失敗: {}", "Failed to list database tables: {}", e))?;
     let table_names: Vec<String> = stmt
         .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("遍历表列表失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("遍历表列表失败: {}", "遍歷資料表列表失敗: {}", "Failed to iterate database tables: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -330,7 +330,7 @@ fn collect_table_row_counts(conn: &Connection) -> Result<BTreeMap<String, i64>, 
         let sql = format!("SELECT COUNT(*) FROM \"{}\"", quoted);
         let cnt: i64 = conn
             .query_row(&sql, [], |r| r.get(0))
-            .map_err(|e| format!("统计表 {} 行数失败: {}", table, e))?;
+            .map_err(|e| crate::tr_fmt!("统计表 {} 行数失败: {}", "統計資料表 {} 列數失敗: {}", "Failed to count rows in table {}: {}", table, e))?;
         counts.insert(table, cnt);
     }
     Ok(counts)
@@ -359,7 +359,7 @@ pub fn migrate_db_to_sqlcipher_at(
     if !db_path.exists() {
         return Ok(false);
     }
-    let meta = fs::metadata(db_path).map_err(|e| format!("读取数据库元信息失败: {}", e))?;
+    let meta = fs::metadata(db_path).map_err(|e| crate::tr_fmt!("读取数据库元信息失败: {}", "讀取資料庫中繼資訊失敗: {}", "Failed to read database metadata: {}", e))?;
     if meta.len() == 0 {
         return Ok(false);
     }
@@ -374,20 +374,20 @@ pub fn migrate_db_to_sqlcipher_at(
     // 1. Open plaintext DB, fold WAL into main DB file, and record table counts.
     let expected_counts = {
         let plain = Connection::open(db_path)
-            .map_err(|e| format!("打开旧版明文数据库失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("打开旧版明文数据库失败: {}", "開啟舊版明文資料庫失敗: {}", "Failed to open legacy plaintext database: {}", e))?;
         let _ = plain.busy_timeout(std::time::Duration::from_secs(10));
         let _ = plain.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         collect_table_row_counts(&plain)?
     };
 
     // 2. Write an AEAD-encrypted safety backup (so rollback is possible while leaving zero plaintext on disk).
-    fs::create_dir_all(backup_dir).map_err(|e| format!("创建迁移备份目录失败: {}", e))?;
-    let raw_plain_db = fs::read(db_path).map_err(|e| format!("读取旧版数据库备份失败: {}", e))?;
+    fs::create_dir_all(backup_dir).map_err(|e| crate::tr_fmt!("创建迁移备份目录失败: {}", "建立遷移備份目錄失敗: {}", "Failed to create migration backup directory: {}", e))?;
+    let raw_plain_db = fs::read(db_path).map_err(|e| crate::tr_fmt!("读取旧版数据库备份失败: {}", "讀取舊版資料庫備份失敗: {}", "Failed to read legacy database backup: {}", e))?;
     let encrypted_backup = encrypt_asset_bytes_with_key(asset_key, &raw_plain_db)?;
     // Quick sanity check that the encrypted backup decrypts cleanly before touching original DB.
     let check_plain = decrypt_asset_bytes_with_key(asset_key, &encrypted_backup)?;
     if check_plain.len() != raw_plain_db.len() {
-        return Err("加密备份校验失败，已中止迁移".to_string());
+        return Err(crate::tr!("加密备份校验失败，已中止迁移", "加密備份校驗失敗，已中止遷移", "Encrypted backup verification failed; migration aborted").to_string());
     }
     drop(check_plain);
     drop(raw_plain_db);
@@ -405,7 +405,7 @@ pub fn migrate_db_to_sqlcipher_at(
 
     let export_result = (|| -> Result<(), String> {
         let plain = Connection::open(db_path)
-            .map_err(|e| format!("重开明文数据库进行加密导出失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("重开明文数据库进行加密导出失败: {}", "重開明文資料庫進行加密匯出失敗: {}", "Failed to reopen plaintext database for encrypted export: {}", e))?;
         let _ = plain.busy_timeout(std::time::Duration::from_secs(10));
         let escaped_tmp = tmp_enc_path.to_string_lossy().replace('\'', "''");
         let attach_sql = format!(
@@ -414,13 +414,13 @@ pub fn migrate_db_to_sqlcipher_at(
         );
         plain
             .execute_batch(&attach_sql)
-            .map_err(|e| format!("附加加密目标库失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("附加加密目标库失败: {}", "附加加密目標庫失敗: {}", "Failed to attach encrypted target database: {}", e))?;
         plain
             .query_row("SELECT sqlcipher_export('encrypted')", [], |_| Ok(()))
-            .map_err(|e| format!("执行 sqlcipher_export 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("执行 sqlcipher_export 失败: {}", "執行 sqlcipher_export 失敗: {}", "sqlcipher_export failed: {}", e))?;
         plain
             .execute_batch("DETACH DATABASE encrypted;")
-            .map_err(|e| format!("分离加密目标库失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("分离加密目标库失败: {}", "分離加密目標庫失敗: {}", "Failed to detach encrypted target database: {}", e))?;
         Ok(())
     })();
 
@@ -433,20 +433,23 @@ pub fn migrate_db_to_sqlcipher_at(
     // 4. Verify the exported SQLCipher DB before replacing the original.
     let verify_result = (|| -> Result<(), String> {
         if is_plaintext_sqlite_file(&tmp_enc_path)? {
-            return Err("导出后的数据库仍为明文格式，已中止替换".to_string());
+            return Err(crate::tr!("导出后的数据库仍为明文格式，已中止替换", "匯出後的資料庫仍為明文格式，已中止替換", "Exported database is still plaintext; replacement aborted").to_string());
         }
         let enc_conn = open_encrypted_db_at(&tmp_enc_path, db_key_hex)?;
         let integrity: String = enc_conn
             .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-            .map_err(|e| format!("加密数据库完整性校验失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("加密数据库完整性校验失败: {}", "加密資料庫完整性校驗失敗: {}", "Encrypted database integrity check failed: {}", e))?;
         if integrity != "ok" {
-            return Err(format!("加密数据库完整性校验异常: {}", integrity));
+            return Err(crate::tr_fmt!("加密数据库完整性校验异常: {}", "加密資料庫完整性校驗異常: {}", "Encrypted database integrity check abnormal: {}", integrity));
         }
         let actual_counts = collect_table_row_counts(&enc_conn)?;
         if actual_counts != expected_counts {
-            return Err(format!(
+            return Err(crate::tr_fmt!(
                 "加密数据库表行数校验不一致（原 {:?}，新 {:?}），已中止替换",
-                expected_counts, actual_counts
+                "加密資料庫表列數校驗不一致（原 {:?}，新 {:?}），已中止替換",
+                "Encrypted database row count mismatch (before {:?}, after {:?}); replacement aborted",
+                expected_counts,
+                actual_counts
             ));
         }
         let _ = enc_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
@@ -463,7 +466,7 @@ pub fn migrate_db_to_sqlcipher_at(
     // 5. Atomic swap over `database.sqlite3` and purge old plaintext WAL/SHM files.
     fs::rename(&tmp_enc_path, db_path).map_err(|e| {
         let _ = fs::remove_file(&tmp_enc_path);
-        format!("原子替换加密数据库失败: {}", e)
+        crate::tr_fmt!("原子替换加密数据库失败: {}", "原子替換加密資料庫失敗: {}", "Failed to atomically replace encrypted database: {}", e)
     })?;
     remove_sqlite_sidecars(db_path);
 
@@ -475,7 +478,7 @@ pub fn encrypt_assets_dir_at(dir: &Path, asset_key: &[u8; 32]) -> Result<usize, 
     if !dir.exists() {
         return Ok(0);
     }
-    let entries = fs::read_dir(dir).map_err(|e| format!("扫描附件目录失败: {}", e))?;
+    let entries = fs::read_dir(dir).map_err(|e| crate::tr_fmt!("扫描附件目录失败: {}", "掃描附件目錄失敗: {}", "Failed to scan attachment directory: {}", e))?;
     let mut migrated = 0usize;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -488,14 +491,14 @@ pub fn encrypt_assets_dir_at(dir: &Path, asset_key: &[u8; 32]) -> Result<usize, 
         if name.starts_with('.') || name.ends_with(".tmp") {
             continue;
         }
-        let raw = fs::read(&path).map_err(|e| format!("读取待加密附件 {} 失败: {}", name, e))?;
+        let raw = fs::read(&path).map_err(|e| crate::tr_fmt!("读取待加密附件 {} 失败: {}", "讀取待加密附件 {} 失敗: {}", "Failed to read attachment {} for encryption: {}", name, e))?;
         if is_encrypted_asset_bytes(&raw) {
             continue;
         }
         let encrypted = encrypt_asset_bytes_with_key(asset_key, &raw)?;
         let verify = decrypt_asset_bytes_with_key(asset_key, &encrypted)?;
         if verify != raw {
-            return Err(format!("附件 {} 加密校验不一致", name));
+            return Err(crate::tr_fmt!("附件 {} 加密校验不一致", "附件 {} 加密校驗不一致", "Encryption verification mismatch for attachment {}", name));
         }
         write_atomic(&path, &encrypted)?;
         migrated += 1;
@@ -509,7 +512,7 @@ pub fn encrypt_plaintext_backups_at(backup_dir: &Path, asset_key: &[u8; 32]) -> 
     if !backup_dir.exists() {
         return Ok(0);
     }
-    let entries = fs::read_dir(backup_dir).map_err(|e| format!("扫描备份目录失败: {}", e))?;
+    let entries = fs::read_dir(backup_dir).map_err(|e| crate::tr_fmt!("扫描备份目录失败: {}", "掃描備份目錄失敗: {}", "Failed to scan backup directory: {}", e))?;
     let mut converted = 0usize;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -522,7 +525,7 @@ pub fn encrypt_plaintext_backups_at(backup_dir: &Path, asset_key: &[u8; 32]) -> 
         if name.starts_with('.') || !name.ends_with(".sqlite3") {
             continue;
         }
-        let raw = fs::read(&path).map_err(|e| format!("读取明文备份 {} 失败: {}", name, e))?;
+        let raw = fs::read(&path).map_err(|e| crate::tr_fmt!("读取明文备份 {} 失败: {}", "讀取明文備份 {} 失敗: {}", "Failed to read plaintext backup {}: {}", name, e))?;
         let encrypted = encrypt_asset_bytes_with_key(asset_key, &raw)?;
         let enc_path = backup_dir.join(format!("{}.enc", name));
         write_atomic(&enc_path, &encrypted)?;
@@ -545,10 +548,10 @@ pub fn ensure_encrypted_storage_migrated() -> Result<(), String> {
         return Ok(());
     };
     let Some(db_key_hex) = current_db_key_hex() else {
-        return Err("应用尚未解锁，无法执行加密迁移".to_string());
+        return Err(crate::tr!("应用尚未解锁，无法执行加密迁移", "應用程式尚未解鎖，無法執行加密遷移", "App is locked; cannot run encryption migration").to_string());
     };
     let Some(asset_key) = current_asset_key() else {
-        return Err("应用尚未解锁，无法执行附件加密迁移".to_string());
+        return Err(crate::tr!("应用尚未解锁，无法执行附件加密迁移", "應用程式尚未解鎖，無法執行附件加密遷移", "App is locked; cannot run attachment encryption migration").to_string());
     };
 
     migrate_db_to_sqlcipher_at(&db_path, &backup_dir, &db_key_hex, &asset_key)?;
@@ -567,10 +570,10 @@ pub fn ensure_encrypted_storage_migrated() -> Result<(), String> {
 /// source is SQLCipher-encrypted).
 pub fn snapshot_app_db_to(src_db: &Path, dest_db: &Path) -> Result<bool, String> {
     if !src_db.exists() {
-        return Err(format!("主数据库不存在: {}", src_db.display()));
+        return Err(crate::tr_fmt!("主数据库不存在: {}", "主資料庫不存在: {}", "Main database does not exist: {}", src_db.display()));
     }
     if let Some(parent) = dest_db.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建快照目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| crate::tr_fmt!("创建快照目录失败: {}", "建立快照目錄失敗: {}", "Failed to create snapshot directory: {}", e))?;
     }
     let _ = fs::remove_file(dest_db);
     remove_sqlite_sidecars(dest_db);
@@ -578,7 +581,7 @@ pub fn snapshot_app_db_to(src_db: &Path, dest_db: &Path) -> Result<bool, String>
     let is_plain = is_plaintext_sqlite_file(src_db)?;
     if !is_plain {
         let db_key_hex = current_db_key_hex()
-            .ok_or_else(|| "应用尚未解锁，无法备份加密数据库".to_string())?;
+            .ok_or_else(|| crate::tr!("应用尚未解锁，无法备份加密数据库", "應用程式尚未解鎖，無法備份加密資料庫", "App is locked; cannot back up encrypted database").to_string())?;
         let conn = open_encrypted_db_at(src_db, &db_key_hex)?;
         let _ = conn.busy_timeout(std::time::Duration::from_secs(10));
         let escaped = dest_db.to_string_lossy().replace('\'', "''");
@@ -588,24 +591,24 @@ pub fn snapshot_app_db_to(src_db: &Path, dest_db: &Path) -> Result<bool, String>
             &*db_key_hex
         );
         conn.execute_batch(&attach_sql)
-            .map_err(|e| format!("附加备份目标数据库失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("附加备份目标数据库失败: {}", "附加備份目標資料庫失敗: {}", "Failed to attach backup database: {}", e))?;
         let export_res = conn.query_row("SELECT sqlcipher_export('bk')", [], |_| Ok(()));
         let _ = conn.execute_batch("DETACH DATABASE bk;");
-        export_res.map_err(|e| format!("导出加密数据库快照失败: {e}"))?;
+        export_res.map_err(|e| crate::tr_fmt!("导出加密数据库快照失败: {}", "匯出加密資料庫快照失敗: {}", "Failed to export encrypted database snapshot: {}", e))?;
         remove_sqlite_sidecars(dest_db);
         if is_plaintext_sqlite_file(dest_db)? {
             let _ = fs::remove_file(dest_db);
-            return Err("安全校验失败：数据库快照意外为明文，已中止备份".to_string());
+            return Err(crate::tr!("安全校验失败：数据库快照意外为明文，已中止备份", "安全校驗失敗：資料庫快照意外為明文，已中止備份", "Security check failed: database snapshot is unexpectedly plaintext; backup aborted").to_string());
         }
         Ok(true)
     } else {
-        let conn = Connection::open(src_db).map_err(|e| format!("打开数据库失败: {e}"))?;
+        let conn = Connection::open(src_db).map_err(|e| crate::tr_fmt!("打开数据库失败: {}", "開啟資料庫失敗: {}", "Failed to open database: {}", e))?;
         let _ = conn.busy_timeout(std::time::Duration::from_secs(10));
         let dest_str = dest_db
             .to_str()
-            .ok_or_else(|| "快照路径不是有效的 UTF-8".to_string())?;
+            .ok_or_else(|| crate::tr!("快照路径不是有效的 UTF-8", "快照路徑不是有效的 UTF-8", "Snapshot path is not valid UTF-8").to_string())?;
         conn.execute("VACUUM INTO ?1", rusqlite::params![dest_str])
-            .map_err(|e| format!("导出数据库快照失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("导出数据库快照失败: {}", "匯出資料庫快照失敗: {}", "Failed to export database snapshot: {}", e))?;
         remove_sqlite_sidecars(dest_db);
         Ok(false)
     }
@@ -614,23 +617,28 @@ pub fn snapshot_app_db_to(src_db: &Path, dest_db: &Path) -> Result<bool, String>
 /// Verifies a `database.sqlite3` snapshot file can be opened and passes `PRAGMA integrity_check`.
 pub fn verify_app_db_snapshot(snapshot_db: &Path) -> Result<(), String> {
     if !snapshot_db.exists() {
-        return Err("备份中缺少 database.sqlite3".to_string());
+        return Err(crate::tr!("备份中缺少 database.sqlite3", "備份中缺少 database.sqlite3", "Backup is missing database.sqlite3").to_string());
     }
     let is_plain = is_plaintext_sqlite_file(snapshot_db)?;
     let conn = if !is_plain {
         let db_key_hex = current_db_key_hex()
-            .ok_or_else(|| "应用尚未解锁，无法校验加密数据库快照".to_string())?;
+            .ok_or_else(|| crate::tr!("应用尚未解锁，无法校验加密数据库快照", "應用程式尚未解鎖，無法校驗加密資料庫快照", "App is locked; cannot verify encrypted database snapshot").to_string())?;
         open_encrypted_db_at(snapshot_db, &db_key_hex).map_err(|_| {
-            "无法使用当前主密码打开该备份的加密数据库（可能是用另一套主密码创建的备份）".to_string()
+            crate::tr!(
+                "无法使用当前主密码打开该备份的加密数据库（可能是用另一套主密码创建的备份）",
+                "無法使用目前主密碼開啟該備份的加密資料庫（可能是用另一組主密碼建立的備份）",
+                "Cannot open the backup's encrypted database with the current master password (it may have been created with a different master password)"
+            )
+            .to_string()
         })?
     } else {
-        Connection::open(snapshot_db).map_err(|e| format!("打开备份数据库失败: {e}"))?
+        Connection::open(snapshot_db).map_err(|e| crate::tr_fmt!("打开备份数据库失败: {}", "開啟備份資料庫失敗: {}", "Failed to open backup database: {}", e))?
     };
     let integrity: String = conn
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-        .map_err(|e| format!("数据库完整性校验失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("数据库完整性校验失败: {}", "資料庫完整性校驗失敗: {}", "Database integrity check failed: {}", e))?;
     if integrity != "ok" {
-        return Err(format!("数据库完整性校验异常: {integrity}"));
+        return Err(crate::tr_fmt!("数据库完整性校验异常: {}", "資料庫完整性校驗異常: {}", "Database integrity check abnormal: {}", integrity));
     }
     Ok(())
 }

@@ -134,24 +134,35 @@ extern "C" {
 #[cfg(target_os = "macos")]
 pub fn inspect_pdf_bytes(bytes: &[u8]) -> Result<PdfDocumentMeta, String> {
     if bytes.is_empty() {
-        return Err("PDF 数据为空".to_string());
+        return Err(crate::tr!("PDF 数据为空", "PDF 資料為空", "PDF data is empty").to_string());
     }
     unsafe {
         let ptr = racoon_pdf_inspect(bytes.as_ptr(), bytes.len());
         if ptr.is_null() {
-            return Err("无法解析该 PDF 文件".to_string());
+            return Err(crate::tr!("无法解析该 PDF 文件", "無法解析該 PDF 檔案", "Failed to parse this PDF file").to_string());
         }
         let cstr = std::ffi::CStr::from_ptr(ptr);
         let json = cstr.to_string_lossy().into_owned();
         racoon_pdf_free_cstr(ptr);
-        serde_json::from_str::<PdfDocumentMeta>(&json)
-            .map_err(|e| format!("解析 PDF 元数据失败: {}", e))
+        serde_json::from_str::<PdfDocumentMeta>(&json).map_err(|e| {
+            crate::tr_fmt!(
+                "解析 PDF 元数据失败: {}",
+                "解析 PDF 中繼資料失敗: {}",
+                "Failed to parse PDF metadata: {}",
+                e
+            )
+        })
     }
 }
 
 #[cfg(not(target_os = "macos"))]
 pub fn inspect_pdf_bytes(_bytes: &[u8]) -> Result<PdfDocumentMeta, String> {
-    Err("PDF 原生渲染仅支持 macOS".to_string())
+    Err(crate::tr!(
+        "PDF 原生渲染仅支持 macOS",
+        "PDF 原生算繪僅支援 macOS",
+        "Native PDF rendering is only supported on macOS"
+    )
+    .to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -161,10 +172,10 @@ pub fn render_pdf_page_bytes(
     target_width_px: u32,
 ) -> Result<Vec<u8>, String> {
     if bytes.is_empty() {
-        return Err("PDF 数据为空".to_string());
+        return Err(crate::tr!("PDF 数据为空", "PDF 資料為空", "PDF data is empty").to_string());
     }
     if page_1based == 0 {
-        return Err("页码必须从 1 开始".to_string());
+        return Err(crate::tr!("页码必须从 1 开始", "頁碼必須從 1 開始", "Page number must start at 1").to_string());
     }
     let page_idx = (page_1based - 1) as i32;
     let width = target_width_px.clamp(120, 2600) as i32;
@@ -181,7 +192,12 @@ pub fn render_pdf_page_bytes(
             if !ptr.is_null() {
                 racoon_pdf_free_bytes(ptr);
             }
-            return Err(format!("渲染 PDF 第 {} 页失败", page_1based));
+            return Err(crate::tr_fmt!(
+                "渲染 PDF 第 {} 页失败",
+                "算繪 PDF 第 {} 頁失敗",
+                "Failed to render PDF page {}",
+                page_1based
+            ));
         }
         let slice = std::slice::from_raw_parts(ptr, out_len);
         let vec = slice.to_vec();
@@ -196,7 +212,12 @@ pub fn render_pdf_page_bytes(
     _page_1based: u32,
     _target_width_px: u32,
 ) -> Result<Vec<u8>, String> {
-    Err("PDF 原生渲染仅支持 macOS".to_string())
+    Err(crate::tr!(
+        "PDF 原生渲染仅支持 macOS",
+        "PDF 原生算繪僅支援 macOS",
+        "Native PDF rendering is only supported on macOS"
+    )
+    .to_string())
 }
 
 /// Quantize requested width into clean buckets so zoom / resize hits RAM cache cleanly.
@@ -217,21 +238,41 @@ pub fn quantize_render_width(raw_width: u32) -> u32 {
 fn resolve_source_key(asset_id: Option<&str>, path: Option<&str>) -> Result<(String, bool, String), String> {
     if let Some(aid) = asset_id.map(|s| s.trim()).filter(|s| !s.is_empty()) {
         if !crate::model::whiteboard::is_safe_asset_id(aid) {
-            return Err("非法的白板 PDF 资源 ID".to_string());
+            return Err(crate::tr!(
+                "非法的白板 PDF 资源 ID",
+                "無效的白板 PDF 資源 ID",
+                "Invalid whiteboard PDF asset ID"
+            )
+            .to_string());
         }
         return Ok((format!("asset:{}", aid), true, aid.to_string()));
     }
     if let Some(p) = path.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        let canonical = std::path::Path::new(p)
-            .canonicalize()
-            .map_err(|_| "原 PDF 文件不存在或已被移动".to_string())?;
+        let canonical = std::path::Path::new(p).canonicalize().map_err(|_| {
+            crate::tr!(
+                "原 PDF 文件不存在或已被移动",
+                "原 PDF 檔案不存在或已被移動",
+                "Original PDF file does not exist or has been moved"
+            )
+            .to_string()
+        })?;
         if !canonical.is_file() {
-            return Err("目标路径不是有效的 PDF 文件".to_string());
+            return Err(crate::tr!(
+                "目标路径不是有效的 PDF 文件",
+                "目標路徑不是有效的 PDF 檔案",
+                "Target path is not a valid PDF file"
+            )
+            .to_string());
         }
         let canon_str = canonical.to_string_lossy().into_owned();
         return Ok((format!("path:{}", canon_str), false, canon_str));
     }
-    Err("缺少 PDF 资源标识或文件路径".to_string())
+    Err(crate::tr!(
+        "缺少 PDF 资源标识或文件路径",
+        "缺少 PDF 資源識別或檔案路徑",
+        "Missing PDF asset ID or file path"
+    )
+    .to_string())
 }
 
 fn load_pdf_raw_cached(asset_id: Option<&str>, path: Option<&str>) -> Result<(String, Arc<Vec<u8>>), String> {
@@ -244,11 +285,30 @@ fn load_pdf_raw_cached(asset_id: Option<&str>, path: Option<&str>) -> Result<(St
     let bytes = if is_asset {
         crate::model::whiteboard::read_asset_raw_bytes(&target)?
     } else {
-        let meta = std::fs::metadata(&target).map_err(|e| format!("读取 PDF 文件信息失败: {}", e))?;
+        let meta = std::fs::metadata(&target).map_err(|e| {
+            crate::tr_fmt!(
+                "读取 PDF 文件信息失败: {}",
+                "讀取 PDF 檔案資訊失敗: {}",
+                "Failed to read PDF file metadata: {}",
+                e
+            )
+        })?;
         if meta.len() > 160 * 1024 * 1024 {
-            return Err("PDF 文件过大（超过 160 MB）".to_string());
+            return Err(crate::tr!(
+                "PDF 文件过大（超过 160 MB）",
+                "PDF 檔案過大（超過 160 MB）",
+                "PDF file is too large (exceeds 160 MB)"
+            )
+            .to_string());
         }
-        std::fs::read(&target).map_err(|e| format!("读取 PDF 文件失败: {}", e))?
+        std::fs::read(&target).map_err(|e| {
+            crate::tr_fmt!(
+                "读取 PDF 文件失败: {}",
+                "讀取 PDF 檔案失敗: {}",
+                "Failed to read PDF file: {}",
+                e
+            )
+        })?
     };
     let len = bytes.len();
     let arc = Arc::new(bytes);

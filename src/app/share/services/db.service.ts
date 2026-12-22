@@ -1,4 +1,5 @@
 import {invoke} from '@tauri-apps/api/tauri';
+import {i18nT} from '../i18n';
 import {markStartup} from '../utils/startup-trace';
 
 export interface NoteItem {
@@ -121,7 +122,7 @@ function blobToBase64(blob: Blob): Promise<string> {
       const comma = res.indexOf(',');
       resolve(comma >= 0 ? res.slice(comma + 1) : res);
     };
-    reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+    reader.onerror = () => reject(reader.error || new Error(i18nT('common.readFileFailed')));
     reader.readAsDataURL(blob);
   });
 }

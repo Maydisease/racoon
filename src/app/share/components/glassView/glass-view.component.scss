@@ -388,6 +388,14 @@
       cursor: not-allowed;
       pointer-events: none;
     }
+
+    // 保留原文占位和可访问名称，按钮与相邻操作在等待期间不会移位。
+    &[aria-busy=true] {
+      --rc-loader-delay: 140ms;
+      opacity: 1;
+      cursor: progress;
+      .rg-busy-label { animation: hideLabel 1ms var(--rc-loader-delay) forwards; }
+    }
   }
 
   /* 仅最外层浮层开启 backdrop-filter（严格禁止嵌套，确保 WKWebView 正常采样模糊） */
@@ -446,6 +454,11 @@
   }
 
   /* ==================== 交互态与激活态 ==================== */
+
+  &.rg-interactive:focus-visible, &.rg-button:focus-visible {
+    outline: 1.5px solid var(--rc-focus-ring);
+    outline-offset: -2px;
+  }
 
   &.rg-interactive {
     cursor: pointer;
@@ -576,6 +589,8 @@
   }
 }
 
+@keyframes hideLabel { to { opacity: 0; } }
+
 .rg-btn-label {
   display: inline-flex;
   align-items: center;
@@ -659,9 +674,5 @@
   &.rg-spotlight::after {
     background: radial-gradient(var(--rg-border-reach) circle at var(--mx, -999px) var(--my, -999px),
       #fff 0%, #ffffffad 20%, #7d93ae47 49%, transparent 83%);
-  }
-  &.rg-interactive:focus-visible, &.rg-button:focus-visible {
-    outline: 1.5px solid var(--rc-focus-ring);
-    outline-offset: -2px;
   }
 }

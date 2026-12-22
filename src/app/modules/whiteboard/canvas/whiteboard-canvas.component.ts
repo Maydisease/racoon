@@ -1,4 +1,5 @@
 import {ThemeService} from '../../../share/theme/theme.service';
+import {I18nService} from '../../../share/i18n';
 import {Subscription} from 'rxjs';
 import {
   AfterViewInit,
@@ -232,12 +233,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   readonly highlighterWidths = [14, 22, 32];
   readonly anchorSides: AnchorSide[] = ['top', 'right', 'bottom', 'left'];
   readonly resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-  readonly shapeOptions: {kind: ShapeKind; label: string}[] = [
-    {kind: 'rounded', label: '圆角矩形'},
-    {kind: 'rect', label: '直角矩形'},
-    {kind: 'ellipse', label: '椭圆'},
-    {kind: 'diamond', label: '菱形'},
-    {kind: 'pill', label: '胶囊'},
+  readonly shapeOptions: {kind: ShapeKind; labelKey: string; shortLabelKey: string}[] = [
+    {kind: 'rounded', labelKey: 'whiteboard.shape.rounded', shortLabelKey: 'whiteboard.shape.roundedShort'},
+    {kind: 'rect', labelKey: 'whiteboard.shape.rect', shortLabelKey: 'whiteboard.shape.rectShort'},
+    {kind: 'ellipse', labelKey: 'whiteboard.shape.ellipse', shortLabelKey: 'whiteboard.shape.ellipseShort'},
+    {kind: 'diamond', labelKey: 'whiteboard.shape.diamond', shortLabelKey: 'whiteboard.shape.diamondShort'},
+    {kind: 'pill', labelKey: 'whiteboard.shape.pill', shortLabelKey: 'whiteboard.shape.pillShort'},
   ];
 
   // Viewport-culled render lists (keeps DOM tiny even on 10,000+ node boards!)
@@ -304,7 +305,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   voiceTargetNodeId: string | null = null;
   voiceSessionId = '';
   voiceBaseText = '';
-  voiceEngineLabel = 'Live 语音';
+  voiceEngineKey = 'whiteboard.voice.engine.live';
   voiceElapsedMs = 0;
   voiceMeterBars: number[] = Array(10).fill(18);
   private voiceSnapshot: HistorySnapshot | null = null;
@@ -553,6 +554,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     private exportService: WhiteboardExportService,
     private voice: VoiceService,
     private imageLightboxService: ImageLightboxService,
+    private i18n: I18nService,
   ) {}
 
   private canAcceptFileDrop(): boolean {
@@ -899,7 +901,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       targetNodes = members;
       kind = 'group-context';
       groupId = single.groupId;
-      label = `组内 · ${members.length} 项 · 点此回整组`;
+      label = this.i18n.t('whiteboard.canvas.boundsGroupContext', {count: members.length});
       followDrag = false;
     } else {
       for (const id of this.selectedNodeIds) {
@@ -913,10 +915,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       if (sameGroup) {
         kind = 'group';
         groupId = firstGroupId!;
-        label = `组 · ${targetNodes.length} 项`;
+        label = this.i18n.t('whiteboard.canvas.boundsGroup', {count: targetNodes.length});
       } else {
         kind = 'multi';
-        label = `已选 ${targetNodes.length} 项`;
+        label = this.i18n.t('whiteboard.canvas.boundsMulti', {count: targetNodes.length});
       }
     }
 
@@ -1922,14 +1924,14 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   async exportFramePng(frame: WhiteboardNode): Promise<void> {
     this.openDockMenu = null;
     const ids = new Set(this.getFrameMemberIds(frame));
-    const title = this.asFrame(frame)?.title?.trim() || this.boardTitle || '分区导出';
+    const title = this.asFrame(frame)?.title?.trim() || this.boardTitle || this.i18n.t('whiteboard.toast.frameExportFallback');
     try {
       const res = await this.exportService.exportPngFile(this.doc, title, ids);
-      if (res.empty) this.showToast('当前分区为空');
-      else if (res.savedPath) this.showToast(`已导出分区「${title}」`);
+      if (res.empty) this.showToast(this.i18n.t('whiteboard.toast.frameEmpty'));
+      else if (res.savedPath) this.showToast(this.i18n.t('whiteboard.toast.frameExported', {title}));
     } catch (err) {
       console.error('[Whiteboard] export frame PNG failed:', err);
-      this.showToast('导出分区 PNG 失败');
+      this.showToast(this.i18n.t('whiteboard.toast.frameExportFailed'));
     }
   }
 
@@ -2030,7 +2032,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   startPresentation(startFrame?: WhiteboardNode): void {
     const frames = this.frameNodes;
     if (!frames.length) {
-      this.showToast('当前白板还没有分区，请先插入「分组区域」');
+      this.showToast(this.i18n.t('whiteboard.toast.noFramesToPresent'));
       return;
     }
     this.openDockMenu = null;
@@ -2072,11 +2074,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   async extractOcrCardFromImage(node: WhiteboardNode): Promise<void> {
     const data = this.asImage(node);
     if (!data?.assetId) return;
-    this.showToast('正在通过 macOS 实况文本提取文字…');
+    this.showToast(this.i18n.t('whiteboard.toast.ocrRunning'));
     try {
       const rawText = (await this.api.ocrAsset(data.assetId)).trim();
       if (!rawText) {
-        this.showToast('未在这张图片中识别到文字');
+        this.showToast(this.i18n.t('whiteboard.toast.ocrEmpty'));
         return;
       }
 
@@ -2098,7 +2100,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
             height: cardH,
             zIndex: this.nextZIndex(),
             data: {
-              title: `${data.name || '图片'} · 文字提取`,
+              title: this.i18n.t('whiteboard.toast.ocrTitle', {name: data.name || this.i18n.t('whiteboard.widgetType.image')}),
               markdown: rawText,
               accent: '#5CB8F6',
             } as MarkdownNodeData,
@@ -2129,7 +2131,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         strokeWidth: 1.8,
         dashed: true,
         arrowEnd: true,
-        label: 'OCR 提取',
+        label: this.i18n.t('whiteboard.toast.ocrEdgeLabel'),
       };
 
       this.selectedNodeIds = new Set([newId]);
@@ -2137,10 +2139,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         draft.nodes = [...draft.nodes, nextNode];
         draft.edges = [...draft.edges, edge];
       });
-      this.showToast(`已提取文字并生成${useMarkdown ? ' Markdown 卡片' : '便签'}`);
+      this.showToast(this.i18n.t(useMarkdown ? 'whiteboard.toast.ocrDoneMarkdown' : 'whiteboard.toast.ocrDoneSticky'));
     } catch (err) {
       console.error('[Whiteboard] extract OCR card failed:', err);
-      this.showToast('文字提取失败');
+      this.showToast(this.i18n.t('whiteboard.toast.ocrFailed'));
     }
   }
 
@@ -2150,7 +2152,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     this.transferPicker = {
       nodeIds: [...nodeIds],
       mode,
-      label: label || (mode === 'move' ? `移动 ${nodeIds.length} 项到看板` : `复制 ${nodeIds.length} 项到看板`),
+      label:
+        label ||
+        this.i18n.t(
+          mode === 'move' ? 'whiteboard.transfer.moveLabel' : 'whiteboard.transfer.copyLabel',
+          {count: nodeIds.length},
+        ),
     };
     this.cdr.markForCheck();
   }
@@ -2182,11 +2189,14 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       }
       this.boardsMutated.emit();
       this.showToast(
-        `已${removeFromSource ? '移动' : '复制'} ${res.movedCount} 项到「${res.targetBoardTitle}」`,
+        this.i18n.t(
+          removeFromSource ? 'whiteboard.toast.movedToBoard' : 'whiteboard.toast.copiedToBoard',
+          {count: res.movedCount, title: res.targetBoardTitle},
+        ),
       );
     } catch (err) {
       console.error('[Whiteboard] transfer nodes failed:', err);
-      this.showToast('操作失败');
+      this.showToast(this.i18n.t('whiteboard.toast.opFailed'));
     } finally {
       this.transferring = false;
       this.cdr.markForCheck();
@@ -2197,12 +2207,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const picker = this.transferPicker;
     if (!picker || this.transferring) return;
     try {
-      const created = await this.api.create('新建归档看板');
+      const created = await this.api.create(this.i18n.t('whiteboard.transfer.newArchiveBoard'));
       this.boardsMutated.emit();
       await this.executeTransferToBoard(created.id);
     } catch (err) {
       console.error('[Whiteboard] create board for transfer failed:', err);
-      this.showToast('创建目标看板失败');
+      this.showToast(this.i18n.t('whiteboard.toast.createTargetBoardFailed'));
     }
   }
 
@@ -2213,18 +2223,18 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         ? explicitNodes
         : this.doc.nodes.filter((n) => this.selectedNodeIds.has(n.id));
     if (!nodes.length) {
-      this.showToast('请先选择至少一个卡片');
+      this.showToast(this.i18n.t('whiteboard.toast.selectOneCard'));
       return;
     }
-    this.showToast('正在汇总生成笔记…');
+    this.showToast(this.i18n.t('whiteboard.toast.compilingNote'));
     try {
       const created = await compileNodesToRacoonNote(
         nodes,
-        suggestedTitle || this.boardTitle || '白板汇总笔记',
+        suggestedTitle || this.boardTitle || this.i18n.t('whiteboard.boardDefaultName'),
         this.api,
       );
-      this.showToast(`已生成笔记《${created.title}》`, {
-        label: '打开笔记 →',
+      this.showToast(this.i18n.t('whiteboard.toast.compiledNote', {title: created.title}), {
+        label: this.i18n.t('whiteboard.toast.openNoteAction'),
         handler: () => {
           this.toastText = '';
           this.toastAction = null;
@@ -2233,7 +2243,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       });
     } catch (err) {
       console.error('[Whiteboard] compile note failed:', err);
-      this.showToast('生成笔记失败');
+      this.showToast(this.i18n.t('whiteboard.toast.compileNoteFailed'));
     }
   }
 
@@ -2427,7 +2437,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     });
 
     if (targetNodes.length < 2) {
-      this.showToast('至少需要 2 个未锁定元素才能整理排版');
+      this.showToast(this.i18n.t('whiteboard.toast.arrangeMinNodes'));
       return;
     }
 
@@ -2460,17 +2470,17 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         return pos ? {...n, x: pos.x, y: pos.y} : n;
       });
     });
-    this.showToast(`已自动整理 ${targetNodes.length} 个元素`);
+    this.showToast(this.i18n.t('whiteboard.toast.arranged', {count: targetNodes.length}));
   }
 
   async enrichLinkNode(nodeId: string, url: string, forceOverwrite = false): Promise<void> {
     const clean = (url || '').trim();
     if (!/^https?:\/\/\S+$/i.test(clean)) {
-      if (forceOverwrite) this.showToast('请输入有效的 http/https 链接');
+      if (forceOverwrite) this.showToast(this.i18n.t('whiteboard.toast.invalidHttpUrl'));
       return;
     }
     if (forceOverwrite) {
-      this.showToast('正在抓取网页标题与摘要…');
+      this.showToast(this.i18n.t('whiteboard.toast.fetchingLinkMeta'));
     }
     try {
       const meta = await this.api.fetchLinkMeta(clean);
@@ -2485,7 +2495,13 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           return '';
         }
       })();
-      if (meta.title && (forceOverwrite || !curData.title || curData.title === defaultHost || curData.title === '网页链接')) {
+      const defaultLinkTitles = new Set([
+        '网页链接',
+        '網頁連結',
+        'Web Link',
+        this.i18n.t('whiteboard.defaults.linkTitle'),
+      ]);
+      if (meta.title && (forceOverwrite || !curData.title || curData.title === defaultHost || defaultLinkTitles.has(curData.title))) {
         patch.title = meta.title;
       }
       if (meta.description && (forceOverwrite || !curData.note)) {
@@ -2493,12 +2509,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       }
       if (Object.keys(patch).length > 0) {
         this.patchNodeData(nodeId, patch);
-        if (forceOverwrite) this.showToast('已更新网页标题与摘要');
+        if (forceOverwrite) this.showToast(this.i18n.t('whiteboard.toast.linkMetaUpdated'));
       } else if (forceOverwrite) {
-        this.showToast('未从页面提取到新的标题或摘要');
+        this.showToast(this.i18n.t('whiteboard.toast.linkMetaEmpty'));
       }
     } catch {
-      if (forceOverwrite) this.showToast('抓取网页预览失败');
+      if (forceOverwrite) this.showToast(this.i18n.t('whiteboard.toast.linkMetaFailed'));
     }
   }
 
@@ -2522,13 +2538,13 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   async createManualSnapshot(): Promise<void> {
     if (!this.boardId) return;
     try {
-      await this.api.createSnapshot(this.boardId, '手动快照');
+      await this.api.createSnapshot(this.boardId, this.i18n.t('whiteboard.snapshots.manualLabel'));
       this.snapshots = await this.api.listSnapshots(this.boardId);
-      this.showToast('已保存当前历史快照');
+      this.showToast(this.i18n.t('whiteboard.toast.snapshotSaved'));
       this.cdr.markForCheck();
     } catch (err) {
       console.error('[Whiteboard] create snapshot failed:', err);
-      this.showToast('保存快照失败');
+      this.showToast(this.i18n.t('whiteboard.toast.snapshotSaveFailed'));
     }
   }
 
@@ -2538,11 +2554,15 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       const restored = await this.api.restoreSnapshot(this.boardId, snap.id);
       this.snapshotsOpen = false;
       this.boardRestored.emit(restored);
-      this.showToast(`已恢复到「${snap.label || '历史快照'}」（已自动备份恢复前状态）`);
+      this.showToast(
+        this.i18n.t('whiteboard.toast.snapshotRestored', {
+          label: snap.label || this.i18n.t('whiteboard.snapshots.historyLabel'),
+        }),
+      );
       this.cdr.markForCheck();
     } catch (err) {
       console.error('[Whiteboard] restore snapshot failed:', err);
-      this.showToast('恢复快照失败');
+      this.showToast(this.i18n.t('whiteboard.toast.snapshotRestoreFailed'));
     }
   }
 
@@ -2560,15 +2580,15 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       const safeName = (this.boardTitle || 'whiteboard').replace(/[\\/:*?"<>|]/g, '_');
       const filePath = await tauriSaveDialog({
         defaultPath: `${safeName}.racoon-board`,
-        filters: [{name: 'Racoon 白板备份包', extensions: ['racoon-board']}],
+        filters: [{name: this.i18n.t('whiteboard.gallery.packageFilter'), extensions: ['racoon-board']}],
       });
       if (!filePath) return;
       const res = await this.api.exportPackage(this.boardId, filePath);
       const kb = Math.max(1, Math.round(res.byteSize / 1024));
-      this.showToast(`已导出看板包（含 ${res.assetCount} 张图片，${kb} KB）`);
+      this.showToast(this.i18n.t('whiteboard.toast.packageExported', {count: res.assetCount, kb}));
     } catch (err) {
       console.error('[Whiteboard] export package failed:', err);
-      this.showToast('导出看板备份包失败');
+      this.showToast(this.i18n.t('whiteboard.toast.packageExportFailed'));
     }
   }
 
@@ -2847,7 +2867,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   addLinkCard(url?: string, atWorld?: {x: number; y: number}): void {
-    let title = '网页链接';
+    let title = this.i18n.t('whiteboard.defaults.linkTitle');
     if (url) {
       try {
         title = new URL(url).hostname.replace(/^www\./, '');
@@ -2896,7 +2916,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         };
       }
       this.notePickerTargetNodeId = null;
-      this.showToast('已更新关联笔记');
+      this.showToast(this.i18n.t('whiteboard.toast.noteRefUpdated'));
     } else {
       this.addNode(
         'note_ref',
@@ -2910,7 +2930,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         this.notePickerAtWorld,
       );
       this.notePickerAtWorld = undefined;
-      this.showToast('已插入笔记引用卡片');
+      this.showToast(this.i18n.t('whiteboard.toast.noteRefInserted'));
     }
   }
 
@@ -2984,7 +3004,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           'image',
           {
             assetId: saved.assetId,
-            name: file.name || '截图.png',
+            name: file.name || this.i18n.t('whiteboard.defaultImageName'),
             naturalWidth: dims.width,
             naturalHeight: dims.height,
             rounded: true,
@@ -2997,7 +3017,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         offset += 28;
       } catch (err) {
         console.error('[Whiteboard] insert image failed:', err);
-        this.showToast('插入图片失败');
+        this.showToast(this.i18n.t('whiteboard.toast.insertImageFailed'));
       }
     }
   }
@@ -3071,7 +3091,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     this.mutateDoc((draft) => {
       draft.strokes = [];
     });
-    this.showToast('已清空全部笔迹');
+    this.showToast(this.i18n.t('whiteboard.toast.strokesCleared'));
   }
 
   // ==================== Stage Pointer Interactions ====================
@@ -4706,7 +4726,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         this.selectedNodeIds.has(n.id) ? {...n, groupId: gid} : n,
       );
     });
-    this.showToast(`已将 ${this.selectedNodeIds.size} 个元素成组`);
+    this.showToast(this.i18n.t('whiteboard.toast.grouped', {count: this.selectedNodeIds.size}));
   }
 
   ungroupSelected(): void {
@@ -4725,7 +4745,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         return copy;
       });
     });
-    this.showToast('已解散分组');
+    this.showToast(this.i18n.t('whiteboard.toast.ungrouped'));
   }
 
   removeSelectedFromGroup(): void {
@@ -4759,7 +4779,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         return n;
       });
     });
-    this.showToast('已移出当前分组');
+    this.showToast(this.i18n.t('whiteboard.toast.removedFromGroup'));
   }
 
   alignSelected(kind: AlignKind): void {
@@ -4770,7 +4790,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
     if (targets.length < 2) return;
     if ((kind === 'distH' || kind === 'distV') && targets.length < 3) {
-      this.showToast('至少选中 3 个元素才能均分间距');
+      this.showToast(this.i18n.t('whiteboard.toast.distributeMinNodes'));
       return;
     }
 
@@ -4912,11 +4932,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     try {
       const sel = selectionOnly ? this.selectedNodeIds : undefined;
       const res = await this.exportService.exportPngFile(this.doc, this.boardTitle, sel);
-      if (res.empty) this.showToast('当前白板为空，无法导出');
-      else if (res.savedPath) this.showToast('已导出高清 PNG');
+      if (res.empty) this.showToast(this.i18n.t('whiteboard.toast.exportEmpty'));
+      else if (res.savedPath) this.showToast(this.i18n.t('whiteboard.toast.exportedPng'));
     } catch (err) {
       console.error('[Whiteboard] export PNG failed:', err);
-      this.showToast('导出 PNG 失败');
+      this.showToast(this.i18n.t('whiteboard.toast.exportPngFailed'));
     }
   }
 
@@ -4925,10 +4945,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     try {
       const sel = selectionOnly ? this.selectedNodeIds : undefined;
       const ok = await this.exportService.copyAsPng(this.doc, sel);
-      this.showToast(ok ? '已复制高清画布图片到剪贴板' : '复制画布图片失败');
+      this.showToast(this.i18n.t(ok ? 'whiteboard.toast.copiedCanvasPng' : 'whiteboard.toast.copyCanvasPngFailed'));
     } catch (err) {
       console.error('[Whiteboard] copy PNG failed:', err);
-      this.showToast('复制画布图片失败');
+      this.showToast(this.i18n.t('whiteboard.toast.copyCanvasPngFailed'));
     }
   }
 
@@ -5353,9 +5373,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     if (!data?.assetId) return;
     try {
       await this.assetService.copyAssetImageToClipboard(data.assetId);
-      this.showToast('已复制原图到剪贴板');
+      this.showToast(this.i18n.t('whiteboard.toast.copiedImage'));
     } catch {
-      this.showToast('复制图片失败');
+      this.showToast(this.i18n.t('whiteboard.toast.copyImageFailed'));
     }
   }
 
@@ -5365,7 +5385,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     await this.onWidgetPreviewImage(node, {
       assetId: data.assetId,
       url: '',
-      name: data.name || '图片预览',
+      name: data.name || this.i18n.t('whiteboard.imagePreview'),
     });
   }
 
@@ -5405,7 +5425,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
                 nodeId: n.id,
                 item: {
                   src,
-                  alt: d.name || '图片预览',
+                  alt: d.name || this.i18n.t('whiteboard.imagePreview'),
                   naturalWidth: d.naturalWidth || 1200,
                   naturalHeight: d.naturalHeight || 800,
                 } as LightboxImageItem,
@@ -5429,7 +5449,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         [
           {
             src: url,
-            alt: payload.name || '图片预览',
+            alt: payload.name || this.i18n.t('whiteboard.imagePreview'),
             naturalWidth: imgData?.naturalWidth || 1200,
             naturalHeight: imgData?.naturalHeight || 800,
           },
@@ -5439,7 +5459,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       );
     } catch (err) {
       console.error('[Whiteboard] open lightbox failed:', err);
-      this.showToast('图片加载失败');
+      this.showToast(this.i18n.t('whiteboard.toast.imageLoadFailed'));
     }
   }
 
@@ -5453,7 +5473,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         const src = await this.assetService.resolveUrl(att.assetId);
         out.push({
           src,
-          alt: att.name || '便签图片',
+          alt: att.name || this.i18n.t('whiteboard.stickyImagePrefix'),
           naturalWidth: att.naturalWidth || 1200,
           naturalHeight: att.naturalHeight || 800,
         });
@@ -5489,7 +5509,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const p = (f?.path || '').trim();
     const aid = (f?.assetId || '').trim();
     if (!p && !aid) {
-      this.showToast('文件路径为空');
+      this.showToast(this.i18n.t('whiteboard.toast.filePathEmpty'));
       return;
     }
     try {
@@ -5499,7 +5519,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         await this.api.quicklookAsset(aid, f?.name || undefined);
       }
     } catch (err) {
-      this.showToast(typeof err === 'string' ? err : 'QuickLook 预览失败');
+      this.showToast(typeof err === 'string' ? err : this.i18n.t('whiteboard.toast.quicklookFailed'));
     }
   }
 
@@ -5508,7 +5528,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const p = (f?.path || '').trim();
     const aid = (f?.assetId || '').trim();
     if (!p && !aid) {
-      this.showToast('文件路径为空');
+      this.showToast(this.i18n.t('whiteboard.toast.filePathEmpty'));
       return;
     }
     try {
@@ -5518,7 +5538,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         await this.api.openAsset(aid, f?.name || undefined, revealInFinder);
       }
     } catch (err) {
-      this.showToast(typeof err === 'string' ? err : '打开文件失败');
+      this.showToast(typeof err === 'string' ? err : this.i18n.t('whiteboard.toast.openFileFailed'));
     }
   }
 
@@ -5533,7 +5553,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       }
     } catch (err) {
       console.error('[Whiteboard] pick local files failed:', err);
-      this.showToast('选择本地文件失败');
+      this.showToast(this.i18n.t('whiteboard.toast.pickFileFailed'));
     }
   }
 
@@ -5561,7 +5581,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
             img.src = url;
           });
           const {width: w, height: h} = this.fitImageNodeSize(dims.width, dims.height);
-          const name = p.split('/').pop() || '图片.png';
+          const name = p.split('/').pop() || this.i18n.t('whiteboard.defaultPhotoName');
           this.addNode(
             'image',
             {
@@ -5611,11 +5631,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
 
     if (addedFiles > 0 && addedImages > 0) {
-      this.showToast(`已导入 ${addedImages} 张图片与 ${addedFiles} 个文件卡片`);
+      this.showToast(this.i18n.t('whiteboard.toast.importedImagesAndFiles', {images: addedImages, files: addedFiles}));
     } else if (addedFiles > 0) {
-      this.showToast(`已添加 ${addedFiles} 个本地文件卡片（双击可 QuickLook 预览）`);
+      this.showToast(this.i18n.t('whiteboard.toast.addedLocalFiles', {files: addedFiles}));
     } else if (addedImages > 0) {
-      this.showToast(`已导入 ${addedImages} 张图片`);
+      this.showToast(this.i18n.t('whiteboard.toast.importedImages', {images: addedImages}));
     }
   }
 
@@ -5670,7 +5690,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     });
 
     this.animateViewportToRect(minX + dx, minY + dy, maxX + dx, maxY + dy, 88, 360);
-    this.showToast(`已插入模板「${tpl.name}」`);
+    this.showToast(this.i18n.t('whiteboard.toast.templateInserted', {name: this.i18n.t(tpl.nameKey)}));
   }
 
   toggleLaserTool(): void {
@@ -5699,12 +5719,16 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       const started = await this.voice.start();
       this.voiceTargetNodeId = node.id;
       this.voiceSessionId = started.sessionId;
-      this.voiceEngineLabel =
-        started.engine === 'sherpa_paraformer' ? 'Paraformer 双语' : 'Apple Live';
+      this.voiceEngineKey =
+        started.engine === 'sherpa_sensevoice'
+          ? 'whiteboard.voice.engine.sensevoice'
+          : started.engine === 'sherpa_paraformer'
+            ? 'whiteboard.voice.engine.paraformer'
+            : 'whiteboard.voice.engine.apple';
       this.cdr.markForCheck();
     } catch (err) {
       this.voiceSnapshot = null;
-      this.showToast(typeof err === 'string' ? err : '启动语音输入失败');
+      this.showToast(typeof err === 'string' ? err : this.i18n.t('whiteboard.toast.voiceStartFailed'));
     }
   }
 
@@ -5753,9 +5777,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       this.spatial.sync(nextDoc.nodes, nextDoc.edges, nextDoc.strokes || []);
       this.reconcileVisibleDom(true);
       this.emitDoc(nextDoc);
-      this.showToast(res.assetId ? '已完成语音输入并保留原音条' : '已完成语音输入');
+      this.showToast(this.i18n.t(res.assetId ? 'whiteboard.toast.voiceDoneWithClip' : 'whiteboard.toast.voiceDone'));
     } catch (err) {
-      this.showToast(typeof err === 'string' ? err : '停止语音输入失败');
+      this.showToast(typeof err === 'string' ? err : this.i18n.t('whiteboard.toast.voiceStopFailed'));
     } finally {
       this.cdr.markForCheck();
     }
@@ -5858,25 +5882,25 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const world = this.screenToWorld(pt.x, pt.y);
 
     this.contextMenuData = [
-      {label: '新建便签', action: 'add-sticky', iconName: 'plus', handle: () => this.addSticky('amber', world)},
-      {label: '新建文本', action: 'add-text', iconName: 'edit', handle: () => this.addText(world)},
-      {label: '新建分组区域', action: 'add-frame', iconName: 'layout', handle: () => this.addFrame(world)},
-      {label: '插入笔记引用…', action: 'add-note-ref', iconName: 'star', divider: true, handle: () => this.openNotePickerForNew(world)},
-      {label: '插入 Markdown 卡片', action: 'add-markdown', iconName: 'edit-1', handle: () => this.addMarkdownCard(world)},
-      {label: '插入待办清单', action: 'add-checklist', iconName: 'plus', handle: () => this.addChecklistCard(world)},
-      {label: '插入代码块', action: 'add-code', iconName: 'layout', handle: () => this.addCodeCard(world)},
-      {label: '插入高德地图', action: 'add-map', iconName: 'star', handle: () => this.addMapCard(world)},
-      {label: '插入轻表格', action: 'add-table', iconName: 'layout', handle: () => this.addTableCard(world)},
-      {label: '插入时间轴', action: 'add-timeline', iconName: 'plus', handle: () => this.addTimelineCard(world)},
-      {label: '插入网页 / 视频嵌入', action: 'add-embed', iconName: 'preview', handle: () => this.addEmbedCard(world)},
-      {label: '插入图片…', action: 'add-image', iconName: 'preview', handle: () => this.triggerImagePicker()},
-      {label: '添加本地文件…', action: 'add-file', iconName: 'copy', handle: () => void this.pickLocalFiles(world)},
-      {label: '插入场景模板…', action: 'insert-template', iconName: 'star', handle: () => this.openTemplatePicker(world)},
-      {label: '导出高清 PNG…', action: 'export-png', iconName: 'copy', divider: true, handle: () => void this.exportBoardPng(false)},
-      {label: '自动整理画布排版', action: 'auto-arrange-all', iconName: 'layout', handle: () => this.autoArrangeNodes(false)},
-      {label: '历史版本快照…', action: 'open-snapshots', iconName: 'reload', handle: () => void this.openSnapshotsModal()},
-      {label: '适配全部内容', action: 'fit-view', iconName: 'edit-tool-max-screen', handle: () => this.fitView()},
-      {label: '重置缩放到 100%', action: 'reset-zoom', iconName: 'reload', handle: () => this.resetZoom()},
+      {label: this.i18n.t('whiteboard.ctx.addSticky'), action: 'add-sticky', iconName: 'plus', handle: () => this.addSticky('amber', world)},
+      {label: this.i18n.t('whiteboard.ctx.addText'), action: 'add-text', iconName: 'edit', handle: () => this.addText(world)},
+      {label: this.i18n.t('whiteboard.ctx.addFrame'), action: 'add-frame', iconName: 'layout', handle: () => this.addFrame(world)},
+      {label: this.i18n.t('whiteboard.ctx.addNoteRef'), action: 'add-note-ref', iconName: 'star', divider: true, handle: () => this.openNotePickerForNew(world)},
+      {label: this.i18n.t('whiteboard.ctx.addMarkdown'), action: 'add-markdown', iconName: 'edit-1', handle: () => this.addMarkdownCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addChecklist'), action: 'add-checklist', iconName: 'plus', handle: () => this.addChecklistCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addCode'), action: 'add-code', iconName: 'layout', handle: () => this.addCodeCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addMap'), action: 'add-map', iconName: 'star', handle: () => this.addMapCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addTable'), action: 'add-table', iconName: 'layout', handle: () => this.addTableCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addTimeline'), action: 'add-timeline', iconName: 'plus', handle: () => this.addTimelineCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addEmbed'), action: 'add-embed', iconName: 'preview', handle: () => this.addEmbedCard(world)},
+      {label: this.i18n.t('whiteboard.ctx.addImage'), action: 'add-image', iconName: 'preview', handle: () => this.triggerImagePicker()},
+      {label: this.i18n.t('whiteboard.ctx.addFile'), action: 'add-file', iconName: 'copy', handle: () => void this.pickLocalFiles(world)},
+      {label: this.i18n.t('whiteboard.ctx.insertTemplate'), action: 'insert-template', iconName: 'star', handle: () => this.openTemplatePicker(world)},
+      {label: this.i18n.t('whiteboard.ctx.exportPng'), action: 'export-png', iconName: 'copy', divider: true, handle: () => void this.exportBoardPng(false)},
+      {label: this.i18n.t('whiteboard.ctx.autoArrangeAll'), action: 'auto-arrange-all', iconName: 'layout', handle: () => this.autoArrangeNodes(false)},
+      {label: this.i18n.t('whiteboard.ctx.snapshots'), action: 'open-snapshots', iconName: 'reload', handle: () => void this.openSnapshotsModal()},
+      {label: this.i18n.t('whiteboard.ctx.fitView'), action: 'fit-view', iconName: 'edit-tool-max-screen', handle: () => this.fitView()},
+      {label: this.i18n.t('whiteboard.ctx.resetZoom'), action: 'reset-zoom', iconName: 'reload', handle: () => this.resetZoom()},
     ];
     this.openContextMenuAt(event);
   }
@@ -5911,28 +5935,38 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
     if (node.type === 'image') {
       items.push(
-        {label: '大图预览', action: 'preview-image', iconName: 'preview', handle: () => this.openImagePreviewForNode(node)},
-        {label: '提取图中文字生成卡片', action: 'ocr-to-card', iconName: 'edit', handle: () => void this.extractOcrCardFromImage(node)},
-        {label: '复制原图', action: 'copy-image', iconName: 'copy', handle: () => this.copyImageNode(node)},
+        {label: this.i18n.t('whiteboard.ctx.previewImage'), action: 'preview-image', iconName: 'preview', handle: () => this.openImagePreviewForNode(node)},
+        {label: this.i18n.t('whiteboard.ctx.ocrToCard'), action: 'ocr-to-card', iconName: 'edit', handle: () => void this.extractOcrCardFromImage(node)},
+        {label: this.i18n.t('whiteboard.ctx.copyImage'), action: 'copy-image', iconName: 'copy', handle: () => this.copyImageNode(node)},
       );
     } else if (node.type === 'frame') {
       const memberIds = this.getFrameMemberIds(node);
       const memberNodes = this.doc.nodes.filter((n) => memberIds.includes(n.id));
-      const frameTitle = this.asFrame(node)?.title?.trim() || '分区';
+      const frameTitle = this.asFrame(node)?.title?.trim() || this.i18n.t('whiteboard.widgetType.frameShort');
       items.push(
-        {label: '聚焦此分区', action: 'focus-frame', iconName: 'preview', handle: () => this.focusFrame(node)},
-        {label: '从此分区开始演示', action: 'present-frame', iconName: 'edit-tool-max-screen', handle: () => this.startPresentation(node)},
-        {label: `选中分区内全部元素 (${memberIds.length})`, action: 'select-frame-all', iconName: 'layout', handle: () => this.selectFrameContents(node)},
-        {label: '导出此分区为 PNG…', action: 'export-frame', iconName: 'copy', divider: true, handle: () => void this.exportFramePng(node)},
-        {label: '从此分区汇总生成笔记', action: 'frame-to-note', iconName: 'edit-1', handle: () => void this.compileSelectionToNote(memberNodes, frameTitle)},
-        {label: '移动此分区到其他看板…', action: 'move-frame', iconName: 'star', handle: () => this.openTransferPicker(memberIds, 'move', `移动分区「${frameTitle}」(${memberIds.length} 项)`)},
+        {label: this.i18n.t('whiteboard.ctx.focusFrame'), action: 'focus-frame', iconName: 'preview', handle: () => this.focusFrame(node)},
+        {label: this.i18n.t('whiteboard.ctx.presentFrame'), action: 'present-frame', iconName: 'edit-tool-max-screen', handle: () => this.startPresentation(node)},
+        {label: this.i18n.t('whiteboard.ctx.selectFrameAll', {count: memberIds.length}), action: 'select-frame-all', iconName: 'layout', handle: () => this.selectFrameContents(node)},
+        {label: this.i18n.t('whiteboard.ctx.exportFrame'), action: 'export-frame', iconName: 'copy', divider: true, handle: () => void this.exportFramePng(node)},
+        {label: this.i18n.t('whiteboard.ctx.frameToNote'), action: 'frame-to-note', iconName: 'edit-1', handle: () => void this.compileSelectionToNote(memberNodes, frameTitle)},
+        {
+          label: this.i18n.t('whiteboard.ctx.moveFrame'),
+          action: 'move-frame',
+          iconName: 'star',
+          handle: () =>
+            this.openTransferPicker(
+              memberIds,
+              'move',
+              this.i18n.t('whiteboard.transfer.moveFrameLabel', {title: frameTitle, count: memberIds.length}),
+            ),
+        },
       );
     } else if (node.type === 'note_ref') {
       const nr = this.asNoteRef(node);
       if (nr.noteId) {
         items.push(
           {
-            label: '在右侧抽屉预览',
+            label: this.i18n.t('whiteboard.ctx.previewNoteDrawer'),
             action: 'preview-note-drawer',
             iconName: 'preview',
             handle: () =>
@@ -5944,7 +5978,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
               }),
           },
           {
-            label: '打开原笔记',
+            label: this.i18n.t('whiteboard.ctx.openNote'),
             action: 'open-note',
             iconName: 'edit-tool-max-screen',
             handle: () => this.openNote.emit({noteId: nr.noteId, noteHash: nr.noteHash || ''}),
@@ -5952,9 +5986,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         );
       }
       items.push(
-        {label: '更换关联笔记…', action: 'pick-note', iconName: 'edit', handle: () => this.openNotePickerForNode(node.id)},
+        {label: this.i18n.t('whiteboard.ctx.pickNote'), action: 'pick-note', iconName: 'edit', handle: () => this.openNotePickerForNode(node.id)},
         {
-          label: '恢复 A4 竖版比例',
+          label: this.i18n.t('whiteboard.ctx.resetA4'),
           action: 'note-ref-a4',
           iconName: 'layout',
           handle: () => {
@@ -5969,11 +6003,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       );
     } else if (node.type === 'file') {
       items.push(
-        {label: 'QuickLook 原生预览', action: 'file-ql', iconName: 'preview', handle: () => void this.quicklookFileNode(node)},
-        {label: '使用默认应用打开', action: 'file-open', iconName: 'edit-tool-max-screen', handle: () => void this.openFileNode(node, false)},
-        {label: '在 Finder 中显示', action: 'file-finder', iconName: 'layout', handle: () => void this.openFileNode(node, true)},
+        {label: this.i18n.t('whiteboard.inspector.quicklook'), action: 'file-ql', iconName: 'preview', handle: () => void this.quicklookFileNode(node)},
+        {label: this.i18n.t('whiteboard.ctx.fileOpenDefault'), action: 'file-open', iconName: 'edit-tool-max-screen', handle: () => void this.openFileNode(node, false)},
+        {label: this.i18n.t('whiteboard.inspector.revealInFinder'), action: 'file-finder', iconName: 'layout', handle: () => void this.openFileNode(node, true)},
         {
-          label: '编辑名称与备注',
+          label: this.i18n.t('whiteboard.inspector.editFileMeta'),
           action: 'file-edit',
           iconName: 'edit',
           handle: () => {
@@ -5985,14 +6019,16 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     } else if (def?.doubleClickToEdit && !node.locked) {
       if (node.type === 'sticky') {
         items.push({
-          label: this.voiceTargetNodeId === node.id ? '停止语音输入' : '实时语音输入（边说边出字）',
+          label: this.i18n.t(
+            this.voiceTargetNodeId === node.id ? 'whiteboard.inspector.voiceStop' : 'whiteboard.inspector.voiceStart',
+          ),
           action: 'sticky-voice',
           iconName: 'star',
           handle: () => void this.toggleStickyVoiceDictation(node),
         });
       }
       items.push({
-        label: '编辑内容',
+        label: this.i18n.t('whiteboard.ctx.editContent'),
         action: 'edit-node',
         iconName: 'edit',
         handle: () => {
@@ -6004,35 +6040,39 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
     if (this.selectedNodeIds.size >= 2) {
       items.push(
-        {label: '成组 (⌘G)', action: 'group', iconName: 'layout', divider: items.length > 0, handle: () => this.groupSelected()},
-        {label: '自动整理所选排版', action: 'auto-arrange-sel', iconName: 'layout', handle: () => this.autoArrangeNodes(true)},
+        {label: this.i18n.t('whiteboard.inspector.groupTip'), action: 'group', iconName: 'layout', divider: items.length > 0, handle: () => this.groupSelected()},
+        {label: this.i18n.t('whiteboard.ctx.autoArrangeSel'), action: 'auto-arrange-sel', iconName: 'layout', handle: () => this.autoArrangeNodes(true)},
       );
     }
     if (this.hasGroupedSelection) {
       if (this.selectedNodeIds.size === 1 && node.groupId) {
-        items.push({label: '移出当前分组', action: 'remove-from-group', iconName: 'resize', divider: items.length > 0, handle: () => this.removeSelectedFromGroup()});
+        items.push({label: this.i18n.t('whiteboard.ctx.removeFromGroup'), action: 'remove-from-group', iconName: 'resize', divider: items.length > 0, handle: () => this.removeSelectedFromGroup()});
       }
-      items.push({label: '解散分组 (⇧⌘G)', action: 'ungroup', iconName: 'resize', handle: () => this.ungroupSelected()});
+      items.push({label: this.i18n.t('whiteboard.inspector.ungroupTip'), action: 'ungroup', iconName: 'resize', handle: () => this.ungroupSelected()});
     }
 
     const selIds = Array.from(this.selectedNodeIds);
     if (node.type !== 'frame') {
       items.push(
         {
-          label: selIds.length > 1 ? `汇总所选 (${selIds.length} 项) 生成笔记` : '转为笔记',
+          label: selIds.length > 1
+            ? this.i18n.t('whiteboard.ctx.compileMultiNote', {count: selIds.length})
+            : this.i18n.t('whiteboard.ctx.compileSingleNote'),
           action: 'compile-note',
           iconName: 'edit-1',
           divider: items.length > 0,
           handle: () => void this.compileSelectionToNote(),
         },
         {
-          label: selIds.length > 1 ? `移动所选 (${selIds.length} 项) 到其他看板…` : '归档 / 移动到其他看板…',
+          label: selIds.length > 1
+            ? this.i18n.t('whiteboard.ctx.moveMulti', {count: selIds.length})
+            : this.i18n.t('whiteboard.ctx.moveSingle'),
           action: 'move-to-board',
           iconName: 'star',
           handle: () => this.openTransferPicker(selIds, 'move'),
         },
         {
-          label: '复制到其他看板…',
+          label: this.i18n.t('whiteboard.ctx.copyToBoard'),
           action: 'copy-to-board',
           iconName: 'copy',
           handle: () => this.openTransferPicker(selIds, 'copy'),
@@ -6041,12 +6081,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
 
     items.push(
-      {label: '复制副本', action: 'duplicate', iconName: 'copy', divider: items.length > 0, handle: () => this.duplicateSelected()},
-      {label: '导出所选为 PNG…', action: 'export-sel', iconName: 'preview', handle: () => void this.exportBoardPng(true)},
-      {label: '置于顶层', action: 'bring-front', iconName: 'layout', handle: () => this.bringSelectedToFront()},
-      {label: '置于底层', action: 'send-back', iconName: 'resize', handle: () => this.sendSelectedToBack()},
-      {label: node.locked ? '解锁元素' : '锁定位置', action: 'toggle-lock', iconName: 'star', handle: () => this.toggleLockSelected()},
-      {label: '删除', action: 'delete', iconName: 'delete', danger: true, divider: true, handle: () => this.deleteSelected()},
+      {label: this.i18n.t('whiteboard.ctx.duplicate'), action: 'duplicate', iconName: 'copy', divider: items.length > 0, handle: () => this.duplicateSelected()},
+      {label: this.i18n.t('whiteboard.ctx.exportSel'), action: 'export-sel', iconName: 'preview', handle: () => void this.exportBoardPng(true)},
+      {label: this.i18n.t('whiteboard.inspector.bringToFront'), action: 'bring-front', iconName: 'layout', handle: () => this.bringSelectedToFront()},
+      {label: this.i18n.t('whiteboard.inspector.sendToBack'), action: 'send-back', iconName: 'resize', handle: () => this.sendSelectedToBack()},
+      {label: this.i18n.t(node.locked ? 'whiteboard.ctx.unlockItem' : 'whiteboard.inspector.lockPosition'), action: 'toggle-lock', iconName: 'star', handle: () => this.toggleLockSelected()},
+      {label: this.i18n.t('common.delete'), action: 'delete', iconName: 'delete', danger: true, divider: true, handle: () => this.deleteSelected()},
     );
 
     this.contextMenuData = items;
@@ -6162,7 +6202,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         : world;
       await this.insertDroppedDocumentFiles(docFiles, docWorld);
     } else if (!imageFiles.length && skippedDirCount > 0) {
-      this.showToast('暂不支持直接拖入文件夹，请拖入 PDF、文档或图片文件');
+      this.showToast(this.i18n.t('whiteboard.toast.dropFolderUnsupported'));
     }
   }
 
@@ -6176,16 +6216,16 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const errors: string[] = [];
 
     for (const file of files) {
-      const name = (file.name || '未命名文件').trim();
+      const name = (file.name || this.i18n.t('whiteboard.untitledFile')).trim();
       const dotIdx = name.lastIndexOf('.');
       const ext = dotIdx > 0 && dotIdx < name.length - 1 ? name.slice(dotIdx + 1).toLowerCase() : '';
 
       if (file.size <= 0) {
-        errors.push(`「${name}」为空文件或文件夹，已跳过`);
+        errors.push(this.i18n.t('whiteboard.toast.dropEmptySkipped', {name}));
         continue;
       }
       if (file.size > MAX_DOC_BYTES) {
-        errors.push(`「${name}」超过 80 MB，暂不支持直接拖入白板`);
+        errors.push(this.i18n.t('whiteboard.toast.dropTooLarge', {name}));
         continue;
       }
 
@@ -6193,7 +6233,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+          reader.onerror = () => reject(reader.error || new Error(this.i18n.t('whiteboard.toast.dropReadFailed')));
           reader.readAsDataURL(file);
         });
         const saved = await this.api.saveAsset(dataUrl, ext || 'bin');
@@ -6231,18 +6271,16 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         offset += 28;
       } catch (err) {
         console.error('[Whiteboard] import dropped document failed:', err);
-        errors.push(`导入「${name}」失败`);
+        errors.push(this.i18n.t('whiteboard.toast.dropImportFailed', {name}));
       }
     }
 
     if (added > 0 && errors.length > 0) {
-      this.showToast(`已添加 ${added} 个文件卡片，${errors[0]}`);
+      this.showToast(this.i18n.t('whiteboard.toast.dropAddedWithErr', {count: added, error: errors[0]}));
     } else if (added > 0) {
       const hasPdf = files.some((f) => /\.pdf$/i.test(f.name || ''));
       this.showToast(
-        hasPdf
-          ? `已添加 ${added} 个 PDF 迷你阅读卡片（双击可在右侧抽屉阅读）`
-          : `已添加 ${added} 个文件卡片（双击可 QuickLook 预览）`,
+        this.i18n.t(hasPdf ? 'whiteboard.toast.dropAddedPdf' : 'whiteboard.toast.dropAddedFiles', {count: added}),
       );
     } else if (errors.length > 0) {
       this.showToast(errors[0]);
@@ -6460,7 +6498,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         }
         this.clipboardNodes = copied;
         this.pasteBump = 0;
-        this.showToast(`已复制 ${this.clipboardNodes.length} 个元素`);
+        this.showToast(this.i18n.t('whiteboard.toast.copiedElements', {count: this.clipboardNodes.length}));
       }
       return;
     }
@@ -6625,7 +6663,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       if (imageFiles.length) {
         event.preventDefault();
         await this.insertImageFiles(imageFiles);
-        this.showToast('已粘贴截图到白板');
+        this.showToast(this.i18n.t('whiteboard.toast.pastedImage'));
         return;
       }
 
@@ -6634,10 +6672,10 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         event.preventDefault();
         if (/^https?:\/\/\S+$/i.test(text)) {
           this.addLinkCard(text);
-          this.showToast('已创建链接书签卡片');
+          this.showToast(this.i18n.t('whiteboard.toast.pastedLink'));
         } else {
           this.addNode('sticky', {text, color: 'amber'});
-          this.showToast('已粘贴为便签');
+          this.showToast(this.i18n.t('whiteboard.toast.pastedSticky'));
         }
         return;
       }
@@ -6816,14 +6854,14 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         [
           {
             src: url,
-            alt: name || '便签图片',
+            alt: name || this.i18n.t('whiteboard.stickyImagePrefix'),
           },
         ],
         0,
       );
     } catch (err) {
       console.error('[Whiteboard] open lightbox failed:', err);
-      this.showToast('原图加载失败');
+      this.showToast(this.i18n.t('whiteboard.toast.origImageLoadFailed'));
     }
   }
 
@@ -6847,7 +6885,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   ): void {
     this.imageLightboxService.open(items, initialIndex, {
       owner: this,
-      singleImageHint: '当前仅 1 张图片',
+      singleImageHint: this.i18n.t('whiteboard.singleImageHint'),
       sourceRect: sourceRect ?? null,
       getSourceRect,
     });

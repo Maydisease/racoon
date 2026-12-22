@@ -104,7 +104,14 @@ impl TempKeyDir {
         fs::DirBuilder::new()
             .mode(0o700)
             .create(&path)
-            .map_err(|e| format!("创建临时密钥目录失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "创建临时密钥目录失败: {}",
+                    "建立暫存金鑰目錄失敗: {}",
+                    "Failed to create temporary key directory: {}",
+                    e
+                )
+            })?;
         Ok(Self(path))
     }
 
@@ -175,7 +182,14 @@ pub fn build_cloud_http_client(timeout_secs: u64, user_agent: &str) -> Result<Cl
         .timeout(Duration::from_secs(timeout_secs))
         .user_agent(user_agent)
         .build()
-        .map_err(|e| format!("初始化云端客户端失败: {e}"))
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "初始化云端客户端失败: {}",
+                "初始化雲端用戶端失敗: {}",
+                "Failed to initialize cloud HTTP client: {}",
+                e
+            )
+        })
 }
 
 /// Canonicalizes both large decimal serials (returned by Cloudflare REST API)
@@ -283,10 +297,19 @@ fn generate_ecdsa_key_and_csr(label: &str, kind: &str) -> Result<(Zeroizing<Stri
         .args(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out"])
         .arg(&key_path)
         .output()
-        .map_err(|e| format!("调用 openssl 生成 ECDSA 密钥失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "调用 openssl 生成 ECDSA 密钥失败: {}",
+                "呼叫 openssl 產生 ECDSA 金鑰失敗: {}",
+                "Failed to invoke openssl to generate ECDSA key: {}",
+                e
+            )
+        })?;
     if !gen.status.success() {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "openssl 生成私钥失败: {}",
+            "openssl 產生私鑰失敗: {}",
+            "openssl failed to generate private key: {}",
             String::from_utf8_lossy(&gen.stderr).trim()
         ));
     }
@@ -300,18 +323,39 @@ fn generate_ecdsa_key_and_csr(label: &str, kind: &str) -> Result<(Zeroizing<Stri
         .args(["-subj", &subj, "-out"])
         .arg(&csr_path)
         .output()
-        .map_err(|e| format!("调用 openssl 生成 CSR 失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "调用 openssl 生成 CSR 失败: {}",
+                "呼叫 openssl 產生 CSR 失敗: {}",
+                "Failed to invoke openssl to generate CSR: {}",
+                e
+            )
+        })?;
     if !req.status.success() {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "openssl 生成 CSR 失败: {}",
+            "openssl 產生 CSR 失敗: {}",
+            "openssl failed to generate CSR: {}",
             String::from_utf8_lossy(&req.stderr).trim()
         ));
     }
 
-    let key_pem = Zeroizing::new(
-        fs::read_to_string(&key_path).map_err(|e| format!("读取私钥失败: {e}"))?,
-    );
-    let csr_pem = fs::read_to_string(&csr_path).map_err(|e| format!("读取 CSR 失败: {e}"))?;
+    let key_pem = Zeroizing::new(fs::read_to_string(&key_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取私钥失败: {}",
+            "讀取私鑰失敗: {}",
+            "Failed to read private key: {}",
+            e
+        )
+    })?);
+    let csr_pem = fs::read_to_string(&csr_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取 CSR 失败: {}",
+            "讀取 CSR 失敗: {}",
+            "Failed to read CSR: {}",
+            e
+        )
+    })?;
     Ok((key_pem, csr_pem, cn))
 }
 
@@ -326,9 +370,23 @@ fn package_pkcs12(
     let cert_path = dir.path().join("client.crt");
     let p12_path = dir.path().join("client.p12");
 
-    fs::write(&key_path, key_pem.as_bytes()).map_err(|e| format!("写入临时私钥失败: {e}"))?;
+    fs::write(&key_path, key_pem.as_bytes()).map_err(|e| {
+        crate::tr_fmt!(
+            "写入临时私钥失败: {}",
+            "寫入暫存私鑰失敗: {}",
+            "Failed to write temporary private key: {}",
+            e
+        )
+    })?;
     let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
-    fs::write(&cert_path, cert_pem.as_bytes()).map_err(|e| format!("写入临时证书失败: {e}"))?;
+    fs::write(&cert_path, cert_pem.as_bytes()).map_err(|e| {
+        crate::tr_fmt!(
+            "写入临时证书失败: {}",
+            "寫入暫存憑證失敗: {}",
+            "Failed to write temporary certificate: {}",
+            e
+        )
+    })?;
 
     let bin = openssl_bin();
     let mut child = Command::new(bin)
@@ -343,25 +401,51 @@ fn package_pkcs12(
         .arg(&p12_path)
         .args(["-passout", "stdin"])
         .spawn()
-        .map_err(|e| format!("调用 openssl 打包 PKCS#12 失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "调用 openssl 打包 PKCS#12 失败: {}",
+                "呼叫 openssl 打包 PKCS#12 失敗: {}",
+                "Failed to invoke openssl to package PKCS#12: {}",
+                e
+            )
+        })?;
     if let Some(mut stdin) = child.stdin.take() {
         let mut line = Zeroizing::new(format!("{p12_pass}\n"));
-        stdin
-            .write_all(line.as_bytes())
-            .map_err(|e| format!("向 openssl 传入 PKCS#12 密码失败: {e}"))?;
+        stdin.write_all(line.as_bytes()).map_err(|e| {
+            crate::tr_fmt!(
+                "向 openssl 传入 PKCS#12 密码失败: {}",
+                "向 openssl 傳入 PKCS#12 密碼失敗: {}",
+                "Failed to pass PKCS#12 password to openssl: {}",
+                e
+            )
+        })?;
         line.clear();
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("等待 openssl 打包 PKCS#12 失败: {e}"))?;
+    let out = child.wait_with_output().map_err(|e| {
+        crate::tr_fmt!(
+            "等待 openssl 打包 PKCS#12 失败: {}",
+            "等待 openssl 打包 PKCS#12 失敗: {}",
+            "Failed while waiting for openssl to package PKCS#12: {}",
+            e
+        )
+    })?;
     if !out.status.success() {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "openssl 打包 PKCS#12 失败: {}",
+            "openssl 打包 PKCS#12 失敗: {}",
+            "openssl failed to package PKCS#12: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
 
-    fs::read(&p12_path).map_err(|e| format!("读取 PKCS#12 失败: {e}"))
+    fs::read(&p12_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取 PKCS#12 失败: {}",
+            "讀取 PKCS#12 失敗: {}",
+            "Failed to read PKCS#12 bundle: {}",
+            e
+        )
+    })
 }
 
 fn build_apple_mobileconfig(
@@ -378,6 +462,25 @@ fn build_apple_mobileconfig(
     let safe_pass = xml_escape(p12_pass);
     let id_suffix = &top_uuid[..8];
 
+    let cert_payload_desc = crate::tr_fmt!(
+        "Racoon Cloud mTLS 客户端双向证书（{}）",
+        "Racoon Cloud mTLS 用戶端雙向憑證（{}）",
+        "Racoon Cloud mTLS client certificate ({})",
+        safe_host
+    );
+    let profile_desc = crate::tr_fmt!(
+        "为 {} 安装专属 mTLS 双向客户端证书（存入系统钥匙串，清理浏览器缓存不影响身份）。",
+        "為 {} 安裝專屬 mTLS 雙向用戶端憑證（儲存於系統鑰匙圈，清除瀏覽器快取不影響身分）。",
+        "Installs a dedicated mTLS client certificate for {} (stored in the system keychain; clearing browser cache will not affect your identity).",
+        safe_host
+    );
+    let profile_display_name = crate::tr_fmt!(
+        "Racoon 双向证书 · {}",
+        "Racoon 雙向憑證 · {}",
+        "Racoon mTLS Certificate · {}",
+        safe_label
+    );
+
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -393,7 +496,7 @@ fn build_apple_mobileconfig(
       <key>PayloadContent</key>
       <data>{p12_b64}</data>
       <key>PayloadDescription</key>
-      <string>Racoon Cloud mTLS 客户端双向证书（{safe_host}）</string>
+      <string>{cert_payload_desc}</string>
       <key>PayloadDisplayName</key>
       <string>{safe_label}</string>
       <key>PayloadIdentifier</key>
@@ -407,9 +510,9 @@ fn build_apple_mobileconfig(
     </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>为 {safe_host} 安装专属 mTLS 双向客户端证书（存入系统钥匙串，清理浏览器缓存不影响身份）。</string>
+  <string>{profile_desc}</string>
   <key>PayloadDisplayName</key>
-  <string>Racoon 双向证书 · {safe_label}</string>
+  <string>{profile_display_name}</string>
   <key>PayloadIdentifier</key>
   <string>com.medivh-racoon.mtls.profile.{id_suffix}</string>
   <key>PayloadOrganization</key>
@@ -461,7 +564,14 @@ fn cf_client() -> Result<Client, String> {
         .timeout(Duration::from_secs(20))
         .user_agent("RacoonCloudMtls/2.14")
         .build()
-        .map_err(|e| format!("初始化 Cloudflare HTTP 客户端失败: {e}"))
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "初始化 Cloudflare HTTP 客户端失败: {}",
+                "初始化 Cloudflare HTTP 用戶端失敗: {}",
+                "Failed to initialize Cloudflare HTTP client: {}",
+                e
+            )
+        })
 }
 
 async fn cf_json(
@@ -476,10 +586,14 @@ async fn cf_json(
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("请求 Cloudflare API 失败: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "请求 Cloudflare API 失败: {}",
+            "請求 Cloudflare API 失敗: {}",
+            "Cloudflare API request failed: {}",
+            e
+        )
+    })?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     let val: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -492,14 +606,18 @@ async fn cf_json(
             .and_then(Value::as_str)
             .unwrap_or("");
         if status.as_u16() == 403 || cf_err.to_ascii_lowercase().contains("authentication") || cf_err.to_ascii_lowercase().contains("permission") {
-            return Err(format!(
+            return Err(crate::tr_fmt!(
                 "Cloudflare 令牌缺少「区域 → SSL 和证书 (SSL and Certificates) → 编辑 (Edit)」权限（HTTP {}：{}）",
+                "Cloudflare 權杖缺少「區域 → SSL 與憑證 (SSL and Certificates) → 編輯 (Edit)」權限（HTTP {}：{}）",
+                "Cloudflare token is missing \"Zone → SSL and Certificates → Edit\" permission (HTTP {}: {})",
                 status.as_u16(),
                 if cf_err.is_empty() { "Forbidden" } else { cf_err }
             ));
         }
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "Cloudflare API 返回错误（HTTP {}）：{}",
+            "Cloudflare API 回傳錯誤（HTTP {}）：{}",
+            "Cloudflare API returned an error (HTTP {}): {}",
             status.as_u16(),
             if cf_err.is_empty() { text.chars().take(180).collect::<String>() } else { cf_err.to_string() }
         ));
@@ -509,19 +627,42 @@ async fn cf_json(
 
 async fn resolve_zone_and_host() -> Result<(String, String, String), String> {
     let cfg = load_stored_config();
-    let token = saved_cf_token()
-        .map(|z| z.to_string())
-        .ok_or_else(|| "尚未保存 Cloudflare API 令牌，请先在云同步向导中保存含 SSL 编辑权限的令牌".to_string())?;
-    let host = extract_hostname(&cfg.endpoint_url, cfg.custom_domain.as_deref())
-        .ok_or_else(|| "尚未配置自定义域名，mTLS 客户端证书需要绑定到你自己的 Cloudflare 域名".to_string())?;
+    let token = saved_cf_token().map(|z| z.to_string()).ok_or_else(|| {
+        crate::tr!(
+            "尚未保存 Cloudflare API 令牌，请先在云同步向导中保存含 SSL 编辑权限的令牌",
+            "尚未儲存 Cloudflare API 權杖，請先在雲端同步精靈中儲存具備 SSL 編輯權限的權杖",
+            "No Cloudflare API token saved. Please save a token with SSL Edit permission in the Cloud Sync wizard first"
+        )
+        .to_string()
+    })?;
+    let host = extract_hostname(&cfg.endpoint_url, cfg.custom_domain.as_deref()).ok_or_else(|| {
+        crate::tr!(
+            "尚未配置自定义域名，mTLS 客户端证书需要绑定到你自己的 Cloudflare 域名",
+            "尚未設定自訂網域，mTLS 用戶端憑證必須綁定到您自己的 Cloudflare 網域",
+            "No custom domain configured; mTLS client certificates require your own Cloudflare domain"
+        )
+        .to_string()
+    })?;
     if host.ends_with(".workers.dev") {
-        return Err("workers.dev 免费子域名不支持 Cloudflare 区域 mTLS，请先绑定自定义子域名".to_string());
+        return Err(crate::tr!(
+            "workers.dev 免费子域名不支持 Cloudflare 区域 mTLS，请先绑定自定义子域名",
+            "workers.dev 免費子網域不支援 Cloudflare 區域 mTLS，請先綁定自訂子網域",
+            "Free workers.dev subdomains do not support Cloudflare Zone mTLS; please bind a custom subdomain first"
+        )
+        .to_string());
     }
     let zone_id = cfg
         .zone_id
         .clone()
         .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| "未记录该域名的 Zone ID，请在云同步向导中重新关联自定义域名".to_string())?;
+        .ok_or_else(|| {
+            crate::tr!(
+                "未记录该域名的 Zone ID，请在云同步向导中重新关联自定义域名",
+                "未記錄此網域的 Zone ID，請在雲端同步精靈中重新關聯自訂網域",
+                "Zone ID not recorded for this domain; please re-link your custom domain in the Cloud Sync wizard"
+            )
+            .to_string()
+        })?;
     Ok((token, zone_id, host))
 }
 
@@ -617,7 +758,12 @@ async fn issue_cf_client_cert(
         .unwrap_or_else(|| now_ms() + (days as i64) * 86_400_000);
 
     if cf_cert_id.is_empty() || cert_pem.is_empty() || serial_hex.is_empty() {
-        return Err("Cloudflare 未返回完整的客户端证书数据".to_string());
+        return Err(crate::tr!(
+            "Cloudflare 未返回完整的客户端证书数据",
+            "Cloudflare 未回傳完整的用戶端憑證資料",
+            "Cloudflare returned incomplete client certificate data"
+        )
+        .to_string());
     }
     Ok(CfIssuedCert {
         cf_cert_id,
@@ -637,11 +783,21 @@ async fn worker_json_with_bootstrap(
     let cfg = load_stored_config();
     let base = cfg.endpoint_url.trim().trim_end_matches('/');
     if base.is_empty() || !cfg.sync_initialized || cfg.sync_auth_proof_hex.is_empty() {
-        return Err("请先完成云同步初始化并解锁主密码".to_string());
+        return Err(crate::tr!(
+            "请先完成云同步初始化并解锁主密码",
+            "請先完成雲端同步初始化並解鎖主密碼",
+            "Please initialize Cloud Sync and unlock with your master password first"
+        )
+        .to_string());
     }
     #[cfg(not(test))]
     if !base.starts_with("https://") {
-        return Err("云端同步节点必须使用 https:// 加密连接".to_string());
+        return Err(crate::tr!(
+            "云端同步节点必须使用 https:// 加密连接",
+            "雲端同步節點必須使用 https:// 加密連線",
+            "Cloud sync endpoint must use an https:// encrypted connection"
+        )
+        .to_string());
     }
     let ident = desktop_client_identity();
     let client = build_cloud_http_client(15, &ident.user_agent)?;
@@ -656,10 +812,14 @@ async fn worker_json_with_bootstrap(
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("连接云端 Worker 失败: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "连接云端 Worker 失败: {}",
+            "連線雲端 Worker 失敗: {}",
+            "Failed to connect to cloud Worker: {}",
+            e
+        )
+    })?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     let val: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -670,7 +830,12 @@ async fn worker_json_with_bootstrap(
             .and_then(Value::as_str)
             .unwrap_or("");
         return Err(if msg.is_empty() {
-            format!("云端 Worker 返回 HTTP {}（请先将云端 Worker 更新部署至最新版）", status.as_u16())
+            crate::tr_fmt!(
+                "云端 Worker 返回 HTTP {}（请先将云端 Worker 更新部署至最新版）",
+                "雲端 Worker 回傳 HTTP {}（請先將雲端 Worker 更新部署至最新版）",
+                "Cloud Worker returned HTTP {} (please update and redeploy your cloud Worker to the latest version)",
+                status.as_u16()
+            )
         } else {
             msg.to_string()
         });
@@ -747,13 +912,26 @@ pub async fn issue_desktop_cert(validity_days: u32) -> Result<CloudMtlsState, St
 
     let combined_pem = Zeroizing::new(format!("{}\n{}\n", issued.cert_pem.trim(), key_pem.trim()));
     // Verify reqwest + rustls accepts our PEM client identity end-to-end
-    let identity = Identity::from_pem(combined_pem.as_bytes())
-        .map_err(|e| format!("验证生成的 Mac 桌面端客户端证书失败: {e}"))?;
+    let identity = Identity::from_pem(combined_pem.as_bytes()).map_err(|e| {
+        crate::tr_fmt!(
+            "验证生成的 Mac 桌面端客户端证书失败: {}",
+            "驗證產生的 Mac 桌面端用戶端憑證失敗: {}",
+            "Failed to verify generated Mac desktop client certificate: {}",
+            e
+        )
+    })?;
     Client::builder()
         .use_rustls_tls()
         .identity(identity)
         .build()
-        .map_err(|e| format!("构建 Mac 桌面端 mTLS 客户端失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "构建 Mac 桌面端 mTLS 客户端失败: {}",
+                "建置 Mac 桌面端 mTLS 用戶端失敗: {}",
+                "Failed to build Mac desktop mTLS client: {}",
+                e
+            )
+        })?;
 
     // Register on Worker before persisting locally
     worker_json(
@@ -801,7 +979,12 @@ pub async fn issue_device_cert(
 ) -> Result<CloudMtlsIssueResult, String> {
     let label = label_raw.trim().to_string();
     if label.is_empty() {
-        return Err("请输入设备备注名（例如 iPhone-主力机）".to_string());
+        return Err(crate::tr!(
+            "请输入设备备注名（例如 iPhone-主力机）",
+            "請輸入裝置備註名稱（例如 iPhone-主力機）",
+            "Please enter a device label (e.g., iPhone-Primary)"
+        )
+        .to_string());
     }
     let (token, zone_id, host) = resolve_zone_and_host().await?;
     // Ensure hostname mTLS association is active so Cloudflare requests client certs on TLS handshake
@@ -859,7 +1042,12 @@ pub async fn issue_device_cert(
 pub async fn revoke_cert(serial: String, cf_cert_id: String) -> Result<CloudMtlsState, String> {
     let norm = normalize_serial_hex(&serial);
     if norm.is_empty() {
-        return Err("证书序列号为空".to_string());
+        return Err(crate::tr!(
+            "证书序列号为空",
+            "憑證序號為空",
+            "Certificate serial number is empty"
+        )
+        .to_string());
     }
 
     let is_self = load_stored_config()
@@ -871,11 +1059,21 @@ pub async fn revoke_cert(serial: String, cf_cert_id: String) -> Result<CloudMtls
 
     // 0. If revoking this Mac's own active certificate and Touch ID is supported, require biometric confirmation first.
     if is_self && touch_id::available() {
-        tauri::async_runtime::spawn_blocking(|| {
-            touch_id::verify_owner("吊销当前 Mac 本机双向证书（吊销后本机将失去 mTLS 凭证）")
-        })
-        .await
-        .map_err(|e| format!("唤起 Touch ID 验证失败: {e}"))??;
+        let prompt = crate::tr!(
+            "吊销当前 Mac 本机双向证书（吊销后本机将失去 mTLS 凭证）",
+            "撤銷目前 Mac 本機雙向憑證（撤銷後本機將失去 mTLS 憑證）",
+            "Revoke this Mac's mTLS certificate (this Mac will lose its mTLS credentials)"
+        );
+        tauri::async_runtime::spawn_blocking(move || touch_id::verify_owner(prompt))
+            .await
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "唤起 Touch ID 验证失败: {}",
+                    "喚起 Touch ID 驗證失敗: {}",
+                    "Failed to invoke Touch ID verification: {}",
+                    e
+                )
+            })??;
     }
 
     // 1. Revoke on Cloudflare Managed CA (best-effort if token available)

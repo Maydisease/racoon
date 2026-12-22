@@ -66,24 +66,24 @@ mdCard.use(taskLists, {enabled: false});
           <input
             class="wb-md-title-input"
             [value]="data.title"
-            placeholder="卡片标题"
+            [placeholder]="'whiteboard.markdown.titlePlaceholder' | t"
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (input)="onTitleInput($event)"
             (keydown.escape)="stopEditing($event)"
           />
         } @else {
-          <span class="wb-md-title">{{ data.title || 'Markdown 卡片' }}</span>
+          <span class="wb-md-title">{{ data.title || ('whiteboard.widgetType.markdown' | t) }}</span>
         }
         <button
           type="button"
           class="wb-md-toggle"
-          [attr.title]="editing ? '完成编辑' : '编辑 Markdown'"
+          [attr.title]="(editing ? 'whiteboard.inspector.doneEditing' : 'whiteboard.inspector.editMarkdown') | t"
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
           (click)="toggleEdit($event)"
         >
-          {{ editing ? '预览' : '编辑' }}
+          {{ (editing ? 'common.preview' : 'common.edit') | t }}
         </button>
       </div>
 
@@ -92,7 +92,7 @@ mdCard.use(taskLists, {enabled: false});
           #editorRef
           class="wb-md-editor"
           [value]="data.markdown"
-          placeholder="输入 Markdown 内容，支持标题、列表、代码块、待办..."
+          [placeholder]="'whiteboard.markdown.placeholder' | t"
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
           (wheel)="onScrollAreaWheel($event)"
@@ -106,7 +106,11 @@ mdCard.use(taskLists, {enabled: false});
           (scroll)="onBodyScroll($event)"
           (click)="onBodyClick($event)"
         >
-          <div class="wb-md-content" [innerHTML]="renderedHtml"></div>
+          @if (!(data.markdown || '').trim()) {
+            <p style="opacity:.45;margin:0">{{ 'whiteboard.markdown.emptyHint' | t }}</p>
+          } @else {
+            <div class="wb-md-content" [innerHTML]="renderedHtml"></div>
+          }
           @if (hasMoreMarkdown) {
             <button
               type="button"
@@ -114,7 +118,7 @@ mdCard.use(taskLists, {enabled: false});
               (pointerdown)="$event.stopPropagation()"
               (mousedown)="$event.stopPropagation()"
               (click)="expandMoreMarkdown($event)"
-            >展开更多文档（已显示 {{ shownKb }} / {{ totalKb }} KB）</button>
+            >{{ 'whiteboard.markdown.loadMore' | t:{shown: shownKb, total: totalKb} }}</button>
           }
         </div>
       }
@@ -384,9 +388,7 @@ export class MarkdownWidgetComponent implements WhiteboardWidgetComponent<Markdo
     const cacheKey = `${baseHash ?? hashMd(md)}:${slice.length}`;
     let sanitized = mdHtmlCache.get(cacheKey);
     if (sanitized === undefined) {
-      const raw = slice.trim()
-        ? mdCard.render(slice)
-        : '<p style="opacity:.45">双击或点右上角「编辑」编写 Markdown…</p>';
+      const raw = slice.trim() ? mdCard.render(slice) : '';
       sanitized = this.sanitizer.sanitize(SecurityContext.HTML, raw) || '';
       if (mdHtmlCache.size >= MD_CACHE_LIMIT) {
         const firstKey = mdHtmlCache.keys().next().value;

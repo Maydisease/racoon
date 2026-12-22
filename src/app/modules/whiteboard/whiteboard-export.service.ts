@@ -1,6 +1,7 @@
 import {Injectable} from '@angular/core';
 import {save} from '@tauri-apps/api/dialog';
 import {writeBinaryFile} from '@tauri-apps/api/fs';
+import {i18nT} from '../../share/i18n';
 import {db, NoteItem} from '../../share/services/db.service';
 import {Invoke} from '../../share/services/invokeInterface.service';
 import {WhiteboardApi} from './whiteboard.api';
@@ -337,7 +338,7 @@ export class WhiteboardExportService {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const title = d.title || '未命名分组';
+    const title = d.title || i18nT('whiteboard.untitledFrame');
     ctx.font = '600 12.5px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
     const tw = Math.min(n.width - 40, ctx.measureText(title).width + 28);
     this.roundRectPath(ctx, n.x + 14, n.y - 14, tw, 24, 8);
@@ -470,7 +471,7 @@ export class WhiteboardExportService {
       }
       case 'markdown': {
         const d = n.data as MarkdownNodeData;
-        this.drawCardChrome(ctx, n, d.title || 'Markdown 卡片', d.accent || '#5CB8F6');
+        this.drawCardChrome(ctx, n, d.title || i18nT('whiteboard.widgetType.markdown'), d.accent || '#5CB8F6');
         ctx.fillStyle = '#D7E0EE';
         ctx.font = '13px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
         this.drawWrappedText(ctx, d.markdown || '', n.x + 14, n.y + 48, n.width - 28, 21, n.height - 60);
@@ -478,7 +479,7 @@ export class WhiteboardExportService {
       }
       case 'link': {
         const d = n.data as LinkNodeData;
-        this.drawCardChrome(ctx, n, d.title || '网页链接', d.accent || '#4AD2A2');
+        this.drawCardChrome(ctx, n, d.title || i18nT('whiteboard.defaults.linkTitle'), d.accent || '#4AD2A2');
         ctx.fillStyle = '#6DBBF8';
         ctx.font = '12px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
         ctx.fillText(d.url || '', n.x + 14, n.y + 62, n.width - 28);
@@ -495,7 +496,7 @@ export class WhiteboardExportService {
       }
       case 'checklist': {
         const d = n.data as ChecklistNodeData;
-        this.drawCardChrome(ctx, n, d.title || '待办清单', d.accent || '#4AD2A2');
+        this.drawCardChrome(ctx, n, d.title || i18nT('whiteboard.widgetType.checklist'), d.accent || '#4AD2A2');
         let cy = n.y + 50;
         ctx.font = '12.5px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
         for (const item of d.items || []) {
@@ -510,7 +511,7 @@ export class WhiteboardExportService {
       }
       case 'code': {
         const d = n.data as CodeNodeData;
-        this.drawCardChrome(ctx, n, `${d.title || '代码片段'} (${d.language || 'ts'})`, d.accent || '#A78BFA', '#171921');
+        this.drawCardChrome(ctx, n, `${d.title || i18nT('whiteboard.defaults.codeTitle')} (${d.language || 'ts'})`, d.accent || '#A78BFA', '#171921');
         ctx.fillStyle = '#DCE5F2';
         ctx.font = '12px ui-monospace, "SF Mono", Menlo, monospace';
         this.drawWrappedText(ctx, d.code || '', n.x + 14, n.y + 48, n.width - 28, 19, n.height - 58);
@@ -522,8 +523,8 @@ export class WhiteboardExportService {
           this.drawPdfNode(ctx, n, d, img);
           break;
         }
-        const tag = d.isDir ? '文件夹' : (d.ext ? d.ext.toUpperCase() : 'FILE');
-        this.drawCardChrome(ctx, n, `[${tag}] ${d.name || '本地文件'}`, d.accent || '#5CB8F6');
+        const tag = d.isDir ? i18nT('whiteboard.folder') : (d.ext ? d.ext.toUpperCase() : 'FILE');
+        this.drawCardChrome(ctx, n, `[${tag}] ${d.name || i18nT('whiteboard.widgetType.file')}`, d.accent || '#5CB8F6');
         ctx.fillStyle = '#9FB0C9';
         ctx.font = '11.5px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textBaseline = 'top';
@@ -543,7 +544,7 @@ export class WhiteboardExportService {
         this.drawCardChrome(
           ctx,
           n,
-          `📍 ${d.title || '高德地图'}${total ? ` (${total} 标注)` : ''}`,
+          `📍 ${d.title || i18nT('whiteboard.widgetType.map')}${total ? i18nT('whiteboard.map.exportCount', {count: total}) : ''}`,
           d.accent || '#3B82F6',
           '#18202C',
         );
@@ -620,7 +621,7 @@ export class WhiteboardExportService {
             ctx.fillStyle = '#E2E8F0';
             ctx.font = '11px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
             ctx.textBaseline = 'middle';
-            ctx.fillText(mk.title || `标记 ${idx + 1}`, px + 10, py, 120);
+            ctx.fillText(mk.title || i18nT('whiteboard.map.markerIndexed', {index: idx + 1}), px + 10, py, 120);
           });
         } else if (Array.isArray(d.center)) {
           ctx.fillStyle = 'rgba(186, 200, 220, 0.56)';
@@ -640,7 +641,7 @@ export class WhiteboardExportService {
         const d = n.data as TableNodeData;
         const cols = Array.isArray(d.columns) ? d.columns : [];
         const rows = Array.isArray(d.rows) ? d.rows : [];
-        this.drawCardChrome(ctx, n, d.title || '轻表格', d.accent || '#4AD2A2', '#1A1E26');
+        this.drawCardChrome(ctx, n, d.title || i18nT('whiteboard.widgetType.table'), d.accent || '#4AD2A2', '#1A1E26');
         if (cols.length) {
           const colW = (n.width - 24) / cols.length;
           let y = n.y + 46;
@@ -673,7 +674,7 @@ export class WhiteboardExportService {
       case 'timeline': {
         const d = n.data as TimelineNodeData;
         const items = Array.isArray(d.items) ? d.items : [];
-        this.drawCardChrome(ctx, n, d.title || '时间轴', d.accent || '#5CB8F6', '#191D25');
+        this.drawCardChrome(ctx, n, d.title || i18nT('whiteboard.widgetType.timeline'), d.accent || '#5CB8F6', '#191D25');
         let y = n.y + 52;
         for (const it of items) {
           if (y > n.y + n.height - 22) break;
@@ -694,11 +695,11 @@ export class WhiteboardExportService {
       }
       case 'embed': {
         const d = n.data as EmbedNodeData;
-        this.drawCardChrome(ctx, n, `🌐 ${d.title || '网页嵌入'}`, d.accent || '#38BDF8', '#161A22');
+        this.drawCardChrome(ctx, n, `🌐 ${d.title || i18nT('whiteboard.widgetType.embed')}`, d.accent || '#38BDF8', '#161A22');
         ctx.fillStyle = '#7DD3FC';
         ctx.font = '12px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textBaseline = 'top';
-        ctx.fillText(d.url || '未设置网址', n.x + 14, n.y + 52, n.width - 28);
+        ctx.fillText(d.url || i18nT('whiteboard.embed.noUrl'), n.x + 14, n.y + 52, n.width - 28);
         break;
       }
     }
@@ -1068,7 +1069,7 @@ export class WhiteboardExportService {
     }
 
     return {
-      title: match?.title || d.title || '未命名笔记',
+      title: match?.title || d.title || i18nT('whiteboard.untitledNote'),
       content: bounded,
       updatedAt: match?.updateDate || match?.createDate || d.updatedAt || 0,
       totalChars: raw.trim().length,
@@ -1084,7 +1085,7 @@ export class WhiteboardExportService {
     preview?: PreloadedNotePreview,
   ): void {
     const r = 10;
-    const title = preview?.title || d.title || '未命名笔记';
+    const title = preview?.title || d.title || i18nT('whiteboard.untitledNote');
     const content = preview?.content ?? d.excerpt ?? '';
     const noteImages = preview?.images;
 
@@ -1427,7 +1428,7 @@ export class WhiteboardExportService {
     ctx.stroke();
 
     const curPage = Math.max(1, Math.min(Math.max(1, pageCount), Math.round(d.lastPage || 1)));
-    const pageLabel = pageCount > 0 ? (curPage > 1 ? `${curPage}/${pageCount}` : `${pageCount} 页`) : '';
+    const pageLabel = pageCount > 0 ? (curPage > 1 ? `${curPage}/${pageCount}` : i18nT('whiteboard.file.pagesCount', {count: pageCount})) : '';
     let rightReserved = 0;
     if (pageLabel) {
       ctx.font = '500 10px ui-monospace, "SF Mono", Menlo, monospace';
@@ -1444,7 +1445,7 @@ export class WhiteboardExportService {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      this.truncateText(ctx, d.name || '未命名 PDF', nameMaxW),
+      this.truncateText(ctx, d.name || i18nT('whiteboard.untitledPdf'), nameMaxW),
       n.x + 11,
       capY + captionH / 2 + 0.5,
     );

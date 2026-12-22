@@ -4,7 +4,7 @@
       <div class="im-shell">
         <header class="im-head" cdkDragHandle>
           <div class="im-title-group">
-            <span class="im-title">图片库</span>
+            <span class="im-title">{{ 'note.gallery.title' | t }}</span>
             @if (fileList.length > 0) {
               <span class="im-count">{{ fileList.length }}</span>
             }
@@ -32,7 +32,7 @@
                 <path d="M8 10.5V3.5M5.2 6.2 8 3.4l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M3 11.2v.8A1.5 1.5 0 0 0 4.5 13.5h7a1.5 1.5 0 0 0 1.5-1.5v-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
               </svg>
-              <span>上传</span>
+              <span>{{ 'common.upload' | t }}</span>
             </button>
 
             <button
@@ -41,8 +41,8 @@
               variant="orb"
               [interactive]="true"
               class="im-close-btn"
-              title="关闭图片库"
-              aria-label="关闭图片库"
+              [title]="'note.gallery.closeTitle' | t"
+              [attr.aria-label]="'note.gallery.closeTitle' | t"
               (click)="closeEvent.emit()"
             >
               <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -62,7 +62,7 @@
               <input
                 type="text"
                 class="im-search-input"
-                placeholder="搜索图片名称…"
+                [placeholder]="'note.gallery.searchPlaceholder' | t"
                 [(ngModel)]="searchKeyword"
                 autocomplete="off"
                 spellcheck="false"
@@ -71,7 +71,7 @@
                 <button
                   type="button"
                   class="im-search-clear"
-                  aria-label="清空搜索"
+                  [attr.aria-label]="'note.gallery.clearSearchAria' | t"
                   (click)="clearSearch()"
                 >
                   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -86,7 +86,7 @@
         <div class="im-body">
           @if (loading) {
             <div class="im-empty">
-              <span class="im-empty-sub">正在加载图片库…</span>
+              <span class="im-empty-sub">{{ 'note.gallery.loading' | t }}</span>
             </div>
           } @else if (fileList.length === 0) {
             <div class="im-empty">
@@ -97,13 +97,13 @@
                   <path d="m4.5 17 4.8-4.8 3.6 3.6 2.8-2.8 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
               </div>
-              <div class="im-empty-title">暂无图片</div>
-              <div class="im-empty-sub">点击右上角上传，或直接拖入图片到此处</div>
+              <div class="im-empty-title">{{ 'note.gallery.emptyTitle' | t }}</div>
+              <div class="im-empty-sub">{{ 'note.gallery.emptySub' | t }}</div>
             </div>
           } @else if (filteredList.length === 0) {
             <div class="im-empty">
-              <div class="im-empty-title">未找到匹配图片</div>
-              <div class="im-empty-sub">换个文件名关键词试试</div>
+              <div class="im-empty-title">{{ 'note.gallery.noMatchTitle' | t }}</div>
+              <div class="im-empty-sub">{{ 'note.gallery.noMatchSub' | t }}</div>
             </div>
           } @else {
             <div class="im-list">
@@ -117,12 +117,12 @@
               >
                 <div
                   class="im-thumb"
-                  title="点击查看大图，或拖拽到笔记插入"
+                  [title]="'note.gallery.thumbTitle' | t"
                   (click)="previewHandle(item, $event)"
                 >
                   <img
                     [src]="item.thumbUrl"
-                    [alt]="item.file.name || '图片'"
+                    [alt]="item.file.name || ('note.gallery.imgAlt' | t)"
                     loading="lazy"
                     decoding="async"
                     (dragstart)="dragstartHandle(item.file, $event)"
@@ -130,7 +130,7 @@
                 </div>
 
                 <div class="im-meta">
-                  <div class="im-name" [title]="item.file.name">{{ item.file.name || '未命名图片' }}</div>
+                  <div class="im-name" [title]="item.file.name">{{ item.file.name || ('note.gallery.unnamedImg' | t) }}</div>
                   <div class="im-sub">
                     <span class="im-ext">{{ item.extLabel }}</span>
                     <span class="im-size">{{ item.sizeBytes | prettyBytes }}</span>
@@ -149,8 +149,8 @@
                       variant="orb"
                       [interactive]="true"
                       class="im-act-btn is-insert"
-                      [popHover]="'插入到当前笔记'"
-                      aria-label="插入到当前笔记"
+                      [popHover]="'note.gallery.insertTip' | t"
+                      [attr.aria-label]="'note.gallery.insertTip' | t"
                       (click)="insertHandle(item.file, $event)"
                     >
                       <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -164,11 +164,11 @@
                     variant="orb"
                     [interactive]="true"
                     class="im-act-btn is-delete"
-                    [popHover]="'删除图片'"
-                    [popConfirm]="'确定永久删除这张图片？'"
-                    popConfirmOk="删除"
+                    [popHover]="'note.gallery.deleteTip' | t"
+                    [popConfirm]="'note.gallery.deleteConfirm' | t"
+                    [popConfirmOk]="'common.delete' | t"
                     [popConfirmDanger]="true"
-                    aria-label="删除图片"
+                    [attr.aria-label]="'note.gallery.deleteTip' | t"
                     (click)="$event.stopPropagation()"
                     (popConfirmOpen)="confirmingId = $event ? (item.file.id ?? null) : (confirmingId === item.file.id ? null : confirmingId)"
                     (confirmHandle)="deleteHandle(item.file.id)"
@@ -184,7 +184,7 @@
         </div>
 
         <footer class="im-foot">
-          <span>支持拖入上传 · 点击缩略图预览 · 拖拽至正文插入</span>
+          <span>{{ 'note.gallery.footerHint' | t }}</span>
         </footer>
       </div>
     </file-drop>

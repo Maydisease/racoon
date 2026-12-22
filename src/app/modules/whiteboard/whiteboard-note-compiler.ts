@@ -1,4 +1,5 @@
 import {db} from '../../share/services/db.service';
+import {i18nT} from '../../share/i18n';
 import {HashUtil} from '../../share/utils/hash.util';
 import {WhiteboardApi} from './whiteboard.api';
 import {
@@ -54,7 +55,7 @@ function inferTitle(nodes: WhiteboardNode[], fallback: string): string {
       return candidate.length > 28 ? `${candidate.slice(0, 28)}…` : candidate;
     }
   }
-  return fallback || '白板汇总笔记';
+  return fallback || i18nT('whiteboard.boardDefaultName');
 }
 
 export async function compileNodesToRacoonNote(
@@ -80,7 +81,7 @@ export async function compileNodesToRacoonNote(
         const parts: string[] = [];
         if (text) parts.push(text);
         if (Array.isArray(d?.voiceClips) && d.voiceClips.length > 0) {
-          parts.push(`> 🎙️ 附带 ${d.voiceClips.length} 条原音录音`);
+          parts.push(i18nT('whiteboard.compile.voiceClips', {count: d.voiceClips.length}));
         }
         if (Array.isArray(d?.attachments) && d.attachments.length > 0) {
           for (const att of d.attachments) {
@@ -88,7 +89,12 @@ export async function compileNodesToRacoonNote(
             try {
               const ocr = (await api.ocrAsset(att.assetId)).trim();
               if (ocr) {
-                parts.push(`> 图片文字（${att.name || '附件'}）：\n> ${ocr.replace(/\n/g, '\n> ')}`);
+                parts.push(
+                  i18nT('whiteboard.compile.attachmentOcr', {
+                    name: att.name || i18nT('whiteboard.compile.attachmentFallback'),
+                    text: ocr.replace(/\n/g, '\n> '),
+                  }),
+                );
               }
             } catch {
               // ignore OCR failure for attachments
@@ -151,27 +157,46 @@ export async function compileNodesToRacoonNote(
       }
       case 'file': {
         const d = n.data as FileNodeData;
-        const name = (d?.name || '本地文件').trim();
+        const name = (d?.name || i18nT('whiteboard.widgetType.file')).trim();
         const path = (d?.path || '').trim();
         const note = (d?.note || '').trim();
         const detail = [path ? `\`${path}\`` : '', note].filter(Boolean).join(' — ');
-        sections.push(detail ? `- 📎 **${name}**（${detail}）` : `- 📎 **${name}**`);
+        sections.push(detail ? `- 📎 **${name}** (${detail})` : `- 📎 **${name}**`);
         break;
       }
       case 'map': {
         const d = n.data as MapNodeData;
         const lines: string[] = [];
-        lines.push(`### 🗺️ ${(d?.title || '高德地图').trim()}`);
+        lines.push(`### 🗺️ ${(d?.title || i18nT('whiteboard.widgetType.map')).trim()}`);
         if (Array.isArray(d?.center) && d.center.length === 2) {
-          lines.push(`> 视野中心：\`${d.center[0].toFixed(5)}, ${d.center[1].toFixed(5)}\`（缩放 Z${Math.round((d.zoom || 12) * 10) / 10}）`);
+          lines.push(
+            i18nT('whiteboard.compile.mapCenter', {
+              lng: d.center[0].toFixed(5),
+              lat: d.center[1].toFixed(5),
+              zoom: Math.round((d.zoom || 12) * 10) / 10,
+            }),
+          );
         }
         for (const mk of d?.markers || []) {
           const note = mk.note?.trim() ? ` — ${mk.note.trim()}` : '';
-          lines.push(`- 📍 **${mk.title || '标点'}**（\`${mk.lng.toFixed(5)}, ${mk.lat.toFixed(5)}\`）${note}`);
+          lines.push(
+            i18nT('whiteboard.compile.mapMarker', {
+              title: mk.title || i18nT('whiteboard.map.toolMarker'),
+              lng: mk.lng.toFixed(5),
+              lat: mk.lat.toFixed(5),
+              note,
+            }),
+          );
         }
         for (const pt of d?.paths || []) {
-          const kindLabel = pt.kind === 'polygon' ? '区域' : '路线';
-          lines.push(`- 🧭 ${kindLabel}：**${pt.title || kindLabel}**（${pt.points?.length || 0} 个顶点）`);
+          const kindLabel = pt.kind === 'polygon' ? i18nT('whiteboard.map.area') : i18nT('whiteboard.map.route');
+          lines.push(
+            i18nT('whiteboard.compile.mapPath', {
+              kind: kindLabel,
+              title: pt.title || kindLabel,
+              count: pt.points?.length || 0,
+            }),
+          );
         }
         sections.push(lines.join('\n'));
         break;
@@ -208,7 +233,7 @@ export async function compileNodesToRacoonNote(
             const mark = it.status === 'done' ? 'x' : ' ';
             const date = it.date?.trim() ? `**${it.date.trim()}** ` : '';
             const detail = it.detail?.trim() ? ` — ${it.detail.trim()}` : '';
-            lines.push(`- [${mark}] ${date}${it.title || '未命名节点'}${detail}`);
+            lines.push(`- [${mark}] ${date}${it.title || i18nT('whiteboard.untitledNode')}${detail}`);
           }
           sections.push(lines.join('\n'));
         }
@@ -228,7 +253,12 @@ export async function compileNodesToRacoonNote(
         const t = (d?.title || '').trim();
         const ex = (d?.excerpt || '').trim();
         if (t || ex) {
-          sections.push(`> 引用笔记：**${t || '未命名笔记'}**${ex ? `\n> ${ex}` : ''}`);
+          sections.push(
+            i18nT('whiteboard.compile.noteRef', {
+              title: t || i18nT('whiteboard.untitledNote'),
+              excerpt: ex ? `\n> ${ex}` : '',
+            }),
+          );
         }
         break;
       }
@@ -239,13 +269,24 @@ export async function compileNodesToRacoonNote(
             const ocr = (await api.ocrAsset(d.assetId)).trim();
             if (ocr) {
               sections.push(
-                `> 截图文字（${d.name || '图片'}）：\n> ${ocr.replace(/\n/g, '\n> ')}`,
+                i18nT('whiteboard.compile.imageOcr', {
+                  name: d.name || i18nT('whiteboard.widgetType.image'),
+                  text: ocr.replace(/\n/g, '\n> '),
+                }),
               );
             } else {
-              sections.push(`> [图片：${d.name || '白板图片'}]`);
+              sections.push(
+                i18nT('whiteboard.compile.imagePlaceholder', {
+                  name: d.name || i18nT('whiteboard.compile.imageFallback'),
+                }),
+              );
             }
           } catch {
-            sections.push(`> [图片：${d.name || '白板图片'}]`);
+            sections.push(
+              i18nT('whiteboard.compile.imagePlaceholder', {
+                name: d.name || i18nT('whiteboard.compile.imageFallback'),
+              }),
+            );
           }
         }
         break;
@@ -255,7 +296,7 @@ export async function compileNodesToRacoonNote(
 
   const content = sections.length
     ? sections.join('\n\n')
-    : `来自白板「${fallbackTitle || '未命名'}」的整理笔记。`;
+    : i18nT('whiteboard.compile.emptyBoardNote', {title: fallbackTitle || i18nT('whiteboard.untitled')});
 
   await db.ready();
   const now = Date.now();

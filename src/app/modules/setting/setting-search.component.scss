@@ -1,0 +1,177 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  color: var(--rc-text-secondary);
+}
+
+.search-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px 0 11px;
+  height: 32px;
+  border-radius: 11px;
+  background: rgba(var(--rc-ink-rgb), .055);
+  border: 1px solid rgba(var(--rc-ink-rgb), .12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06);
+  transition: background .15s, border-color .15s;
+
+  &:hover { border-color: rgba(var(--rc-ink-rgb), .23); }
+  &:focus-within {
+    background: rgba(var(--rc-ink-rgb), .09);
+    border-color: var(--rc-focus-ring);
+  }
+}
+
+.lens, .clear svg { width: 15px; height: 15px; flex: none; }
+input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--rc-text-primary);
+  background: transparent;
+  padding: 0;
+  border: 0;
+  outline: none;
+  &::placeholder { color: var(--rc-text-secondary); opacity: .92; }
+}
+kbd {
+  font: 500 11px -apple-system, sans-serif;
+  padding: 1px 4px;
+  border: 1px solid var(--rc-border);
+  border-radius: 5px;
+  pointer-events: none;
+}
+.clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 100%;
+  margin-right: -4px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  &:hover { color: var(--rc-text-primary); }
+}
+
+:host(.toolbar) {
+  width: min(100%, 224px);
+  justify-self: end;
+}
+
+:host(.sidebar) {
+  margin: 2px 2px 4px;
+  .search-box {
+    background: var(--rc-sidebar-field);
+    &:focus-within { background: var(--rc-sidebar-field-focus); box-shadow: 0 0 0 2px rgba(var(--rc-ink-rgb), .06); }
+  }
+}
+
+// Extend only the scrollport into the sidebar's outer padding. WebKit overlay
+// scrollbars occupy that gutter, outside the hit area and the selection fill.
+.matches {
+  flex: 1;
+  min-height: 0;
+  margin-right: -11px;
+  padding: 3px 15px 16px 2px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  user-select: none;
+  color: var(--rc-text-primary);
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 5px 6px 5px 1px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 18px;
+  scroll-margin: 5px 0;
+  &:hover { background: var(--rc-hover); }
+  &:active { background: var(--rc-pressed); }
+  &.current { background: var(--rc-selected); }
+  &[aria-selected=true] { font-weight: 600; }
+}
+
+.group {
+  margin: 8px 0 2px;
+  color: var(--rc-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  &:first-child { margin-top: 0; }
+  &::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    margin-left: 10px;
+    background: var(--rc-border);
+  }
+}
+
+.page {
+  min-height: 34px;
+  font-weight: 600;
+  &[aria-level="2"] { padding-left: 10px; }
+  &:not([aria-expanded]) .icon { margin-left: 19px; }
+}
+.disclosure {
+  flex: none;
+  height: 22px;
+  width: 19px;
+  display: grid;
+  place-items: center;
+  color: var(--rc-text-secondary);
+  svg { width: 12px; height: 12px; }
+  &:hover { color: var(--rc-text-primary); }
+}
+[aria-expanded=true] .disclosure svg { transform: rotate(90deg); }
+.icon {
+  display: flex;
+  flex: none;
+  margin-right: 7px;
+  ::ng-deep svg { width: 18px; height: 18px; }
+}
+.match {
+  --branch: 29px;
+  padding-left: calc(var(--branch) + 15px);
+  font-size: 12.5px;
+  &[aria-level="3"] { --branch: 38px; }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 var(--branch);
+    width: 1px;
+    background: rgba(var(--rc-ink-rgb), .14);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    left: var(--branch);
+    top: 50%;
+    width: 8px;
+    height: 1px;
+    background: rgba(var(--rc-ink-rgb), .14);
+  }
+  &:not(:has(+ .match))::before { bottom: 50%; }
+}
+
+.title { min-width: 0; overflow-wrap: anywhere; }
+mark {
+  background: var(--rc-match-bg);
+  color: var(--rc-match-ink);
+  font-weight: 600;
+  border-radius: 3px;
+}
+.empty { text-align: center; color: var(--rc-text-secondary); padding-top: 22px; font-size: 13px; }

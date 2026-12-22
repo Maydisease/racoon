@@ -6,6 +6,7 @@ import { HashUtil } from '../../../share/utils/hash.util';
 import { AsyncNoteToMainThreadService } from '../../../share/services/asyncNoteToMainThread.service';
 import { ListBarService } from '../listBar/listBar.service';
 import { NoteIndexCollabService } from '../shared/note-index-collab.service';
+import { getIntlLocale, I18nService } from '../../../share/i18n';
 import {
   LocalNewsItem,
   NewsApi,
@@ -34,6 +35,7 @@ export class NewsService {
     private asyncNoteToMainThread: AsyncNoteToMainThreadService,
     private listBarService: ListBarService,
     private noteIndexCollab: NoteIndexCollabService,
+    private i18n: I18nService,
   ) {}
 
   getCoverUrl(item: LocalNewsItem): string | null {
@@ -63,7 +65,7 @@ export class NewsService {
       this.unreadCount$.next(res.unread_count || 0);
       this.allTags$.next(res.all_tags || []);
     } catch (e: any) {
-      this.lastError$.next(String(e?.message || e || '加载本地新闻失败'));
+      this.lastError$.next(String(e?.message || e || this.i18n.t('news.sync.loadLocalErr')));
     }
   }
 
@@ -90,16 +92,18 @@ export class NewsService {
       if (!silent) {
         if (res.inserted_count > 0) {
           this.lastSyncSummary$.next(
-            `已拉取 ${res.inserted_count} 篇新报道${res.covers_cached > 0 ? ` · 缓存 ${res.covers_cached} 张封面` : ''}`,
+            res.covers_cached > 0
+              ? this.i18n.t('news.sync.pulledWithCovers', { count: res.inserted_count, covers: res.covers_cached })
+              : this.i18n.t('news.sync.pulled', { count: res.inserted_count }),
           );
         } else {
-          this.lastSyncSummary$.next('已是最新，暂无新报道');
+          this.lastSyncSummary$.next(this.i18n.t('news.sync.upToDate'));
         }
       }
       this.lastError$.next('');
       return res;
     } catch (e: any) {
-      const msg = String(e?.message || e || '同步云端新闻失败');
+      const msg = String(e?.message || e || this.i18n.t('news.sync.failed'));
       if (!silent || this.items$.value.length === 0) {
         this.lastError$.next(msg);
       }
@@ -183,15 +187,15 @@ export class NewsService {
     }
 
     const metaParts: string[] = [];
-    if (item.source) metaParts.push(`来源：${item.source}`);
+    if (item.source) metaParts.push(this.i18n.t('news.noteExport.source', { source: item.source }));
     if (item.published_at) {
-      metaParts.push(`时间：${new Date(item.published_at).toLocaleString('zh-CN')}`);
+      metaParts.push(this.i18n.t('news.noteExport.time', { time: new Date(item.published_at).toLocaleString(getIntlLocale()) }));
     }
-    if (item.tags?.length) metaParts.push(`标签：${item.tags.join(' / ')}`);
-    if (item.url) metaParts.push(`原文：${item.url}`);
+    if (item.tags?.length) metaParts.push(this.i18n.t('news.noteExport.tags', { tags: item.tags.join(' / ') }));
+    if (item.url) metaParts.push(this.i18n.t('news.noteExport.url', { url: item.url }));
 
     const headerQuote = metaParts.length > 0 ? `> ${metaParts.join(' · ')}\n\n` : '';
-    const descBlock = item.desc ? `**摘要**：${item.desc}\n\n---\n\n` : '';
+    const descBlock = item.desc ? `${this.i18n.t('news.noteExport.summary', { desc: item.desc })}\n\n---\n\n` : '';
     const fullContent = `${coverMdLine}${headerQuote}${descBlock}${item.content_md || ''}`;
 
     const created = await new Promise<NoteItem | undefined>((resolve) => {

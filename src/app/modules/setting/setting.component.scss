@@ -65,7 +65,7 @@
       0 4px 12px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength)));
     color: rgba(var(--rc-dim-rgb, 244, 247, 252), .88);
 
-    svg {
+    ::ng-deep svg {
       width: 15px;
       height: 15px;
     }
@@ -197,6 +197,8 @@
     }
   }
 
+  &:focus-visible { outline: 1.5px solid var(--rc-focus-ring); outline-offset: -2px; }
+
   &:active {
     transform: scale(.96);
   }
@@ -222,13 +224,43 @@
   }
 }
 
-.set-top-spacer {
-  height: 100%;
+.set-sidebar.searching {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.set-content ::ng-deep [data-setting].setting-found {
+  &:not(button) { border-radius: 10px; }
+  animation: setting-found 1.8s ease-out;
+}
+
+@keyframes setting-found {
+  0%, 55% {
+    box-shadow: 0 0 0 1.5px var(--rc-focus-ring), 0 0 0 5px rgba(var(--rc-ink-rgb), .055);
+  }
+  100% { box-shadow: none; }
+}
+
+.search-notice {
+  position: absolute;
+  z-index: 4;
+  bottom: 24px;
+  right: 28px;
+  max-width: 440px;
+  padding: 11px 16px;
+  color: var(--rc-text-primary);
+  background: var(--rc-bg-panel);
+  border: 1px solid var(--rc-border);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .15);
+  font-size: 13px;
+  pointer-events: none;
 }
 
 /* ==================== 下方两栏主体 ==================== */
 
 .set-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -305,7 +337,7 @@
     color: rgba(var(--rc-dim-rgb, 235, 235, 245), .68);
     transition: background .18s ease, box-shadow .18s ease, color .18s ease;
 
-    svg {
+    ::ng-deep svg {
       width: 15px;
       height: 15px;
     }
@@ -513,7 +545,6 @@
     .tab-ico { opacity: .92; }
     &.active { color: var(--rc-text-primary); }
     &:hover:not(.active) { background: #ffffff87; color: var(--rc-text-primary); }
-    &:focus-visible { outline: 1.5px solid var(--rc-focus-ring); outline-offset: -2px; }
   }
 
   .set-sidebar {
@@ -547,13 +578,5 @@
       box-shadow: inset 0 1px 2px #364e6d21, 0 1px 0 white;
     }
     &.active .nav-desc { color: var(--rc-text-secondary); }
-  }
-}
-
-:host-context(.flat-controls[data-scheme="light"]) {
-  .set-top-slider, .brand-ico, .side-nav-item .nav-ico {
-    background: #fff;
-    box-shadow: none;
-    &::before { background: none; }
   }
 }

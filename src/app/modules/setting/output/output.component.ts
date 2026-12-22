@@ -13,12 +13,13 @@ import {
   CloudSyncPublicStatus,
   SyncSafetyAlert,
 } from '../cloudSync/cloud-sync.api';
+import { I18nService } from '../../../share/i18n';
 
 export interface UnifiedBackupItem {
   key: string;
   createdAtMs: number;
   kind: string;
-  badgeLabel: string;
+  badgeLabelKey: string;
   badgeClass: string;
   note: string;
   stats: {
@@ -50,7 +51,7 @@ export class OutputComponent implements OnInit, OnDestroy {
   public importingBundle = false;
   public togglingAuto = false;
   public togglingGuard = false;
-  public resolvingAlert = false;
+  public resolvingAlert: 'approve_once' | 'override_cloud' | 'dismiss' | null = null;
 
   public bannerOk = '';
   public bannerError = '';
@@ -77,7 +78,10 @@ export class OutputComponent implements OnInit, OnDestroy {
   private unlistenBackup: UnlistenFn | null = null;
   private unlistenSyncStatus: UnlistenFn | null = null;
 
-  constructor(private zone: NgZone) {}
+  constructor(
+    private zone: NgZone,
+    private readonly i18n: I18nService,
+  ) {}
 
   async ngOnInit(): Promise<void> {
     await this.refreshAll();
@@ -222,7 +226,9 @@ export class OutputComponent implements OnInit, OnDestroy {
         this.refreshOverviewSilent(),
         this.cloudR2SnapshotsReady ? this.refreshR2SnapshotsSilent() : Promise.resolve(),
       ]);
-      this.bannerOk = res.message || (res.created ? '已完成完整备份' : '已有相同备份，无需重复备份');
+      this.bannerOk =
+        res.message ||
+        this.i18n.t(res.created ? 'setting.backup.msg.created' : 'setting.backup.msg.duplicate');
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
@@ -289,7 +295,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       };
       this.overview = await BackupApi.saveConfig(nextCfg);
       this.rebuildUnifiedSnapshots();
-      this.bannerOk = '备份位置已更新';
+      this.bannerOk = this.i18n.t('setting.backup.msg.dirUpdated');
     } catch (err) {
       this.bannerError = this.formatError(err);
     }
@@ -305,7 +311,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       };
       this.overview = await BackupApi.saveConfig(nextCfg);
       this.rebuildUnifiedSnapshots();
-      this.bannerOk = '已恢复默认备份位置';
+      this.bannerOk = this.i18n.t('setting.backup.msg.dirReset');
     } catch (err) {
       this.bannerError = this.formatError(err);
     }
@@ -313,7 +319,7 @@ export class OutputComponent implements OnInit, OnDestroy {
 
   async resolveSafetyAlert(action: 'approve_once' | 'override_cloud' | 'dismiss'): Promise<void> {
     if (this.resolvingAlert) return;
-    this.resolvingAlert = true;
+    this.resolvingAlert = action;
     this.bannerError = '';
     this.bannerOk = '';
     try {
@@ -328,7 +334,7 @@ export class OutputComponent implements OnInit, OnDestroy {
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
-      this.resolvingAlert = false;
+      this.resolvingAlert = null;
     }
   }
 
@@ -342,7 +348,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       if (!dest) return;
       this.exportingKey = item.key;
       const rep = await BackupApi.exportBundle(snap.id, dest);
-      this.bannerOk = `已导出备份包（${this.formatBytes(rep.bundle_bytes)}）`;
+      this.bannerOk = this.i18n.t('setting.backup.msg.exported', {size: this.formatBytes(rep.bundle_bytes)});
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
@@ -360,7 +366,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       this.importingBundle = true;
       await BackupApi.importBundle(src);
       await this.refreshOverviewSilent();
-      this.bannerOk = '备份包已导入，可在下方列表中点击「恢复」使用';
+      this.bannerOk = this.i18n.t('setting.backup.msg.imported');
     } catch (err) {
       this.bannerError = this.formatError(err);
     } finally {
@@ -402,12 +408,12 @@ export class OutputComponent implements OnInit, OnDestroy {
           this.restoreCreateSafety,
         );
       } else {
-        throw new Error('备份记录无效');
+        throw new Error(this.i18n.t('setting.backup.err.invalidRecord'));
       }
       this.lastRestoreCompleted = true;
       this.restoreTarget = null;
       await this.refreshAll();
-      this.bannerOk = '数据恢复完成';
+      this.bannerOk = this.i18n.t('setting.backup.msg.restored');
     } catch (err) {
       this.restoreError = this.formatError(err);
     } finally {
@@ -500,7 +506,7 @@ export class OutputComponent implements OnInit, OnDestroy {
       key: `local:${snap.id}`,
       createdAtMs: this.toMs(snap.created_at),
       kind: snap.kind,
-      badgeLabel: this.kindLabel(snap.kind),
+      badgeLabelKey: this.kindLabelKey(snap.kind),
       badgeClass: this.kindBadgeClass(snap.kind),
       note: this.cleanUnifiedNote(snap.kind, snap.note),
       stats: {
@@ -539,7 +545,7 @@ export class OutputComponent implements OnInit, OnDestroy {
           key: `cloud:${csnap.id}`,
           createdAtMs: cMs,
           kind: effectiveKind,
-          badgeLabel: this.kindLabel(effectiveKind),
+          badgeLabelKey: this.kindLabelKey(effectiveKind),
           badgeClass: this.kindBadgeClass(effectiveKind),
           note: this.cleanUnifiedNote(effectiveKind, csnap.note),
           stats: {
@@ -560,23 +566,23 @@ export class OutputComponent implements OnInit, OnDestroy {
     this.cachedUnified = items;
   }
 
-  kindLabel(kind: string): string {
+  kindLabelKey(kind: string): string {
     switch (kind) {
       case 'manual':
-        return '手动';
+        return 'setting.backup.kind.manual';
       case 'auto_stable':
       case 'auto_daily':
-        return '自动';
+        return 'setting.backup.kind.auto';
       case 'pre_upgrade':
-        return '升级前';
+        return 'setting.backup.kind.preUpgrade';
       case 'pre_restore':
-        return '恢复前';
+        return 'setting.backup.kind.preRestore';
       case 'pre_sync':
-        return '同步前';
+        return 'setting.backup.kind.preSync';
       case 'imported':
-        return '导入';
+        return 'setting.backup.kind.imported';
       default:
-        return '备份';
+        return 'setting.backup.kind.default';
     }
   }
 
@@ -621,6 +627,6 @@ export class OutputComponent implements OnInit, OnDestroy {
     if (err && typeof err === 'object' && 'message' in err) {
       return String((err as { message: unknown }).message);
     }
-    return String(err || '操作失败');
+    return String(err || this.i18n.t('setting.backup.err.opFailed'));
   }
 }

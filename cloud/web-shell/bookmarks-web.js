@@ -1,6 +1,7 @@
 // Racoon Cloud Bookmarks Module (Waterfall + Obsidian Lantern Spotlight + CRUD)
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
   function createController(deps) {
     const {
       state, $, escHtml, escJsAttr, sanitizeHttpUrl, hostOf, avatarChar, bmToneClass, BM_TONES, isMobileView,
@@ -92,7 +93,7 @@
     if (spaces.length > 1) {
       $('bmSpacePills').classList.remove('hidden');
       $('bmSpacePills').innerHTML = `<div class="dock-sep"></div>` +
-        `<button class="dock-pill ${state.bmSpaceFilter === 'all' ? 'active' : ''}" onclick="setBmSpace('all')">全部</button>` +
+        `<button class="dock-pill ${state.bmSpaceFilter === 'all' ? 'active' : ''}" onclick="setBmSpace('all')">${escHtml(_t('common.all'))}</button>` +
         spaces.map((s) => `<button class="dock-pill ${state.bmSpaceFilter === s.id ? 'active' : ''}" onclick="setBmSpace('${escJsAttr(s.id)}')">${escHtml(s.name)}</button>`).join('');
     } else {
       $('bmSpacePills').classList.add('hidden');
@@ -113,17 +114,17 @@
     });
 
     const mobileCreateBmHtml = (isMobileView() && !q)
-      ? `<button type="button" class="m-inline-create is-bm" data-inline-create="bookmark" onclick="openBookmarkModal()"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">添加书签</span></button>`
+      ? `<button type="button" class="m-inline-create is-bm" data-inline-create="bookmark" onclick="openBookmarkModal()"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">${escHtml(_t('bm.add'))}</span></button>`
       : '';
 
     const showSyncStage = !q && state.bmSpaceFilter === 'all' && state.syncProgress.active && (state.syncProgress.initialLoad || !items.length);
     if (showSyncStage || !items.length) {
       $('bmScroll').innerHTML = showSyncStage
-        ? renderSyncingStageHtml('书签')
+        ? renderSyncingStageHtml(_t('nav.bookmarks'))
         : `${mobileCreateBmHtml}
         <div class="empty-board">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/></svg>
-          <div>${mobileCreateBmHtml ? '还没有书签，点击上方「添加书签」收藏网页' : '暂无匹配的书签，点击上方「+ 添加书签」或从桌面端同步'}</div>
+          <div>${escHtml(mobileCreateBmHtml ? _t('bm.emptyMobile') : _t('bm.emptyDesktop'))}</div>
         </div>`;
       return;
     }
@@ -144,7 +145,7 @@
       blocks.push({ id: c.id, name: c.name, color: c.color, list });
     }
     for (const [k, list] of byCat) {
-      if (list.length) blocks.push({ id: k, name: '未分类书签', color: '', list });
+      if (list.length) blocks.push({ id: k, name: _t('bm.uncategorized'), color: '', list });
     }
 
     // Greedy shortest-column masonry distribution (matching bookmark.component.ts)
@@ -178,7 +179,7 @@
         const mainInner = `
               <span class="bm-row-tline">
                 <span class="bm-row-t">${hlMatch(it.title || host, q)}</span>
-                ${it.pinned ? `<span class="bm-row-pin" title="已置顶">★</span>` : ''}
+                ${it.pinned ? `<span class="bm-row-pin" title="${escHtml(_t('bm.pinned'))}">★</span>` : ''}
               </span>
               <span class="bm-row-sub">
                 <span class="bm-row-dom mono">${hlMatch(host, q)}</span>
@@ -192,8 +193,8 @@
             ${favHtml}
             ${mainEl}
             <div class="bm-row-acts">
-              <button class="r-icon-btn" title="复制链接" onclick="event.stopPropagation();copyBmUrl('${escJsAttr(it.id)}')">${copyIco}</button>
-              <button class="r-icon-btn danger" title="删除书签" onclick="event.stopPropagation();deleteBookmark('${escJsAttr(it.id)}')">${delIco}</button>
+              <button class="r-icon-btn" title="${escHtml(_t('bm.copyLink'))}" onclick="event.stopPropagation();copyBmUrl('${escJsAttr(it.id)}')">${copyIco}</button>
+              <button class="r-icon-btn danger" title="${escHtml(_t('bm.deleteBookmark'))}" onclick="event.stopPropagation();deleteBookmark('${escJsAttr(it.id)}')">${delIco}</button>
             </div>
             <span class="bm-mobile-more" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -202,7 +203,7 @@
       }).join('');
 
       const footHtml = (!q && b.list.length > BM_COLLAPSE_LIMIT)
-        ? `<div class="bm-cat-foot"><button class="bm-more-btn" onclick="toggleBmCatExpand('${escJsAttr(b.id)}')">${isExpanded ? '收起列表' : `展开剩余 ${hiddenCnt} 条`}</button></div>`
+        ? `<div class="bm-cat-foot"><button class="bm-more-btn" onclick="toggleBmCatExpand('${escJsAttr(b.id)}')">${escHtml(isExpanded ? _t('bm.collapse') : _t('bm.expandMore', { n: hiddenCnt }))}</button></div>`
         : '';
 
       best.html.push(`
@@ -235,15 +236,15 @@
     selectedModalBmCat = cats[0]?.id || '';
     const catChips = cats.length
       ? cats.map((c) => `<button type="button" class="cat-pick-btn ${c.id === selectedModalBmCat ? 'active' : ''}" data-cat-id="${escHtml(c.id)}" onclick="pickModalBmCat('${escJsAttr(c.id)}')">${escHtml(c.name)}</button>`).join('')
-      : `<button type="button" class="cat-pick-btn active" data-cat-id="" onclick="pickModalBmCat('')">默认分类</button>`;
+      : `<button type="button" class="cat-pick-btn active" data-cat-id="" onclick="pickModalBmCat('')">${escHtml(_t('bm.defaultCat'))}</button>`;
     openModal(`
-      <div class="modal-title">添加新书签</div>
-      <div class="field"><label>网址 URL</label><input id="mBmUrl" class="r-inp mono" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="https://..." /></div>
-      <div class="field"><label>标题</label><input id="mBmTitle" class="r-inp" enterkeyhint="done" placeholder="网站名称" /></div>
-      <div class="field"><label>所属分类</label><div class="cat-pill-picker">${catChips}</div></div>
+      <div class="modal-title">${escHtml(_t('bm.modalTitle'))}</div>
+      <div class="field"><label>${escHtml(_t('bm.urlLabel'))}</label><input id="mBmUrl" class="r-inp mono" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="https://..." /></div>
+      <div class="field"><label>${escHtml(_t('bm.titleLabel'))}</label><input id="mBmTitle" class="r-inp" enterkeyhint="done" placeholder="${escHtml(_t('bm.titlePlaceholder'))}" /></div>
+      <div class="field"><label>${escHtml(_t('bm.catLabel'))}</label><div class="cat-pill-picker">${catChips}</div></div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn primary" onclick="submitBookmark()">加密保存</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn primary" onclick="submitBookmark()">${escHtml(_t('common.encSave'))}</button>
       </div>
     `);
     setTimeout(() => $('mBmUrl')?.focus(), 50);
@@ -251,7 +252,7 @@
 
   window.submitBookmark = async function submitBookmark() {
     let url = ($('mBmUrl').value || '').trim();
-    if (!url) return showToast('请输入网址');
+    if (!url) return showToast(_t('bm.enterUrl'));
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     const title = ($('mBmTitle').value || '').trim() || hostOf(url) || url;
     const categoryId = selectedModalBmCat || '';
@@ -265,8 +266,8 @@
       await pushMutation('bookmark_item', item.id, item, false);
       state.bmItems.set(item.id, item);
       updateCounts(); renderBookmarks(); closeModal();
-      showToast('书签已加密同步');
-    } catch (err) { showToast(err.message || '保存失败'); }
+      showToast(_t('bm.savedToast'));
+    } catch (err) { showToast(err.message || _t('common.saveFailed')); }
   };
 
   window.onBmRowTap = function onBmRowTap(e, id) {
@@ -285,8 +286,8 @@
 
   window.copyBmUrl = function copyBmUrl(id) {
     const it = state.bmItems.get(id);
-    if (!it || !it.url) return showToast('书签链接为空');
-    void copyText(it.url, '已复制书签链接');
+    if (!it || !it.url) return showToast(_t('bm.emptyUrl'));
+    void copyText(it.url, _t('bm.copiedUrl'));
   };
 
   window.openBmActionSheet = function openBmActionSheet(id) {
@@ -296,9 +297,9 @@
       it.title || hostOf(it.url),
       hostOf(it.url) || it.url,
       [
-        { label: '新页面打开链接', href: sanitizeHttpUrl(it.url) || undefined, onclick: sanitizeHttpUrl(it.url) ? undefined : `showToast('不支持打开此协议链接');closeModal()` },
-        { label: '复制网址', onclick: `copyBmUrl('${escJsAttr(it.id)}');closeModal()` },
-        { label: '删除书签', danger: true, onclick: `closeModal();deleteBookmark('${escJsAttr(it.id)}')` },
+        { label: _t('bm.openNewTab'), href: sanitizeHttpUrl(it.url) || undefined, onclick: sanitizeHttpUrl(it.url) ? undefined : `showToast('${escJsAttr(_t('common.unsupportedProtocol'))}');closeModal()` },
+        { label: _t('bm.copyUrl'), onclick: `copyBmUrl('${escJsAttr(it.id)}');closeModal()` },
+        { label: _t('bm.deleteBookmark'), danger: true, onclick: `closeModal();deleteBookmark('${escJsAttr(it.id)}')` },
       ]
     );
   };
@@ -308,8 +309,8 @@
       await pushMutation('bookmark_item', id, null, true);
       state.bmItems.delete(id);
       updateCounts(); renderBookmarks();
-      showToast('书签已删除');
-    } catch (err) { showToast(err.message || '删除失败'); }
+      showToast(_t('bm.deletedToast'));
+    } catch (err) { showToast(err.message || _t('common.deleteFailed')); }
   };
 
 

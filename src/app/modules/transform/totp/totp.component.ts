@@ -1,6 +1,7 @@
 import {Clipboard} from '@angular/cdk/clipboard';
 import {ChangeDetectionStrategy, Component, computed, HostListener, OnDestroy, signal} from '@angular/core';
 import {invoke} from '@tauri-apps/api/tauri';
+import {I18nService, TranslationKey} from '../../../share/i18n';
 
 interface TotpCode {
   code: string;
@@ -21,13 +22,16 @@ export class TotpComponent implements OnDestroy {
   protected readonly result = signal<TotpCode | null>(null);
   protected readonly remaining = signal(0);
   protected readonly error = signal('');
-  protected readonly copyStatus = signal('');
+  protected readonly copyStatusKey = signal<TranslationKey | ''>('');
   protected readonly canGenerate = computed(() => !!this.secret().trim() && !this.pending());
 
   private requestId = 0;
   private countdownTimer?: number;
 
-  constructor(private readonly clipboard: Clipboard) {}
+  constructor(
+    private readonly clipboard: Clipboard,
+    private readonly i18n: I18nService,
+  ) {}
 
   protected changeSecret(value: string): void {
     this.secret.set(value);
@@ -52,7 +56,7 @@ export class TotpComponent implements OnDestroy {
       this.updateCountdown();
       return;
     }
-    this.copyStatus.set(this.clipboard.copy(result.code) ? '已复制验证码' : '复制失败，请选中验证码手动复制');
+    this.copyStatusKey.set(this.clipboard.copy(result.code) ? 'transform.totp.copied' : 'transform.totp.copyFailed');
   }
 
   @HostListener('window:focus')
@@ -75,7 +79,7 @@ export class TotpComponent implements OnDestroy {
       this.updateCountdown();
     } catch (error) {
       if (request === this.requestId) {
-        this.error.set(typeof error === 'string' ? error : '生成失败，请重试');
+        this.error.set(typeof error === 'string' ? error : this.i18n.t('transform.totp.generateFailed'));
       }
     } finally {
       if (request === this.requestId) {
@@ -113,6 +117,6 @@ export class TotpComponent implements OnDestroy {
     this.result.set(null);
     this.remaining.set(0);
     this.error.set('');
-    this.copyStatus.set('');
+    this.copyStatusKey.set('');
   }
 }

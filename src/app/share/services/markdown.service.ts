@@ -1,4 +1,5 @@
 import {Injectable} from '@angular/core';
+import {getActiveLocale, getIntlLocale, i18nT} from '../i18n';
 import {DomSanitizer, SafeHtml} from "@angular/platform-browser";
 import {HighlightService} from "./highlight.service";
 import {db, FileItem, ImageConfigItem} from "./db.service";
@@ -103,11 +104,14 @@ function renderGuardedText(content: string): string {
   }
   if (content.length > visibleLen) {
     const omitted = content.length - visibleLen;
-    const omittedLabel = omitted >= 10_000
-      ? `${(omitted / 10_000).toFixed(1)} 万`
-      : `${omitted.toLocaleString('en-US')}`;
+    const isChinese = getActiveLocale() !== 'en';
+    const omittedLabel = isChinese && omitted >= 10_000
+      ? i18nT('common.markdown.tenThousand', {count: (omitted / 10_000).toFixed(1)})
+      : omitted.toLocaleString(getIntlLocale());
+    const longLineTitle = escapeHtmlBasic(i18nT('common.markdown.longLineTitle'));
+    const longLineOmitted = escapeHtmlBasic(i18nT('common.markdown.longLineOmitted', {count: omittedLabel}));
     parts.push(
-      `<span class="md-long-omitted" title="单行超长文本已折叠以保持流畅，点击复制全文可获取完整内容"> … 已折叠超长单行剩余 ${omittedLabel} 字符</span>`,
+      `<span class="md-long-omitted" title="${longLineTitle}">${longLineOmitted}</span>`,
     );
   }
   return parts.join('');
@@ -322,9 +326,12 @@ export function computeReadStats(text: string): MarkdownReadStats {
     totalUnits = sampledChars > 0 ? Math.round((sampledUnits / sampledChars) * len) : 0;
   }
   const readMinutes = Math.max(1, Math.ceil(totalUnits / 360));
-  const formatted = totalUnits.toLocaleString('en-US');
+  const formatted = totalUnits.toLocaleString(getIntlLocale());
   return {
-    countLabel: len > LARGE_DOC_THRESHOLD ? `约 ${formatted} 字` : `${formatted} 字`,
+    countLabel: i18nT(
+      len > LARGE_DOC_THRESHOLD ? 'common.markdown.wordCountApprox' : 'common.markdown.wordCount',
+      {count: formatted},
+    ),
     readMinutes,
   };
 }
@@ -942,9 +949,12 @@ export class MarkdownService {
   }
 
   private buildImageActionToolbarHtml(): string {
+    const lbTitle = escapeHtmlBasic(i18nT('common.markdown.openLightboxTitle'));
+    const lbAria = escapeHtmlBasic(i18nT('common.markdown.openLightboxAria'));
+    const resizeLabel = escapeHtmlBasic(i18nT('common.markdown.resizeImage'));
     return (
       `<div class="md-pic-actions" contenteditable="false">` +
-      `<button type="button" class="md-pic-action-btn md-pic-btn-lightbox" title="打开高清灯箱预览 (也可双击图片)" aria-label="打开灯箱预览">` +
+      `<button type="button" class="md-pic-action-btn md-pic-btn-lightbox" title="${lbTitle}" aria-label="${lbAria}">` +
       `<svg class="ico-loupe" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">` +
       `<circle cx="8.5" cy="8.5" r="5.25" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.35"/>` +
       `<path d="M5.7 7.6a3 3 0 0 1 2.4-2.1" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" opacity="0.68"/>` +
@@ -953,7 +963,7 @@ export class MarkdownService {
       `<path d="M13.8 13.8 16.6 16.6" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"/>` +
       `</svg>` +
       `</button>` +
-      `<button type="button" class="md-pic-action-btn md-pic-btn-resize" title="调整图片尺寸" aria-label="调整图片尺寸">` +
+      `<button type="button" class="md-pic-action-btn md-pic-btn-resize" title="${resizeLabel}" aria-label="${resizeLabel}">` +
       `<svg class="ico-resize" viewBox="0 0 20 20" shape-rendering="geometricPrecision" aria-hidden="true">` +
       `<rect x="3" y="3" width="14" height="14" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2.3 2" opacity="0.58"/>` +
       `<rect x="3" y="3" width="9.5" height="9" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.35"/>` +

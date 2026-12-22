@@ -5,20 +5,20 @@
     } @else {
       <span class="chars">@for (char of chars; track $index) {<i [class]="char.kind">{{ char.ch }}</i>}</span>
     }
-    <button class="icon-btn" [popHover]="'重新生成'" (click)="generate()">
+    <button class="icon-btn" [popHover]="'vault.generator.regenerate' | t" (click)="generate()">
       <vault-icon name="refresh" [size]="14"/>
     </button>
   </div>
 
   <div class="controls">
     <div class="length">
-      <span class="caption">长度</span>
+      <span class="caption">{{ 'vault.generator.length' | t }}</span>
       <input #lengthRef type="range" min="8" max="64" step="1" [value]="options.length" (input)="setLength(lengthRef.value)"/>
       <span class="number">{{ options.length }}</span>
     </div>
     <div class="toggles">
       @for (entry of toggles; track entry.key) {
-        <button class="toggle" [class.on]="options[entry.key]" (click)="toggle(entry.key)">{{ entry.label }}</button>
+        <button class="toggle" [class.on]="options[entry.key]" (click)="toggle(entry.key)">{{ entry.labelKey ? (entry.labelKey | t) : entry.label }}</button>
       }
     </div>
   </div>
@@ -26,6 +26,6 @@
   <div class="foot">
     <vault-strength [strength]="strength"/>
     <span class="spacer"></span>
-    <button class="btn primary" [disabled]="!password" (click)="use.emit(password)">使用此密码</button>
+    <button class="btn primary" [disabled]="!password" (click)="use.emit(password)">{{ 'vault.generator.usePassword' | t }}</button>
   </div>
 </div>

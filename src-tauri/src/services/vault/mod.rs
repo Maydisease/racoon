@@ -116,10 +116,19 @@ pub fn unlock_touch_id(path: &Path, secret: &[u8], domain_state: &[u8]) -> Vault
 
 fn validate_master_password(password: &str) -> VaultResult<()> {
     if password.chars().count() < MIN_MASTER_PASSWORD_CHARS {
-        return Err(VaultError::invalid(format!("主密码至少需要 {MIN_MASTER_PASSWORD_CHARS} 个字符")));
+        return Err(VaultError::invalid(crate::tr_fmt!(
+            "主密码至少需要 {} 个字符",
+            "主密碼至少需要 {} 個字元",
+            "Master password must be at least {} characters",
+            MIN_MASTER_PASSWORD_CHARS
+        )));
     }
     if u8::from(zxcvbn::zxcvbn(password, &[]).score()) < 2 {
-        return Err(VaultError::invalid("主密码过于常见或简单，请使用更复杂的短语或混合字符"));
+        return Err(VaultError::invalid(crate::tr!(
+            "主密码过于常见或简单，请使用更复杂的短语或混合字符",
+            "主密碼過於常見或簡單，請使用更複雜的短語或混合字元",
+            "Master password is too common or weak. Use a stronger passphrase or mixed characters."
+        )));
     }
     Ok(())
 }
@@ -219,7 +228,11 @@ pub fn load_settings(path: &Path) -> VaultResult<Settings> {
 
 pub fn save_settings(path: &Path, settings: Settings) -> VaultResult<()> {
     if !settings.is_valid() {
-        return Err(VaultError::invalid("设置值超出允许范围"));
+        return Err(VaultError::invalid(crate::tr!(
+            "设置值超出允许范围",
+            "設定值超出允許範圍",
+            "Settings value is out of allowed range"
+        )));
     }
     let json = serde_json::to_string(&settings).map_err(VaultError::internal)?;
     store::meta_set(&open_existing(path)?, META_SETTINGS, &json)
@@ -310,7 +323,11 @@ pub fn detail(conn: &Connection, session: &Session, id: &str) -> VaultResult<Ite
 pub fn editable(conn: &Connection, session: &Session, id: &str) -> VaultResult<ItemInput> {
     let (row, payload) = load_item(conn, session, id)?;
     if row.deleted_at.is_some() {
-        return Err(VaultError::invalid("回收站中的条目需先恢复才能编辑"));
+        return Err(VaultError::invalid(crate::tr!(
+            "回收站中的条目需先恢复才能编辑",
+            "垃圾桶中的項目須先復原才能編輯",
+            "Items in Trash must be restored before editing"
+        )));
     }
     Ok(ItemInput {
         id: Some(row.id),
@@ -328,7 +345,12 @@ pub fn editable(conn: &Connection, session: &Session, id: &str) -> VaultResult<I
 
 fn check_len(value: &str, what: &str) -> VaultResult<()> {
     if value.len() > MAX_TEXT_BYTES {
-        return Err(VaultError::invalid(format!("{what}过长")));
+        return Err(VaultError::invalid(crate::tr_fmt!(
+            "{}过长",
+            "{}過長",
+            "{} is too long",
+            what
+        )));
     }
     Ok(())
 }
@@ -342,7 +364,12 @@ fn clean_list(values: &[String], what: &str) -> VaultResult<Vec<String>> {
         }
     }
     if cleaned.len() > MAX_LIST_LEN {
-        return Err(VaultError::invalid(format!("{what}数量过多")));
+        return Err(VaultError::invalid(crate::tr_fmt!(
+            "{}数量过多",
+            "{}數量過多",
+            "Too many {}",
+            what
+        )));
     }
     Ok(cleaned)
 }
@@ -390,7 +417,13 @@ fn payload_matches_input(p: &ItemPayload, inp: &ItemInput) -> bool {
 }
 
 fn payload_to_conflict_input(p: &ItemPayload, suffix: &str) -> ItemInput {
-    let mut title = format!("{}（冲突副本 {}）", p.title.trim(), suffix);
+    let mut title = crate::tr_fmt!(
+        "{}（冲突副本 {}）",
+        "{}（衝突副本 {}）",
+        "{} (Conflict Copy {})",
+        p.title.trim(),
+        suffix
+    );
     if title.chars().count() > MAX_TITLE_CHARS {
         title = title.chars().take(MAX_TITLE_CHARS).collect();
     }
@@ -409,7 +442,13 @@ fn payload_to_conflict_input(p: &ItemPayload, suffix: &str) -> ItemInput {
 }
 
 fn clone_input_as_conflict_copy(inp: &ItemInput, suffix: &str) -> ItemInput {
-    let mut title = format!("{}（冲突副本 {}）", inp.title.trim(), suffix);
+    let mut title = crate::tr_fmt!(
+        "{}（冲突副本 {}）",
+        "{}（衝突副本 {}）",
+        "{} (Conflict Copy {})",
+        inp.title.trim(),
+        suffix
+    );
     if title.chars().count() > MAX_TITLE_CHARS {
         title = title.chars().take(MAX_TITLE_CHARS).collect();
     }
@@ -495,7 +534,13 @@ pub fn import_draft(conn: &Connection, session: &Session, draft_id: &str, mut in
     let id = Uuid::parse_str(draft_id)
         .ok()
         .filter(|id| id.get_version_num() == 4)
-        .ok_or_else(|| VaultError::invalid("草稿编号无效"))?
+        .ok_or_else(|| {
+            VaultError::invalid(crate::tr!(
+                "草稿编号无效",
+                "草稿編號無效",
+                "Invalid draft ID"
+            ))
+        })?
         .to_string();
     match load_item(conn, session, &id) {
         Ok((row, payload)) => return Ok(summarize(&row, &payload)),
@@ -512,23 +557,40 @@ fn save_record(conn: &Connection, session: &Session, mut input: ItemInput, now: 
     trim_in_place(&mut input.username);
     trim_in_place(&mut input.totp);
     if input.title.is_empty() {
-        return Err(VaultError::invalid("标题不能为空"));
+        return Err(VaultError::invalid(crate::tr!(
+            "标题不能为空",
+            "標題不能為空",
+            "Title cannot be empty"
+        )));
     }
     if input.title.chars().count() > MAX_TITLE_CHARS {
-        return Err(VaultError::invalid("标题过长"));
+        return Err(VaultError::invalid(crate::tr!(
+            "标题过长",
+            "標題過長",
+            "Title is too long"
+        )));
     }
-    for (value, what) in [(&input.username, "用户名"), (&input.password, "密码"), (&input.notes, "备注"), (&input.totp, "两步验证密钥")] {
+    for (value, what) in [
+        (&input.username, crate::tr!("用户名", "使用者名稱", "Username")),
+        (&input.password, crate::tr!("密码", "密碼", "Password")),
+        (&input.notes, crate::tr!("备注", "備註", "Notes")),
+        (&input.totp, crate::tr!("两步验证密钥", "兩步驗證金鑰", "2FA secret")),
+    ] {
         check_len(value, what)?;
     }
     if input.fields.len() > MAX_LIST_LEN {
-        return Err(VaultError::invalid("自定义字段数量过多"));
+        return Err(VaultError::invalid(crate::tr!(
+            "自定义字段数量过多",
+            "自訂欄位數量過多",
+            "Too many custom fields"
+        )));
     }
     for field in &input.fields {
-        check_len(&field.label, "字段名")?;
-        check_len(&field.value, "字段值")?;
+        check_len(&field.label, crate::tr!("字段名", "欄位名稱", "Field name"))?;
+        check_len(&field.value, crate::tr!("字段值", "欄位值", "Field value"))?;
     }
-    let urls = clean_list(&input.urls, "网址")?;
-    let tags = clean_list(&input.tags, "标签")?;
+    let urls = clean_list(&input.urls, crate::tr!("网址", "網址", "URLs"))?;
+    let tags = clean_list(&input.tags, crate::tr!("标签", "標籤", "tags"))?;
     if !input.totp.is_empty() {
         totp::parse(&input.totp)?;
     }
@@ -638,7 +700,13 @@ pub fn read_field(conn: &Connection, session: &Session, id: &str, field: &str, u
         Some((name, index)) => (name, index.parse::<usize>().ok()),
         None => (field, None),
     };
-    let missing = || VaultError::invalid("字段不存在");
+    let missing = || {
+        VaultError::invalid(crate::tr!(
+            "字段不存在",
+            "欄位不存在",
+            "Field does not exist"
+        ))
+    };
     let (value, sensitive) = match (name, index) {
         ("username", None) => (payload.username.clone(), false),
         ("password", None) => (payload.password.clone(), true),
@@ -672,7 +740,12 @@ pub fn audit(conn: &Connection, session: &Session, now: u64) -> VaultResult<Audi
 
 pub fn seed_test_items(conn: &Connection, session: &Session, count: usize, now: u64) -> VaultResult<usize> {
     if !(1..=MAX_TEST_ITEMS).contains(&count) {
-        return Err(VaultError::invalid(format!("数量需在 1 到 {MAX_TEST_ITEMS} 之间")));
+        return Err(VaultError::invalid(crate::tr_fmt!(
+            "数量需在 1 到 {} 之间",
+            "數量須介於 1 到 {} 之間",
+            "Count must be between 1 and {}",
+            MAX_TEST_ITEMS
+        )));
     }
     let options = generator::GeneratorOptions { length: 20, lowercase: true, uppercase: true, digits: true, symbols: true, exclude_ambiguous: true };
     let offset = store::items_count_with_prefix(conn, TEST_ID_PREFIX)?;
@@ -715,7 +788,11 @@ pub fn set_layout(conn: &Connection, entries: &[LayoutEntry], removed: &[String]
         }
         None => !(-MAX_CELL..=MAX_CELL).contains(&entry.col) || !(-MAX_CELL..=MAX_CELL).contains(&entry.row),
     }) {
-        return Err(VaultError::invalid("卡片位置超出范围"));
+        return Err(VaultError::invalid(crate::tr!(
+            "卡片位置超出范围",
+            "卡片位置超出範圍",
+            "Card position is out of range"
+        )));
     }
     store::layout_apply(conn, entries, removed)
 }

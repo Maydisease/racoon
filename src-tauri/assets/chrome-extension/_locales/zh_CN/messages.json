@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Racoon 密码库 · 指纹自动填充",
+    "description": "Extension display name"
+  },
+  "extDesc": {
+    "message": "连接本地 Racoon 密码库，在网页登录框通过 macOS Touch ID 指纹安全自动填充账号、密码与 2FA 验证码（无需辅助功能权限，明文永不落盘）",
+    "description": "Extension description"
+  },
+  "actionTitle": {
+    "message": "Racoon 指纹自动填充",
+    "description": "Toolbar button tooltip"
+  }
+}

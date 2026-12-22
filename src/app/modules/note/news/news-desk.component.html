@@ -1,14 +1,14 @@
 <div class="news-desk-shell">
-  <!-- ============ 固定极简顶部液态玻璃控制条（列表与详情统一保持不变） ============ -->
+  <!-- Fixed minimal top liquid-glass control bar -->
   <div class="desk-topbar">
     <div class="topbar-left">
-      @if (theme.active.id === 'snow' && !lastSyncSummary) {
-        <span class="snow-date">
+      @if (theme.active.chrome.newsTopbarDate && !lastSyncSummary) {
+        <span class="topbar-date">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.45" aria-hidden="true">
             <rect x="2.8" y="4" width="14.4" height="13.1" rx="3"/>
             <path d="M6.5 2.3v3.4m7-3.4v3.4M3 8.1h14M6.5 11.2H8"/>
           </svg>
-          {{ items.length ? '本期日报' : mastheadDateLine }}
+          {{ items.length ? ('news.topbar.currentIssue' | t) : mastheadDateLine }}
         </span>
       }
       <span class="sync-note" *ngIf="lastSyncSummary">{{ lastSyncSummary }}</span>
@@ -26,7 +26,7 @@
         (click)="openSettings()"
       >
         <span class="warn-dot"></span>
-        <span>{{ connection.unresolved_reports_count }} 条 AI 汇报</span>
+        <span>{{ 'news.topbar.reportsCount' | t: {count: connection.unresolved_reports_count} }}</span>
       </button>
 
       <button
@@ -42,7 +42,7 @@
         <svg class="spin-ico" [class.is-spinning]="syncing" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.45M13.2 3.2v2.4h-2.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        <span>{{ syncing ? '拉取中…' : '刷新' }}</span>
+        <span>{{ (syncing ? 'news.topbar.syncing' : 'news.topbar.refresh') | t }}</span>
       </button>
 
       <button
@@ -58,7 +58,7 @@
           <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.35" />
           <path d="M8 2.2v1.5M8 12.3v1.5M2.2 8h1.5M12.3 8h1.5M3.9 3.9l1.05 1.05M11.05 11.05l1.05 1.05M12.1 3.9l-1.05 1.05M4.95 11.05 3.9 12.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
         </svg>
-        <span>订阅与兴趣</span>
+        <span>{{ 'news.topbar.subscriptions' | t }}</span>
       </button>
 
       <button
@@ -68,7 +68,7 @@
         [interactive]="true"
         class="sc-orb-btn"
         (click)="showShortcutsModal = true"
-        title="查看笔记快捷键"
+        [title]="'news.topbar.shortcutsTitle' | t"
       >
         <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <rect x="2" y="3.8" width="12" height="8.4" rx="1.6" stroke="currentColor" stroke-width="1.3" />
@@ -80,13 +80,13 @@
 
   <div class="desk-alert" *ngIf="lastError">
     <span>{{ lastError }}</span>
-    <button type="button" racoonGlass variant="button" tone="primary" size="xs" (click)="openSettings()">前往配置</button>
+    <button type="button" racoonGlass variant="button" tone="primary" size="xs" (click)="openSettings()">{{ 'news.topbar.goConfig' | t }}</button>
   </div>
 
-  <!-- ============ 深色桌布上的唯一报纸舞台（所有消融切换严格限定在报纸内部） ============ -->
+  <!-- Newspaper stage (dissolve transition constrained inside paper) -->
   <div class="paper-stage" #paperStageRef [class.has-codex-dock]="codexPanelOpen">
     <div class="paper-viewport-frame" #paperFrameRef [class.is-detail-narrow]="isDetailNarrow">
-      <!-- 层 1：瀑布流报面（常驻保留滚动位置） -->
+      <!-- Layer 1: Waterfall front page (preserves scroll position) -->
       <div
         #listLayerRef
         class="paper-layer is-list"
@@ -109,26 +109,26 @@
               ></racoon-times-waterfall>
             </ng-container>
 
-            <!-- 创刊引导空状态 -->
+            <!-- Inaugural issue onboarding empty state -->
             <ng-template #emptyPaperTpl>
-              @if (theme.active.id === 'snow') {
+              @if (theme.active.chrome.newsEmptyVariant === 'first-issue') {
                 <section class="first-issue" aria-labelledby="issue-title">
                   <header>
-                    <h1 id="issue-title">浣熊日报</h1>
-                    <span class="issue-seal">创<br>刊</span>
+                    <h1 id="issue-title">{{ 'news.title' | t }}</h1>
+                    <span class="issue-seal">{{ 'news.empty.sealLine1' | t }}<br>{{ 'news.empty.sealLine2' | t }}</span>
                   </header>
                   <div class="issue-art" aria-hidden="true"></div>
                   @if (connection?.configured) {
-                    <h2>等待第一篇报道</h2>
-                    <p>收到 AI 助手推送的文章后，日报会在这里更新。</p>
+                    <h2>{{ 'news.empty.waitingTitle' | t }}</h2>
+                    <p>{{ 'news.empty.waitingDesc' | t }}</p>
                     <button type="button" [disabled]="syncing" (click)="syncNow()">
-                      {{ syncing ? '正在刷新…' : '刷新日报' }}
+                      {{ (syncing ? 'news.empty.refreshing' : 'news.empty.refreshDaily') | t }}
                     </button>
                   } @else {
-                    <h2>你的第一期日报，想读些什么？</h2>
-                    <p>选好感兴趣的话题，连接 AI 助手，<wbr>在这里读到为你挑选的新闻。</p>
+                    <h2>{{ 'news.empty.setupTitle' | t }}</h2>
+                    <p>{{ 'news.empty.setupDesc1' | t }}<wbr>{{ 'news.empty.setupDesc2' | t }}</p>
                     <button type="button" (click)="openSettings()">
-                      设置订阅
+                      {{ 'news.empty.setupBtn' | t }}
                       <svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65">
                         <path d="M3 9h12m-5-5 5 5-5 5"/>
                       </svg>
@@ -137,16 +137,15 @@
                 </section>
               } @else {
               <div class="empty-paper-inner">
-                <div class="ep-kicker">浣熊日报 · 创刊号待印</div>
-                <h2 class="ep-title">把外部 AI 定时任务接入你的专属日报编辑部</h2>
+                <div class="ep-kicker">{{ 'news.empty.classicKicker' | t }}</div>
+                <h2 class="ep-title">{{ 'news.empty.classicTitle' | t }}</h2>
                 <p class="ep-desc">
-                  在「订阅与兴趣」里配置关注标签与屏蔽词，生成一次性接入链接发给你的 AI 助手；
-                  AI 会自动感知兴趣变化、避开近 7 天重复新闻，并将精选图文报道排进本报版面。
+                  {{ 'news.empty.classicDesc' | t }}
                 </p>
                 <div class="ep-actions">
-                  <button type="button" class="ep-btn is-primary" (click)="openSettings()">前往配置兴趣与 AI 推送源</button>
+                  <button type="button" class="ep-btn is-primary" (click)="openSettings()">{{ 'news.empty.classicConfigBtn' | t }}</button>
                   <button *ngIf="connection?.configured" type="button" class="ep-btn" [disabled]="syncing" (click)="syncNow()">
-                    {{ syncing ? '正在拉取…' : '立即拉取一次' }}
+                    {{ (syncing ? 'news.empty.classicPulling' : 'news.empty.classicPullNow') | t }}
                   </button>
                 </div>
               </div>
@@ -162,7 +161,7 @@
         ></racoon-news-scrollbar>
       </div>
 
-      <!-- 层 2：报道全文详情（统一整页滚动容器，报头 position: sticky 顶部吸附，滚动条贯穿整张纸） -->
+      <!-- Layer 2: Full article detail view -->
       <div
         #detailLayerRef
         *ngIf="renderedArticle as article"
@@ -172,13 +171,13 @@
         [class.is-animating]="transitionPhase !== 'idle'"
       >
         <div class="nr-detail-column">
-          <!-- 左侧居中窄长悬挂件（固定于正文视区左侧垂直正中，不随滚动偏移） -->
-          <aside class="nr-margin-rail" aria-label="报面导航与翻页">
+          <!-- Left vertically centered margin rail (back seal, pager, jade pendant) -->
+          <aside class="nr-margin-rail" [attr.aria-label]="'news.detail.railAria' | t">
           <button
             type="button"
             class="nr-seal-back"
-            title="返回报面 (Esc)"
-            aria-label="返回报面"
+            [title]="'news.detail.backTitle' | t"
+            [attr.aria-label]="'news.detail.backAria' | t"
             (click)="closeArticle($event)"
           >
             <svg class="seal-svg" viewBox="0 0 38 82" fill="none" aria-hidden="true">
@@ -222,7 +221,7 @@
               </defs>
 
               <g filter="url(#nrSealCarve)">
-                <!-- 窄长外圈残边朱红石刻框 -->
+                <!-- Outer carved vermilion stone border -->
                 <path
                   d="M10.0 2.8 C15.8 2.3, 23.2 2.6, 30.2 2.6 C33.8 2.6, 35.1 4.6, 34.9 8.6 C34.8 16.5, 35.2 24.0, 35.0 31.8"
                   stroke="#9B3227"
@@ -249,7 +248,7 @@
                   opacity="0.88"
                 />
 
-                <!-- 窄长内块手刻不规则实心朱底 -->
+                <!-- Inner solid vermilion seal fill -->
                 <path
                   d="M7.4 9.8 C7.3 7.6, 8.6 6.8, 10.6 7.0 C15.8 7.4, 22.6 6.7, 28.0 7.0 C30.0 7.1, 31.1 8.4, 30.9 10.6 C30.7 22.8, 31.3 37.6, 30.9 50.6 C30.6 58.2, 31.1 66.2, 30.9 71.8 C30.8 74.0, 29.6 75.1, 27.6 74.9 C21.8 74.4, 15.6 75.2, 9.8 74.9 C7.9 74.8, 7.1 73.6, 7.2 71.4 C7.5 59.0, 7.0 43.4, 7.3 30.4 C7.5 23.2, 7.1 15.6, 7.4 9.8 Z"
                   fill="url(#nrSealBase)"
@@ -269,20 +268,20 @@
               </g>
 
               <g filter="url(#nrSealGlyph)">
-                <text class="seal-char" x="19.1" y="34.2" text-anchor="middle">返</text>
-                <text class="seal-char" x="19.1" y="65.6" text-anchor="middle">回</text>
+                <text class="seal-char" x="19.1" y="34.2" text-anchor="middle">{{ 'news.detail.sealChar1' | t }}</text>
+                <text class="seal-char" x="19.1" y="65.6" text-anchor="middle">{{ 'news.detail.sealChar2' | t }}</text>
               </g>
             </svg>
           </button>
 
-          <!-- 窄长灰色书签小吊坠 + 窄长椭圆青白古玉佩 + 轻盈流苏 -->
+          <!-- Bookmark pager pendant & celadon jade ornament -->
           <div class="nr-pendant-wrap">
             <svg class="pendant-cord-svg" viewBox="0 0 26 22" fill="none" aria-hidden="true">
               <path d="M13 0 L13 19.5" stroke="#9B968B" stroke-width="1.0" stroke-linecap="round" />
               <circle cx="13" cy="9.2" r="1.65" fill="#8E897E" />
             </svg>
 
-            <nav class="nr-pendant-body" aria-label="篇目翻页">
+            <nav class="nr-pendant-body" [attr.aria-label]="'news.detail.pagerAria' | t">
               <span class="pendant-eyelet" aria-hidden="true"></span>
 
               <button
@@ -290,15 +289,15 @@
                 class="pendant-btn"
                 [disabled]="activeIndex <= 0"
                 (click)="stepArticle(-1)"
-                title="上一篇"
-                aria-label="上一篇"
+                [title]="'news.detail.prevArticle' | t"
+                [attr.aria-label]="'news.detail.prevArticle' | t"
               >
                 <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
                   <path d="M3.2 7.2 6 4.4l2.8 2.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </button>
 
-              <div class="pendant-folio" [title]="'第 ' + (activeIndex + 1) + ' 篇 / 共 ' + items.length + ' 篇'">
+              <div class="pendant-folio" [title]="'news.detail.folioTitle' | t: {current: activeIndex + 1, total: items.length}">
                 <span class="folio-cur">{{ formatFolioNum(activeIndex + 1) }}</span>
                 <span class="folio-rule" aria-hidden="true"></span>
                 <span class="folio-total">{{ formatFolioNum(items.length) }}</span>
@@ -309,8 +308,8 @@
                 class="pendant-btn"
                 [disabled]="activeIndex < 0 || activeIndex >= items.length - 1"
                 (click)="stepArticle(1)"
-                title="下一篇"
-                aria-label="下一篇"
+                [title]="'news.detail.nextArticle' | t"
+                [attr.aria-label]="'news.detail.nextArticle' | t"
               >
                 <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
                   <path d="M3.2 4.8 6 7.6l2.8-2.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
@@ -318,7 +317,7 @@
               </button>
             </nav>
 
-            <!-- 窄长椭圆青白古玉佩 + 三缕纤细渐隐流苏 -->
+            <!-- Celadon jade pendant and tassels -->
             <svg class="pendant-jade-svg" viewBox="0 0 28 72" fill="none" aria-hidden="true">
               <defs>
                 <linearGradient id="jadeBody" x1="0.18" y1="0.06" x2="0.86" y2="0.94">
@@ -343,11 +342,11 @@
                 </linearGradient>
               </defs>
 
-              <!-- 上联细丝绳与小结珠 -->
+              <!-- Top cord and bead -->
               <path d="M14 0 L14 10.5" stroke="#969186" stroke-width="0.95" />
               <circle cx="14" cy="5.6" r="1.5" fill="#8C877C" />
 
-              <!-- 窄长椭圆镂空玉佩（宽 18px × 高 28px，温润玉泽 + 阴刻细弦纹） -->
+              <!-- Oval jade ring -->
               <g>
                 <ellipse cx="14" cy="25.8" rx="8.8" ry="13.8" fill="#151611" opacity="0.07" />
                 <path
@@ -368,7 +367,7 @@
                 <path d="M13 11.4 C13.6 12.6, 14.4 12.6, 15 11.4" stroke="#8C877C" stroke-width="0.95" stroke-linecap="round" />
               </g>
 
-              <!-- 玉底小结珠 + 三缕纤细流苏 -->
+              <!-- Bottom bead and tassels -->
               <path d="M14 39 L14 44" stroke="#8E897E" stroke-width="0.95" />
               <circle cx="14" cy="44.8" r="1.55" fill="#8A8579" />
               <path d="M14 46.4 L14 70.5" stroke="url(#tasselFade)" stroke-width="1.0" stroke-linecap="round" />
@@ -378,12 +377,12 @@
           </div>
           </aside>
 
-          <!-- 整张报纸统一滚动视区（滚动条从顶部直通底部，穿过 sticky 报头） -->
+          <!-- Unified full-height detail scroll container -->
           <div #detailScrollRef class="nr-paper-scroll nr-detail-scroll">
             <div class="nr-masthead-sticky">
               <header #detailHead class="nr-masthead">
-                <div class="nr-brand" title="点击返回报面" (click)="closeArticle($event)">
-                  <div class="nr-brand-title">浣熊日报</div>
+                <div class="nr-brand" [title]="'news.detail.brandBackTitle' | t" (click)="closeArticle($event)">
+                  <div class="nr-brand-title">{{ 'news.title' | t }}</div>
                   <span class="nr-brand-seal" aria-hidden="true">
                     <svg class="nr-brand-seal-svg" viewBox="0 0 48 86" fill="none">
                       <defs>
@@ -460,8 +459,8 @@
                         />
                       </g>
                       <g filter="url(#nrMastSealGlyph)">
-                        <text class="nr-brand-seal-char" x="23.8" y="35.5" text-anchor="middle">浣</text>
-                        <text class="nr-brand-seal-char" x="23.8" y="68.5" text-anchor="middle">熊</text>
+                        <text class="nr-brand-seal-char" x="23.8" y="35.5" text-anchor="middle">{{ 'news.detail.brandSealChar1' | t }}</text>
+                        <text class="nr-brand-seal-char" x="23.8" y="68.5" text-anchor="middle">{{ 'news.detail.brandSealChar2' | t }}</text>
                       </g>
                     </svg>
                   </span>
@@ -472,7 +471,7 @@
                   <div class="nr-masthead-issue">
                     <span *ngIf="article.tags && article.tags.length > 0" class="demo">{{ article.tags.slice(0, 2).join(' · ') }}</span>
                     <span>{{ formatFullTime(article.published_at || article.created_at) }}</span>
-                    <span>第 {{ formatFolioNum(activeIndex + 1) }} / {{ formatFolioNum(items.length) }} 篇</span>
+                    <span>{{ 'news.detail.folioIssue' | t: {current: formatFolioNum(activeIndex + 1), total: formatFolioNum(items.length)} }}</span>
                   </div>
                 </div>
 
@@ -482,8 +481,8 @@
                   class="nr-reader-tab"
                   [attr.aria-expanded]="codexPanelOpen"
                   aria-controls="news-reader"
-                  [attr.aria-label]="codexPanelOpen ? '收起伴读' : '打开伴读'"
-                  [title]="codexPanelOpen ? '收起伴读 (Esc)' : '打开日报伴读'"
+                  [attr.aria-label]="(codexPanelOpen ? 'news.detail.companionCloseAria' : 'news.detail.companionOpenAria') | t"
+                  [title]="(codexPanelOpen ? 'news.detail.companionCloseTitle' : 'news.detail.companionOpenTitle') | t"
                   (click)="toggleCodexPanel()"
                 >
                   <span class="reader-ribbon" aria-hidden="true">
@@ -491,7 +490,7 @@
                       <path d="M12 12C9.8 10.1 6 9.2 2.6 9.6v9.1c3.6-.4 6.8.2 9.4 2 2.6-1.8 5.8-2.4 9.4-2V9.6c-3.4-.4-7.2.5-9.4 2.4Zm0 0v8.4"/>
                       <path fill="currentColor" stroke="none" d="M12 1c.6 3.7 1.2 4.3 4.6 4.9C13.2 6.5 12.6 7 12 10.6 11.4 7 10.8 6.5 7.4 5.9 10.8 5.3 11.4 4.7 12 1Z"/>
                     </svg>
-                    <span>伴读</span>
+                    <span>{{ 'news.detail.companionLabel' | t }}</span>
                   </span>
                 </button>
               </header>
@@ -503,12 +502,12 @@
 
               <div class="nr-byline">
                 <div class="nr-byline-meta">
-                  <span *ngIf="article.source">来源：{{ article.source }}</span>
+                  <span *ngIf="article.source">{{ 'news.detail.source' | t: {source: article.source} }}</span>
                   <span class="nr-sep" *ngIf="article.source">·</span>
-                  <span>采编：{{ article.agent_name || 'AI 编辑部' }}</span>
+                  <span>{{ 'news.detail.editor' | t: {agent: article.agent_name || ('news.detail.defaultAgent' | t)} }}</span>
                   <ng-container *ngIf="article.url">
                     <span class="nr-sep">·</span>
-                    <button type="button" class="nr-link" (click)="openSourceUrl(article.url)">查看原文出处 ↗</button>
+                    <button type="button" class="nr-link" (click)="openSourceUrl(article.url)">{{ 'news.detail.viewOriginal' | t }}</button>
                   </ng-container>
                 </div>
 
@@ -519,7 +518,7 @@
                     [disabled]="savingNoteId === article.id"
                     (click)="saveToNote(article, $event, true)"
                   >
-                    {{ article.is_saved_note ? '已存笔记' : (savingNoteId === article.id ? '转存中…' : '存为笔记') }}
+                    {{ (article.is_saved_note ? 'news.detail.savedNote' : (savingNoteId === article.id ? 'news.detail.savingNote' : 'news.detail.saveAsNote')) | t }}
                   </button>
                   <span class="nr-sep">·</span>
                   <div class="dislike-anchor">
@@ -528,10 +527,10 @@
                       class="nr-ink-action"
                       (click)="toggleDislikeMenu(article, $event)"
                     >
-                      不感兴趣
+                      {{ 'news.detail.notInterested' | t }}
                     </button>
                     <div class="dislike-pop is-paper" *ngIf="dislikeMenuId === article.id" (click)="$event.stopPropagation()">
-                      <div class="dislike-pop-head">告诉 AI 为什么不想看</div>
+                      <div class="dislike-pop-head">{{ 'news.detail.dislikeDetailHead' | t }}</div>
                       <button
                         type="button"
                         class="dislike-opt"
@@ -548,7 +547,7 @@
               <figure class="nr-cover" *ngIf="getCoverUrl(article) as coverSrc">
                 <img [src]="coverSrc" [alt]="article.title" decoding="async" />
                 <figcaption>
-                  {{ article.cover_ai ? '本报 AI 编辑插画' : (article.source ? '资料图 · ' + article.source : '本报配图') }}
+                  {{ article.cover_ai ? ('news.detail.coverAi' | t) : (article.source ? ('news.detail.coverSource' | t: {source: article.source}) : ('news.detail.coverDefault' | t)) }}
                 </figcaption>
               </figure>
 
@@ -560,14 +559,14 @@
               @if (passage) {
                 <button type="button" class="nr-ask-selection" [style.left.px]="passage.x" [style.top.px]="passage.y"
                   (mousedown)="$event.preventDefault()" (click)="askAboutPassage()">
-                  <span aria-hidden="true">“</span>问伴读
+                  <span aria-hidden="true">“</span>{{ 'news.detail.askSelection' | t }}
                 </button>
               }
               </article>
             </div>
           </div>
 
-          <!-- 右侧贴边报纸朱砂印泥书签滚动条（与首页复用同一组件，呼应左侧朱红印章与丝线吊坠，贯穿整张纸面） -->
+          <!-- Right-edge custom paper scrollbar -->
           <racoon-news-scrollbar
             #detailScrollbarRef
             [scrollContainer]="detailScrollRef"
@@ -576,16 +575,16 @@
         </div>
       </div>
 
-      <!-- 层 3：纸面内部有机消融着色器（仅覆盖报纸区，绝不溢出到深色桌布） -->
+      <!-- Layer 3: WebGL organic paper dissolve transition -->
       <racoon-paper-burn-transition #burnRef></racoon-paper-burn-transition>
     </div>
 
-    <!-- 首次打开后保留事件监听，收起副页不会丢失正在返回的回答。 -->
+    <!-- Keep companion mounted once opened so streaming responses persist when collapsed -->
     <div class="reader-scrim" aria-hidden="true" (click)="toggleCodexPanel()"></div>
     <div #readerSlot class="reader-slot" id="news-reader" [attr.inert]="codexPanelOpen ? null : ''">
       <div #readerGrip class="reader-grip" role="separator" tabindex="0" aria-orientation="vertical"
-        aria-label="调整日报伴读宽度" aria-controls="reader-page" aria-valuenow="0"
-        title="拖动调整伴读宽度，双击恢复"
+        [attr.aria-label]="'news.detail.resizeGripAria' | t" aria-controls="reader-page" aria-valuenow="0"
+        [title]="'news.detail.resizeGripTitle' | t"
         (pointerdown)="beginReaderResize($event)" (keydown)="resizeReaderByKey($event)"
         (dblclick)="resetReaderWidth()"></div>
       <racoon-news-codex-panel
@@ -599,13 +598,13 @@
     </div>
   </div>
 
-  <!-- 原快捷键清单弹窗 -->
+  <!-- Note keyboard shortcuts reference modal -->
   <div class="sc-backdrop" *ngIf="showShortcutsModal" (click)="showShortcutsModal = false">
     <div racoonGlass variant="card" [frosted]="true" radius="16px" class="sc-modal" (click)="$event.stopPropagation()">
       <div class="sc-head">
         <div>
-          <div class="sc-title">笔记快捷键参考</div>
-          <div class="sc-sub">按 Esc 关闭</div>
+          <div class="sc-title">{{ 'news.shortcuts.title' | t }}</div>
+          <div class="sc-sub">{{ 'news.shortcuts.sub' | t }}</div>
         </div>
         <button type="button" racoonGlass variant="button" tone="ghost" size="xs" (click)="showShortcutsModal = false">✕</button>
       </div>
@@ -613,7 +612,7 @@
         <div class="sc-item" *ngFor="let item of shortcutService.list">
           <div class="sc-key" *ngIf="item.key">{{ item.key }}</div>
           <div class="sc-id">{{ item.id }}</div>
-          <div class="sc-desc">{{ item.desc_han || item.desc }}</div>
+          <div class="sc-desc">{{ ('note.shortcut.' + item.id) | t }}</div>
         </div>
       </div>
     </div>

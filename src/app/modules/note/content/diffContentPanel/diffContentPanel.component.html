@@ -3,14 +3,14 @@
     <div class="dc-shell">
       <header class="dc-head" cdkDragHandle>
         <div class="dc-title-group">
-          <span class="dc-title" [title]="noteItem?.title || '未命名笔记'">
-            {{ (noteItem?.title || '未命名笔记') | sub: 28 }}
+          <span class="dc-title" [title]="noteItem?.title || ('note.unnamed' | t)">
+            {{ (noteItem?.title || ('note.unnamed' | t)) | sub: 28 }}
           </span>
           @if (noteItem?.hash) {
             <span class="dc-hash-pill">{{ noteItem?.hash }}</span>
           }
           @if (dataState === DATA_STATE.EXIST && diffList.length > 0) {
-            <span class="dc-count">{{ diffList.length }} 篇相似</span>
+            <span class="dc-count">{{ 'note.diff.similarCount' | t: {count: diffList.length} }}</span>
           }
         </div>
 
@@ -20,8 +20,8 @@
           variant="orb"
           [interactive]="true"
           class="dc-close-btn"
-          title="关闭相似比对"
-          aria-label="关闭相似比对"
+          [title]="'note.diff.closeTitle' | t"
+          [attr.aria-label]="'note.diff.closeTitle' | t"
           (mousedown)="$event.stopPropagation()"
           (click)="closeEvent.emit()"
         >
@@ -35,7 +35,7 @@
         @if (dataState === DATA_STATE.INIT) {
           <div class="dc-state">
             <span class="dc-spinner" aria-hidden="true"></span>
-            <span class="dc-state-title">正在比对相似笔记…</span>
+            <span class="dc-state-title">{{ 'note.diff.comparing' | t }}</span>
           </div>
         } @else if (dataState === DATA_STATE.EMPTY) {
           <div class="dc-state">
@@ -45,15 +45,15 @@
                 <path d="M14.5 8.5h4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
               </svg>
             </div>
-            <div class="dc-state-title">未找到相似笔记</div>
-            <div class="dc-state-sub">当前笔记与库中其他笔记的内容相似度均低于 55%</div>
+            <div class="dc-state-title">{{ 'note.diff.emptyTitle' | t }}</div>
+            <div class="dc-state-sub">{{ 'note.diff.emptySub' | t }}</div>
           </div>
         } @else if (dataState === DATA_STATE.EXIST) {
           <div class="dc-table">
             <div class="dc-table-head">
-              <span class="col-title">笔记标题</span>
-              <span class="col-hash">标识</span>
-              <span class="col-score">相似度</span>
+              <span class="col-title">{{ 'note.diff.colTitle' | t }}</span>
+              <span class="col-hash">{{ 'note.diff.colHash' | t }}</span>
+              <span class="col-score">{{ 'note.diff.colScore' | t }}</span>
             </div>
             <div class="dc-table-body">
               @for (item of diffList; track item.hash) {

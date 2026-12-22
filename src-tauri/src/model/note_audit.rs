@@ -240,7 +240,7 @@ pub struct HabitLogRecord {
 
 fn open_conn() -> Result<Connection, String> {
     let conn = crate::services::app_db::open_app_db()
-        .map_err(|e| format!("打开数据库失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("打开数据库失败: {}", "開啟資料庫失敗: {}", "Failed to open database: {}", e))?;
     let _ = conn.busy_timeout(Duration::from_millis(5000));
     ensure_tables(&conn)?;
     Ok(conn)
@@ -350,7 +350,7 @@ pub fn ensure_tables(conn: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS idx_note_audit_habit_log_created ON note_audit_habit_log(created_at DESC);
         ",
     )
-    .map_err(|e| format!("初始化 AI 体检数据表失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("初始化 AI 体检数据表失败: {}", "初始化 AI 體檢資料表失敗: {}", "Failed to initialize AI audit tables: {}", e))?;
 
     // 兼容旧版库：安全补齐新列（若已存在则忽略错误）
     let _ = conn.execute(
@@ -376,7 +376,7 @@ fn get_kv(key: &str) -> Result<Option<String>, String> {
         |row| row.get::<_, String>(0),
     )
     .optional()
-    .map_err(|e| format!("读取配置失败: {e}"))
+    .map_err(|e| crate::tr_fmt!("读取配置失败: {}", "讀取設定失敗: {}", "Failed to read configuration: {}", e))
 }
 
 fn set_kv(key: &str, value: &str) -> Result<(), String> {
@@ -386,7 +386,7 @@ fn set_kv(key: &str, value: &str) -> Result<(), String> {
          ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at",
         params![key, value, now_ms()],
     )
-    .map_err(|e| format!("保存配置失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("保存配置失败: {}", "儲存設定失敗: {}", "Failed to save configuration: {}", e))?;
     Ok(())
 }
 
@@ -398,7 +398,7 @@ pub fn load_settings() -> Result<NoteAuditSettings, String> {
 }
 
 pub fn save_settings(settings: &NoteAuditSettings) -> Result<(), String> {
-    let raw = serde_json::to_string(settings).map_err(|e| format!("序列化设置失败: {e}"))?;
+    let raw = serde_json::to_string(settings).map_err(|e| crate::tr_fmt!("序列化设置失败: {}", "序列化設定失敗: {}", "Failed to serialize settings: {}", e))?;
     set_kv("settings", &raw)
 }
 
@@ -410,7 +410,7 @@ pub fn load_llm_config() -> Result<NoteLlmConfigStored, String> {
 }
 
 pub fn save_llm_config(cfg: &NoteLlmConfigStored) -> Result<(), String> {
-    let raw = serde_json::to_string(cfg).map_err(|e| format!("序列化模型配置失败: {e}"))?;
+    let raw = serde_json::to_string(cfg).map_err(|e| crate::tr_fmt!("序列化模型配置失败: {}", "序列化模型設定失敗: {}", "Failed to serialize model config: {}", e))?;
     set_kv("llm_config", &raw)
 }
 
@@ -422,14 +422,14 @@ pub fn load_ai_habit_synthesis() -> Result<Option<AiHabitSynthesis>, String> {
 }
 
 pub fn save_ai_habit_synthesis(syn: &AiHabitSynthesis) -> Result<(), String> {
-    let raw = serde_json::to_string(syn).map_err(|e| format!("序列化 AI 习惯画像失败: {e}"))?;
+    let raw = serde_json::to_string(syn).map_err(|e| crate::tr_fmt!("序列化 AI 习惯画像失败: {}", "序列化 AI 習慣畫像失敗: {}", "Failed to serialize AI habit profile: {}", e))?;
     set_kv("ai_habit_synthesis", &raw)
 }
 
 pub fn clear_ai_habit_synthesis() -> Result<(), String> {
     let conn = open_conn()?;
     conn.execute("DELETE FROM note_audit_kv WHERE k = 'ai_habit_synthesis'", [])
-        .map_err(|e| format!("清除 AI 习惯画像失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("清除 AI 习惯画像失败: {}", "清除 AI 習慣畫像失敗: {}", "Failed to clear AI habit profile: {}", e))?;
     Ok(())
 }
 
@@ -450,7 +450,7 @@ pub fn set_trait_muted(trait_key: &str, muted: bool) -> Result<Vec<String>, Stri
     if muted {
         list.push(key);
     }
-    let raw = serde_json::to_string(&list).map_err(|e| format!("序列化静默特征失败: {e}"))?;
+    let raw = serde_json::to_string(&list).map_err(|e| crate::tr_fmt!("序列化静默特征失败: {}", "序列化靜默特徵失敗: {}", "Failed to serialize muted traits: {}", e))?;
     set_kv("muted_traits", &raw)?;
     Ok(list)
 }
@@ -466,7 +466,7 @@ pub fn list_results() -> Result<Vec<NoteAuditResultRecord>, String> {
              FROM note_audit_result
              ORDER BY updated_at DESC",
         )
-        .map_err(|e| format!("查询体检记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("查询体检记录失败: {}", "查詢體檢紀錄失敗: {}", "Failed to query audit records: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok(NoteAuditResultRecord {
@@ -488,7 +488,7 @@ pub fn list_results() -> Result<Vec<NoteAuditResultRecord>, String> {
                 updated_at: row.get(15)?,
             })
         })
-        .map_err(|e| format!("解析体检记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("解析体检记录失败: {}", "解析體檢紀錄失敗: {}", "Failed to parse audit records: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(item) = r {
@@ -529,7 +529,7 @@ pub fn get_result(note_hash: &str) -> Result<Option<NoteAuditResultRecord>, Stri
         },
     )
     .optional()
-    .map_err(|e| format!("查询单条体检记录失败: {e}"))
+    .map_err(|e| crate::tr_fmt!("查询单条体检记录失败: {}", "查詢單條體檢紀錄失敗: {}", "Failed to query audit record: {}", e))
 }
 
 pub fn upsert_result(rec: &NoteAuditResultRecord) -> Result<(), String> {
@@ -588,7 +588,7 @@ pub fn upsert_result(rec: &NoteAuditResultRecord) -> Result<(), String> {
             rec.updated_at,
         ],
     )
-    .map_err(|e| format!("写入体检结果失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("写入体检结果失败: {}", "寫入體檢結果失敗: {}", "Failed to write audit result: {}", e))?;
     Ok(())
 }
 
@@ -614,18 +614,23 @@ pub fn set_user_protected(note_hash: &str, note_id: Option<i64>, protected: bool
             params![note_hash, now],
         )
     }
-    .map_err(|e| format!("更新豁免状态失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("更新豁免状态失败: {}", "更新豁免狀態失敗: {}", "Failed to update protection status: {}", e))?;
     if updated == 0 && protected {
+        let manual_verdict = crate::tr!(
+            "已由用户手动设为保护资产",
+            "已由使用者手動設為受保護資產",
+            "Manually marked as protected asset by user"
+        );
         conn.execute(
             "INSERT INTO note_audit_result (
                 note_hash, note_id, content_hash, category,
                 irreplaceability, reusability, signal, longevity,
                 is_sensitive, local_secret_detected, has_code_snippet,
                 verdict, action_hint, protected_by_user, analyzed_by, updated_at
-            ) VALUES (?1, ?2, '', 'knowledge', 85, 80, 80, 80, 0, 0, 0, '已由用户手动设为保护资产', 'protect', 1, 'manual', ?3)",
-            params![note_hash, note_id, now],
+            ) VALUES (?1, ?2, '', 'knowledge', 85, 80, 80, 80, 0, 0, 0, ?3, 'protect', 1, 'manual', ?4)",
+            params![note_hash, note_id, manual_verdict, now],
         )
-        .map_err(|e| format!("创建豁免记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("创建豁免记录失败: {}", "建立豁免紀錄失敗: {}", "Failed to create protection record: {}", e))?;
     }
     Ok(())
 }
@@ -664,7 +669,7 @@ pub fn insert_feedback(input: &NewFeedbackInput) -> Result<NoteAuditFeedbackReco
             ts,
         ],
     )
-    .map_err(|e| format!("记录习惯反馈失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("记录习惯反馈失败: {}", "記錄習慣回饋失敗: {}", "Failed to record habit feedback: {}", e))?;
     let id = conn.last_insert_rowid();
     // 最多保留最近 300 条习惯样本，避免表无限增长
     let _ = conn.execute(
@@ -727,7 +732,7 @@ pub fn update_feedback_eval(
             eval_status,
         ],
     )
-    .map_err(|e| format!("更新习惯样本评分失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("更新习惯样本评分失败: {}", "更新習慣樣本評分失敗: {}", "Failed to update feedback score: {}", e))?;
     Ok(())
 }
 
@@ -737,7 +742,7 @@ pub fn update_feedback_status(id: i64, eval_status: &str) -> Result<(), String> 
         "UPDATE note_audit_feedback SET eval_status = ?2 WHERE id = ?1",
         params![id, eval_status],
     )
-    .map_err(|e| format!("更新样本状态失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("更新样本状态失败: {}", "更新樣本狀態失敗: {}", "Failed to update feedback status: {}", e))?;
     Ok(())
 }
 
@@ -752,7 +757,7 @@ pub fn list_feedback(limit: usize) -> Result<Vec<NoteAuditFeedbackRecord>, Strin
              ORDER BY created_at DESC
              LIMIT ?1",
         )
-        .map_err(|e| format!("读取习惯反馈失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("读取习惯反馈失败: {}", "讀取習慣回饋失敗: {}", "Failed to load habit feedback: {}", e))?;
     let rows = stmt
         .query_map(params![limit as i64], |row| {
             let traits_raw: Option<String> = row.get(16)?;
@@ -784,7 +789,7 @@ pub fn list_feedback(limit: usize) -> Result<Vec<NoteAuditFeedbackRecord>, Strin
                 created_at: row.get(17)?,
             })
         })
-        .map_err(|e| format!("解析习惯反馈失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("解析习惯反馈失败: {}", "解析習慣回饋失敗: {}", "Failed to parse habit feedback: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(item) = r {
@@ -797,14 +802,14 @@ pub fn list_feedback(limit: usize) -> Result<Vec<NoteAuditFeedbackRecord>, Strin
 pub fn delete_feedback(id: i64) -> Result<(), String> {
     let conn = open_conn()?;
     conn.execute("DELETE FROM note_audit_feedback WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除习惯记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("删除习惯记录失败: {}", "刪除習慣紀錄失敗: {}", "Failed to delete feedback record: {}", e))?;
     Ok(())
 }
 
 pub fn clear_feedback() -> Result<(), String> {
     let conn = open_conn()?;
     conn.execute("DELETE FROM note_audit_feedback", [])
-        .map_err(|e| format!("清空习惯记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("清空习惯记录失败: {}", "清空習慣紀錄失敗: {}", "Failed to clear feedback records: {}", e))?;
     let _ = conn.execute("DELETE FROM note_audit_kv WHERE k IN ('ai_habit_synthesis', 'muted_traits')", []);
     let _ = conn.execute("DELETE FROM note_audit_habit_log", []);
     Ok(())
@@ -825,7 +830,7 @@ pub fn insert_habit_log(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![kind, status, title, detail, model, duration_ms, ts],
     )
-    .map_err(|e| format!("写入后台观测日志失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("写入后台观测日志失败: {}", "寫入背景觀測日誌失敗: {}", "Failed to write background observation log: {}", e))?;
     let id = conn.last_insert_rowid();
     let _ = conn.execute(
         "DELETE FROM note_audit_habit_log WHERE id NOT IN (
@@ -854,7 +859,7 @@ pub fn list_habit_logs(limit: usize) -> Result<Vec<HabitLogRecord>, String> {
              ORDER BY created_at DESC
              LIMIT ?1",
         )
-        .map_err(|e| format!("读取观测日志失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("读取观测日志失败: {}", "讀取觀測日誌失敗: {}", "Failed to read observation logs: {}", e))?;
     let rows = stmt
         .query_map(params![limit as i64], |row| {
             Ok(HabitLogRecord {
@@ -868,7 +873,7 @@ pub fn list_habit_logs(limit: usize) -> Result<Vec<HabitLogRecord>, String> {
                 created_at: row.get(7)?,
             })
         })
-        .map_err(|e| format!("解析观测日志失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("解析观测日志失败: {}", "解析觀測日誌失敗: {}", "Failed to parse observation logs: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
         if let Ok(item) = r {

@@ -122,11 +122,11 @@ fn is_blocked_bookmark_ip(ip: std::net::IpAddr) -> bool {
 
 fn validate_bookmark_fetch_url(url: &reqwest::Url) -> Result<(), String> {
     if url.scheme() != "http" && url.scheme() != "https" {
-        return Err("仅支持 http/https 链接".to_string());
+        return Err(crate::tr!("仅支持 http/https 链接", "僅支援 http/https 連結", "Only http/https links are supported").to_string());
     }
     let host = url
         .host_str()
-        .ok_or_else(|| "无效网址".to_string())?
+        .ok_or_else(|| crate::tr!("无效网址", "無效網址", "Invalid URL").to_string())?
         .trim()
         .trim_end_matches('.')
         .to_ascii_lowercase();
@@ -135,18 +135,18 @@ fn validate_bookmark_fetch_url(url: &reqwest::Url) -> Result<(), String> {
         || host.ends_with(".localhost")
         || host == "metadata.google.internal"
     {
-        return Err("拒绝抓取本机或云元数据地址".to_string());
+        return Err(crate::tr!("拒绝抓取本机或云元数据地址", "拒絕擷取本機或雲端中繼資料位址", "Refused to fetch localhost or cloud metadata address").to_string());
     }
     if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
         if is_blocked_bookmark_ip(ip) {
-            return Err("拒绝抓取本机环回或链路本地地址".to_string());
+            return Err(crate::tr!("拒绝抓取本机环回或链路本地地址", "拒絕擷取本機迴路或連結本機位址", "Refused to fetch loopback or link-local address").to_string());
         }
     }
     let port = url.port_or_known_default().unwrap_or(80);
     if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port)) {
         for sa in addrs {
             if is_blocked_bookmark_ip(sa.ip()) {
-                return Err("目标地址解析到受限环回或元数据 IP".to_string());
+                return Err(crate::tr!("目标地址解析到受限环回或元数据 IP", "目標位址解析到受限迴路或中繼資料 IP", "Target resolved to a restricted loopback or metadata IP").to_string());
             }
         }
     }
@@ -156,7 +156,7 @@ fn validate_bookmark_fetch_url(url: &reqwest::Url) -> Result<(), String> {
 fn bookmark_safe_redirect_policy(max_hops: usize) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() >= max_hops {
-            return attempt.error("重定向次数过多");
+            return attempt.error(crate::tr!("重定向次数过多", "重新導向次數過多", "Too many redirects"));
         }
         if let Err(msg) = validate_bookmark_fetch_url(attempt.url()) {
             return attempt.error(msg);
@@ -182,14 +182,14 @@ async fn read_body_capped(mut resp: reqwest::Response, max_bytes: usize) -> Opti
 }
 
 fn build_http_client(url_str: &str, timeout_secs: u64) -> Result<reqwest::Client, String> {
-    let parsed = reqwest::Url::parse(url_str).map_err(|_| "无效的书签链接".to_string())?;
+    let parsed = reqwest::Url::parse(url_str).map_err(|_| crate::tr!("无效的书签链接", "無效的書籤連結", "Invalid bookmark URL").to_string())?;
     validate_bookmark_fetch_url(&parsed)?;
     reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
         .redirect(bookmark_safe_redirect_policy(5))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
         .build()
-        .map_err(|e| format!("初始化网络客户端失败: {}", e))
+        .map_err(|e| crate::tr_fmt!("初始化网络客户端失败: {}", "初始化網路用戶端失敗: {}", "Failed to initialize HTTP client: {}", e))
 }
 
 fn guess_favicon_mime(content_type: &str, icon_url: &str, bytes: &[u8]) -> Option<&'static str> {
@@ -398,7 +398,7 @@ async fn fetch_url_meta_inner(raw_url: &str) -> Result<BookmarkFetchedMeta, Stri
         .get(&clean_url)
         .send()
         .await
-        .map_err(|e| format!("无法访问该网页: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("无法访问该网页: {}", "無法存取該網頁: {}", "Failed to access webpage: {}", e))?;
 
     let final_url = resp.url().to_string();
     let base_parsed = resp.url().clone();
@@ -480,7 +480,7 @@ async fn fetch_url_meta_inner(raw_url: &str) -> Result<BookmarkFetchedMeta, Stri
 pub async fn bookmark_get_board() -> Result<BookmarkBoard, String> {
     tauri::async_runtime::spawn_blocking(bookmark::get_board)
         .await
-        .map_err(|e| format!("读取书签看板失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取书签看板失败: {}", "讀取書籤看板失敗: {}", "Failed to load bookmark board: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -490,7 +490,7 @@ pub async fn bookmark_create_space(
 ) -> Result<BookmarkSpace, String> {
     tauri::async_runtime::spawn_blocking(move || bookmark::create_space(&name, color.as_deref()))
         .await
-        .map_err(|e| format!("新建分组任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("新建分组任务异常: {}", "新建分組任務異常: {}", "Create group task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -503,7 +503,7 @@ pub async fn bookmark_update_space(
         bookmark::update_space(&id, &name, color.as_deref())
     })
     .await
-    .map_err(|e| format!("更新分组任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("更新分组任务异常: {}", "更新分組任務異常: {}", "Update group task failed: {}", e))??;
     notify_local_change();
     Ok(res)
 }
@@ -512,7 +512,7 @@ pub async fn bookmark_update_space(
 pub async fn bookmark_delete_space(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || bookmark::delete_space(&id))
         .await
-        .map_err(|e| format!("删除分组任务异常: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("删除分组任务异常: {}", "刪除分組任務異常: {}", "Delete group task failed: {}", e))??;
     notify_local_change();
     Ok(())
 }
@@ -528,7 +528,7 @@ pub async fn bookmark_create_category(
         bookmark::create_category(&name, &color, &icon, space_id.as_deref())
     })
     .await
-    .map_err(|e| format!("新建分类任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("新建分类任务异常: {}", "新建分類任務異常: {}", "Create category task failed: {}", e))??;
     notify_local_change();
     Ok(res)
 }
@@ -555,7 +555,7 @@ pub async fn bookmark_update_category(
         )
     })
     .await
-    .map_err(|e| format!("更新分类任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("更新分类任务异常: {}", "更新分類任務異常: {}", "Update category task failed: {}", e))??;
     notify_local_change();
     Ok(res)
 }
@@ -569,7 +569,7 @@ pub async fn bookmark_delete_category(
         bookmark::delete_category(&id, move_to_category_id.as_deref())
     })
     .await
-    .map_err(|e| format!("删除分类任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("删除分类任务异常: {}", "刪除分類任務異常: {}", "Delete category task failed: {}", e))??;
     notify_local_change();
     Ok(())
 }
@@ -578,7 +578,7 @@ pub async fn bookmark_delete_category(
 pub async fn bookmark_reorder_categories(ordered_ids: Vec<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || bookmark::reorder_categories(&ordered_ids))
         .await
-        .map_err(|e| format!("排序分类任务异常: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("排序分类任务异常: {}", "排序分類任務異常: {}", "Reorder categories task failed: {}", e))??;
     notify_local_change();
     Ok(())
 }
@@ -603,7 +603,7 @@ pub async fn bookmark_create_item(
         )
     })
     .await
-    .map_err(|e| format!("新建书签任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("新建书签任务异常: {}", "新建書籤任務異常: {}", "Create bookmark task failed: {}", e))??;
     notify_local_change();
     Ok(res)
 }
@@ -633,7 +633,7 @@ pub async fn bookmark_update_item(
         )
     })
     .await
-    .map_err(|e| format!("更新书签任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("更新书签任务异常: {}", "更新書籤任務異常: {}", "Update bookmark task failed: {}", e))??;
     notify_local_change();
     Ok(res)
 }
@@ -642,7 +642,7 @@ pub async fn bookmark_update_item(
 pub async fn bookmark_delete_item(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || bookmark::delete_item(&id))
         .await
-        .map_err(|e| format!("删除书签任务异常: {}", e))??;
+        .map_err(|e| crate::tr_fmt!("删除书签任务异常: {}", "刪除書籤任務異常: {}", "Delete bookmark task failed: {}", e))??;
     notify_local_change();
     Ok(())
 }
@@ -657,7 +657,7 @@ pub async fn bookmark_move_item(
         bookmark::move_item(&id, &target_category_id, target_index)
     })
     .await
-    .map_err(|e| format!("移动书签任务异常: {}", e))??;
+    .map_err(|e| crate::tr_fmt!("移动书签任务异常: {}", "移動書籤任務異常: {}", "Move bookmark task failed: {}", e))??;
     notify_local_change();
     Ok(())
 }
@@ -666,7 +666,7 @@ pub async fn bookmark_move_item(
 pub async fn bookmark_record_visit(id: String) -> Result<BookmarkItem, String> {
     tauri::async_runtime::spawn_blocking(move || bookmark::record_visit(&id))
         .await
-        .map_err(|e| format!("记录访问任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("记录访问任务异常: {}", "記錄造訪任務異常: {}", "Record visit task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -701,14 +701,14 @@ pub async fn bookmark_refresh_item_meta(
         bookmark::update_item(&id, None, None, title_arg, desc_arg, None, fav_arg, None)
     })
     .await
-    .map_err(|e| format!("写回网页元信息失败: {}", e))?
+    .map_err(|e| crate::tr_fmt!("写回网页元信息失败: {}", "寫回網頁中繼資訊失敗: {}", "Failed to save webpage metadata: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn bookmark_list_chrome_profiles() -> Result<Vec<ChromeProfileInfo>, String> {
     tauri::async_runtime::spawn_blocking(bookmark::list_chrome_profiles)
         .await
-        .map_err(|e| format!("读取 Chrome 配置失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取 Chrome 配置失败: {}", "讀取 Chrome 設定檔失敗: {}", "Failed to read Chrome profiles: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -720,7 +720,7 @@ pub async fn bookmark_sync_chrome_profile(
         bookmark::sync_chrome_profile(&profile_dir, space_id.as_deref())
     })
     .await
-    .map_err(|e| format!("同步 Chrome 书签任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("同步 Chrome 书签任务异常: {}", "同步 Chrome 書籤任務異常: {}", "Sync Chrome bookmarks task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -732,14 +732,14 @@ pub async fn bookmark_import_html(
         bookmark::import_html(&html, space_id.as_deref())
     })
     .await
-    .map_err(|e| format!("导入 HTML 书签任务异常: {}", e))?
+    .map_err(|e| crate::tr_fmt!("导入 HTML 书签任务异常: {}", "匯入 HTML 書籤任務異常: {}", "Import HTML bookmarks task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn bookmark_export_html() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(bookmark::export_html)
         .await
-        .map_err(|e| format!("导出 HTML 书签任务异常: {}", e))?
+        .map_err(|e| crate::tr_fmt!("导出 HTML 书签任务异常: {}", "匯出 HTML 書籤任務異常: {}", "Export HTML bookmarks task failed: {}", e))?
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -751,7 +751,7 @@ pub async fn bookmark_start_favicon_queue(
     let (propagated, pending) =
         tauri::async_runtime::spawn_blocking(move || bookmark::prepare_favicon_queue(force))
             .await
-            .map_err(|e| format!("准备图标队列失败: {}", e))??;
+            .map_err(|e| crate::tr_fmt!("准备图标队列失败: {}", "準備圖示佇列失敗: {}", "Failed to prepare favicon queue: {}", e))??;
 
     let mut propagated_items = 0;
     for batch in propagated {
@@ -796,7 +796,7 @@ pub async fn bookmark_start_favicon_queue(
         .build()
         .map_err(|e| {
             FAVICON_QUEUE_RUNNING.store(false, Ordering::SeqCst);
-            format!("初始化图标抓取客户端失败: {}", e)
+            crate::tr_fmt!("初始化图标抓取客户端失败: {}", "初始化圖示擷取用戶端失敗: {}", "Failed to initialize favicon client: {}", e)
         })?;
 
     let direct_client = reqwest::Client::builder()
@@ -807,7 +807,7 @@ pub async fn bookmark_start_favicon_queue(
         .build()
         .map_err(|e| {
             FAVICON_QUEUE_RUNNING.store(false, Ordering::SeqCst);
-            format!("初始化本地图标客户端失败: {}", e)
+            crate::tr_fmt!("初始化本地图标客户端失败: {}", "初始化本機圖示用戶端失敗: {}", "Failed to initialize local favicon client: {}", e)
         })?;
 
     tauri::async_runtime::spawn(async move {

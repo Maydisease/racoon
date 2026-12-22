@@ -1,3 +1,5 @@
+import {i18nT, TranslationKey} from '../i18n';
+
 export type LineDiffKind = 'add' | 'del' | 'ctx';
 
 export interface LineDiffRow {
@@ -75,25 +77,25 @@ export interface WhiteboardDiffResult {
 }
 
 const MAX_DIFF_LINES = 300;
-const CONFLICT_TITLE_RE = /[（(]冲突副本/;
-const CONFLICT_SUFFIX_RE = /\s*[（(]冲突副本[^）)]*[）)]\s*$/;
+const CONFLICT_TITLE_RE = /[（(](?:冲突副本|衝突副本|Conflict Copy)/i;
+const CONFLICT_SUFFIX_RE = /\s*[（(](?:冲突副本|衝突副本|Conflict Copy)[^）)]*[）)]\s*$/i;
 
-const NODE_KIND_LABELS: Record<string, string> = {
-  sticky: '便签',
-  text: '文本',
-  shape: '形状',
-  image: '图片',
-  frame: '分区',
-  markdown: 'Markdown',
-  code: '代码',
-  checklist: '清单',
-  link: '链接',
-  note_ref: '笔记引用',
-  file: '本地文件',
-  map: '高德地图',
-  table: '轻表格',
-  timeline: '时间轴',
-  embed: '网页嵌入',
+const NODE_KIND_LABEL_KEYS: Record<string, TranslationKey> = {
+  sticky: 'common.diff.node.sticky',
+  text: 'common.diff.node.text',
+  shape: 'common.diff.node.shape',
+  image: 'common.diff.node.image',
+  frame: 'common.diff.node.frame',
+  markdown: 'common.diff.node.markdown',
+  code: 'common.diff.node.code',
+  checklist: 'common.diff.node.checklist',
+  link: 'common.diff.node.link',
+  note_ref: 'common.diff.node.noteRef',
+  file: 'common.diff.node.file',
+  map: 'common.diff.node.map',
+  table: 'common.diff.node.table',
+  timeline: 'common.diff.node.timeline',
+  embed: 'common.diff.node.embed',
 };
 
 export function isConflictCopyTitle(title: string | null | undefined): boolean {
@@ -113,7 +115,15 @@ export function stripConflictCopySuffix(title: string | null | undefined): strin
 
 function normalizeTitleKey(title: string | null | undefined): string {
   const s = String(title || '').trim().toLowerCase();
-  if (!s || s === '无标题笔记' || s === '未命名笔记') {
+  if (
+    !s ||
+    s === '无标题笔记' ||
+    s === '未命名笔记' ||
+    s === '無標題筆記' ||
+    s === '未命名筆記' ||
+    s === 'untitled note' ||
+    s === 'untitled'
+  ) {
     return '__untitled__';
   }
   return s;
@@ -736,11 +746,12 @@ function parseRawBoardDoc(raw: string | null | undefined): RawBoardDoc {
 
 function getNodeKindLabel(type: unknown): string {
   const key = String(type || '');
-  return NODE_KIND_LABELS[key] || key || '元素';
+  const labelKey = NODE_KIND_LABEL_KEYS[key];
+  return labelKey ? i18nT(labelKey) : key || i18nT('common.diff.node.fallback');
 }
 
 function extractNodeLabel(node: any, kindLabel: string): string {
-  if (!node || typeof node !== 'object') return '未命名元素';
+  if (!node || typeof node !== 'object') return i18nT('common.diff.node.unnamed');
   const d = node.data || {};
   const candidates = [
     d.title,
@@ -763,7 +774,9 @@ function extractNodeLabel(node: any, kindLabel: string): string {
     const first = String(d.items[0]?.text || d.items[0]?.title || '').replace(/\s+/g, ' ').trim();
     if (first) {
       const head = first.length > 32 ? `${first.slice(0, 32)}…` : first;
-      return d.items.length > 1 ? `${head} 等 ${d.items.length} 项` : head;
+      return d.items.length > 1
+        ? i18nT('common.diff.node.itemsMore', {head, count: d.items.length})
+        : head;
     }
   }
   const suffix = String(node.id || '').slice(-4);
@@ -823,17 +836,17 @@ export function computeWhiteboardDiff(
 
     const reasons: string[] = [];
     if (on.type !== cn.type) {
-      reasons.push('类型变更');
+      reasons.push(i18nT('common.diff.reason.typeChanged'));
     }
     const dx = Math.abs(Number(cn.x || 0) - Number(on.x || 0));
     const dy = Math.abs(Number(cn.y || 0) - Number(on.y || 0));
     if (dx > 2 || dy > 2) {
-      reasons.push('位置移动');
+      reasons.push(i18nT('common.diff.reason.moved'));
     }
     const dw = Math.abs(Number(cn.width || 0) - Number(on.width || 0));
     const dh = Math.abs(Number(cn.height || 0) - Number(on.height || 0));
     if (dw > 2 || dh > 2) {
-      reasons.push('尺寸调整');
+      reasons.push(i18nT('common.diff.reason.resized'));
     }
     let dataDiff = false;
     try {
@@ -842,10 +855,10 @@ export function computeWhiteboardDiff(
       dataDiff = true;
     }
     if (dataDiff) {
-      reasons.push('内容更新');
+      reasons.push(i18nT('common.diff.reason.contentUpdated'));
     }
     if (Boolean(on.locked) !== Boolean(cn.locked)) {
-      reasons.push(cn.locked ? '已锁定' : '已解锁');
+      reasons.push(i18nT(cn.locked ? 'common.diff.reason.locked' : 'common.diff.reason.unlocked'));
     }
 
     if (reasons.length > 0) {

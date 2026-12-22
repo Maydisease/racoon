@@ -3,6 +3,7 @@ import {invoke} from '@tauri-apps/api/tauri';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {BehaviorSubject, Subject} from 'rxjs';
 import {db, NoteItem, NoteVisits} from '../../../share/services/db.service';
+import {I18nService} from '../../../share/i18n';
 import {
   createDefaultAuditSettings,
   createEmptyHabitProfile,
@@ -137,7 +138,21 @@ export class NoteAuditService {
   private contentEntriesLoaded = false;
   private saveSettingsTimer: any = null;
 
-  constructor(private zone: NgZone) {}
+  constructor(
+    private zone: NgZone,
+    private i18n: I18nService,
+  ) {
+    this.i18n.locale$.subscribe(() => {
+      if (this.entries$.value.length > 0) {
+        this.recomputeScoresInMemory();
+      }
+    });
+    this.i18n.rustSynced$.subscribe(() => {
+      if (this.initialized) {
+        void this.refreshState();
+      }
+    });
+  }
 
   get settings(): NoteAuditSettings {
     return this.settings$.value;
@@ -347,7 +362,7 @@ export class NoteAuditService {
     this.scanProgress$.next({
       done: 0,
       total: items.length,
-      currentTitle: '本地预筛与准备队列…',
+      currentTitle: this.i18n.t('note.audit.preparingQueue'),
       noteHash: null,
       record: null,
       error: null,
@@ -366,7 +381,7 @@ export class NoteAuditService {
         force: !!options.force,
       });
     } catch (err: any) {
-      const msg = String(err?.message || err || '启动扫描失败');
+      const msg = String(err?.message || err || this.i18n.t('note.audit.startScanFailed'));
       this.scanning$.next(false);
       this.lastScanError$.next(msg);
       this.scanProgress$.next({
@@ -434,7 +449,7 @@ export class NoteAuditService {
       const bundle = await invoke<any>('note_audit_record_feedback', {
         input: {
           noteHash: hash,
-          titleHint: (note.title || '未命名').slice(0, 48),
+          titleHint: (note.title || this.i18n.t('note.unnamedShort')).slice(0, 48),
           category: res?.category || (trimmedLengthFast(content) < 10 ? 'junk' : 'draft'),
           action,
           charCount: trimmedLengthFast(content),
@@ -445,7 +460,7 @@ export class NoteAuditService {
           longevity: res?.longevity ?? 45,
           redundancy: existing?.redundancyScore ?? 70,
           activity: existing?.activityScore ?? calcActivityScore(0, note.updateDate || 0, note.createDate || 0),
-          verdictHint: res?.verdict || (action === 'deleted' ? '用户主动清理' : '用户主动恢复'),
+          verdictHint: res?.verdict || (action === 'deleted' ? this.i18n.t('note.audit.feedbackDeleted') : this.i18n.t('note.audit.feedbackRestored')),
           rawContent: content.slice(0, 4000),
           alreadyAudited,
         },
@@ -505,7 +520,7 @@ export class NoteAuditService {
     if (includeContent) {
       const trigrams = activeNotes.map((n) => ({
         hash: this.noteKey(n),
-        title: n.title || '未命名笔记',
+        title: n.title || this.i18n.t('note.unnamed'),
         len: n.contentLength ?? trimmedLengthFast(n.content),
         grams: buildCharTrigrams(n.title || '', n.content || ''),
       }));
@@ -547,7 +562,7 @@ export class NoteAuditService {
 
     const entries: NoteAuditScoredEntry[] = activeNotes.map((n) => {
       const hash = this.noteKey(n);
-      const title = n.title || '未命名笔记';
+      const title = n.title || this.i18n.t('note.unnamed');
       const content = n.content || '';
       const cHash = includeContent ? computeFastHash(title, content) : '';
       const result = this.resultsByHash.get(hash) || null;
@@ -731,9 +746,9 @@ export class NoteAuditService {
     if (res.protectedByUser) {
       score = Math.max(score, 95);
       tier = 'protected';
-      protectionReason = '已由你手动豁免保护';
+      protectionReason = this.i18n.t('note.audit.protectManualReason');
     }
-    // 2. 凭证与敏感资产硬保护（Veto / Floor：无论多短绝不判垃圾）
+    // 2. Hard protection for credentials and sensitive assets
     else if (
       settings.protectCredentials &&
       (res.isSensitive || res.localSecretDetected || res.category === 'credential')
@@ -741,8 +756,8 @@ export class NoteAuditService {
       score = Math.max(score, 92);
       tier = 'protected';
       protectionReason = res.localSecretDetected
-        ? '检测到账号/密钥/服务器凭据，已硬保护'
-        : 'AI 识别为敏感配置资产，已硬保护';
+        ? this.i18n.t('note.audit.protectSecretReason')
+        : this.i18n.t('note.audit.protectSensitiveReason');
     } else {
       // 3. 短代码/命令行片段保底（不因字数短被误判）
       if (

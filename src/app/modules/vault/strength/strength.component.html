@@ -5,9 +5,9 @@
     }
   </div>
   @if (strength) {
-    <span class="label">{{ label }}</span>
+    <span class="label">{{ labelKey | t }}</span>
     @if (detailed) {
-      <span class="time">离线破解约需 {{ strength.crack_time }}</span>
+      <span class="time">{{ 'vault.strength.crackTime' | t: {time: strength.crack_time} }}</span>
     }
   }
 </div>

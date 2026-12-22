@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Racoon 密碼庫 · 指紋自動填充",
+    "description": "Extension display name"
+  },
+  "extDesc": {
+    "message": "連接本地 Racoon 密碼庫，在網頁登入框透過 macOS Touch ID 指紋安全自動填充帳號、密碼與 2FA 驗證碼（無需輔助使用權限，明文永不寫入磁碟）",
+    "description": "Extension description"
+  },
+  "actionTitle": {
+    "message": "Racoon 指紋自動填充",
+    "description": "Toolbar button tooltip"
+  }
+}

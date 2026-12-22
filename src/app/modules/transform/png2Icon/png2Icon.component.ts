@@ -8,7 +8,9 @@ import {
   OnInit,
   ViewChild,
 } from '@angular/core';
+import {Subscription} from 'rxjs';
 import {Invoke} from "../../../share/services/invokeInterface.service";
+import {I18nService} from "../../../share/i18n";
 import {
   LIQUID_GLASS_DEFAULTS,
   LiquidGlassItem,
@@ -106,21 +108,40 @@ export class Png2IconComponent implements OnInit, OnDestroy {
   private skyResizeObserver: ResizeObserver | null = null;
   private observedSkyEl: HTMLElement | null = null;
   private clockTimer: any = null;
+  private localeSub?: Subscription;
+  private loadedMeta: {fileName: string; width: number; height: number; cropped: boolean; is2x: boolean} | null = null;
+  private errorSpec:
+    | {kind: 'unsupported'; fileName: string}
+    | {kind: 'readFailed'; fileName: string}
+    | {kind: 'tooSmall'; width: number; height: number}
+    | {kind: 'convertFailed'; raw?: string}
+    | {kind: 'noResources'}
+    | null = null;
   private destroyed = false;
 
   public dataList: IconSlotItem[] = createDefaultDataList();
   public dataList2x: IconSlotItem[] = createDefaultDataList2x();
 
-  constructor(private cdr: ChangeDetectorRef, private zone: NgZone) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private zone: NgZone,
+    private readonly i18n: I18nService,
+  ) {}
 
   ngOnInit() {
     this.updateClock();
     this.clockTimer = setInterval(() => this.updateClock(), 15000);
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      this.updateClock();
+      this.refreshLocalizedStatus();
+      this.cdr.markForCheck();
+    });
     this.loadWallpaper(this.activeWallpaperIndex);
   }
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.localeSub?.unsubscribe();
     if (this.clockTimer) {
       clearInterval(this.clockTimer);
       this.clockTimer = null;
@@ -241,9 +262,56 @@ export class Png2IconComponent implements OnInit, OnDestroy {
 
   private updateClock() {
     const n = new Date();
-    const days = '日一二三四五六';
-    const day = '星期' + days[n.getDay()];
-    this.menuClockText = `${n.getMonth() + 1}月${n.getDate()}日  ${day}  ${n.toTimeString().slice(0, 5)}`;
+    const datePart = new Intl.DateTimeFormat(this.i18n.intlLocale(), {
+      month: 'short',
+      day: 'numeric',
+      weekday: 'short',
+    }).format(n);
+    this.menuClockText = `${datePart}  ${n.toTimeString().slice(0, 5)}`;
+  }
+
+  private refreshLocalizedStatus() {
+    if (this.errorSpec) {
+      this.errorMessage = this.formatErrorSpec(this.errorSpec);
+    }
+    if (this.loadedMeta) {
+      this.sourceNotice = this.formatLoadedNotice(this.loadedMeta);
+    }
+  }
+
+  private formatErrorSpec(spec: NonNullable<Png2IconComponent['errorSpec']>): string {
+    switch (spec.kind) {
+      case 'unsupported':
+        return this.i18n.t('transform.png2Icon.errUnsupportedFormat', {
+          name: spec.fileName || this.i18n.t('transform.png2Icon.unknownFile'),
+        });
+      case 'readFailed':
+        return this.i18n.t('transform.png2Icon.errReadFailed', {
+          name: spec.fileName || this.i18n.t('transform.png2Icon.unknownFile'),
+        });
+      case 'tooSmall':
+        return this.i18n.t('transform.png2Icon.errTooSmall', {
+          width: spec.width,
+          height: spec.height,
+        });
+      case 'convertFailed':
+        return spec.raw || this.i18n.t('transform.png2Icon.errConvertFailed');
+      case 'noResources':
+        return this.i18n.t('transform.png2Icon.errNoResources');
+    }
+  }
+
+  private formatLoadedNotice(meta: NonNullable<Png2IconComponent['loadedMeta']>): string {
+    const scale = this.i18n.t(meta.is2x ? 'transform.png2Icon.scale1x2x' : 'transform.png2Icon.scale1xOnly');
+    return this.i18n.t(
+      meta.cropped ? 'transform.png2Icon.loadedNoticeCropped' : 'transform.png2Icon.loadedNotice',
+      {
+        name: meta.fileName || this.i18n.t('transform.png2Icon.defaultImageName'),
+        width: meta.width,
+        height: meta.height,
+        scale,
+      },
+    );
   }
 
   selectWallpaper(index: number) {
@@ -470,7 +538,10 @@ export class Png2IconComponent implements OnInit, OnDestroy {
 
   private async processImageFile(file: File) {
     this.transformDone = false;
+    this.errorSpec = null;
     this.errorMessage = '';
+    this.loadedMeta = null;
+    this.sourceNotice = '';
     this.outputAddress = '';
     this.outputDate = undefined;
     if (!file) return;
@@ -479,7 +550,8 @@ export class Png2IconComponent implements OnInit, OnDestroy {
       (file.type && file.type.indexOf('image/') === 0) ||
       /\.(png|jpe?g|webp)$/i.test(file.name || '');
     if (!isImage) {
-      this.errorMessage = `不受支持的文件格式（${file.name || '未知文件'}），请拖入 PNG / JPG / WebP 图片。`;
+      this.errorSpec = {kind: 'unsupported', fileName: file.name || ''};
+      this.errorMessage = this.formatErrorSpec(this.errorSpec);
       this.cdr.markForCheck();
       return;
     }
@@ -495,7 +567,8 @@ export class Png2IconComponent implements OnInit, OnDestroy {
     try {
       parsed = await this.createImageContext(file);
     } catch {
-      this.errorMessage = `图片读取失败（${file.name || '未知文件'}），请确认文件未损坏。`;
+      this.errorSpec = {kind: 'readFailed', fileName: file.name || ''};
+      this.errorMessage = this.formatErrorSpec(this.errorSpec);
       this.cdr.markForCheck();
       return;
     }
@@ -503,7 +576,8 @@ export class Png2IconComponent implements OnInit, OnDestroy {
     const {img, is2x, isSizeValid, cropped, width, height} = parsed;
 
     if (!isSizeValid) {
-      this.errorMessage = `图片尺寸过小（${width}×${height}），最短边需不小于 512px（生成 @2x 建议 1024×1024）。`;
+      this.errorSpec = {kind: 'tooSmall', width, height};
+      this.errorMessage = this.formatErrorSpec(this.errorSpec);
       this.cdr.markForCheck();
       return;
     }
@@ -548,10 +622,8 @@ export class Png2IconComponent implements OnInit, OnDestroy {
     this.selectedSize = 512;
     this.microZoom = 1;
     this.isSelectedFile = true;
-    this.sourceNotice =
-      `已载入 ${file.name || '图片'}（${width}×${height}` +
-      (cropped ? '，已自动居中裁切为正方形' : '') +
-      ` · ${is2x ? '1x + @2x' : '仅 1x'}）`;
+    this.loadedMeta = {fileName: file.name || '', width, height, cropped, is2x};
+    this.sourceNotice = this.formatLoadedNotice(this.loadedMeta);
     this.cdr.detectChanges();
     this.scheduleGlassPaint(true);
   }
@@ -656,20 +728,24 @@ export class Png2IconComponent implements OnInit, OnDestroy {
         const [err, data] = response;
         this.isConverting = false;
         if (err || !data?.path) {
-          this.errorMessage = typeof err === 'string' ? err : '图标转换失败，请重试。';
+          this.errorSpec = {kind: 'convertFailed', raw: typeof err === 'string' ? err : undefined};
+          this.errorMessage = this.formatErrorSpec(this.errorSpec);
           this.cdr.markForCheck();
           return;
         }
         this.outputAddress = data.path;
         this.outputDate = Date.now();
+        this.loadedMeta = null;
         this.sourceNotice = '';
+        this.errorSpec = null;
         this.errorMessage = '';
         this.resetInitState();
         this.transformDone = true;
         this.cdr.markForCheck();
       });
     } else {
-      this.errorMessage = '暂未发现有可转换的图片资源';
+      this.errorSpec = {kind: 'noResources'};
+      this.errorMessage = this.formatErrorSpec(this.errorSpec);
       this.isConverting = false;
       this.cdr.markForCheck();
     }

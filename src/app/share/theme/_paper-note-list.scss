@@ -1,9 +1,9 @@
 // 两处列表共用同一套受光规则，光标只照亮切面，正文始终用墨色。
 @mixin row {
-  --snow-row-ink: #263d42;
-  --snow-row-detail: #526970;
-  .title { color: var(--snow-row-ink); }
-  .desc-wrap .desc-content { color: var(--snow-row-detail); }
+  --rc-note-row-ink: #263d42;
+  --rc-note-row-detail: #526970;
+  .title { color: var(--rc-note-row-ink); }
+  .desc-wrap .desc-content { color: var(--rc-note-row-detail); }
 
   &[data-text-lit="1"] {
     .title, .desc-wrap .desc-content {
@@ -22,16 +22,18 @@
   }
   &:hover:not(.active), &[data-lit="hover"]:not(.active) {
     background: #ffffff63;
-    box-shadow: var(--snow-row-hover-shadow, none);
+    box-shadow: var(--rc-note-row-hover-shadow, none);
   }
 
   &.active {
-    --snow-row-ink: #0e3630;
-    --snow-row-detail: #294d48;
-    background: var(--snow-selection, #c8e0dc);
-    &, &:hover, &[data-lit="hover"] { box-shadow: var(--snow-row-shadow, none); }
-    .title { color: var(--snow-row-ink); }
-    .desc-wrap .desc-content { color: var(--snow-row-detail); }
+    --rc-note-row-ink: #0e3630;
+    --rc-note-row-detail: #294d48;
+    // 玻璃与底色一起淡出，避免切走时露出一帧纯白色。
+    background: var(--rc-note-selection, #c8e0dc);
+    &:has(> .note-selection-glass) { background: transparent; }
+    &, &:hover, &[data-lit="hover"] { box-shadow: var(--rc-note-row-shadow, none); }
+    .title { color: var(--rc-note-row-ink); }
+    .desc-wrap .desc-content { color: var(--rc-note-row-detail); }
     // 选中项的反光完全交给玻璃组件，避免叠上普通行的光效。
     &::before, &::after, .active-indicator, .active-bar { display: none; }
   }
@@ -84,7 +86,7 @@
       max-height: 42px;
       font-weight: 520;
       text-wrap: balance;
-      &.unread::before { background: var(--snow-pine); box-shadow: none; }
+      &.unread::before { background: var(--rc-accent); box-shadow: none; }
     }
     &.active .title { font-weight: 640; }
     .desc-wrap {

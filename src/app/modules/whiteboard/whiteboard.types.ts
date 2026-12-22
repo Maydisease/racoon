@@ -441,9 +441,12 @@ export interface WhiteboardLocalFileMeta {
   exists: boolean;
 }
 
+import {i18nT} from '../../share/i18n';
+
 export interface StickyPalette {
   key: StickyColorKey;
-  label: string;
+  labelKey: string;
+  readonly label: string;
   appearance: 'light' | 'dark';
   bg: string;
   flatFill: string;
@@ -455,7 +458,8 @@ export interface StickyPalette {
 export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   amber: {
     key: 'amber',
-    label: '暖黄',
+    labelKey: 'whiteboard.palette.sticky.amber',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'light',
     bg: 'linear-gradient(165deg, #FFF7D6 0%, #FDECA8 100%)',
     flatFill: '#FEF1BF',
@@ -465,7 +469,8 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   },
   rose: {
     key: 'rose',
-    label: '玫粉',
+    labelKey: 'whiteboard.palette.sticky.rose',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'light',
     bg: 'linear-gradient(165deg, #FFEBF1 0%, #FCD6E3 100%)',
     flatFill: '#FDE1EA',
@@ -475,7 +480,8 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   },
   mint: {
     key: 'mint',
-    label: '薄荷',
+    labelKey: 'whiteboard.palette.sticky.mint',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'light',
     bg: 'linear-gradient(165deg, #E8FBF1 0%, #CFF5E1 100%)',
     flatFill: '#DBF8E9',
@@ -485,7 +491,8 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   },
   sky: {
     key: 'sky',
-    label: '天蓝',
+    labelKey: 'whiteboard.palette.sticky.sky',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'light',
     bg: 'linear-gradient(165deg, #EAF4FF 0%, #D3E8FF 100%)',
     flatFill: '#DFEEFF',
@@ -495,7 +502,8 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   },
   violet: {
     key: 'violet',
-    label: '丁香',
+    labelKey: 'whiteboard.palette.sticky.violet',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'light',
     bg: 'linear-gradient(165deg, #F3EEFF 0%, #E4DAFF 100%)',
     flatFill: '#ECE4FF',
@@ -505,7 +513,8 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
   },
   slate: {
     key: 'slate',
-    label: '石墨',
+    labelKey: 'whiteboard.palette.sticky.slate',
+    get label() { return i18nT(this.labelKey); },
     appearance: 'dark',
     bg: 'linear-gradient(165deg, #2A2E39 0%, #222630 100%)',
     flatFill: '#262A34',
@@ -516,22 +525,22 @@ export const STICKY_PALETTES: Record<StickyColorKey, StickyPalette> = {
 };
 
 export const FRAME_PALETTES = [
-  {label: '石墨', tint: 'rgba(148, 163, 184, 0.06)', border: 'rgba(148, 163, 184, 0.28)', accent: '#94A3B8'},
-  {label: '天蓝', tint: 'rgba(92, 184, 246, 0.07)', border: 'rgba(92, 184, 246, 0.34)', accent: '#5CB8F6'},
-  {label: '薄荷', tint: 'rgba(74, 210, 162, 0.07)', border: 'rgba(74, 210, 162, 0.34)', accent: '#4AD2A2'},
-  {label: '琥珀', tint: 'rgba(245, 184, 65, 0.07)', border: 'rgba(245, 184, 65, 0.34)', accent: '#F5B841'},
-  {label: '玫粉', tint: 'rgba(244, 114, 155, 0.07)', border: 'rgba(244, 114, 155, 0.34)', accent: '#F4729B'},
-  {label: '紫罗兰', tint: 'rgba(167, 139, 250, 0.08)', border: 'rgba(167, 139, 250, 0.34)', accent: '#A78BFA'},
+  {labelKey: 'whiteboard.palette.frame.slate', get label() { return i18nT(this.labelKey); }, tint: 'rgba(148, 163, 184, 0.06)', border: 'rgba(148, 163, 184, 0.28)', accent: '#94A3B8'},
+  {labelKey: 'whiteboard.palette.frame.sky', get label() { return i18nT(this.labelKey); }, tint: 'rgba(92, 184, 246, 0.07)', border: 'rgba(92, 184, 246, 0.34)', accent: '#5CB8F6'},
+  {labelKey: 'whiteboard.palette.frame.mint', get label() { return i18nT(this.labelKey); }, tint: 'rgba(74, 210, 162, 0.07)', border: 'rgba(74, 210, 162, 0.34)', accent: '#4AD2A2'},
+  {labelKey: 'whiteboard.palette.frame.amber', get label() { return i18nT(this.labelKey); }, tint: 'rgba(245, 184, 65, 0.07)', border: 'rgba(245, 184, 65, 0.34)', accent: '#F5B841'},
+  {labelKey: 'whiteboard.palette.frame.rose', get label() { return i18nT(this.labelKey); }, tint: 'rgba(244, 114, 155, 0.07)', border: 'rgba(244, 114, 155, 0.34)', accent: '#F4729B'},
+  {labelKey: 'whiteboard.palette.frame.violet', get label() { return i18nT(this.labelKey); }, tint: 'rgba(167, 139, 250, 0.08)', border: 'rgba(167, 139, 250, 0.34)', accent: '#A78BFA'},
 ];
 
 export const SHAPE_SWATCHES = [
-  {label: '半透明', fill: 'rgba(35, 42, 56, 0.72)', stroke: '#60A5FA'},
-  {label: '天蓝', fill: 'rgba(56, 139, 253, 0.22)', stroke: '#5CB8F6'},
-  {label: '薄荷', fill: 'rgba(16, 185, 129, 0.2)', stroke: '#4AD2A2'},
-  {label: '琥珀', fill: 'rgba(245, 158, 11, 0.2)', stroke: '#F5B841'},
-  {label: '玫红', fill: 'rgba(244, 63, 94, 0.2)', stroke: '#F4729B'},
-  {label: '紫罗兰', fill: 'rgba(139, 92, 246, 0.22)', stroke: '#A78BFA'},
-  {label: '纯框', fill: 'transparent', stroke: '#CBD5E1'},
+  {labelKey: 'whiteboard.palette.shape.translucent', get label() { return i18nT(this.labelKey); }, fill: 'rgba(35, 42, 56, 0.72)', stroke: '#60A5FA'},
+  {labelKey: 'whiteboard.palette.shape.sky', get label() { return i18nT(this.labelKey); }, fill: 'rgba(56, 139, 253, 0.22)', stroke: '#5CB8F6'},
+  {labelKey: 'whiteboard.palette.shape.mint', get label() { return i18nT(this.labelKey); }, fill: 'rgba(16, 185, 129, 0.2)', stroke: '#4AD2A2'},
+  {labelKey: 'whiteboard.palette.shape.amber', get label() { return i18nT(this.labelKey); }, fill: 'rgba(245, 158, 11, 0.2)', stroke: '#F5B841'},
+  {labelKey: 'whiteboard.palette.shape.rose', get label() { return i18nT(this.labelKey); }, fill: 'rgba(244, 63, 94, 0.2)', stroke: '#F4729B'},
+  {labelKey: 'whiteboard.palette.shape.violet', get label() { return i18nT(this.labelKey); }, fill: 'rgba(139, 92, 246, 0.22)', stroke: '#A78BFA'},
+  {labelKey: 'whiteboard.palette.shape.outline', get label() { return i18nT(this.labelKey); }, fill: 'transparent', stroke: '#CBD5E1'},
 ];
 
 export const EDGE_COLORS = [

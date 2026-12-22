@@ -36,7 +36,7 @@
       flex-direction: column;
       align-items: center;
       gap: 8px;
-      border-right: 1px solid rgba(var(--rc-ink-rgb), .07);
+      box-shadow: inset -1px 0 0 rgba(var(--rc-ink-rgb), .07);
       box-sizing: border-box;
       user-select: none;
       -webkit-user-select: none;
@@ -111,6 +111,7 @@
       }
 
       .module-nav-items {
+        width: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -151,7 +152,7 @@
               0 10px 24px rgba(var(--rc-shadow-rgb), calc(.52 * var(--rc-shadow-strength))),
               0 0 14px var(--c-glow);
 
-            .rail-svg {
+            ::ng-deep .rail-svg {
               opacity: 1;
               transform: none;
               filter: drop-shadow(0 1px 8px var(--c-glow));
@@ -195,6 +196,7 @@
 
         width: 40px;
         height: 40px;
+        box-sizing: border-box;
         border-radius: 11px;
         display: flex;
         align-items: center;
@@ -202,6 +204,10 @@
         cursor: pointer;
         position: relative;
         z-index: 1;
+        box-shadow:
+          inset 0 .5px 0 transparent,
+          inset 0 0 0 .5px transparent,
+          0 2px 8px transparent;
         transition: background .16s ease, box-shadow .16s ease;
 
         &.tone-note {
@@ -337,7 +343,7 @@
           }
         }
 
-        .rail-svg {
+        ::ng-deep .rail-svg {
           width: 21px;
           height: 21px;
           flex-shrink: 0;
@@ -380,13 +386,13 @@
         &:hover {
           background: var(--rc-hover);
 
-          .rail-svg {
+          ::ng-deep .rail-svg {
             opacity: .96;
             transform: translateY(-.5px);
           }
         }
 
-        &:active .rail-svg {
+        &:active ::ng-deep .rail-svg {
           transform: scale(.93);
           transition-duration: .08s;
         }
@@ -398,7 +404,7 @@
             inset 0 0 0 .5px rgba(255, 255, 255, .09),
             0 2px 8px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
 
-          .rail-svg {
+          ::ng-deep .rail-svg {
             opacity: 1;
             filter: drop-shadow(0 1px 6px var(--c-glow));
 

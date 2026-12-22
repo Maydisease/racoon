@@ -3,8 +3,8 @@
     <div class="vault-placeholder">
       @if (vault.loadError) {
         <vault-icon name="alert" [size]="28"/>
-        <p>无法读取密码库：{{ vault.loadError }}</p>
-        <button (click)="vault.refreshStatus()">重试</button>
+        <p>{{ 'vault.loadFailed' | t: {error: vault.loadError} }}</p>
+        <button (click)="vault.refreshStatus()">{{ 'common.retry' | t }}</button>
       }
     </div>
   } @else if (!vault.status.initialized || vault.pendingRecoveryKey) {
@@ -19,12 +19,12 @@
         @default {
           <vault-canvas/>
           @if (vault.editing; as editing) {
-            <easy-dialog [title]="editing.id ? '编辑条目' : '新建条目'" [width]="580" [dismissible]="false" (closeEvent)="vault.cancelEdit()">
+            <easy-dialog [title]="(editing.id ? 'vault.dialog.editItem' : 'vault.dialog.createItem') | t" [width]="580" [dismissible]="false" (closeEvent)="vault.cancelEdit()">
               <vault-editor [item]="editing"/>
             </easy-dialog>
           } @else {
             @if (vault.detail; as detail) {
-              <easy-dialog title="条目详情" [width]="580" (closeEvent)="vault.closeDetail()">
+              <easy-dialog [title]="'vault.dialog.itemDetail' | t" [width]="580" (closeEvent)="vault.closeDetail()">
                 <vault-detail [item]="detail"/>
               </easy-dialog>
             }

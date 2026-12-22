@@ -82,7 +82,7 @@
 
       &.is-on {
         background: rgba(245, 158, 11, .14);
-        color: #fbbf24;
+        color: var(--rc-warning, #fbbf24);
       }
 
       &.is-ready {
@@ -218,7 +218,7 @@
       }
 
       &.is-warn {
-        color: #fbbf24;
+        color: var(--rc-warning, #fbbf24);
       }
 
       &.is-err {

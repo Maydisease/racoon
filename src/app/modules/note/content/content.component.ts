@@ -31,6 +31,7 @@ import {NoteCollabAdapter, NoteCollabPeerView} from "../shared/note-collab.adapt
 import {NoteIndexCollabService} from "../shared/note-index-collab.service";
 import {NoteActivationScheduler} from "../shared/note-activation.scheduler";
 import {NoteAssetService} from "../shared/note-asset.service";
+import {I18nService} from "../../../share/i18n";
 
 type IOverlayWidget = monaco.editor.IOverlayWidget;
 type IContentWidget = monaco.editor.IContentWidget;
@@ -142,6 +143,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     private noteIndexCollab: NoteIndexCollabService,
     private activationScheduler: NoteActivationScheduler,
     private noteAssetService: NoteAssetService,
+    private i18n: I18nService,
   ) {
     db.setSwitchGuardChecker(() => this.activationScheduler.isInsideSwitchGuardWindow());
   }
@@ -399,7 +401,10 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       maskShown = true;
       this.activeMaskOwned = true;
-      this.contentDocMaskRef?.show(previewTitle || '笔记', '超大 Markdown 文档解析中');
+      this.contentDocMaskRef?.show(
+        previewTitle || this.i18n.t('note.singleNote'),
+        this.i18n.t('note.mask.parsingLarge'),
+      );
     };
 
     if (!noteItem || noteItem.__contentDeferred) {
@@ -2043,32 +2048,32 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private getAllMonacoSlashItems() {
     return [
-      { id: 'h1', label: '一级标题', keywords: 'h1 heading 标题 一级 bt', iconName: 'heading-1', shortcut: '#', run: () => this.insertMonacoSnippet('# ') },
-      { id: 'h2', label: '二级标题', keywords: 'h2 heading 标题 二级 bt', iconName: 'heading-2', shortcut: '##', run: () => this.insertMonacoSnippet('## ') },
-      { id: 'h3', label: '三级标题', keywords: 'h3 heading 标题 三级 bt', iconName: 'heading-3', shortcut: '###', run: () => this.insertMonacoSnippet('### ') },
-      { id: 'todo', label: '待办列表', keywords: 'todo task check 待办 清单 任务 db', iconName: 'todo', shortcut: '[]', divider: true, run: () => this.insertMonacoSnippet('- [ ] ') },
-      { id: 'ul', label: '无序列表', keywords: 'ul bullet list 列表 无序 lb', iconName: 'list-ul', shortcut: '-', run: () => this.insertMonacoSnippet('- ') },
-      { id: 'ol', label: '有序列表', keywords: 'ol ordered list 列表 有序 lb', iconName: 'list-ol', shortcut: '1.', run: () => this.insertMonacoSnippet('1. ') },
-      { id: 'image', label: '插入图片', keywords: 'img image photo pic 图片 照片 tp', iconName: 'image', shortcut: '![]()', divider: true, run: () => this.openMonacoImageFilePicker() },
-      { id: 'gallery', label: '图片资源库', keywords: 'gallery library asset 图库 资源库 tk', iconName: 'layout', run: () => this.openImageGalleryFromOrigin() },
+      { id: 'h1', label: this.i18n.t('note.slash.h1'), keywords: 'h1 heading 标题 一级 bt', iconName: 'heading-1', shortcut: '#', run: () => this.insertMonacoSnippet('# ') },
+      { id: 'h2', label: this.i18n.t('note.slash.h2'), keywords: 'h2 heading 标题 二级 bt', iconName: 'heading-2', shortcut: '##', run: () => this.insertMonacoSnippet('## ') },
+      { id: 'h3', label: this.i18n.t('note.slash.h3'), keywords: 'h3 heading 标题 三级 bt', iconName: 'heading-3', shortcut: '###', run: () => this.insertMonacoSnippet('### ') },
+      { id: 'todo', label: this.i18n.t('note.slash.todo'), keywords: 'todo task check 待办 清单 任务 db', iconName: 'todo', shortcut: '[]', divider: true, run: () => this.insertMonacoSnippet('- [ ] ') },
+      { id: 'ul', label: this.i18n.t('note.slash.ul'), keywords: 'ul bullet list 列表 无序 lb', iconName: 'list-ul', shortcut: '-', run: () => this.insertMonacoSnippet('- ') },
+      { id: 'ol', label: this.i18n.t('note.slash.ol'), keywords: 'ol ordered list 列表 有序 lb', iconName: 'list-ol', shortcut: '1.', run: () => this.insertMonacoSnippet('1. ') },
+      { id: 'image', label: this.i18n.t('note.slash.image'), keywords: 'img image photo pic 图片 照片 tp', iconName: 'image', shortcut: '![]()', divider: true, run: () => this.openMonacoImageFilePicker() },
+      { id: 'gallery', label: this.i18n.t('note.slash.gallery'), keywords: 'gallery library asset 图库 资源库 tk', iconName: 'layout', run: () => this.openImageGalleryFromOrigin() },
       {
         id: 'table',
-        label: '插入表格',
+        label: this.i18n.t('note.slash.table'),
         keywords: 'table bg 表格',
         iconName: 'table',
         shortcut: '| |',
-        run: () => this.insertMonacoSnippet('| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |', 2, 2),
+        run: () => this.insertMonacoSnippet(this.i18n.t('note.slash.tableSnippet'), 2, 2),
       },
       {
         id: 'code',
-        label: '代码块',
+        label: this.i18n.t('note.slash.code'),
         keywords: 'code block dm 代码',
         iconName: 'code',
         shortcut: '```',
         run: () => this.insertMonacoSnippet('```\n\n```', 1, 0),
       },
-      { id: 'quote', label: '引用块', keywords: 'quote blockquote yy 引用', iconName: 'quote', shortcut: '>', run: () => this.insertMonacoSnippet('> ') },
-      { id: 'hr', label: '分割线', keywords: 'hr divider line 分割线 fgx', iconName: 'divider', shortcut: '---', run: () => this.insertMonacoSnippet('---\n') },
+      { id: 'quote', label: this.i18n.t('note.slash.quote'), keywords: 'quote blockquote yy 引用', iconName: 'quote', shortcut: '>', run: () => this.insertMonacoSnippet('> ') },
+      { id: 'hr', label: this.i18n.t('note.slash.hr'), keywords: 'hr divider line 分割线 fgx', iconName: 'divider', shortcut: '---', run: () => this.insertMonacoSnippet('---\n') },
     ];
   }
 
@@ -2130,8 +2135,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     const hintText = isDocEmpty
-      ? '开始输入内容，或输入 / 唤起块菜单…'
-      : '输入 / 或 、 插入标题、表格、代码块、图片…';
+      ? this.i18n.t('note.doc.emptyPlaceholder')
+      : this.i18n.t('note.doc.monacoSlashHint');
 
     if (this.monacoEmptyHintLine !== pos.lineNumber || dom.textContent !== hintText) {
       this.monacoEmptyHintLine = pos.lineNumber;

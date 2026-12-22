@@ -1,0 +1,40 @@
+:host {
+  --fur: var(--rc-loader-fur, #93b0d2);
+  --edge: var(--rc-loader-edge, #d2e4ff);
+  --mask: var(--rc-loader-mask, #354768);
+  --cream: var(--rc-loader-cream, #f4f8ff);
+  --blush: var(--rc-loader-blush, #f1a7a6);
+  --ink: var(--rc-loader-ink, #111c33);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  flex: none;
+  color: var(--rc-loader, #a7cafa);
+  pointer-events: none;
+  animation: appear 130ms ease-out var(--rc-loader-delay, 140ms) backwards;
+}
+:host(.page) {
+  display: grid;
+  min-height: clamp(180px, 54vh, 560px);
+  svg { width: 96px; height: 96px; }
+}
+:host(.action) {
+  position: absolute;
+  inset: 0;
+  color: inherit;
+}
+svg { display: block; width: 20px; height: 20px; }
+.line { stroke: var(--edge); stroke-width: 3; }
+@keyframes appear { from { opacity: 0; } }
+
+.sketch {
+  stroke: var(--edge);
+  stroke-width: 3.2;
+  .detail { stroke-width: 2.4; }
+}
+:host(:not(.page)) {
+  .sketch { stroke-width: 7.5; }
+  .line { stroke-width: 6; }
+  .pupil { fill: white; }
+  .nose { stroke: var(--ink); stroke-width: 3; }
+}

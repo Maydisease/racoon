@@ -684,7 +684,7 @@ fn ensure_migration_tables(conn: &Connection) -> Result<(), String> {
             migrated_at INTEGER NOT NULL
         );",
     )
-    .map_err(|e| format!("初始化迁移表失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("初始化迁移表失败: {}", "初始化遷移表失敗: {}", "Failed to initialize migration table: {}", e))?;
     let _ = conn.execute(
         "ALTER TABLE whiteboard ADD COLUMN thumbnail TEXT NOT NULL DEFAULT ''",
         [],
@@ -699,7 +699,7 @@ fn ensure_migration_tables(conn: &Connection) -> Result<(), String> {
 pub fn migrate_all_flowcharts(overwrite_existing: bool) -> Result<FlowchartMigrationReport, String> {
     let db_path = global_variable::get("PATH_DB_SAVE_PATH")
         .filter(|p| !p.trim().is_empty())
-        .ok_or_else(|| "PATH_DB_SAVE_PATH 未初始化".to_string())?;
+        .ok_or_else(|| crate::tr!("PATH_DB_SAVE_PATH 未初始化", "PATH_DB_SAVE_PATH 尚未初始化", "PATH_DB_SAVE_PATH is not initialized").to_string())?;
     migrate_all_flowcharts_at(Path::new(&db_path), overwrite_existing)
 }
 
@@ -710,7 +710,7 @@ pub fn migrate_all_flowcharts_at(
     // 先确保白板基础表结构已创建
     let _ = whiteboard::list_boards_at(db_path);
     let conn = crate::services::app_db::open_app_db_at(db_path)
-        .map_err(|e| format!("打开数据库失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("打开数据库失败: {}", "開啟資料庫失敗: {}", "Failed to open database: {}", e))?;
     ensure_migration_tables(&conn)?;
 
     // 检查是否存在旧版 flowchart 表
@@ -738,7 +738,7 @@ pub fn migrate_all_flowcharts_at(
              WHERE is_delete = 0 OR is_delete IS NULL
              ORDER BY update_time DESC",
         )
-        .map_err(|e| format!("读取旧流程图列表失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("读取旧流程图列表失败: {}", "讀取舊流程圖列表失敗: {}", "Failed to read legacy flowcharts: {}", e))?;
 
     struct RawFlowchartRow {
         id: i64,
@@ -760,7 +760,7 @@ pub fn migrate_all_flowcharts_at(
                 create_time: row.get::<_, Option<i64>>(5)?.unwrap_or(0),
             })
         })
-        .map_err(|e| format!("解析旧流程图记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("解析旧流程图记录失败: {}", "解析舊流程圖紀錄失敗: {}", "Failed to parse legacy flowchart record: {}", e))?;
 
     let mut source_rows = Vec::new();
     for r in rows {
@@ -783,7 +783,7 @@ pub fn migrate_all_flowcharts_at(
         };
         let board_id = format!("fc_{key}");
         let title = if fc.title.trim().is_empty() {
-            format!("流程图 {}", fc.id)
+            crate::tr_fmt!("流程图 {}", "流程圖 {}", "Flowchart {}", fc.id)
         } else {
             fc.title.trim().to_string()
         };
@@ -835,7 +835,7 @@ pub fn migrate_all_flowcharts_at(
                     now,
                 ],
             )
-            .map_err(|e| format!("更新迁移白板失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("更新迁移白板失败: {}", "更新遷移白板失敗: {}", "Failed to update migrated whiteboard: {}", e))?;
             updated_count += 1;
         } else {
             conn.execute(
@@ -852,7 +852,7 @@ pub fn migrate_all_flowcharts_at(
                     updated_at,
                 ],
             )
-            .map_err(|e| format!("写入迁移白板失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("写入迁移白板失败: {}", "寫入遷移白板失敗: {}", "Failed to write migrated whiteboard: {}", e))?;
             migrated_count += 1;
         }
 
@@ -862,7 +862,7 @@ pub fn migrate_all_flowcharts_at(
              ON CONFLICT(flowchart_key) DO UPDATE SET board_id = excluded.board_id, migrated_at = excluded.migrated_at",
             params![&key, &board_id, now],
         )
-        .map_err(|e| format!("记录迁移状态失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("记录迁移状态失败: {}", "記錄遷移狀態失敗: {}", "Failed to record migration status: {}", e))?;
 
         report_items.push(MigratedFlowchartItem {
             flowchart_id: fc.id,

@@ -34,7 +34,7 @@ pub fn easy_util_totp_ctrl(input: String) -> Result<TransformTotpCode, String> {
     let input = Zeroizing::new(input);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|_| "请校准系统时间后重试".to_owned())?
+        .map_err(|_| crate::tr!("请校准系统时间后重试", "請校準系統時間後重試", "Please check your system clock and try again").to_owned())?
         .as_secs();
     let current = totp::current(&input, now).map_err(|error| error.to_string())?;
     Ok(TransformTotpCode {
@@ -136,7 +136,7 @@ unsafe fn write_png_bytes_to_pasteboard(pasteboard: cocoa::base::id, png_bytes: 
         length: png_bytes.len()
     ];
     if ns_data == nil {
-        return Err("创建 NSData 失败".to_string());
+        return Err(crate::tr!("创建 NSData 失败", "建立 NSData 失敗", "Failed to create NSData").to_string());
     }
 
     let png_type: id = NSString::alloc(nil).init_str("public.png").autorelease();
@@ -158,7 +158,7 @@ unsafe fn write_png_bytes_to_pasteboard(pasteboard: cocoa::base::id, png_bytes: 
     }
 
     if png_ok == NO && tiff_ok == NO {
-        return Err("写入系统剪贴板失败".to_string());
+        return Err(crate::tr!("写入系统剪贴板失败", "寫入系統剪貼簿失敗", "Failed to write to system clipboard").to_string());
     }
     Ok(())
 }
@@ -167,7 +167,7 @@ unsafe fn write_png_bytes_to_pasteboard(pasteboard: cocoa::base::id, png_bytes: 
 pub async fn easy_util_copy_image_ctrl(msg: String) -> String {
     let payload = match msg_unpack!(&msg, EasyUtilCopyImageReq) {
         Ok(p) => p,
-        Err(_) => return msg_echo!("参数解析失败", 0),
+        Err(_) => return msg_echo!(crate::tr!("参数解析失败", "參數解析失敗", "Failed to parse parameters"), 0),
     };
 
     let raw_b64 = payload
@@ -179,7 +179,7 @@ pub async fn easy_util_copy_image_ctrl(msg: String) -> String {
 
     let decoded = match base64::engine::general_purpose::STANDARD.decode(raw_b64) {
         Ok(bytes) if !bytes.is_empty() => bytes,
-        _ => return msg_echo!("图片数据解码失败", 0),
+        _ => return msg_echo!(crate::tr!("图片数据解码失败", "圖片資料解碼失敗", "Failed to decode image data"), 0),
     };
 
     // 确保写入的是标准 PNG 字节（前端已做兜底转换，若收到 JPEG/WebP/GIF 等则在此安全转码为 PNG）
@@ -222,7 +222,7 @@ pub async fn easy_util_copy_image_ctrl(msg: String) -> String {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = png_bytes;
-        msg_echo!("当前平台不支持", 0)
+        msg_echo!(crate::tr!("当前平台不支持", "目前平台不支援", "Not supported on this platform"), 0)
     }
 }
 

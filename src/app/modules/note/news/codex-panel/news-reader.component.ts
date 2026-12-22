@@ -4,11 +4,12 @@ import {
 } from '@angular/core';
 import { ReaderFallbackComponent } from './reader-fallback.component';
 import type { ReaderScene } from './reader/scene';
+import { TPipe } from '../../../../share/i18n';
 
 @Component({
   selector: 'racoon-news-reader',
   standalone: true,
-  imports: [ReaderFallbackComponent],
+  imports: [ReaderFallbackComponent, TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The renderer creates its own compositor layers. All styles are scoped to this host.
   encapsulation: ViewEncapsulation.None,
@@ -25,8 +26,8 @@ import type { ReaderScene } from './reader/scene';
         <canvas class="reader-birds"></canvas>
       </div>
       <div class="reader-figure">
-        <canvas #drawing class="reader-scene" tabindex="0" role="button" aria-label="阅报先生，按回车或空格翻页"
-          aria-description="拖动报纸或茶杯，摸摸头，轻点眼镜或香烟。拖动空白处转动视角，轻点空白处回正。"></canvas>
+        <canvas #drawing class="reader-scene" tabindex="0" role="button" [attr.aria-label]="'news.companion.reader3dAria' | t"
+          [attr.aria-description]="'news.companion.reader3dDesc' | t"></canvas>
       </div>
     }
   `,

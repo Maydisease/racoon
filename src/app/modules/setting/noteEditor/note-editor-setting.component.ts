@@ -11,25 +11,23 @@ import {
     <div class="nes-card">
       <div class="nes-head">
         <div>
-          <div class="nes-title">笔记编辑器模式</div>
+          <div class="nes-title">{{ 'setting.noteEditor.title' | t }}</div>
           <div class="nes-sub">
-            选择默认笔记编辑方式，随时切换即时生效。
+            {{ 'setting.noteEditor.sub' | t }}
           </div>
         </div>
         <span class="nes-status-pill" [class.is-block]="mode === 'block'">
           <i class="dot"></i>
-          <span>{{ mode === 'block' ? '当前：Block 所见即所得' : '当前：传统 Monaco 编辑器' }}</span>
+          <span>{{ (mode === 'block' ? 'setting.noteEditor.currentBlock' : 'setting.noteEditor.currentMonaco') | t }}</span>
         </span>
       </div>
 
       <!-- 快捷切换开关栏 -->
-      <div class="nes-switch-row" (click)="toggleMode()">
+      <div data-setting="setting.noteEditor.enableBlockTitle" class="nes-switch-row" (click)="toggleMode()">
         <div class="nes-switch-meta">
-          <div class="nes-switch-title">启用 Block 所见即所得模式</div>
+          <div class="nes-switch-title">{{ 'setting.noteEditor.enableBlockTitle' | t }}</div>
           <div class="nes-switch-desc">
-            {{ mode === 'block'
-              ? '已开启：直接进入阅读写作一体的块级编辑'
-              : '已关闭：使用源码编辑与阅读预览双态（⌘E 切换）' }}
+            {{ (mode === 'block' ? 'setting.noteEditor.enableBlockOnDesc' : 'setting.noteEditor.enableBlockOffDesc') | t }}
           </div>
         </div>
         <button
@@ -39,14 +37,14 @@ import {
           [class.checked]="mode === 'block'"
           [attr.aria-checked]="mode === 'block'"
           (click)="$event.stopPropagation(); toggleMode()"
-          aria-label="切换 Block 所见即所得模式"
+          [attr.aria-label]="'setting.noteEditor.toggleAria' | t"
         >
           <span class="nes-toggle-thumb"></span>
         </button>
       </div>
 
       <!-- 双模式可视化选择卡 -->
-      <div class="nes-grid" role="radiogroup" aria-label="笔记编辑器模式">
+      <div class="nes-grid" role="radiogroup" [attr.aria-label]="'setting.noteEditor.radioGroupAria' | t">
         <div
           role="radio"
           tabindex="0"
@@ -66,10 +64,10 @@ import {
               </span>
               <div>
                 <div class="nes-card-name">
-                  Block 所见即所得
-                  <span class="nes-rec-tag">推荐</span>
+                  {{ 'setting.noteEditor.blockName' | t }}
+                  <span class="nes-rec-tag">{{ 'setting.noteEditor.recommended' | t }}</span>
                 </div>
-                <div class="nes-card-tagline">写作与阅读一体 · Notion 级块编辑</div>
+                <div class="nes-card-tagline">{{ 'setting.noteEditor.blockTagline' | t }}</div>
               </div>
             </div>
             <span class="nes-radio" [class.checked]="mode === 'block'"></span>
@@ -94,18 +92,18 @@ import {
           </div>
 
           <ul class="nes-points">
-            <li>阅读与编辑合一，无需来回切换</li>
-            <li>支持块级选中、角标转换与拖拽排序</li>
+            <li>{{ 'setting.noteEditor.blockPoint1' | t }}</li>
+            <li>{{ 'setting.noteEditor.blockPoint2' | t }}</li>
           </ul>
 
           <!-- 极简单行显色强度滑动杆（位于所见即所得卡片内部底部） -->
-          <div
+          <div data-setting="setting.noteEditor.outlineOpacity"
             class="nes-inline-tone"
             (click)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (keydown)="$event.stopPropagation()"
           >
-            <span class="nes-inline-tone-label">选中框显色</span>
+            <span class="nes-inline-tone-label">{{ 'setting.noteEditor.outlineOpacity' | t }}</span>
             <input
               type="range"
               class="nes-slider"
@@ -115,13 +113,13 @@ import {
               [value]="outlineOpacity"
               [style.--slider-pct.%]="outlineOpacity"
               (input)="onOpacitySliderInput($event)"
-              aria-label="选中框显色强度"
+              [attr.aria-label]="'setting.noteEditor.outlineOpacityAria' | t"
             />
             <span class="nes-inline-tone-val">{{ outlineOpacity }}%</span>
           </div>
         </div>
 
-        <div
+        <div data-setting="setting.noteEditor.monacoName"
           role="radio"
           tabindex="0"
           class="nes-mode-card"
@@ -139,28 +137,28 @@ import {
                 </svg>
               </span>
               <div>
-                <div class="nes-card-name">传统 Monaco 编辑器</div>
-                <div class="nes-card-tagline">经典双态分离 · 代码级 Markdown 源码</div>
+                <div class="nes-card-name">{{ 'setting.noteEditor.monacoName' | t }}</div>
+                <div class="nes-card-tagline">{{ 'setting.noteEditor.monacoTagline' | t }}</div>
               </div>
             </div>
             <span class="nes-radio" [class.checked]="mode === 'monaco'"></span>
           </div>
 
           <div class="nes-preview is-monaco-preview" aria-hidden="true">
-            <div class="pv-code-line"><span class="ln">1</span><span class="tk-h">## 架构设计</span></div>
-            <div class="pv-code-line"><span class="ln">2</span><span class="tk-txt">- 保持纯净源码与多光标编辑</span></div>
-            <div class="pv-code-line"><span class="ln">3</span><span class="tk-code">\`⌘E\` 随时切换阅读预览</span></div>
+            <div class="pv-code-line"><span class="ln">1</span><span class="tk-h">{{ 'setting.noteEditor.previewHeading' | t }}</span></div>
+            <div class="pv-code-line"><span class="ln">2</span><span class="tk-txt">{{ 'setting.noteEditor.previewLine2' | t }}</span></div>
+            <div class="pv-code-line"><span class="ln">3</span><span class="tk-code">{{ 'setting.noteEditor.previewLine3' | t }}</span></div>
           </div>
 
           <ul class="nes-points">
-            <li>阅读预览与 Markdown 源码分离</li>
-            <li>支持多光标、正则替换与行号定位</li>
+            <li>{{ 'setting.noteEditor.monacoPoint1' | t }}</li>
+            <li>{{ 'setting.noteEditor.monacoPoint2' | t }}</li>
           </ul>
         </div>
       </div>
 
       <div class="nes-footnote">
-        <span>两种模式共用同一份纯 Markdown 数据，切换不会改写原文。</span>
+        <span>{{ 'setting.noteEditor.footnote' | t }}</span>
       </div>
     </div>
   `,

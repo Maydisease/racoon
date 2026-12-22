@@ -5,6 +5,7 @@ import {ImageUtil} from "../../../share/utils/image.util";
 import {prettyBytes} from "../../../share/utils/prettyBytes";
 import {format} from "date-fns";
 import {HashUtil} from "../../../share/utils/hash.util";
+import {I18nService} from "../../../share/i18n";
 import type {editor} from "monaco-editor";
 type IModelContentChangedEvent = editor.IModelContentChangedEvent;
 
@@ -31,7 +32,7 @@ export class Image2Base64Component implements OnInit {
     }
   }
 
-  constructor() {
+  constructor(private readonly i18n: I18nService) {
   }
 
   ngOnInit() {
@@ -51,10 +52,10 @@ export class Image2Base64Component implements OnInit {
         const imageType = ImageUtil.getBase64ImageType(content);
         if (content && imageType && ImageUtil.checkBase64IsImage(content)) {
           this.imageUrl = content;
-          const file = FileUtil.base64ToFile(content, `匿名.${imageType}`, imageType);
+          const file = FileUtil.base64ToFile(content, `${this.i18n.t('transform.imgBase64.untitled')}.${imageType}`, imageType);
           this.imageInfo = await this.getFileInfo(content, file);
         } else {
-          this.base64StoreRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, "不是有效的图片Base64")
+          this.base64StoreRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.imgBase64.invalidBase64'))
           this.imageUrl = undefined;
         }
       }
@@ -67,7 +68,7 @@ export class Image2Base64Component implements OnInit {
 
     const info = {
       fileSize: prettyBytes(file.size, {}),
-      fileName: file.name || "匿名." + file.type,
+      fileName: file.name || `${this.i18n.t('transform.imgBase64.untitled')}.${file.type}`,
       fileHash: await HashUtil.getFileHash(file),
       lastModified: format(new Date(file.lastModified), 'yyyy-MM-dd HH:ss:mm'),
       fileType: file.type,

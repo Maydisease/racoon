@@ -5,6 +5,7 @@ import {
   prepareWithSegments,
   setLocale,
 } from '@chenglou/pretext';
+import { i18nT } from '../../../../share/i18n';
 
 try {
   setLocale('zh-CN');
@@ -423,7 +424,7 @@ export function computeWaterfallLayout(
       rails: [],
       cards: [],
       flowHeight: 0,
-      metricsLabel: '0 篇',
+      metricsLabel: i18nT('news.waterfall.metricsEmpty'),
     };
   }
 
@@ -528,6 +529,6 @@ export function computeWaterfallLayout(
     rails,
     cards,
     flowHeight,
-    metricsLabel: `${articles.length} 篇 · ${n} 栏`,
+    metricsLabel: i18nT('news.waterfall.metrics', { count: articles.length, cols: n }),
   };
 }

@@ -1,4 +1,5 @@
 import {invoke} from '@tauri-apps/api/tauri';
+import {i18nT} from '../../share/i18n';
 
 export interface VaultError {
   code: string;
@@ -228,7 +229,7 @@ export function toVaultError(err: unknown): VaultError {
   if (err && typeof err === 'object' && 'code' in err && 'message' in err) {
     return err as VaultError;
   }
-  return {code: 'internal', message: '内部错误', retry_after_secs: null};
+  return {code: 'internal', message: i18nT('vault.error.internal'), retry_after_secs: null};
 }
 
 function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {

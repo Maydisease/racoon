@@ -21,18 +21,18 @@
           type="text"
           [ngModel]="query"
           (ngModelChange)="onQueryChange($event)"
-          [placeholder]="isBrowserMode ? '搜索账号…' : '搜索密码库账号…'"
+          [placeholder]="(isBrowserMode ? 'vault.quickFill.searchPlaceholder' : 'vault.quickFill.searchVaultPlaceholder') | t"
           autocomplete="off"
           spellcheck="false"
         />
         @if (query) {
-          <button type="button" class="qf-clear-btn" (click)="onQueryChange('')" title="清空">×</button>
+          <button type="button" class="qf-clear-btn" (click)="onQueryChange('')" [title]="'common.clear' | t">×</button>
         }
       </div>
     } @else {
       <div class="qf-lock-head" data-tauri-drag-region>
         <vault-icon name="lock" [size]="13" class="qf-lock-ico"/>
-        <span>Racoon 密码库</span>
+        <span>{{ 'vault.appTitle' | t }}</span>
       </div>
     }
 
@@ -58,20 +58,20 @@
 
   <!-- Body -->
   @if (loading && !context) {
-    <div class="qf-empty">正在读取密码库…</div>
+    <div class="qf-empty">{{ 'vault.quickFill.loading' | t }}</div>
   } @else if (!isInitialized) {
     <div class="qf-locked-body">
-      <div class="qf-lock-title">尚未初始化密码库</div>
-      <div class="qf-lock-desc">请先打开 Racoon 主窗口创建主密码。</div>
-      <button type="button" class="qf-btn" (click)="dismiss(true)">关闭</button>
+      <div class="qf-lock-title">{{ 'vault.quickFill.notInitializedTitle' | t }}</div>
+      <div class="qf-lock-desc">{{ 'vault.quickFill.notInitializedDesc' | t }}</div>
+      <button type="button" class="qf-btn" (click)="dismiss(true)">{{ 'common.close' | t }}</button>
     </div>
   } @else if (!isUnlocked) {
     <div class="qf-locked-body">
-      <div class="qf-lock-title">密码库已锁定</div>
+      <div class="qf-lock-title">{{ 'vault.service.locked' | t }}</div>
       <div class="qf-lock-desc">
-        {{ (context?.status?.touch_id_enabled && context?.status?.touch_id_available)
-          ? '验证指纹或主密码后即可自动填充当前站点账号。'
-          : '输入主密码后即可自动填充当前站点账号。' }}
+        {{ ((context?.status?.touch_id_enabled && context?.status?.touch_id_available)
+          ? 'vault.quickFill.lockedDescTouch'
+          : 'vault.quickFill.lockedDescPassword') | t }}
       </div>
 
       @if (context?.status?.touch_id_enabled && context?.status?.touch_id_available) {
@@ -82,18 +82,18 @@
           (click)="unlockWithTouchId()"
         >
           <vault-icon name="fingerprint" [size]="15"/>
-          <span>{{ touchIdPrompting ? '等待 Touch ID…' : '使用 Touch ID 解锁' }}</span>
+          <span>{{ (touchIdPrompting ? 'vault.lock.waitingTouchId' : 'vault.lock.useTouchIdUnlock') | t }}</span>
         </button>
       }
 
       <form class="qf-pw-form" (ngSubmit)="unlockWithPassword()">
         <vault-secret-input
-          [placeholder]="(context?.status?.touch_id_enabled && context?.status?.touch_id_available) ? '或输入主密码按回车' : '输入主密码按回车'"
+          [placeholder]="((context?.status?.touch_id_enabled && context?.status?.touch_id_available) ? 'vault.quickFill.passwordPlaceholderOr' : 'vault.quickFill.passwordPlaceholder') | t"
           [(value)]="masterPassword"
           (enter)="unlockWithPassword()"
         />
         <button type="submit" class="qf-btn" [disabled]="unlocking || !masterPassword.trim()">
-          {{ unlocking ? '解锁中…' : '解锁' }}
+          {{ (unlocking ? 'vault.quickFill.unlocking' : 'vault.lock.unlockAction') | t }}
         </button>
       </form>
     </div>
@@ -101,12 +101,12 @@
     @if (!isBrowserMode && context && !context.accessibility_trusted) {
       <div class="qf-ax-banner">
         <div class="qf-ax-text">
-          <strong>桌面自动键入需要「辅助功能」权限</strong>
-          <span>网页登录请用 Chrome 扩展（免权限），桌面软件可前往授权。</span>
+          <strong>{{ 'vault.quickFill.axBannerTitle' | t }}</strong>
+          <span>{{ 'vault.quickFill.axBannerDesc' | t }}</span>
         </div>
         <div class="qf-ax-actions">
-          <button type="button" class="qf-btn primary sm" (click)="requestAccessibility()">授权</button>
-          <button type="button" class="qf-btn sm" (click)="recheckAccessibility()">刷新</button>
+          <button type="button" class="qf-btn primary sm" (click)="requestAccessibility()">{{ 'vault.quickFill.grant' | t }}</button>
+          <button type="button" class="qf-btn sm" (click)="recheckAccessibility()">{{ 'common.refresh' | t }}</button>
         </div>
       </div>
     }
@@ -116,17 +116,17 @@
       @if (!filteredItems.length) {
         <div class="qf-empty">
           @if (query) {
-            <span>未找到匹配「{{ query }}」的账号</span>
+            <span>{{ 'vault.quickFill.noMatchForQuery' | t: {query: query} }}</span>
           } @else if (isBrowserMode) {
-            <div class="qf-empty-title">当前站点暂无匹配账号</div>
-            <div class="qf-empty-sub">可在上方搜索，或展开全部账号</div>
+            <div class="qf-empty-title">{{ 'vault.quickFill.noSiteMatchTitle' | t }}</div>
+            <div class="qf-empty-sub">{{ 'vault.quickFill.noSiteMatchSub' | t }}</div>
             @if (totalCount > 0) {
               <button type="button" class="qf-btn sm empty-btn" (click)="toggleShowAll()">
-                显示全部 ({{ totalCount }})
+                {{ 'vault.quickFill.showAllCount' | t: {count: totalCount} }}
               </button>
             }
           } @else {
-            <span>密码库暂无可用条目</span>
+            <span>{{ 'vault.quickFill.emptyVault' | t }}</span>
           }
         </div>
       } @else {
@@ -143,16 +143,16 @@
 
             <div class="qf-meta">
               <div class="qf-title-line">
-                <span class="qf-title">{{ item.title || '未命名账号' }}</span>
+                <span class="qf-title">{{ item.title || ('vault.quickFill.untitled' | t) }}</span>
                 @if (item.match_score > 0 && (showAll || query || !isBrowserMode)) {
-                  <span class="qf-match-dot" title="当前站点匹配"></span>
+                  <span class="qf-match-dot" [title]="'vault.quickFill.siteMatchTip' | t"></span>
                 }
                 @if (item.has_totp) {
                   <span class="qf-totp-tag">2FA</span>
                 }
               </div>
               <div class="qf-sub-line">
-                <span class="qf-user">{{ item.username || '（无用户名）' }}</span>
+                <span class="qf-user">{{ item.username || ('vault.quickFill.noUsername' | t) }}</span>
                 @if (item.host && (!isBrowserMode || showAll || query)) {
                   <span class="qf-sep">·</span>
                   <span class="qf-host">{{ item.host }}</span>
@@ -168,7 +168,7 @@
                     class="qf-action-subtle"
                     [disabled]="busy"
                     (click)="executeFill(item, 'totp')"
-                    title="填入 2FA 验证码 (⇧⌘↵)"
+                    [title]="'vault.quickFill.fillTotpTip' | t"
                   >2FA</button>
                 }
                 @if (!isBrowserMode && item.has_password) {
@@ -177,27 +177,27 @@
                     class="qf-action-subtle"
                     [disabled]="busy"
                     (click)="executeFill(item, 'password')"
-                    title="仅填入密码 (⌘↵)"
-                  >仅密码</button>
+                    [title]="'vault.quickFill.fillPasswordOnlyTip' | t"
+                  >{{ 'vault.quickFill.passwordOnly' | t }}</button>
                 }
                 <button
                   type="button"
                   class="qf-action-fill"
                   [disabled]="busy"
                   (click)="executeFill(item, defaultFillMode)"
-                  title="填入 (↵)"
+                  [title]="'vault.quickFill.fillTip' | t"
                 >
                   @if (willPromptTouchIdOnFill) {
                     <vault-icon name="fingerprint" [size]="12"/>
                   }
-                  <span>{{ defaultFillMode === 'totp' ? '填码' : '填入' }}</span>
+                  <span>{{ (defaultFillMode === 'totp' ? 'vault.quickFill.fillCode' : 'vault.quickFill.fill') | t }}</span>
                 </button>
               } @else {
                 @if (item.username) {
-                  <button type="button" class="qf-action-subtle" (click)="copyFallback(item, 'username', $event)">账号</button>
+                  <button type="button" class="qf-action-subtle" (click)="copyFallback(item, 'username', $event)">{{ 'vault.field.account' | t }}</button>
                 }
                 @if (item.has_password) {
-                  <button type="button" class="qf-action-fill" (click)="copyFallback(item, 'password', $event)">复制密码</button>
+                  <button type="button" class="qf-action-fill" (click)="copyFallback(item, 'password', $event)">{{ 'vault.action.copyPassword' | t }}</button>
                 }
               }
             </div>
@@ -212,23 +212,31 @@
         <div class="qf-foot-left">
           @if (!query && totalCount > matchedCount) {
             <button type="button" class="qf-link-btn" (click)="toggleShowAll()">
-              {{ showAll ? (matchedCount > 0 ? '仅看当前站点 (' + matchedCount + ')' : '收起全部') : '全部账号 · ' + totalCount }}
+              @if (showAll) {
+                @if (matchedCount > 0) {
+                  {{ 'vault.quickFill.onlySiteCount' | t: {count: matchedCount} }}
+                } @else {
+                  {{ 'vault.quickFill.collapseAll' | t }}
+                }
+              } @else {
+                {{ 'vault.quickFill.allAccountsCount' | t: {count: totalCount} }}
+              }
             </button>
           } @else {
-            <span class="qf-hint"><kbd>↵</kbd> 填入 · <kbd>Esc</kbd> 关闭</span>
+            <span class="qf-hint"><kbd>↵</kbd> {{ 'vault.quickFill.fill' | t }} · <kbd>Esc</kbd> {{ 'common.close' | t }}</span>
           }
         </div>
       } @else {
         <div class="qf-keys">
-          <span><kbd>↑↓</kbd> 选择</span>
-          <span><kbd>↵</kbd> 填入</span>
-          <span><kbd>⌘↵</kbd> 仅密码</span>
-          <span><kbd>Esc</kbd> 关闭</span>
+          <span><kbd>↑↓</kbd> {{ 'vault.quickFill.hintSelect' | t }}</span>
+          <span><kbd>↵</kbd> {{ 'vault.quickFill.fill' | t }}</span>
+          <span><kbd>⌘↵</kbd> {{ 'vault.quickFill.passwordOnly' | t }}</span>
+          <span><kbd>Esc</kbd> {{ 'common.close' | t }}</span>
         </div>
       }
 
       @if (willPromptTouchIdOnFill) {
-        <div class="qf-shield" title="填入前需 Touch ID 确认">
+        <div class="qf-shield" [title]="'vault.quickFill.touchIdConfirmTip' | t">
           <vault-icon name="fingerprint" [size]="11"/>
           <span>Touch ID</span>
         </div>

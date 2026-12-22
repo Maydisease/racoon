@@ -337,6 +337,18 @@
 
     addEventListener('scroll', kick, { passive: true });
     addEventListener('resize', kick);
+    if (window.RacoonI18n) {
+      window.RacoonI18n.onChange(() => {
+        for (const s of scenes) {
+          if (s.type === 'note') {
+            s.pane = $('.doc-scroll', s.el);
+            s.pan = $('.paper', s.el);
+            s.blocks = $$('.paper .block', s.el);
+          }
+        }
+        kick();
+      });
+    }
     $$('img').forEach(img => {
       if (!img.complete) img.addEventListener('load', kick, { once: true });
     });
@@ -421,6 +433,12 @@
     render();
     // 等字体稳定后再精调一次滑块宽
     requestAnimationFrame(placeThumb);
+    if (window.RacoonI18n) {
+      window.RacoonI18n.onChange(() => {
+        render();
+        requestAnimationFrame(placeThumb);
+      });
+    }
   }
 
 

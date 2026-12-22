@@ -15,7 +15,7 @@
   flex-direction: column;
   height: 100%;
   background: linear-gradient(90deg, #7961420a, transparent 13px), var(--paper-grad);
-  box-shadow: 3px 4px #e1ddcf, 0 16px 40px #0004;
+  box-shadow: var(--reader-edge-shadow), var(--reader-drop-shadow);
   color-scheme: light;
   font: 14px/1.6 var(--yahei);
 
@@ -50,7 +50,6 @@
 }
 
 :host-context(.is-sizing) {
-  .codex-panel { background: var(--paper-grad); box-shadow: 3px 4px #e1ddcf; }
   .cp-body { overflow: hidden; overflow-anchor: none; }
   @supports (field-sizing: content) {
     .cp-textarea { field-sizing: content; height: auto !important; }

@@ -12,13 +12,14 @@ import {
   WhiteboardNode,
 } from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+import {I18nService} from '../../../share/i18n';
 
 const ITEM_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4'];
 const STATUS_CYCLE: TimelineItemStatus[] = ['todo', 'doing', 'done'];
-const STATUS_LABELS: Record<TimelineItemStatus, string> = {
-  todo: '待开始',
-  doing: '进行中',
-  done: '已完成',
+const STATUS_KEYS: Record<TimelineItemStatus, string> = {
+  todo: 'whiteboard.timeline.status.todo',
+  doing: 'whiteboard.timeline.status.doing',
+  done: 'whiteboard.timeline.status.done',
 };
 
 function makeId(prefix: string): string {
@@ -52,18 +53,18 @@ function makeId(prefix: string): string {
         <button
           type="button"
           class="wb-tl-fbtn"
-          title="添加时间节点"
+          [title]="'whiteboard.timeline.addNodeTip' | t"
           (click)="addItem($event)"
         >
-          <span>+ 节点</span>
+          <span>{{ 'whiteboard.timeline.addNode' | t }}</span>
         </button>
         <button
           type="button"
           class="wb-tl-fbtn"
-          [title]="isHorizontal ? '切换为纵向时间轴' : '切换为横向时间轴'"
+          [title]="(isHorizontal ? 'whiteboard.inspector.switchVerticalTimeline' : 'whiteboard.inspector.switchHorizontalTimeline') | t"
           (click)="toggleOrientation($event)"
         >
-          <span>{{ isHorizontal ? '纵向' : '横向' }}</span>
+          <span>{{ (isHorizontal ? 'whiteboard.timeline.vertical' : 'whiteboard.timeline.horizontal') | t }}</span>
         </button>
         <button
           type="button"
@@ -71,7 +72,7 @@ function makeId(prefix: string): string {
           [class.active]="editing"
           (click)="toggleEdit($event)"
         >
-          {{ editing ? '完成' : '编辑' }}
+          {{ (editing ? 'common.done' : 'common.edit') | t }}
         </button>
       </div>
 
@@ -83,7 +84,7 @@ function makeId(prefix: string): string {
               type="text"
               class="wb-tl-title-input"
               [value]="data.title || ''"
-              placeholder="输入时间轴标题（可留空）…"
+              [placeholder]="'whiteboard.timeline.titlePlaceholder' | t"
               (pointerdown)="$event.stopPropagation()"
               (mousedown)="$event.stopPropagation()"
               (input)="onTitleInput($event)"
@@ -109,7 +110,7 @@ function makeId(prefix: string): string {
                   [class.done]="item.status === 'done'"
                   [class.doing]="item.status === 'doing'"
                   [style.--dot-c]="item.color || data.accent || '#3B82F6'"
-                  [attr.title]="'点击切换状态：' + statusLabel(item.status)"
+                  [attr.title]="'whiteboard.timeline.cycleStatusTip' | t:{status: statusLabel(item.status)}"
                   (pointerdown)="$event.stopPropagation()"
                   (mousedown)="$event.stopPropagation()"
                   (click)="cycleStatus(item.id, $event)"
@@ -135,7 +136,7 @@ function makeId(prefix: string): string {
                       type="text"
                       class="wb-tl-date-input"
                       [value]="item.date"
-                      placeholder="时间/阶段"
+                      [placeholder]="'whiteboard.timeline.datePlaceholder' | t"
                       (pointerdown)="$event.stopPropagation()"
                       (mousedown)="$event.stopPropagation()"
                       (input)="updateItem(item.id, {date: $any($event.target).value})"
@@ -146,27 +147,27 @@ function makeId(prefix: string): string {
                       (pointerdown)="$event.stopPropagation()"
                       (mousedown)="$event.stopPropagation()"
                     >
-                      <button type="button" class="wb-tl-ibtn" title="换色" (click)="cycleItemColor(item.id, $event)">
+                      <button type="button" class="wb-tl-ibtn" [title]="'whiteboard.timeline.changeColorTip' | t" (click)="cycleItemColor(item.id, $event)">
                         <span class="wb-tl-color-dot" [style.background]="item.color || '#3B82F6'"></span>
                       </button>
                       @if (i > 0) {
-                        <button type="button" class="wb-tl-ibtn" title="前移" (click)="moveItem(i, -1, $event)">
+                        <button type="button" class="wb-tl-ibtn" [title]="'whiteboard.timeline.moveBackTip' | t" (click)="moveItem(i, -1, $event)">
                           {{ isHorizontal ? '←' : '↑' }}
                         </button>
                       }
                       @if (!last) {
-                        <button type="button" class="wb-tl-ibtn" title="后移" (click)="moveItem(i, 1, $event)">
+                        <button type="button" class="wb-tl-ibtn" [title]="'whiteboard.timeline.moveForwardTip' | t" (click)="moveItem(i, 1, $event)">
                           {{ isHorizontal ? '→' : '↓' }}
                         </button>
                       }
-                      <button type="button" class="wb-tl-ibtn danger" title="删除" (click)="deleteItem(item.id, $event)">×</button>
+                      <button type="button" class="wb-tl-ibtn danger" [title]="'common.delete' | t" (click)="deleteItem(item.id, $event)">×</button>
                     </div>
                   } @else {
                     <span class="wb-tl-date" [style.color]="item.color || data.accent || '#60A5FA'">
-                      {{ item.date || ('阶段 ' + (i + 1)) }}
+                      {{ item.date || ('whiteboard.timeline.phaseIndexed' | t:{index: i + 1}) }}
                     </span>
                     @if (item.status === 'doing') {
-                      <span class="wb-tl-pill">进行中</span>
+                      <span class="wb-tl-pill">{{ 'whiteboard.timeline.status.doing' | t }}</span>
                     }
                   }
                 </div>
@@ -176,7 +177,7 @@ function makeId(prefix: string): string {
                     type="text"
                     class="wb-tl-name-input"
                     [value]="item.title"
-                    placeholder="节点标题…"
+                    [placeholder]="'whiteboard.timeline.nodeTitlePlaceholder' | t"
                     (pointerdown)="$event.stopPropagation()"
                     (mousedown)="$event.stopPropagation()"
                     (input)="updateItem(item.id, {title: $any($event.target).value})"
@@ -186,14 +187,14 @@ function makeId(prefix: string): string {
                     type="text"
                     class="wb-tl-detail-input"
                     [value]="item.detail || ''"
-                    placeholder="补充地点、备注或产出物…"
+                    [placeholder]="'whiteboard.timeline.nodeDetailPlaceholder' | t"
                     (pointerdown)="$event.stopPropagation()"
                     (mousedown)="$event.stopPropagation()"
                     (input)="updateItem(item.id, {detail: $any($event.target).value})"
                     (keydown.escape)="editingChange.emit(false)"
                   />
                 } @else {
-                  <div class="wb-tl-name">{{ item.title || '未命名节点' }}</div>
+                  <div class="wb-tl-name">{{ item.title || ('whiteboard.untitledNode' | t) }}</div>
                   @if (item.detail) {
                     <div class="wb-tl-detail">{{ item.detail }}</div>
                   }
@@ -587,6 +588,8 @@ export class TimelineWidgetComponent implements WhiteboardWidgetComponent<Timeli
   @Output() dataChange = new EventEmitter<Partial<TimelineNodeData>>();
   @Output() editingChange = new EventEmitter<boolean>();
 
+  constructor(private i18n: I18nService) {}
+
   get data(): TimelineNodeData {
     return this.node?.data || ({} as TimelineNodeData);
   }
@@ -609,7 +612,7 @@ export class TimelineWidgetComponent implements WhiteboardWidgetComponent<Timeli
   }
 
   statusLabel(status: TimelineItemStatus): string {
-    return STATUS_LABELS[status] || '待开始';
+    return this.i18n.t(STATUS_KEYS[status] || 'whiteboard.timeline.status.todo');
   }
 
   onScrollWheel(event: WheelEvent): void {
@@ -641,8 +644,8 @@ export class TimelineWidgetComponent implements WhiteboardWidgetComponent<Timeli
     const idx = this.items.length;
     const item: TimelineItem = {
       id: makeId('tl'),
-      date: `阶段 ${idx + 1}`,
-      title: '新节点',
+      date: this.i18n.t('whiteboard.timeline.phaseIndexed', {index: idx + 1}),
+      title: this.i18n.t('whiteboard.timeline.newNodeTitle'),
       detail: '',
       status: 'todo',
       color: ITEM_COLORS[idx % ITEM_COLORS.length],

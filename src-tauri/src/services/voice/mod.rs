@@ -245,7 +245,12 @@ pub fn check_apple_status(locale: &str) -> AppleSpeechStatus {
         installed: false,
         mic_auth: "unknown".to_string(),
         speech_auth: "unknown".to_string(),
-        detail: "无法查询系统语音服务状态".to_string(),
+        detail: crate::tr!(
+            "无法查询系统语音服务状态",
+            "無法查詢系統語音服務狀態",
+            "Unable to query system speech service status"
+        )
+        .to_string(),
     })
 }
 
@@ -257,7 +262,7 @@ pub fn check_apple_status(_locale: &str) -> AppleSpeechStatus {
         installed: false,
         mic_auth: "unsupported".to_string(),
         speech_auth: "unsupported".to_string(),
-        detail: "仅支持 macOS".to_string(),
+        detail: crate::tr!("仅支持 macOS", "僅支援 macOS", "macOS only").to_string(),
     }
 }
 
@@ -537,8 +542,18 @@ impl VoiceSessionManager {
         };
 
         let engine_detail = match engine.as_str() {
-            ENGINE_SENSEVOICE => "SenseVoice 极速流式".to_string(),
-            ENGINE_SHERPA => "Paraformer 中英双语".to_string(),
+            ENGINE_SENSEVOICE => crate::tr!(
+                "SenseVoice 极速流式",
+                "SenseVoice 極速串流",
+                "SenseVoice Fast Streaming"
+            )
+            .to_string(),
+            ENGINE_SHERPA => crate::tr!(
+                "Paraformer 中英双语",
+                "Paraformer 中英雙語",
+                "Paraformer Bilingual (ZH/EN)"
+            )
+            .to_string(),
             _ => "macOS 26 SpeechAnalyzer".to_string(),
         };
 
@@ -652,7 +667,12 @@ impl VoiceSessionManager {
 
     pub fn stop(&self) -> Result<VoiceStopResult, String> {
         let Some(mut sess) = self.active.lock().unwrap().take() else {
-            return Err("当前没有正在进行的语音录制".to_string());
+            return Err(crate::tr!(
+                "当前没有正在进行的语音录制",
+                "目前沒有正在進行的語音錄製",
+                "No voice recording is currently active"
+            )
+            .to_string());
         };
 
         #[cfg(target_os = "macos")]
@@ -779,7 +799,12 @@ impl VoiceSessionManager {
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
-            return Err("正在下载模型中，请稍候".to_string());
+            return Err(crate::tr!(
+                "正在下载模型中，请稍候",
+                "正在下載模型中，請稍候",
+                "Model download is already in progress; please wait"
+            )
+            .to_string());
         }
         *self.downloading_target.lock().unwrap() = Some(ENGINE_SHERPA.to_string());
         self.cancel_download.store(false, Ordering::SeqCst);
@@ -815,7 +840,12 @@ impl VoiceSessionManager {
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
-            return Err("正在下载模型中，请稍候".to_string());
+            return Err(crate::tr!(
+                "正在下载模型中，请稍候",
+                "正在下載模型中，請稍候",
+                "Model download is already in progress; please wait"
+            )
+            .to_string());
         }
         *self.downloading_target.lock().unwrap() = Some(TARGET_SENSEVOICE.to_string());
         self.cancel_download.store(false, Ordering::SeqCst);
@@ -910,5 +940,5 @@ pub fn install_apple_asset_sync(app: AppHandle, locale: String) -> Result<AppleS
 
 #[cfg(not(target_os = "macos"))]
 pub fn install_apple_asset_sync(_app: AppHandle, _locale: String) -> Result<AppleSpeechStatus, String> {
-    Err("仅支持 macOS".to_string())
+    Err(crate::tr!("仅支持 macOS", "僅支援 macOS", "macOS only").to_string())
 }

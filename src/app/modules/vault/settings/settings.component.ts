@@ -1,10 +1,12 @@
 import {Component, ElementRef, Input, OnDestroy, OnInit} from '@angular/core';
 import {Router} from '@angular/router';
+import {Subscription} from 'rxjs';
 import {ChromeExtStatus, DeepSeekSettings, QuickFillConfig, QuickFillGlassStyle, toVaultError, VaultApi} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {formatRecoveryKey, MIN_MASTER_PASSWORD_LENGTH, StrengthProbe} from "../vault.util";
 import {environment} from "../../../../environments/environment";
 import {ChangeParams, Menus} from "../../../share/components/select/baseList/baseList.component";
+import {I18nService, TranslationKey} from "../../../share/i18n";
 
 export type VaultSettingsSection = 'security' | 'browser';
 
@@ -16,20 +18,9 @@ export type VaultSettingsSection = 'security' | 'browser';
 export class VaultSettingsComponent implements OnInit, OnDestroy {
   @Input() section: VaultSettingsSection = 'security';
 
-  public readonly autoLockOptions: Menus = [
-    {code: 60, name: '1 分钟'},
-    {code: 300, name: '5 分钟'},
-    {code: 900, name: '15 分钟'},
-    {code: 1800, name: '30 分钟'},
-    {code: 3600, name: '1 小时'},
-  ];
-
-  public readonly clipboardOptions: Menus = [
-    {code: 10, name: '10 秒'},
-    {code: 30, name: '30 秒'},
-    {code: 60, name: '60 秒'},
-    {code: 120, name: '2 分钟'},
-  ];
+  public autoLockOptions: Menus = [];
+  public clipboardOptions: Menus = [];
+  private localeSub?: Subscription;
 
   public currentPassword = '';
   public newPassword = '';
@@ -48,7 +39,9 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
 
   public readonly devTools = !environment.production;
   public seedCount = 10;
-  public seedBusy = false;
+  public initializingBrowser = true;
+  public seedAction: 'create' | 'delete' | null = null;
+  get seedBusy(): boolean { return this.seedAction !== null; }
   public lastBackup = '';
 
   public deepSeek: DeepSeekSettings | null = null;
@@ -75,25 +68,25 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       warp_strength: 85,
     },
   };
-  public readonly glassMaterialOptions: Array<{code: QuickFillGlassStyle['material']; label: string}> = [
-    {code: 'popover', label: '弹窗 Popover'},
-    {code: 'hud', label: 'HUD 深玻璃'},
-    {code: 'menu', label: '菜单 Menu'},
-    {code: 'sidebar', label: '侧栏 Sidebar'},
-    {code: 'under_window', label: '通透底窗'},
+  public readonly glassMaterialOptions: Array<{code: QuickFillGlassStyle['material']; labelKey: TranslationKey}> = [
+    {code: 'popover', labelKey: 'vault.settings.material.popover'},
+    {code: 'hud', labelKey: 'vault.settings.material.hud'},
+    {code: 'menu', labelKey: 'vault.settings.material.menu'},
+    {code: 'sidebar', labelKey: 'vault.settings.material.sidebar'},
+    {code: 'under_window', labelKey: 'vault.settings.material.underWindow'},
   ];
-  public readonly glassAppearanceOptions: Array<{code: QuickFillGlassStyle['appearance']; label: string}> = [
-    {code: 'dark', label: '深色克制 (DarkAqua)'},
-    {code: 'vibrant_dark', label: '通透鲜艳 (VibrantDark)'},
+  public readonly glassAppearanceOptions: Array<{code: QuickFillGlassStyle['appearance']; labelKey: TranslationKey}> = [
+    {code: 'dark', labelKey: 'vault.settings.appearance.dark'},
+    {code: 'vibrant_dark', labelKey: 'vault.settings.appearance.vibrantDark'},
   ];
-  public readonly glassAnimationOptions: Array<{code: QuickFillGlassStyle['animation']; label: string}> = [
-    {code: 'genie', label: '神奇扭曲 (Genie)'},
-    {code: 'spring', label: '轻盈缩放'},
-    {code: 'none', label: '无动效'},
+  public readonly glassAnimationOptions: Array<{code: QuickFillGlassStyle['animation']; labelKey: TranslationKey}> = [
+    {code: 'genie', labelKey: 'vault.settings.anim.genie'},
+    {code: 'spring', labelKey: 'vault.settings.anim.spring'},
+    {code: 'none', labelKey: 'vault.settings.anim.none'},
   ];
-  public readonly glassPresets: Array<{name: string; style: QuickFillGlassStyle}> = [
+  public readonly glassPresets: Array<{nameKey: TranslationKey; style: QuickFillGlassStyle}> = [
     {
-      name: '深邃烟熏',
+      nameKey: 'vault.settings.preset.smoked',
       style: {
         material: 'popover',
         appearance: 'dark',
@@ -109,7 +102,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       },
     },
     {
-      name: '苹果液态',
+      nameKey: 'vault.settings.preset.liquid',
       style: {
         material: 'hud',
         appearance: 'vibrant_dark',
@@ -125,7 +118,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       },
     },
     {
-      name: '极简哑光',
+      nameKey: 'vault.settings.preset.matte',
       style: {
         material: 'menu',
         appearance: 'dark',
@@ -157,15 +150,33 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     public vault: VaultService,
     private host: ElementRef<HTMLElement>,
     private router: Router,
+    public i18n: I18nService,
   ) {
+    this.rebuildDurationOptions();
+  }
+
+  private rebuildDurationOptions() {
+    this.autoLockOptions = [
+      {code: 60, name: this.i18n.t('vault.settings.duration.1m')},
+      {code: 300, name: this.i18n.t('vault.settings.duration.5m')},
+      {code: 900, name: this.i18n.t('vault.settings.duration.15m')},
+      {code: 1800, name: this.i18n.t('vault.settings.duration.30m')},
+      {code: 3600, name: this.i18n.t('vault.settings.duration.1h')},
+    ];
+    this.clipboardOptions = [
+      {code: 10, name: this.i18n.t('vault.settings.duration.10s')},
+      {code: 30, name: this.i18n.t('vault.settings.duration.30s')},
+      {code: 60, name: this.i18n.t('vault.settings.duration.60s')},
+      {code: 120, name: this.i18n.t('vault.settings.duration.2m')},
+    ];
   }
 
   get passwordHint(): string {
     if (this.newPassword && this.newPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
-      return `新主密码至少需要 ${MIN_MASTER_PASSWORD_LENGTH} 个字符`;
+      return this.i18n.t('vault.lock.newPasswordMinLength', {min: MIN_MASTER_PASSWORD_LENGTH});
     }
     if (this.confirmPassword && this.newPassword !== this.confirmPassword) {
-      return '两次输入的新主密码不一致';
+      return this.i18n.t('vault.lock.newPasswordMismatch');
     }
     return '';
   }
@@ -190,11 +201,17 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      this.rebuildDurationOptions();
+    });
     if (!this.vault.status) {
       void this.vault.refreshStatus();
     }
-    void this.loadQuickFill();
-    void this.loadChromeExtStatus();
+    if (this.section === 'browser') {
+      void Promise.all([this.loadQuickFill(), this.loadChromeExtStatus()]).finally(() => {
+        this.initializingBrowser = false;
+      });
+    }
   }
 
   async loadChromeExtStatus() {
@@ -215,7 +232,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     try {
       this.chromeExt = await VaultApi.chromeExtInstall();
       this.chromeExtGuideOpen = true;
-      this.vault.notify('已打开 Chrome 扩展页并定位扩展文件夹，拖进 Chrome 即可完成安装');
+      this.vault.notify(this.i18n.t('vault.settings.toast.extOpened'));
       clearInterval(this.chromeExtPollTimer);
       let ticks = 0;
       this.chromeExtPollTimer = setInterval(() => {
@@ -253,7 +270,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   }
 
   formatShortcutLabel(acc: string): string {
-    if (!acc) return '未设置';
+    if (!acc) return this.i18n.t('vault.detail.notSet');
     return acc
       .split('+')
       .map((part) => {
@@ -324,13 +341,13 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     if (ev.shiftKey) mods.push('Shift');
 
     if (!mods.length) {
-      this.quickFillError = '请至少包含一个修饰键（⌘ / ⌥ / ⌃）';
+      this.quickFillError = this.i18n.t('vault.settings.toast.shortcutModifierRequired');
       return;
     }
 
     const keyName = this.codeToTauriKey(ev.code, ev.key);
     if (!keyName) {
-      this.quickFillError = '不支持该按键，请改用字母、数字或 \\ / ; 等符号键';
+      this.quickFillError = this.i18n.t('vault.settings.toast.shortcutUnsupportedKey');
       return;
     }
 
@@ -339,7 +356,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       ...this.quickFill,
       shortcut: [...mods, keyName].join('+'),
     };
-    void this.saveQuickFillConfig(next, '指纹快填快捷键已更新');
+    void this.saveQuickFillConfig(next, this.i18n.t('vault.settings.toast.shortcutUpdated'));
   }
 
   private codeToTauriKey(code: string, key: string): string | null {
@@ -369,14 +386,14 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       ...this.quickFill,
       [field]: !this.quickFill[field],
     };
-    await this.saveQuickFillConfig(next, '指纹快填设置已保存');
+    await this.saveQuickFillConfig(next, this.i18n.t('vault.settings.toast.quickFillSaved'));
   }
 
   async resetQuickFillShortcut() {
     this.recordingShortcut = false;
     await this.saveQuickFillConfig(
       {...this.quickFill, shortcut: 'Command+Shift+Backslash'},
-      '已恢复默认快捷键 ⇧ ⌘ \\',
+      this.i18n.t('vault.settings.toast.shortcutReset'),
     );
   }
 
@@ -398,9 +415,9 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     try {
       this.accessibilityTrusted = await VaultApi.quickFillRequestAccessibility();
       if (!this.accessibilityTrusted) {
-        this.vault.notify('已打开系统设置，勾选 Racoon 后点“刷新状态”即可');
+        this.vault.notify(this.i18n.t('vault.settings.toast.axOpened'));
       } else {
-        this.vault.notify('辅助功能权限已开启');
+        this.vault.notify(this.i18n.t('vault.settings.toast.axGranted'));
       }
     } catch (err) {
       this.vault.fail(err);
@@ -410,7 +427,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   async refreshAccessibilityPermission() {
     try {
       this.accessibilityTrusted = await VaultApi.quickFillCheckAccessibility();
-      this.vault.notify(this.accessibilityTrusted ? '辅助功能权限已就绪' : '尚未检测到辅助功能权限');
+      this.vault.notify(this.i18n.t(this.accessibilityTrusted ? 'vault.settings.toast.axReady' : 'vault.settings.toast.axNotDetected'));
     } catch {
       // ignore
     }
@@ -490,6 +507,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.localeSub?.unsubscribe();
     clearInterval(this.chromeExtPollTimer);
     clearTimeout(this.glassPushTimer);
     if (this.glassPreviewOpen) {
@@ -533,7 +551,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     try {
       this.deepSeek = await VaultApi.saveDeepSeekSettings(this.deepSeek, '');
       this.deepSeekApiKey = '';
-      this.vault.notify('文本导入系统提示词已保存');
+      this.vault.notify(this.i18n.t('vault.settings.toast.importPromptSaved'));
     } catch (err) {
       this.deepSeekError = this.report(err);
     } finally {
@@ -561,7 +579,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     this.touchIdBusy = true;
     try {
       await (enable ? VaultApi.enableTouchId() : VaultApi.disableTouchId());
-      this.vault.notify(enable ? '已开启 Touch ID 解锁' : '已关闭 Touch ID 解锁');
+      this.vault.notify(this.i18n.t(enable ? 'vault.settings.toast.touchIdEnabled' : 'vault.settings.toast.touchIdDisabled'));
     } catch (err) {
       if (toVaultError(err).code !== 'touch_id_cancelled') {
         this.vault.fail(err);
@@ -584,7 +602,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
       this.newPassword = '';
       this.confirmPassword = '';
       this.strength.update('');
-      this.vault.notify('主密码已修改');
+      this.vault.notify(this.i18n.t('vault.settings.toast.masterPasswordChanged'));
     } catch (err) {
       this.passwordError = this.report(err);
     } finally {
@@ -613,7 +631,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     this.backupBusy = true;
     try {
       this.lastBackup = await VaultApi.backupNow();
-      this.vault.notify('备份完成');
+      this.vault.notify(this.i18n.t('vault.settings.toast.backupDone'));
     } catch (err) {
       this.vault.fail(err);
     } finally {
@@ -626,15 +644,15 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     if (this.seedBusy || !(count >= 1)) {
       return;
     }
-    this.seedBusy = true;
+    this.seedAction = 'create';
     try {
       const created = await VaultApi.seedTestItems(count);
       await this.vault.loadItems();
-      this.vault.notify(`已生成 ${created} 张测试卡片`);
+      this.vault.notify(this.i18n.t('vault.settings.toast.seeded', {count: created}));
     } catch (err) {
       this.vault.fail(err);
     } finally {
-      this.seedBusy = false;
+      this.seedAction = null;
     }
   }
 
@@ -642,16 +660,16 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     if (this.seedBusy) {
       return;
     }
-    this.seedBusy = true;
+    this.seedAction = 'delete';
     try {
       const removed = await VaultApi.deleteTestItems();
       this.vault.closeDetail();
       await this.vault.loadItems();
-      this.vault.notify(`已清除 ${removed} 张测试卡片`);
+      this.vault.notify(this.i18n.t('vault.settings.toast.clearedTest', {count: removed}));
     } catch (err) {
       this.vault.fail(err);
     } finally {
-      this.seedBusy = false;
+      this.seedAction = null;
     }
   }
 
@@ -663,7 +681,7 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     try {
       await VaultApi.updateSettings(autoLockSecs, clipboardClearSecs);
       await this.vault.refreshStatus();
-      this.vault.notify('设置已保存');
+      this.vault.notify(this.i18n.t('vault.settings.toast.saved'));
     } catch (err) {
       this.vault.fail(err);
     }

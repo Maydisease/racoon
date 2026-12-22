@@ -2,10 +2,11 @@ import {ChangeDetectorRef, Component, OnDestroy, OnInit} from '@angular/core';
 import {Subscription} from 'rxjs';
 import {VaultCategory, VaultService} from "../vault.service";
 import {SidebarLayoutService} from "../../../share/services/sidebar-layout.service";
+import {TranslationKey} from "../../../share/i18n";
 
 interface CategoryEntry {
   kind: VaultCategory;
-  label: string;
+  labelKey: TranslationKey;
   icon: string;
 }
 
@@ -17,10 +18,10 @@ interface CategoryEntry {
 export class VaultSidebarComponent implements OnInit, OnDestroy {
 
   public readonly categories: CategoryEntry[] = [
-    {kind: 'all', label: '全部条目', icon: 'grid'},
-    {kind: 'favorites', label: '收藏', icon: 'star'},
-    {kind: 'totp', label: '两步验证', icon: 'smartphone'},
-    {kind: 'trash', label: '回收站', icon: 'trash'},
+    {kind: 'all', labelKey: 'vault.category.all', icon: 'grid'},
+    {kind: 'favorites', labelKey: 'vault.category.favorites', icon: 'star'},
+    {kind: 'totp', labelKey: 'vault.category.totp', icon: 'smartphone'},
+    {kind: 'trash', labelKey: 'vault.category.trash', icon: 'trash'},
   ];
 
   private sidebarSub?: Subscription;

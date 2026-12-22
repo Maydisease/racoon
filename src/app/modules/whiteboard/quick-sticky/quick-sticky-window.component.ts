@@ -16,6 +16,7 @@ import {appWindow} from '@tauri-apps/api/window';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {WhiteboardApi} from '../whiteboard.api';
 import {WhiteboardAssetService} from '../whiteboard-asset.service';
+import {I18nService, TPipe} from '../../../share/i18n';
 import {
   VoiceLiveUpdate,
   VoiceService,
@@ -63,7 +64,7 @@ interface QuickStickyThemeColors {
 }
 
 interface QuickStickyThemeDefinition {
-  name: string;
+  nameKey: string;
   appearance: 'light' | 'dark';
   colors: QuickStickyThemeColors;
 }
@@ -95,7 +96,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
   ],
   themes: {
     warmSand: {
-      name: '暖砂色',
+      nameKey: 'whiteboard.palette.qs.warmSand',
       appearance: 'light',
       colors: {
         paper: '#FCF1E6',
@@ -122,7 +123,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
       },
     },
     rosePink: {
-      name: '柔雾粉',
+      nameKey: 'whiteboard.palette.qs.rosePink',
       appearance: 'light',
       colors: {
         paper: '#FEF1F1',
@@ -149,7 +150,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
       },
     },
     mintGreen: {
-      name: '薄荷绿',
+      nameKey: 'whiteboard.palette.qs.mintGreen',
       appearance: 'light',
       colors: {
         paper: '#EEFAEF',
@@ -176,7 +177,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
       },
     },
     mistBlue: {
-      name: '雾蓝色',
+      nameKey: 'whiteboard.palette.qs.mistBlue',
       appearance: 'light',
       colors: {
         paper: '#E7F1FE',
@@ -203,7 +204,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
       },
     },
     lavender: {
-      name: '薰衣草紫',
+      nameKey: 'whiteboard.palette.qs.lavender',
       appearance: 'light',
       colors: {
         paper: '#F1ECFE',
@@ -230,7 +231,7 @@ const QUICK_STICKY_THEME_SPEC: QuickStickyThemeSpec = {
       },
     },
     graphite: {
-      name: '石墨黑',
+      nameKey: 'whiteboard.palette.qs.graphite',
       appearance: 'dark',
       colors: {
         paper: '#2A2B32',
@@ -307,7 +308,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
 @Component({
   selector: 'wb-quick-sticky-window',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -365,7 +366,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                 class="qs-dot"
                 [class.active]="displayedColor === p.key"
                 [style.background]="p.colors.swatch"
-                [attr.title]="p.name"
+                [attr.title]="p.nameKey | t"
                 (click)="setColor(p.key)"
               ></button>
             }
@@ -373,11 +374,11 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
 
           <span class="qs-status" [class.is-saving]="saveState === 'saving'">
             @if (isPreviewing) {
-              预览中
+              {{ 'whiteboard.qs.previewing' | t }}
             } @else if (saveState === 'saving') {
-              保存中…
+              {{ 'common.saving' | t }}
             } @else if (hasSavedOnce) {
-              已保存
+              {{ 'common.saved' | t }}
             }
           </span>
 
@@ -389,7 +390,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             <button
               type="button"
               class="qs-btn"
-              title="在 Racoon 主应用中打开便签白板"
+              [attr.title]="'whiteboard.qs.openMainAppTip' | t"
               (click)="openMainApp()"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -403,7 +404,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
               type="button"
               class="qs-btn"
               [class.active]="alwaysOnTop"
-              [attr.title]="alwaysOnTop ? '取消桌面置顶 (⌘P)' : '置顶在桌面 (⌘P)'"
+              [attr.title]="(alwaysOnTop ? 'whiteboard.qs.unpinTip' : 'whiteboard.qs.pinTip') | t"
               (click)="togglePin()"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -415,7 +416,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             <button
               type="button"
               class="qs-btn"
-              title="再新建一张便签 (⌘N)"
+              [attr.title]="'whiteboard.qs.spawnAnotherTip' | t"
               (click)="spawnAnother()"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -427,7 +428,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
               <button
                 type="button"
                 class="qs-btn danger"
-                title="永久删除此便签"
+                [attr.title]="'whiteboard.qs.deleteTip' | t"
                 (click)="deleteAndClose()"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
@@ -440,7 +441,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             <button
               type="button"
               class="qs-btn"
-              title="收起便签 (Esc)"
+              [attr.title]="'whiteboard.qs.closeTip' | t"
               (click)="closeWindow()"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -459,7 +460,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             [readOnly]="isPreviewing"
             [style.font-size.px]="displayedFontSize"
             [style.line-height.px]="displayedLineHeight"
-            placeholder="记下此刻的想法…"
+            [placeholder]="'whiteboard.qs.placeholder' | t"
             (input)="onInput($event)"
             (blur)="onEditorBlur()"
           ></textarea>
@@ -482,12 +483,12 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
               (mousedown)="$event.stopPropagation()"
             >
               @for (att of displayedAttachments; track att.assetId + '-' + $index) {
-                <div class="qs-thumb" [attr.title]="att.name || '图片附件'">
+                <div class="qs-thumb" [attr.title]="att.name || ('whiteboard.imageAttachment' | t)">
                   @if (thumbUrls.get(att.assetId)) {
                     <img
                       class="qs-thumb-img"
                       [src]="thumbUrls.get(att.assetId)"
-                      [alt]="att.name || '图片附件'"
+                      [alt]="att.name || ('whiteboard.imageAttachment' | t)"
                       decoding="async"
                       draggable="false"
                     />
@@ -499,7 +500,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                     <button
                       type="button"
                       class="qs-thumb-zoom"
-                      title="灯箱查看原图"
+                      [attr.title]="'whiteboard.qs.zoomAttachmentTip' | t"
                       (click)="openAttachmentLightbox(att, $event)"
                     >
                       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -512,7 +513,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                     <button
                       type="button"
                       class="qs-thumb-del"
-                      title="移除图片"
+                      [attr.title]="'whiteboard.qs.removeAttachmentTip' | t"
                       (click)="removeAttachment($index, $event)"
                     >
                       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -524,7 +525,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
               }
 
               @if (uploadingCount > 0 && !isPreviewing) {
-                <div class="qs-thumb qs-thumb-uploading" title="正在保存图片…">
+                <div class="qs-thumb qs-thumb-uploading" [attr.title]="'whiteboard.qs.uploadingImageTip' | t">
                   <span class="qs-thumb-spinner"></span>
                 </div>
               }
@@ -533,7 +534,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
 
           @if (isPreviewing) {
             <div class="qs-preview-veil" aria-hidden="true">
-              <span class="qs-preview-pill">预览中 · 点击切换</span>
+              <span class="qs-preview-pill">{{ 'whiteboard.qs.previewVeil' | t }}</span>
             </div>
           }
         </div>
@@ -544,12 +545,12 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             type="button"
             class="qs-switcher-btn"
             [class.open]="menuOpen"
-            title="浏览并切换便签"
+            [attr.title]="'whiteboard.qs.switcherTip' | t"
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (click)="toggleStickyMenu($event)"
           >
-            <span class="qs-switcher-label">便签</span>
+            <span class="qs-switcher-label">{{ 'whiteboard.qs.switcherLabel' | t }}</span>
             <span class="qs-switcher-count">{{ stickyList.length }}</span>
             <svg class="qs-switcher-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 7.5 6 4.5 9 7.5"/>
@@ -562,7 +563,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
             (mousedown)="$event.stopPropagation()"
           >
             @if (voiceRecording) {
-              <div class="qs-wave is-live" aria-hidden="true" [attr.title]="voiceEngineLabel">
+              <div class="qs-wave is-live" aria-hidden="true" [attr.title]="voiceEngineKey | t">
                 @for (b of voiceMeterBars; track $index) {
                   <span class="qs-wave-bar" [style.height.%]="b"></span>
                 }
@@ -575,9 +576,10 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                     class="qs-clip-dot"
                     [class.playing]="clipPlaying && clipPlayingAssetId === clip.assetId"
                     [attr.title]="
-                      (clipPlaying && clipPlayingAssetId === clip.assetId ? '点击暂停 · ' : '点击播放 · ') +
-                      formatDur(clip.durationMs) +
-                      (isPreviewing ? '' : '（右键删除）')
+                      ((clipPlaying && clipPlayingAssetId === clip.assetId
+                        ? 'whiteboard.qs.voicePauseTip'
+                        : 'whiteboard.qs.voicePlayTip') | t:{dur: formatDur(clip.durationMs)}) +
+                      (isPreviewing ? '' : ('whiteboard.qs.voiceRightClickDel' | t))
                     "
                     (click)="toggleClipPlay(clip, $event)"
                     (contextmenu)="removeClipByAsset(clip.assetId, $event)"
@@ -591,7 +593,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
               class="qs-voice-btn"
               [class.recording]="voiceRecording"
               [disabled]="voiceStarting || isPreviewing"
-              [attr.title]="voiceRecording ? '停止实时语音输入' : '实时语音输入'"
+              [attr.title]="(voiceRecording ? 'whiteboard.qs.voiceStopTip' : 'whiteboard.qs.voiceStartTip') | t"
               (click)="toggleVoiceRecording()"
             >
               @if (voiceRecording) {
@@ -602,7 +604,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                   <rect x="5.6" y="2.2" width="4.8" height="7.4" rx="2.4"/>
                   <path d="M3.4 7.8a4.6 4.6 0 0 0 9.2 0M8 12.4v2M6 14.4h4"/>
                 </svg>
-                <span>语音</span>
+                <span>{{ 'whiteboard.qs.voiceBtn' | t }}</span>
               }
             </button>
           </div>
@@ -672,12 +674,12 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
         <div
           class="qs-menu"
           role="listbox"
-          aria-label="便签列表"
+          [attr.aria-label]="'whiteboard.qs.listAria' | t"
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
         >
           <div class="qs-menu-head">
-            <span>悬停预览 · 点击切换</span>
+            <span>{{ 'whiteboard.qs.listHint' | t }}</span>
           </div>
           <div class="qs-menu-list" (mouseleave)="clearPreview()">
             @for (item of stickyList; track item.id) {
@@ -695,7 +697,7 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                 ></span>
                 <span class="qs-menu-title">{{ item.title }}</span>
                 @if (item.attachments && item.attachments.length > 0) {
-                  <span class="qs-menu-img-badge" [attr.title]="item.attachments.length + ' 张图片附件'">
+                  <span class="qs-menu-img-badge" [attr.title]="'whiteboard.qs.attachmentCountTip' | t:{count: item.attachments.length}">
                     <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round">
                       <rect x="2" y="2.6" width="10" height="8.8" rx="1.6"/>
                       <circle cx="5.2" cy="5.7" r="1"/>
@@ -705,11 +707,11 @@ function splitHexAlpha(hex: string): {rgb: string; alpha: number} {
                   </span>
                 }
                 @if (item.id === nodeId) {
-                  <span class="qs-menu-tag">当前</span>
+                  <span class="qs-menu-tag">{{ 'whiteboard.qs.currentTag' | t }}</span>
                 }
               </button>
             } @empty {
-              <div class="qs-menu-empty">暂无已保存的便签</div>
+              <div class="qs-menu-empty">{{ 'whiteboard.qs.listEmpty' | t }}</div>
             }
           </div>
         </div>
@@ -1564,7 +1566,7 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
   voiceStarting = false;
   voiceSessionId = '';
   voiceBaseText = '';
-  voiceEngineLabel = 'Live 语音';
+  voiceEngineKey = 'whiteboard.voice.engine.live';
   voiceElapsedMs = 0;
   voiceError = '';
   voiceMeterBars: number[] = Array(10).fill(18);
@@ -1585,6 +1587,7 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
     private voice: VoiceService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
+    private i18n: I18nService,
   ) {}
 
   get isPreviewing(): boolean {
@@ -1916,7 +1919,7 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
       try {
         const fallbackName = file.name && file.name !== 'image.png'
           ? file.name
-          : `便签图片-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`;
+          : `${this.i18n.t('whiteboard.stickyImagePrefix')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`;
         const saved = await this.assetService.saveBlob(file, fallbackName);
         this.thumbUrls.set(saved.assetId, saved.url);
         this.attachments = [
@@ -2061,12 +2064,12 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
     try {
       const started = await this.voice.start();
       this.voiceSessionId = started.sessionId;
-      this.voiceEngineLabel =
+      this.voiceEngineKey =
         started.engine === 'sherpa_sensevoice'
-          ? 'SenseVoice 极速'
+          ? 'whiteboard.voice.engine.sensevoice'
           : started.engine === 'sherpa_paraformer'
-            ? 'Paraformer 双语'
-            : 'Apple Live';
+            ? 'whiteboard.voice.engine.paraformer'
+            : 'whiteboard.voice.engine.apple';
     } catch (err) {
       this.voiceRecording = false;
       this.voiceError = String(err);
@@ -2080,12 +2083,12 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
     if (!this.voiceRecording || (this.voiceSessionId && ev.sessionId !== this.voiceSessionId)) return;
     this.voiceElapsedMs = ev.elapsedMs;
     if (ev.engineDetail) {
-      this.voiceEngineLabel =
+      this.voiceEngineKey =
         ev.engine === 'sherpa_sensevoice'
-          ? 'SenseVoice 极速'
+          ? 'whiteboard.voice.engine.sensevoice'
           : ev.engine === 'sherpa_paraformer'
-            ? 'Paraformer 双语'
-            : 'Apple Live';
+            ? 'whiteboard.voice.engine.paraformer'
+            : 'whiteboard.voice.engine.apple';
     }
     const lvl = Math.max(0.1, Math.min(1, ev.level || 0));
     this.voiceMeterBars = this.voiceMeterBars.map((_, idx) => {
@@ -2112,7 +2115,7 @@ export class QuickStickyWindowComponent implements OnInit, AfterViewInit, OnDest
       await this.flushSave();
     }
     try {
-      await this.api.openMainApp(true, att.assetId, att.name || '便签图片');
+      await this.api.openMainApp(true, att.assetId, att.name || this.i18n.t('whiteboard.stickyImagePrefix'));
     } catch (err) {
       console.error('[QuickSticky] open lightbox failed:', err);
     }

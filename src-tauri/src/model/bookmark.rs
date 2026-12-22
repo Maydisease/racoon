@@ -103,23 +103,23 @@ fn now_ms() -> i64 {
 fn default_db_path() -> Result<PathBuf, String> {
     global_variable::get("PATH_DB_SAVE_PATH")
         .map(PathBuf::from)
-        .ok_or_else(|| "PATH_DB_SAVE_PATH 未初始化".to_string())
+        .ok_or_else(|| crate::tr!("PATH_DB_SAVE_PATH 未初始化", "PATH_DB_SAVE_PATH 尚未初始化", "PATH_DB_SAVE_PATH is not initialized").to_string())
 }
 
 pub fn sanitize_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err("链接地址不能为空".to_string());
+        return Err(crate::tr!("链接地址不能为空", "連結位址不能為空", "URL cannot be empty").to_string());
     }
     let candidate = if trimmed.contains("://") {
         trimmed.to_string()
     } else {
         format!("https://{}", trimmed)
     };
-    let parsed = Url::parse(&candidate).map_err(|_| "链接格式无效，请输入有效的网址".to_string())?;
+    let parsed = Url::parse(&candidate).map_err(|_| crate::tr!("链接格式无效，请输入有效的网址", "連結格式無效，請輸入有效的網址", "Invalid URL format. Please enter a valid URL.").to_string())?;
     match parsed.scheme() {
         "http" | "https" => Ok(parsed.to_string()),
-        _ => Err("仅支持 http / https 网址".to_string()),
+        _ => Err(crate::tr!("仅支持 http / https 网址", "僅支援 http / https 網址", "Only http / https URLs are supported").to_string()),
     }
 }
 
@@ -180,7 +180,7 @@ pub fn default_title_from_url(url_str: &str) -> String {
 
 fn open_db(db_path: &Path) -> Result<Connection, String> {
     let conn = crate::services::app_db::open_app_db_at(db_path)
-        .map_err(|e| format!("打开书签数据库失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("打开书签数据库失败: {}", "開啟書籤資料庫失敗: {}", "Failed to open bookmark database: {}", e))?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
         PRAGMA busy_timeout = 5000;
@@ -240,7 +240,7 @@ fn open_db(db_path: &Path) -> Result<Connection, String> {
             updated_at INTEGER NOT NULL
         );",
     )
-    .map_err(|e| format!("初始化书签数据表失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("初始化书签数据表失败: {}", "初始化書籤資料表失敗: {}", "Failed to initialize bookmark tables: {}", e))?;
     seed_defaults_if_needed(&conn)?;
     Ok(conn)
 }
@@ -253,7 +253,7 @@ fn seed_defaults_if_needed(conn: &Connection) -> Result<(), String> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| format!("读取书签初始化状态失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取书签初始化状态失败: {}", "讀取書籤初始化狀態失敗: {}", "Failed to read bookmark initialization status: {}", e))?;
     if seeded.is_some() {
         return Ok(());
     }
@@ -264,10 +264,10 @@ fn seed_defaults_if_needed(conn: &Connection) -> Result<(), String> {
     if cat_count == 0 {
         let ts = now_ms();
         let defaults = [
-            ("待整理", "slate", "inbox", true, 0_i64),
-            ("常用工具", "sky", "bolt", false, 1_i64),
-            ("技术文档", "violet", "code", false, 2_i64),
-            ("灵感收藏", "emerald", "spark", false, 3_i64),
+            (crate::tr!("待整理", "待整理", "Inbox"), "slate", "inbox", true, 0_i64),
+            (crate::tr!("常用工具", "常用工具", "Tools"), "sky", "bolt", false, 1_i64),
+            (crate::tr!("技术文档", "技術文件", "Docs"), "violet", "code", false, 2_i64),
+            (crate::tr!("灵感收藏", "靈感收藏", "Inspiration"), "emerald", "spark", false, 3_i64),
         ];
         for (name, color, icon, is_inbox, sort_order) in defaults {
             conn.execute(
@@ -284,7 +284,7 @@ fn seed_defaults_if_needed(conn: &Connection) -> Result<(), String> {
                     ts
                 ],
             )
-            .map_err(|e| format!("初始化默认分类失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("初始化默认分类失败: {}", "初始化預設分類失敗: {}", "Failed to initialize default categories: {}", e))?;
         }
     }
 
@@ -292,7 +292,7 @@ fn seed_defaults_if_needed(conn: &Connection) -> Result<(), String> {
         "INSERT OR REPLACE INTO bookmark_meta (key, value) VALUES ('seeded_v1', '1')",
         [],
     )
-    .map_err(|e| format!("保存书签初始化标记失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("保存书签初始化标记失败: {}", "儲存書籤初始化標記失敗: {}", "Failed to save bookmark init flag: {}", e))?;
     Ok(())
 }
 
@@ -355,10 +355,10 @@ pub fn get_board_at(db_path: &Path) -> Result<BookmarkBoard, String> {
 
     let mut sp_stmt = conn
         .prepare("SELECT id, name, color, sort_order, created_at, updated_at FROM bookmark_spaces ORDER BY sort_order ASC, created_at ASC")
-        .map_err(|e| format!("查询书签空间失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询书签空间失败: {}", "查詢書籤空間失敗: {}", "Failed to query bookmark spaces: {}", e))?;
     let spaces = sp_stmt
         .query_map([], row_to_space)
-        .map_err(|e| format!("读取书签空间失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取书签空间失败: {}", "讀取書籤空間失敗: {}", "Failed to read bookmark spaces: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -368,10 +368,10 @@ pub fn get_board_at(db_path: &Path) -> Result<BookmarkBoard, String> {
              FROM bookmark_categories
              ORDER BY pinned DESC, sort_order ASC, created_at ASC",
         )
-        .map_err(|e| format!("查询书签分类失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询书签分类失败: {}", "查詢書籤分類失敗: {}", "Failed to query bookmark categories: {}", e))?;
     let categories = cat_stmt
         .query_map([], row_to_category)
-        .map_err(|e| format!("读取书签分类失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取书签分类失败: {}", "讀取書籤分類失敗: {}", "Failed to read bookmark categories: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -381,10 +381,10 @@ pub fn get_board_at(db_path: &Path) -> Result<BookmarkBoard, String> {
              FROM bookmark_items
              ORDER BY pinned DESC, sort_order ASC, created_at DESC",
         )
-        .map_err(|e| format!("查询书签条目失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询书签条目失败: {}", "查詢書籤項目失敗: {}", "Failed to query bookmark items: {}", e))?;
     let items = item_stmt
         .query_map([], row_to_item)
-        .map_err(|e| format!("读取书签条目失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取书签条目失败: {}", "讀取書籤項目失敗: {}", "Failed to read bookmark items: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -420,7 +420,7 @@ pub fn upsert_synced_space_at(db_path: &Path, space: &BookmarkSpace) -> Result<b
                 space.updated_at,
             ],
         )
-        .map_err(|e| format!("同步写入书签空间失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("同步写入书签空间失败: {}", "同步寫入書籤空間失敗: {}", "Failed to sync bookmark space: {}", e))?;
     Ok(changed > 0)
 }
 
@@ -464,7 +464,7 @@ pub fn upsert_synced_category_at(db_path: &Path, cat: &BookmarkCategory) -> Resu
                 cat.updated_at,
             ],
         )
-        .map_err(|e| format!("同步写入书签分类失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("同步写入书签分类失败: {}", "同步寫入書籤分類失敗: {}", "Failed to sync bookmark category: {}", e))?;
     Ok(changed > 0)
 }
 
@@ -541,7 +541,7 @@ pub fn upsert_synced_item_at(db_path: &Path, item: &BookmarkItem) -> Result<bool
             item.updated_at,
         ],
     )
-    .map_err(|e| format!("同步写入书签条目失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("同步写入书签条目失败: {}", "同步寫入書籤項目失敗: {}", "Failed to sync bookmark item: {}", e))?;
     Ok(true)
 }
 
@@ -586,7 +586,7 @@ pub fn delete_synced_by_id_if_older_at(
     }
     let deleted = conn
         .execute(delete_sql, params![id])
-        .map_err(|e| format!("同步删除书签记录失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("同步删除书签记录失败: {}", "同步刪除書籤紀錄失敗: {}", "Failed to sync bookmark deletion: {}", e))?;
     Ok(deleted > 0)
 }
 
@@ -603,7 +603,7 @@ pub fn create_space_at(
 ) -> Result<BookmarkSpace, String> {
     let clean = name.trim();
     if clean.is_empty() {
-        return Err("分组名称不能为空".to_string());
+        return Err(crate::tr!("分组名称不能为空", "分組名稱不能為空", "Group name cannot be empty").to_string());
     }
     let conn = open_db(db_path)?;
     let max_order: i64 = conn
@@ -626,7 +626,7 @@ pub fn create_space_at(
         "INSERT INTO bookmark_spaces (id, name, color, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![space.id, space.name, space.color, space.sort_order, space.created_at, space.updated_at],
     )
-    .map_err(|e| format!("新建分组失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("新建分组失败: {}", "新建分組失敗: {}", "Failed to create group: {}", e))?;
     Ok(space)
 }
 
@@ -642,7 +642,7 @@ pub fn update_space_at(
 ) -> Result<BookmarkSpace, String> {
     let clean = name.trim();
     if clean.is_empty() {
-        return Err("分组名称不能为空".to_string());
+        return Err(crate::tr!("分组名称不能为空", "分組名稱不能為空", "Group name cannot be empty").to_string());
     }
     let conn = open_db(db_path)?;
     let ts = now_ms();
@@ -651,20 +651,20 @@ pub fn update_space_at(
             "UPDATE bookmark_spaces SET name = ?1, color = ?2, updated_at = ?3 WHERE id = ?4",
             params![clean, c.trim(), ts, id],
         )
-        .map_err(|e| format!("更新分组失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新分组失败: {}", "更新分組失敗: {}", "Failed to update group: {}", e))?;
     } else {
         conn.execute(
             "UPDATE bookmark_spaces SET name = ?1, updated_at = ?2 WHERE id = ?3",
             params![clean, ts, id],
         )
-        .map_err(|e| format!("更新分组失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新分组失败: {}", "更新分組失敗: {}", "Failed to update group: {}", e))?;
     }
     conn.query_row(
         "SELECT id, name, color, sort_order, created_at, updated_at FROM bookmark_spaces WHERE id = ?1",
         params![id],
         row_to_space,
     )
-    .map_err(|e| format!("读取更新后的分组失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("读取更新后的分组失败: {}", "讀取更新後的分組失敗: {}", "Failed to read updated group: {}", e))
 }
 
 pub fn delete_space(id: &str) -> Result<(), String> {
@@ -677,9 +677,9 @@ pub fn delete_space_at(db_path: &Path, id: &str) -> Result<(), String> {
         "UPDATE bookmark_categories SET space_id = '', updated_at = ?1 WHERE space_id = ?2",
         params![now_ms(), id],
     )
-    .map_err(|e| format!("解除分类分组关联失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("解除分类分组关联失败: {}", "解除分類分組關聯失敗: {}", "Failed to unlink categories from group: {}", e))?;
     conn.execute("DELETE FROM bookmark_spaces WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除分组失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除分组失败: {}", "刪除分組失敗: {}", "Failed to delete group: {}", e))?;
     Ok(())
 }
 
@@ -703,7 +703,7 @@ pub fn create_category_at(
 ) -> Result<BookmarkCategory, String> {
     let clean = name.trim();
     if clean.is_empty() {
-        return Err("分类名称不能为空".to_string());
+        return Err(crate::tr!("分类名称不能为空", "分類名稱不能為空", "Category name cannot be empty").to_string());
     }
     let conn = open_db(db_path)?;
     let max_order: i64 = conn
@@ -752,7 +752,7 @@ pub fn create_category_at(
             cat.updated_at
         ],
     )
-    .map_err(|e| format!("新建分类失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("新建分类失败: {}", "新建分類失敗: {}", "Failed to create category: {}", e))?;
     Ok(cat)
 }
 
@@ -795,12 +795,12 @@ pub fn update_category_at(
             params![id],
             row_to_category,
         )
-        .map_err(|_| "分类不存在".to_string())?;
+        .map_err(|_| crate::tr!("分类不存在", "分類不存在", "Category not found").to_string())?;
 
     if let Some(n) = name {
         let trimmed = n.trim();
         if trimmed.is_empty() {
-            return Err("分类名称不能为空".to_string());
+            return Err(crate::tr!("分类名称不能为空", "分類名稱不能為空", "Category name cannot be empty").to_string());
         }
         current.name = trimmed.to_string();
     }
@@ -840,7 +840,7 @@ pub fn update_category_at(
             id
         ],
     )
-    .map_err(|e| format!("更新分类失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("更新分类失败: {}", "更新分類失敗: {}", "Failed to update category: {}", e))?;
     Ok(current)
 }
 
@@ -856,7 +856,7 @@ pub fn delete_category_at(
     let mut conn = open_db(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启事务失败: {}", "開啟交易失敗: {}", "Failed to begin transaction: {}", e))?;
 
     if let Some(target_id) = move_to_category_id.filter(|s| !s.trim().is_empty() && *s != id) {
         let max_order: i64 = tx
@@ -868,10 +868,10 @@ pub fn delete_category_at(
             .unwrap_or(-1);
         let mut stmt = tx
             .prepare("SELECT id FROM bookmark_items WHERE category_id = ?1 ORDER BY sort_order ASC")
-            .map_err(|e| format!("查询待迁移书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询待迁移书签失败: {}", "查詢待遷移書籤失敗: {}", "Failed to query bookmarks to move: {}", e))?;
         let item_ids: Vec<String> = stmt
             .query_map(params![id], |r| r.get(0))
-            .map_err(|e| format!("读取待迁移书签失败: {}", e))?
+            .map_err(|e| crate::tr_fmt!("读取待迁移书签失败: {}", "讀取待遷移書籤失敗: {}", "Failed to read bookmarks to move: {}", e))?
             .filter_map(|r| r.ok())
             .collect();
         drop(stmt);
@@ -881,16 +881,16 @@ pub fn delete_category_at(
                 "UPDATE bookmark_items SET category_id = ?1, sort_order = ?2, updated_at = ?3 WHERE id = ?4",
                 params![target_id, max_order + 1 + idx as i64, ts, item_id],
             )
-            .map_err(|e| format!("迁移书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("迁移书签失败: {}", "遷移書籤失敗: {}", "Failed to move bookmarks: {}", e))?;
         }
     } else {
         tx.execute("DELETE FROM bookmark_items WHERE category_id = ?1", params![id])
-            .map_err(|e| format!("删除分类下书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("删除分类下书签失败: {}", "刪除分類下書籤失敗: {}", "Failed to delete category bookmarks: {}", e))?;
     }
 
     tx.execute("DELETE FROM bookmark_categories WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除分类失败: {}", e))?;
-    tx.commit().map_err(|e| format!("提交删除分类失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除分类失败: {}", "刪除分類失敗: {}", "Failed to delete category: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交删除分类失败: {}", "提交刪除分類失敗: {}", "Failed to commit category deletion: {}", e))?;
     Ok(())
 }
 
@@ -902,16 +902,16 @@ pub fn reorder_categories_at(db_path: &Path, ordered_ids: &[String]) -> Result<(
     let mut conn = open_db(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启分类排序事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启分类排序事务失败: {}", "開啟分類排序交易失敗: {}", "Failed to begin category reorder transaction: {}", e))?;
     let ts = now_ms();
     for (idx, id) in ordered_ids.iter().enumerate() {
         tx.execute(
             "UPDATE bookmark_categories SET sort_order = ?1, updated_at = ?2 WHERE id = ?3",
             params![idx as i64, ts, id],
         )
-        .map_err(|e| format!("更新分类排序失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新分类排序失败: {}", "更新分類排序失敗: {}", "Failed to update category order: {}", e))?;
     }
-    tx.commit().map_err(|e| format!("提交分类排序失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交分类排序失败: {}", "提交分類排序失敗: {}", "Failed to commit category order: {}", e))?;
     Ok(())
 }
 
@@ -956,10 +956,10 @@ pub fn create_item_at(
             |_| Ok(true),
         )
         .optional()
-        .map_err(|e| format!("校验分类失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("校验分类失败: {}", "校驗分類失敗: {}", "Failed to verify category: {}", e))?
         .unwrap_or(false);
     if !cat_exists {
-        return Err("目标分类不存在".to_string());
+        return Err(crate::tr!("目标分类不存在", "目標分類不存在", "Target category does not exist").to_string());
     }
 
     let max_order: i64 = conn
@@ -1013,7 +1013,7 @@ pub fn create_item_at(
             item.updated_at
         ],
     )
-    .map_err(|e| format!("新增书签失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("新增书签失败: {}", "新增書籤失敗: {}", "Failed to create bookmark: {}", e))?;
 
     Ok(item)
 }
@@ -1062,7 +1062,7 @@ pub fn update_item_at(
             params![id],
             row_to_item,
         )
-        .map_err(|_| "书签不存在".to_string())?;
+        .map_err(|_| crate::tr!("书签不存在", "書籤不存在", "Bookmark not found").to_string())?;
 
     if let Some(cid) = category_id {
         let trimmed = cid.trim();
@@ -1121,7 +1121,7 @@ pub fn update_item_at(
             id
         ],
     )
-    .map_err(|e| format!("更新书签失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("更新书签失败: {}", "更新書籤失敗: {}", "Failed to update bookmark: {}", e))?;
 
     Ok(current)
 }
@@ -1133,7 +1133,7 @@ pub fn delete_item(id: &str) -> Result<(), String> {
 pub fn delete_item_at(db_path: &Path, id: &str) -> Result<(), String> {
     let conn = open_db(db_path)?;
     conn.execute("DELETE FROM bookmark_items WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除书签失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除书签失败: {}", "刪除書籤失敗: {}", "Failed to delete bookmark: {}", e))?;
     Ok(())
 }
 
@@ -1150,7 +1150,7 @@ pub fn move_item_at(
     let mut conn = open_db(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启移动书签事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启移动书签事务失败: {}", "開啟移動書籤交易失敗: {}", "Failed to begin move bookmark transaction: {}", e))?;
 
     let old_cat: String = tx
         .query_row(
@@ -1158,7 +1158,7 @@ pub fn move_item_at(
             params![id],
             |r| r.get(0),
         )
-        .map_err(|_| "书签不存在".to_string())?;
+        .map_err(|_| crate::tr!("书签不存在", "書籤不存在", "Bookmark not found").to_string())?;
 
     // Collect ordered items in target category excluding the moved item
     let mut stmt = tx
@@ -1167,10 +1167,10 @@ pub fn move_item_at(
              WHERE category_id = ?1 AND id != ?2
              ORDER BY pinned DESC, sort_order ASC, created_at DESC",
         )
-        .map_err(|e| format!("读取目标分类书签失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取目标分类书签失败: {}", "讀取目標分類書籤失敗: {}", "Failed to read target category bookmarks: {}", e))?;
     let mut target_ids: Vec<String> = stmt
         .query_map(params![target_category_id, id], |r| r.get(0))
-        .map_err(|e| format!("遍历目标分类书签失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("遍历目标分类书签失败: {}", "遍歷目標分類書籤失敗: {}", "Failed to iterate target category bookmarks: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
     drop(stmt);
@@ -1184,7 +1184,7 @@ pub fn move_item_at(
             "UPDATE bookmark_items SET category_id = ?1, sort_order = ?2, updated_at = ?3 WHERE id = ?4",
             params![target_category_id, idx as i64, ts, item_id],
         )
-        .map_err(|e| format!("更新目标分类排序失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新目标分类排序失败: {}", "更新目標分類排序失敗: {}", "Failed to update target category order: {}", e))?;
     }
 
     if old_cat != target_category_id {
@@ -1194,10 +1194,10 @@ pub fn move_item_at(
                  WHERE category_id = ?1
                  ORDER BY pinned DESC, sort_order ASC, created_at DESC",
             )
-            .map_err(|e| format!("读取原分类书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取原分类书签失败: {}", "讀取原分類書籤失敗: {}", "Failed to read source category bookmarks: {}", e))?;
         let old_ids: Vec<String> = old_stmt
             .query_map(params![old_cat], |r| r.get(0))
-            .map_err(|e| format!("遍历原分类书签失败: {}", e))?
+            .map_err(|e| crate::tr_fmt!("遍历原分类书签失败: {}", "遍歷原分類書籤失敗: {}", "Failed to iterate source category bookmarks: {}", e))?
             .filter_map(|r| r.ok())
             .collect();
         drop(old_stmt);
@@ -1206,11 +1206,11 @@ pub fn move_item_at(
                 "UPDATE bookmark_items SET sort_order = ?1 WHERE id = ?2",
                 params![idx as i64, item_id],
             )
-            .map_err(|e| format!("重排原分类失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("重排原分类失败: {}", "重排原分類失敗: {}", "Failed to reorder source category: {}", e))?;
         }
     }
 
-    tx.commit().map_err(|e| format!("提交移动书签失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交移动书签失败: {}", "提交移動書籤失敗: {}", "Failed to commit bookmark move: {}", e))?;
     Ok(())
 }
 
@@ -1225,14 +1225,14 @@ pub fn record_visit_at(db_path: &Path, id: &str) -> Result<BookmarkItem, String>
         "UPDATE bookmark_items SET visit_count = visit_count + 1, last_visited_at = ?1 WHERE id = ?2",
         params![ts, id],
     )
-    .map_err(|e| format!("记录访问次数失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("记录访问次数失败: {}", "記錄造訪次數失敗: {}", "Failed to record visit count: {}", e))?;
     conn.query_row(
         "SELECT id, category_id, url, normalized_url, title, description, note, favicon, pinned, sort_order, visit_count, last_visited_at, source, source_key, created_at, updated_at
          FROM bookmark_items WHERE id = ?1",
         params![id],
         row_to_item,
     )
-    .map_err(|_| "书签不存在".to_string())
+    .map_err(|_| crate::tr!("书签不存在", "書籤不存在", "Bookmark not found").to_string())
 }
 
 // ==================== Local Chrome Discovery & Sync ====================
@@ -1293,7 +1293,7 @@ pub fn list_chrome_profiles_in(base: &Path) -> Result<Vec<ChromeProfileInfo>, St
         }
     }
 
-    let entries = fs::read_dir(base).map_err(|e| format!("读取 Chrome 目录失败: {}", e))?;
+    let entries = fs::read_dir(base).map_err(|e| crate::tr_fmt!("读取 Chrome 目录失败: {}", "讀取 Chrome 目錄失敗: {}", "Failed to read Chrome directory: {}", e))?;
     let mut profiles = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -1401,7 +1401,7 @@ fn collect_chrome_folder_urls(
                 let fname = child
                     .get("name")
                     .and_then(|n| n.as_str())
-                    .unwrap_or("子目录")
+                    .unwrap_or(crate::tr!("子目录", "子目錄", "Subfolder"))
                     .trim()
                     .to_string();
                 let mut next = subpath.to_vec();
@@ -1420,15 +1420,15 @@ fn parse_chrome_bookmarks_json(
     profile_dir: &str,
 ) -> Result<Vec<ParsedExternalCategory>, String> {
     let root_val: Value =
-        serde_json::from_str(raw_json).map_err(|e| format!("解析 Chrome 书签文件失败: {}", e))?;
+        serde_json::from_str(raw_json).map_err(|e| crate::tr_fmt!("解析 Chrome 书签文件失败: {}", "解析 Chrome 書籤檔案失敗: {}", "Failed to parse Chrome bookmarks file: {}", e))?;
     let Some(roots) = root_val.get("roots").and_then(|r| r.as_object()) else {
-        return Err("Chrome 书签文件格式异常：缺少 roots 字段".to_string());
+        return Err(crate::tr!("Chrome 书签文件格式异常：缺少 roots 字段", "Chrome 書籤檔案格式異常：缺少 roots 欄位", "Invalid Chrome bookmarks file: missing roots field").to_string());
     };
 
     let root_specs = [
-        ("bookmark_bar", "Chrome 书签栏"),
-        ("other", "Chrome 其他书签"),
-        ("synced", "Chrome 移动书签"),
+        ("bookmark_bar", crate::tr!("Chrome 书签栏", "Chrome 書籤列", "Chrome Bookmarks Bar")),
+        ("other", crate::tr!("Chrome 其他书签", "Chrome 其他書籤", "Chrome Other Bookmarks")),
+        ("synced", crate::tr!("Chrome 移动书签", "Chrome 行動書籤", "Chrome Mobile Bookmarks")),
     ];
 
     let mut categories = Vec::new();
@@ -1477,7 +1477,7 @@ fn parse_chrome_bookmarks_json(
                         .and_then(|n| n.as_str())
                         .map(|s| s.trim().to_string())
                         .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "未命名文件夹".to_string());
+                        .unwrap_or_else(|| crate::tr!("未命名文件夹", "未命名資料夾", "Untitled Folder").to_string());
                     let guid = child
                         .get("guid")
                         .or_else(|| child.get("id"))
@@ -1521,7 +1521,7 @@ fn upsert_external_categories(
 ) -> Result<BookmarkImportReport, String> {
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启书签同步事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启书签同步事务失败: {}", "開啟書籤同步交易失敗: {}", "Failed to begin bookmark sync transaction: {}", e))?;
     let mut report = BookmarkImportReport::default();
     let ts = now_ms();
 
@@ -1546,7 +1546,7 @@ fn upsert_external_categories(
                 |r| r.get(0),
             )
             .optional()
-            .map_err(|e| format!("查询已有分类失败: {}", e))?
+            .map_err(|e| crate::tr_fmt!("查询已有分类失败: {}", "查詢已有分類失敗: {}", "Failed to query existing categories: {}", e))?
         } else {
             tx.query_row(
                 "SELECT id FROM bookmark_categories WHERE name = ?1 AND space_id = ?2 LIMIT 1",
@@ -1554,7 +1554,7 @@ fn upsert_external_categories(
                 |r| r.get(0),
             )
             .optional()
-            .map_err(|e| format!("按名称查询分类失败: {}", e))?
+            .map_err(|e| crate::tr_fmt!("按名称查询分类失败: {}", "按名稱查詢分類失敗: {}", "Failed to query category by name: {}", e))?
         };
 
         let cat_id = if let Some(cid) = existing_cat_id {
@@ -1562,7 +1562,7 @@ fn upsert_external_categories(
                 "UPDATE bookmark_categories SET name = ?1, updated_at = ?2 WHERE id = ?3",
                 params![ext_cat.name, ts, cid],
             )
-            .map_err(|e| format!("更新同步分类失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("更新同步分类失败: {}", "更新同步分類失敗: {}", "Failed to update synced category: {}", e))?;
             report.updated_categories += 1;
             cid
         } else {
@@ -1585,7 +1585,7 @@ fn upsert_external_categories(
                     ts
                 ],
             )
-            .map_err(|e| format!("创建同步分类失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("创建同步分类失败: {}", "建立同步分類失敗: {}", "Failed to create synced category: {}", e))?;
             next_cat_order += 1;
             report.added_categories += 1;
             cid
@@ -1615,7 +1615,7 @@ fn upsert_external_categories(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()
-                .map_err(|e| format!("查询同步书签失败: {}", e))?
+                .map_err(|e| crate::tr_fmt!("查询同步书签失败: {}", "查詢同步書籤失敗: {}", "Failed to query synced bookmarks: {}", e))?
             } else {
                 None
             };
@@ -1626,7 +1626,7 @@ fn upsert_external_categories(
                         "UPDATE bookmark_items SET title = ?1, url = ?2, normalized_url = ?3, updated_at = ?4 WHERE id = ?5",
                         params![ext_item.title, ext_item.url, norm, ts, item_id],
                     )
-                    .map_err(|e| format!("更新同步书签失败: {}", e))?;
+                    .map_err(|e| crate::tr_fmt!("更新同步书签失败: {}", "更新同步書籤失敗: {}", "Failed to update synced bookmark: {}", e))?;
                     report.updated_items += 1;
                 } else {
                     report.skipped_items += 1;
@@ -1642,7 +1642,7 @@ fn upsert_external_categories(
                     |r| r.get(0),
                 )
                 .optional()
-                .map_err(|e| format!("去重检查失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("去重检查失败: {}", "去重檢查失敗: {}", "Deduplication check failed: {}", e))?;
             if dup_in_cat.is_some() {
                 report.skipped_items += 1;
                 continue;
@@ -1665,13 +1665,13 @@ fn upsert_external_categories(
                     ts
                 ],
             )
-            .map_err(|e| format!("写入同步书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("写入同步书签失败: {}", "寫入同步書籤失敗: {}", "Failed to write synced bookmark: {}", e))?;
             next_item_order += 1;
             report.added_items += 1;
         }
     }
 
-    tx.commit().map_err(|e| format!("提交同步结果失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交同步结果失败: {}", "提交同步結果失敗: {}", "Failed to commit sync result: {}", e))?;
     Ok(report)
 }
 
@@ -1680,13 +1680,13 @@ pub fn sync_chrome_profile(
     space_id: Option<&str>,
 ) -> Result<BookmarkImportReport, String> {
     let base = chrome_base_dir()
-        .ok_or_else(|| "未检测到本机 Google Chrome 配置目录".to_string())?;
+        .ok_or_else(|| crate::tr!("未检测到本机 Google Chrome 配置目录", "未偵測到本機 Google Chrome 設定檔目錄", "Local Google Chrome profile directory not found").to_string())?;
     if profile_dir.contains('/') || profile_dir.contains("..") {
-        return Err("无效的 Chrome Profile 名称".to_string());
+        return Err(crate::tr!("无效的 Chrome Profile 名称", "無效的 Chrome Profile 名稱", "Invalid Chrome profile name").to_string());
     }
     let bm_path = base.join(profile_dir).join("Bookmarks");
     let raw = fs::read_to_string(&bm_path)
-        .map_err(|e| format!("读取 Chrome 书签文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取 Chrome 书签文件失败: {}", "讀取 Chrome 書籤檔案失敗: {}", "Failed to read Chrome bookmarks file: {}", e))?;
     sync_chrome_json_at(&default_db_path()?, &raw, profile_dir, space_id.unwrap_or(""))
 }
 
@@ -1731,7 +1731,7 @@ pub fn import_html_at(
     let token_re = Regex::new(
         r#"(?is)<H3[^>]*>(.*?)</H3>|<A\s+[^>]*HREF\s*=\s*["']([^"']+)["'][^>]*>(.*?)</A>|</DL>"#,
     )
-    .map_err(|e| format!("HTML 解析器初始化失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("HTML 解析器初始化失败: {}", "HTML 解析器初始化失敗: {}", "Failed to initialize HTML parser: {}", e))?;
     let tag_strip_re = Regex::new(r"(?is)<[^>]+>").unwrap();
 
     let mut folder_stack: Vec<String> = Vec::new();
@@ -1747,7 +1747,7 @@ pub fn import_html_at(
         if let Some(h3) = cap.get(1) {
             let name = decode_html_entities(tag_strip_re.replace_all(h3.as_str(), "").trim());
             let folder_name = if name.is_empty() {
-                "导入分类".to_string()
+                crate::tr!("导入分类", "匯入分類", "Imported").to_string()
             } else {
                 name
             };
@@ -1771,7 +1771,7 @@ pub fn import_html_at(
             let cat_name = folder_stack
                 .last()
                 .cloned()
-                .unwrap_or_else(|| "HTML 导入".to_string());
+                .unwrap_or_else(|| crate::tr!("HTML 导入", "HTML 匯入", "HTML Import").to_string());
             let desc = if folder_stack.len() > 1 {
                 folder_stack[..folder_stack.len() - 1].join(" / ")
             } else {
@@ -1806,7 +1806,7 @@ pub fn import_html_at(
         .collect();
 
     if parsed.is_empty() {
-        return Err("未在 HTML 中识别到有效的 http/https 书签链接".to_string());
+        return Err(crate::tr!("未在 HTML 中识别到有效的 http/https 书签链接", "未在 HTML 中辨識到有效的 http/https 書籤連結", "No valid http/https bookmark links found in HTML").to_string());
     }
 
     let mut conn = open_db(db_path)?;
@@ -1939,7 +1939,7 @@ pub fn prepare_favicon_queue_at(
     {
         let mut stmt = conn
             .prepare("SELECT origin, favicon, status, updated_at FROM bookmark_favicon_cache")
-            .map_err(|e| format!("读取图标缓存表失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取图标缓存表失败: {}", "讀取圖示快取表失敗: {}", "Failed to read favicon cache: {}", e))?;
         let rows = stmt
             .query_map([], |r| {
                 Ok((
@@ -1949,7 +1949,7 @@ pub fn prepare_favicon_queue_at(
                     r.get::<_, i64>(3)?,
                 ))
             })
-            .map_err(|e| format!("遍历图标缓存表失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("遍历图标缓存表失败: {}", "遍歷圖示快取表失敗: {}", "Failed to iterate favicon cache: {}", e))?;
         for row in rows.flatten() {
             cache_map.insert(row.0, (row.1, row.2, row.3));
         }
@@ -1959,10 +1959,10 @@ pub fn prepare_favicon_queue_at(
     {
         let mut stmt = conn
             .prepare("SELECT url, favicon FROM bookmark_items WHERE favicon != ''")
-            .map_err(|e| format!("读取已有书签图标失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取已有书签图标失败: {}", "讀取已有書籤圖示失敗: {}", "Failed to read existing bookmark favicons: {}", e))?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            .map_err(|e| format!("遍历已有书签图标失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("遍历已有书签图标失败: {}", "遍歷已有書籤圖示失敗: {}", "Failed to iterate existing bookmark favicons: {}", e))?;
         for (url, fav) in rows.flatten() {
             if let Some((origin, _, _)) = extract_origin(&url) {
                 cache_map
@@ -1977,10 +1977,10 @@ pub fn prepare_favicon_queue_at(
     {
         let mut stmt = conn
             .prepare("SELECT id, url FROM bookmark_items WHERE favicon = '' ORDER BY created_at DESC")
-            .map_err(|e| format!("查询缺失图标书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询缺失图标书签失败: {}", "查詢缺失圖示書籤失敗: {}", "Failed to query bookmarks missing favicons: {}", e))?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            .map_err(|e| format!("遍历缺失图标书签失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("遍历缺失图标书签失败: {}", "遍歷缺失圖示書籤失敗: {}", "Failed to iterate bookmarks missing favicons: {}", e))?;
         for (id, url) in rows.flatten() {
             let Some((origin, host, is_private)) = extract_origin(&url) else {
                 continue;
@@ -1998,7 +1998,7 @@ pub fn prepare_favicon_queue_at(
 
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启图标缓存同步事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启图标缓存同步事务失败: {}", "開啟圖示快取同步交易失敗: {}", "Failed to begin favicon sync transaction: {}", e))?;
 
     for (origin, (host, is_private, sample_url, item_ids)) in grouped {
         if let Some((cached_fav, status, updated_at)) = cache_map.get(&origin) {
@@ -2030,7 +2030,7 @@ pub fn prepare_favicon_queue_at(
     }
 
     tx.commit()
-        .map_err(|e| format!("提交图标缓存同步失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交图标缓存同步失败: {}", "提交圖示快取同步失敗: {}", "Failed to commit favicon sync: {}", e))?;
 
     // Prioritize public domains and high-frequency origins so most cards light up immediately
     pending.sort_by(|a, b| {
@@ -2060,7 +2060,7 @@ pub fn save_origin_favicon_at(
     let mut conn = open_db(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启保存图标事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启保存图标事务失败: {}", "開啟儲存圖示交易失敗: {}", "Failed to begin save favicon transaction: {}", e))?;
     let ts = now_ms();
 
     let clean_fav = favicon.map(|s| s.trim()).filter(|s| !s.is_empty());
@@ -2071,7 +2071,7 @@ pub fn save_origin_favicon_at(
          VALUES (?1, ?2, ?3, ?4)",
         params![origin, clean_fav.unwrap_or(""), status, ts],
     )
-    .map_err(|e| format!("写入图标缓存失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("写入图标缓存失败: {}", "寫入圖示快取失敗: {}", "Failed to write favicon cache: {}", e))?;
 
     let mut updated_ids = Vec::new();
     if let Some(fav) = clean_fav {
@@ -2089,7 +2089,7 @@ pub fn save_origin_favicon_at(
     }
 
     tx.commit()
-        .map_err(|e| format!("提交保存图标失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交保存图标失败: {}", "提交儲存圖示失敗: {}", "Failed to commit favicon save: {}", e))?;
     Ok(updated_ids)
 }
 

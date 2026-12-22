@@ -25,6 +25,7 @@ import {
   ChromeProfileInfo,
 } from './bookmark.api';
 import {BookmarkService} from './bookmark.service';
+import {I18nService} from '../../share/i18n';
 
 export interface HighlightSegment {
   text: string;
@@ -173,6 +174,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     public service: BookmarkService,
+    public i18n: I18nService,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,
     vault: VaultService,
@@ -683,7 +685,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
     if (created) {
       this.quickAddUrl = '';
       this.quickAddCategoryId = null;
-      this.service.showToast('已收藏链接，正在补全标题与图标…', 'success');
+      this.service.showToast(this.i18n.t('bookmark.toast.savedFetchingMeta'), 'success');
     }
   }
 
@@ -1122,12 +1124,12 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   prepareSpaceMenu(space: BookmarkSpace): void {
     this.ctxMenuData = [
       {
-        label: '重命名分组',
+        label: this.i18n.t('bookmark.ctx.renameGroup'),
         action: 'rename-space',
         handle: () => this.openEditSpaceModal(space),
       },
       {
-        label: '删除分组',
+        label: this.i18n.t('bookmark.ctx.deleteGroup'),
         action: 'delete-space',
         danger: true,
         divider: true,
@@ -1139,29 +1141,29 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   prepareCategoryMenu(cat: BookmarkCategory): void {
     this.ctxMenuData = [
       {
-        label: '添加链接到此分类',
+        label: this.i18n.t('bookmark.ctx.addLinkHere'),
         action: 'add-item',
         handle: () => this.openCreateItemModal(cat.id),
       },
       {
-        label: '编辑分类',
+        label: this.i18n.t('bookmark.card.editCategory'),
         action: 'edit-cat',
         handle: () => this.openEditCategoryModal(cat),
       },
       {
-        label: cat.pinned ? '取消置顶分类' : '置顶此分类',
+        label: this.i18n.t(cat.pinned ? 'bookmark.ctx.unpinCategory' : 'bookmark.ctx.pinCategory'),
         action: 'pin-cat',
         handle: () =>
           void this.service.updateCategory({id: cat.id, pinned: !cat.pinned}, true),
       },
       {
-        label: cat.collapsed ? '展开卡片内容' : '折叠卡片内容',
+        label: this.i18n.t(cat.collapsed ? 'bookmark.ctx.expandCard' : 'bookmark.ctx.collapseCard'),
         action: 'collapse-cat',
         handle: () =>
           void this.service.updateCategory({id: cat.id, collapsed: !cat.collapsed}, true),
       },
       {
-        label: '删除分类',
+        label: this.i18n.t('bookmark.catModal.deleteCategory'),
         action: 'delete-cat',
         danger: true,
         divider: true,
@@ -1173,43 +1175,43 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   prepareItemMenu(item: BookmarkItem): void {
     this.ctxMenuData = [
       {
-        label: '在浏览器中打开',
+        label: this.i18n.t('bookmark.ctx.openInBrowser'),
         action: 'open',
         handle: () => void this.service.openItem(item),
       },
       {
-        label: '复制链接地址',
+        label: this.i18n.t('bookmark.ctx.copyUrl'),
         action: 'copy-url',
-        handle: () => void this.service.copyText(item.url, '已复制链接地址'),
+        handle: () => void this.service.copyText(item.url, this.i18n.t('bookmark.toast.copiedUrl')),
       },
       {
-        label: '复制 Markdown 链接',
+        label: this.i18n.t('bookmark.ctx.copyMarkdown'),
         action: 'copy-md',
         handle: () =>
-          void this.service.copyText(`[${item.title}](${item.url})`, '已复制 Markdown 链接'),
+          void this.service.copyText(`[${item.title}](${item.url})`, this.i18n.t('bookmark.toast.copiedMarkdown')),
       },
       {
-        label: item.pinned ? '取消置顶' : '置顶此链接',
+        label: this.i18n.t(item.pinned ? 'bookmark.ctx.unpinLink' : 'bookmark.ctx.pinLink'),
         action: 'pin-item',
         divider: true,
         handle: () =>
           void this.service.updateItem({id: item.id, pinned: !item.pinned}, true),
       },
       {
-        label: '刷新网页标题与图标',
+        label: this.i18n.t('bookmark.ctx.refreshMeta'),
         action: 'refresh-meta',
         handle: () => {
-          this.service.showToast('正在抓取网页信息…', 'info', 1600);
+          this.service.showToast(this.i18n.t('bookmark.toast.fetchingMeta'), 'info', 1600);
           void this.service.refreshItemMetaInBackground(item.id, item.url, true);
         },
       },
       {
-        label: '编辑书签',
+        label: this.i18n.t('bookmark.ctx.editBookmark'),
         action: 'edit-item',
         handle: () => this.openEditItemModal(item),
       },
       {
-        label: '删除书签',
+        label: this.i18n.t('bookmark.ctx.deleteBookmark'),
         action: 'delete-item',
         danger: true,
         divider: true,
@@ -1389,7 +1391,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
         this.itemFormFavicon = meta.favicon;
       }
     } catch (err) {
-      this.service.showToast(typeof err === 'string' ? err : '抓取网页信息失败', 'error');
+      this.service.showToast(typeof err === 'string' ? err : this.i18n.t('bookmark.toast.fetchMetaFailed'), 'error');
     } finally {
       this.itemMetaLoading = false;
     }
@@ -1503,6 +1505,6 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
     a.download = `racoon-bookmarks-${stamp}.html`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.service.showToast('已导出 HTML 书签文件', 'success');
+    this.service.showToast(this.i18n.t('bookmark.toast.exportedHtml'), 'success');
   }
 }

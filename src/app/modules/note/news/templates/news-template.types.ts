@@ -1,5 +1,6 @@
 import { LocalNewsItem } from '../news.api';
 import { NewsprintBlock } from '../news-markdown.util';
+import { i18nT } from '../../../../share/i18n';
 
 export type NewsTemplateId = 'times-waterfall';
 
@@ -12,8 +13,8 @@ export interface NewsTemplateMeta {
 export const NEWS_TEMPLATES: readonly NewsTemplateMeta[] = [
   {
     id: 'times-waterfall',
-    name: '浣熊日报 · 瀑布流版',
-    desc: 'Pretext 响应式瀑布流报版（自适应多栏、头版宽栏、精准中文断行与智能摘要截断）',
+    get name() { return i18nT('news.template.waterfallName'); },
+    get desc() { return i18nT('news.template.waterfallDesc'); },
   },
 ];
 

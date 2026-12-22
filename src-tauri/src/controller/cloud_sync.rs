@@ -17,9 +17,14 @@ fn resolve_token(passed: Option<String>) -> Result<String, String> {
     if let Some(tok) = passed.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         return Ok(tok);
     }
-    cloud_sync::saved_cf_token()
-        .map(|z| z.to_string())
-        .ok_or_else(|| "请输入 Cloudflare API 令牌".to_string())
+    cloud_sync::saved_cf_token().map(|z| z.to_string()).ok_or_else(|| {
+        crate::tr!(
+            "请输入 Cloudflare API 令牌",
+            "請輸入 Cloudflare API 權杖",
+            "Please enter your Cloudflare API token"
+        )
+        .to_string()
+    })
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -283,12 +288,22 @@ pub async fn cloud_sync_resolve_safety_alert(
                 safety_guard_tripped: false,
                 safety_alert: None,
                 latest_rev: status.last_sync_rev,
-                message: "已关闭安全警报（后台自动同步保持暂停，确认无误后可手动恢复）".to_string(),
+                message: crate::tr!(
+                    "已关闭安全警报（后台自动同步保持暂停，确认无误后可手动恢复）",
+                    "已關閉安全警報（背景自動同步維持暫停，確認無誤後可手動恢復）",
+                    "Safety alert dismissed (background auto-sync remains paused; resume manually once verified)"
+                )
+                .to_string(),
                 quota: None,
                 status,
             })
         }
-        other => Err(format!("未知的安全警报处理动作: {other}")),
+        other => Err(crate::tr_fmt!(
+            "未知的安全警报处理动作: {}",
+            "未知的安全警報處理動作: {}",
+            "Unknown safety alert action: {}",
+            other
+        )),
     }
 }
 
@@ -336,13 +351,23 @@ pub async fn cloud_sync_restore_r2_snapshot(
 
     match sync_rep {
         Ok(rep) if rep.ok => {
-            res.message = "数据恢复完成".to_string();
+            res.message = crate::tr!("数据恢复完成", "資料還原完成", "Data restore complete").to_string();
         }
         Ok(rep) => {
-            return Err(format!("恢复后同步本地数据未完成: {}", rep.message));
+            return Err(crate::tr_fmt!(
+                "恢复后同步本地数据未完成: {}",
+                "還原後同步本機資料未完成: {}",
+                "Local data sync after restore did not complete: {}",
+                rep.message
+            ));
         }
         Err(err) => {
-            return Err(format!("恢复后同步本地数据失败: {err}"));
+            return Err(crate::tr_fmt!(
+                "恢复后同步本地数据失败: {}",
+                "還原後同步本機資料失敗: {}",
+                "Failed to sync local data after restore: {}",
+                err
+            ));
         }
     }
 

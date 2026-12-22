@@ -1,11 +1,14 @@
+@if (initializing) {
+  <racoon-loader mode="page" [label]="'setting.news.loading' | t" />
+} @else {
 <div class="cs-root">
   <!-- 1. 云端连接与独立新闻库状态 -->
   <section class="cs-card">
-    <div class="ns-card-head">
+    <div data-setting="setting.news.connTitle" class="ns-card-head">
       <div>
-        <div class="ns-title">云端收件箱与连接状态</div>
+        <div class="ns-title">{{ 'setting.news.connTitle' | t }}</div>
         <div class="ns-sub">
-          共用云同步 Worker，数据隔离在独立 D1 库 <code class="ns-code">racoon-news</code> 中（7 天自动过期），不影响主笔记与密码库。
+          {{ 'setting.news.connSub1' | t }}<code class="ns-code">racoon-news</code>{{ 'setting.news.connSub2' | t }}
         </div>
       </div>
       <span
@@ -14,11 +17,11 @@
         [class.warn]="!connection?.configured || !!cloudError"
       >
         {{
-          !connection?.configured
-            ? '未连接云端'
+          (!connection?.configured
+            ? 'setting.news.badgeDisconnected'
             : cloudError
-              ? '需升级绑定 NEWS_DB'
-              : (connection?.mode === 'custom' ? '自定义 News Worker' : '已复用云同步通道')
+              ? 'setting.news.badgeNeedUpgrade'
+              : (connection?.mode === 'custom' ? 'setting.news.badgeCustom' : 'setting.news.badgeShared')) | t
         }}
       </span>
     </div>
@@ -27,37 +30,37 @@
       <div class="ns-conn-meta">
         <span class="mono">{{ connection?.endpoint_url }}</span>
         <span class="ns-sep">·</span>
-        <span>AI 生图存储：{{ hasR2 ? 'R2 独立 _news/ 前缀（≤ 2 MB）' : 'D1 紧凑模式（≤ 300 KB）' }}</span>
+        <span>{{ 'setting.news.mediaStorage' | t:{ mode: (hasR2 ? 'setting.news.mediaR2' : 'setting.news.mediaD1') | t } }}</span>
       </div>
       <div class="ns-actions" cardSpotlightGroup>
-        <button type="button" racoonGlass variant="button" tone="default" size="sm" (click)="triggerManualSync()">
-          立即拉取
+        <button data-setting="setting.news.pullNow" type="button" racoonGlass variant="button" tone="default" size="sm" [busy]="pulling" [disabled]="pulling || loading" (click)="triggerManualSync()">
+          {{ 'setting.news.pullNow' | t }}
         </button>
-        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="loadAll()" [disabled]="loading">
-          刷新状态
+        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [busy]="loading && !pulling && !savingConn && !savingProfile" (click)="loadAll()" [disabled]="loading">
+          {{ 'setting.news.refreshStatus' | t }}
         </button>
       </div>
     </div>
 
     <div class="ns-alert" *ngIf="!connection?.configured || cloudError">
       <div class="ns-alert-text">
-        {{ cloudError || '尚未部署或解锁云同步节点。前往「通用 → 云同步」一键部署或升级 Worker，即可自动创建独立 racoon-news 数据库；或者在下方填写自定义 News Worker 地址与密钥。' }}
+        {{ cloudError || ('setting.news.notConfiguredAlert' | t) }}
       </div>
       <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="goToCloudSync.emit()">
-        去云同步一键部署 / 升级
+        {{ 'setting.news.goCloudSync' | t }}
       </button>
     </div>
 
     <div class="ns-fold-row">
       <button type="button" class="link-btn" (click)="showCustomConn = !showCustomConn">
-        {{ showCustomConn ? '收起自定义 Worker 配置' : '高级：使用独立的 News Worker 地址与密钥' }}
+        {{ (showCustomConn ? 'setting.news.hideCustomConn' : 'setting.news.showCustomConn') | t }}
       </button>
     </div>
 
     <div class="ns-sub-panel" *ngIf="showCustomConn">
       <div class="ns-field-grid">
-        <label class="ns-field">
-          <span class="ns-label">Worker 地址</span>
+        <label data-setting="setting.news.workerUrl" class="ns-field">
+          <span class="ns-label">{{ 'setting.news.workerUrl' | t }}</span>
           <input
             type="text"
             class="cs-input"
@@ -65,19 +68,19 @@
             placeholder="https://your-worker.workers.dev"
           />
         </label>
-        <label class="ns-field">
-          <span class="ns-label">Client Key（Worker Secret NEWS_CLIENT_KEY）</span>
+        <label data-setting="setting.news.clientKeyLabel" class="ns-field">
+          <span class="ns-label">{{ 'setting.news.clientKeyLabel' | t }}</span>
           <input
             type="password"
             class="cs-input"
             [(ngModel)]="customKeyInput"
-            [placeholder]="connection?.has_custom_key ? '已保存，留空则保持不变' : '填写客户端密钥'"
+            [placeholder]="(connection?.has_custom_key ? 'setting.news.clientKeySaved' : 'setting.news.clientKeyPlaceholder') | t"
           />
         </label>
       </div>
       <div class="ns-actions" cardSpotlightGroup>
-        <button type="button" racoonGlass variant="button" tone="primary" size="sm" [disabled]="savingConn" (click)="saveCustomConnection()">
-          保存自定义连接
+        <button type="button" racoonGlass variant="button" tone="primary" size="sm" [disabled]="!!savingConn" [busy]="savingConn === 'save'" (click)="saveCustomConnection()">
+          {{ 'setting.news.saveCustomConn' | t }}
         </button>
         <button
           *ngIf="connection?.mode === 'custom'"
@@ -86,10 +89,11 @@
           variant="button"
           tone="default"
           size="sm"
-          [disabled]="savingConn"
+          [disabled]="!!savingConn"
+          [busy]="savingConn === 'clear'"
           (click)="clearCustomConnection()"
         >
-          切回复用云同步通道
+          {{ 'setting.news.switchBackShared' | t }}
         </button>
       </div>
     </div>
@@ -97,24 +101,24 @@
 
   <!-- 2. 动态兴趣画像（带版本号与变更账本） -->
   <section class="cs-card" *ngIf="connection?.configured && !cloudError">
-    <div class="ns-card-head">
+    <div data-setting="setting.news.profileTitle" class="ns-card-head">
       <div>
-        <div class="ns-title">兴趣画像与动态偏好</div>
+        <div class="ns-title">{{ 'setting.news.profileTitle' | t }}</div>
         <div class="ns-sub">
-          每次增删关注或屏蔽词都会生成变更账本，各 AI 下次拉取上下文时会自动感知「新增了什么、不再喜欢什么」。
+          {{ 'setting.news.profileSub' | t }}
         </div>
       </div>
       <span class="badge neutral mono">v{{ profile.version }}</span>
     </div>
 
-    <div class="ns-block">
-      <div class="ns-label">关注领域 / 兴趣标签（AI 重点采集）</div>
+    <div data-setting="setting.news.interestsLabel" class="ns-block">
+      <div class="ns-label">{{ 'setting.news.interestsLabel' | t }}</div>
       <div class="ns-chips">
         <span class="ns-chip is-interest" *ngFor="let tag of profile.interests">
           <span>{{ tag }}</span>
-          <button type="button" (click)="removeInterest(tag)" aria-label="移除">×</button>
+          <button type="button" (click)="removeInterest(tag)" [attr.aria-label]="'common.remove' | t">×</button>
         </span>
-        <span class="ns-empty-chip" *ngIf="profile.interests.length === 0">暂无关注标签，输入后回车添加</span>
+        <span class="ns-empty-chip" *ngIf="profile.interests.length === 0">{{ 'setting.news.interestsEmpty' | t }}</span>
       </div>
       <div class="ns-input-row">
         <input
@@ -122,22 +126,22 @@
           class="cs-input ns-input-sans"
           [(ngModel)]="interestInput"
           (keydown.enter)="addInterest()"
-          placeholder="输入兴趣标签后回车，支持逗号分隔（如：AI Agent, Rust, 胶片摄影）"
+          [placeholder]="'setting.news.interestsPlaceholder' | t"
         />
         <button type="button" racoonGlass variant="button" tone="default" size="sm" (click)="addInterest()">
-          添加
+          {{ 'common.add' | t }}
         </button>
       </div>
     </div>
 
-    <div class="ns-block">
-      <div class="ns-label">明确不喜欢 / 屏蔽话题（AI 严格避开）</div>
+    <div data-setting="setting.news.dislikesLabel" class="ns-block">
+      <div class="ns-label">{{ 'setting.news.dislikesLabel' | t }}</div>
       <div class="ns-chips">
         <span class="ns-chip is-dislike" *ngFor="let tag of profile.dislikes">
           <span>{{ tag }}</span>
-          <button type="button" (click)="removeDislike(tag)" aria-label="移除">×</button>
+          <button type="button" (click)="removeDislike(tag)" [attr.aria-label]="'common.remove' | t">×</button>
         </span>
-        <span class="ns-empty-chip" *ngIf="profile.dislikes.length === 0">暂无屏蔽项（在新闻卡片上点「不感兴趣」也会自动同步负向样本）</span>
+        <span class="ns-empty-chip" *ngIf="profile.dislikes.length === 0">{{ 'setting.news.dislikesEmpty' | t }}</span>
       </div>
       <div class="ns-input-row">
         <input
@@ -145,28 +149,28 @@
           class="cs-input ns-input-sans"
           [(ngModel)]="dislikeInput"
           (keydown.enter)="addDislike()"
-          placeholder="输入不想看的话题或风格后回车（如：炒币, 标题党八卦, 软广）"
+          [placeholder]="'setting.news.dislikesPlaceholder' | t"
         />
         <button type="button" racoonGlass variant="button" tone="default" size="sm" (click)="addDislike()">
-          添加
+          {{ 'common.add' | t }}
         </button>
       </div>
     </div>
 
-    <div class="ns-block">
-      <div class="ns-label">筛选与写作偏好说明（给 AI 的编辑指导）</div>
+    <div data-setting="setting.news.noteLabel" class="ns-block">
+      <div class="ns-label">{{ 'setting.news.noteLabel' | t }}</div>
       <textarea
         class="cs-textarea"
         rows="3"
         [(ngModel)]="profile.note"
-        placeholder="例如：偏重一手产品发布、深度技术复盘和客观数据；摘要简洁有力；原文无图时鼓励生成低饱和度配图。"
+        [placeholder]="'setting.news.notePlaceholder' | t"
       ></textarea>
     </div>
 
     <div class="ns-actions-bar">
       <div class="ns-actions" cardSpotlightGroup>
-        <button type="button" racoonGlass variant="button" tone="primary" [disabled]="savingProfile" (click)="saveProfile()">
-          {{ savingProfile ? '正在同步到云端…' : '保存兴趣画像' }}
+        <button type="button" racoonGlass variant="button" tone="primary" [disabled]="savingProfile" [busy]="savingProfile" (click)="saveProfile()">
+          {{ 'setting.news.saveProfile' | t }}
         </button>
       </div>
       <span class="ns-save-hint" *ngIf="profileSaveHint">{{ profileSaveHint }}</span>
@@ -176,17 +180,17 @@
         class="link-btn ns-push-right"
         (click)="showChangeHistory = !showChangeHistory"
       >
-        {{ showChangeHistory ? '收起变更账本' : '查看近期兴趣变更账本 (' + recentChanges.length + ')' }}
+        {{ showChangeHistory ? ('setting.news.hideChanges' | t) : ('setting.news.showChanges' | t:{ count: recentChanges.length }) }}
       </button>
     </div>
 
     <div class="ns-changes-list" *ngIf="showChangeHistory && recentChanges.length > 0">
       <div class="ns-change-row" *ngFor="let ch of recentChanges">
         <span class="mono ns-dim">v{{ ch.from_version }} → v{{ ch.to_version }}</span>
-        <span class="ch-add" *ngIf="ch.added.length">+关注：{{ ch.added.join('、') }}</span>
-        <span class="ch-rem" *ngIf="ch.removed.length">-取消：{{ ch.removed.join('、') }}</span>
-        <span class="ch-dis" *ngIf="ch.dislikes_added.length">✕屏蔽：{{ ch.dislikes_added.join('、') }}</span>
-        <span class="ch-note" *ngIf="ch.note_changed">更新偏好说明</span>
+        <span class="ch-add" *ngIf="ch.added.length">{{ 'setting.news.changeAdded' | t:{ items: ch.added.join(', ') } }}</span>
+        <span class="ch-rem" *ngIf="ch.removed.length">{{ 'setting.news.changeRemoved' | t:{ items: ch.removed.join(', ') } }}</span>
+        <span class="ch-dis" *ngIf="ch.dislikes_added.length">{{ 'setting.news.changeDisliked' | t:{ items: ch.dislikes_added.join(', ') } }}</span>
+        <span class="ch-note" *ngIf="ch.note_changed">{{ 'setting.news.changeNoteUpdated' | t }}</span>
         <span class="ns-time">{{ formatTime(ch.created_at) }}</span>
       </div>
     </div>
@@ -194,11 +198,11 @@
 
   <!-- 3. 多 AI 推送源 + 阅后即焚一次性入职链接 -->
   <section class="cs-card" *ngIf="connection?.configured && !cloudError">
-    <div class="ns-card-head">
+    <div data-setting="setting.news.agentsTitle" class="ns-card-head">
       <div>
-        <div class="ns-title">AI 推送源与一次性接入链接</div>
+        <div class="ns-title">{{ 'setting.news.agentsTitle' | t }}</div>
         <div class="ns-sub">
-          为每个 AI 定时任务（Codex / Muse / Antigravity 等）签发独立的最小权限 Push Key 与阅后即焚 README 链接，支持随时单独吊销。
+          {{ 'setting.news.agentsSub' | t }}
         </div>
       </div>
     </div>
@@ -209,10 +213,10 @@
         class="cs-input ns-input-sans"
         [(ngModel)]="newAgentName"
         (keydown.enter)="createAgent()"
-        placeholder="输入推送源名称（如：Codex-科技早报、Antigravity-AI前沿）"
+        [placeholder]="'setting.news.agentNamePlaceholder' | t"
       />
-      <button type="button" racoonGlass variant="button" tone="primary" [disabled]="creatingAgent" (click)="createAgent()">
-        {{ creatingAgent ? '生成中…' : '生成一次性接入链接' }}
+      <button data-setting="setting.news.createAgentBtn" type="button" racoonGlass variant="button" tone="primary" [disabled]="creatingAgent" [busy]="creatingAgent" (click)="createAgent()">
+        {{ 'setting.news.createAgentBtn' | t }}
       </button>
     </div>
 
@@ -220,32 +224,32 @@
     <div class="ns-bundle" *ngIf="activeBundle as bundle">
       <div class="ns-bundle-head">
         <div>
-          <div class="ns-bundle-title">已为「{{ bundle.agentName }}」签发一次性入职链接</div>
+          <div class="ns-bundle-title">{{ 'setting.news.bundleTitle' | t:{ name: bundle.agentName } }}</div>
           <div class="ns-bundle-sub">
-            15 分钟内有效，AI 读取后自动销毁明文 Key（已防预览爬虫误烧）。直接复制下方指令发给 AI 即可。
+            {{ 'setting.news.bundleSub' | t }}
           </div>
         </div>
-        <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="copyText(bundle.copy_prompt, '给 AI 的接入指令')">
-          一键复制给 AI
+        <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="copyText(bundle.copy_prompt, 'setting.news.copyLabelPrompt')">
+          {{ 'setting.news.copyForAi' | t }}
         </button>
       </div>
 
       <div class="ns-prompt-box">{{ bundle.copy_prompt }}</div>
 
       <div class="ns-bundle-foot">
-        <button type="button" class="link-btn" (click)="copyText(bundle.onboard_url, '一次性文档链接')">
-          仅复制链接
+        <button type="button" class="link-btn" (click)="copyText(bundle.onboard_url, 'setting.news.copyLabelLink')">
+          {{ 'setting.news.copyLinkOnly' | t }}
         </button>
         <button type="button" class="link-btn" (click)="showFallbackReadme = !showFallbackReadme">
-          {{ showFallbackReadme ? '收起完整 README 原文' : 'AI 无法访问外链？展开完整 README 兜底复制' }}
+          {{ (showFallbackReadme ? 'setting.news.hideFallbackReadme' : 'setting.news.showFallbackReadme') | t }}
         </button>
         <button
           *ngIf="showFallbackReadme"
           type="button"
           class="link-btn"
-          (click)="copyText(bundle.readme_fallback, '完整 README 原文')"
+          (click)="copyText(bundle.readme_fallback, 'setting.news.copyLabelReadme')"
         >
-          复制完整 README
+          {{ 'setting.news.copyFullReadme' | t }}
         </button>
       </div>
 
@@ -269,26 +273,26 @@
             </span>
             <span class="mono ns-dim">{{ ag.key_prefix }}…</span>
             <span class="badge sm danger" *ngIf="ag.consecutive_errors > 0">
-              连续报错 {{ ag.consecutive_errors }} 次（{{ ag.last_error_code }}）
+              {{ 'setting.news.agentErrors' | t:{ count: ag.consecutive_errors, code: ag.last_error_code } }}
             </span>
           </div>
           <div class="ns-agent-meta">
-            <span>累计推送 {{ ag.push_count }} 篇</span>
+            <span>{{ 'setting.news.agentPushed' | t:{ count: ag.push_count } }}</span>
             <span class="ns-sep">·</span>
-            <span>已同步画像 v{{ ag.last_seen_profile_version }}</span>
+            <span>{{ 'setting.news.agentSyncedProfile' | t:{ ver: ag.last_seen_profile_version } }}</span>
             <span class="ns-sep">·</span>
-            <span>上次推送 {{ formatTime(ag.last_push_at) }}</span>
+            <span>{{ 'setting.news.agentLastPush' | t:{ time: formatTime(ag.last_push_at) } }}</span>
             <span class="ns-sep">·</span>
-            <span>上次拉取上下文 {{ formatTime(ag.last_context_at) }}</span>
+            <span>{{ 'setting.news.agentLastContext' | t:{ time: formatTime(ag.last_context_at) } }}</span>
           </div>
         </div>
 
         <div class="ns-actions" *ngIf="!ag.revoked" cardSpotlightGroup>
-          <button type="button" racoonGlass variant="button" tone="default" size="xs" (click)="reissueAgent(ag)" title="轮换 Push Key 并重发一次性接入链接">
-            重发链接
+          <button type="button" racoonGlass variant="button" tone="default" size="xs" [busy]="agentAction?.id === ag.id && agentAction?.kind === 'reissue'" [disabled]="!!agentAction" (click)="reissueAgent(ag)" [title]="'setting.news.reissueTitle' | t">
+            {{ 'setting.news.reissueBtn' | t }}
           </button>
-          <button type="button" racoonGlass variant="button" tone="danger" size="xs" (click)="revokeAgent(ag)">
-            吊销
+          <button type="button" racoonGlass variant="button" tone="danger" size="xs" [busy]="agentAction?.id === ag.id && agentAction?.kind === 'revoke'" [disabled]="!!agentAction" (click)="revokeAgent(ag)">
+            {{ 'setting.news.revokeBtn' | t }}
           </button>
         </div>
       </div>
@@ -297,15 +301,15 @@
 
   <!-- 4. AI 主动故障汇报 & 服务端自动错误日志 -->
   <section class="cs-card" *ngIf="connection?.configured && !cloudError">
-    <div class="ns-card-head">
+    <div data-setting="setting.news.reportsTitle" class="ns-card-head">
       <div>
-        <div class="ns-title">AI 故障汇报与投递错误日志</div>
+        <div class="ns-title">{{ 'setting.news.reportsTitle' | t }}</div>
         <div class="ns-sub">
-          AI 多轮推送失败或外部采集受阻时会通过 <code class="ns-code">/api/news/agent/report</code> 汇报到这里；服务端也会自动记录校验错误。
+          {{ 'setting.news.reportsSub1' | t }}<code class="ns-code">/api/news/agent/report</code>{{ 'setting.news.reportsSub2' | t }}
         </div>
       </div>
       <span class="badge" [class.warn]="unresolvedReports.length > 0" [class.ok]="unresolvedReports.length === 0">
-        {{ unresolvedReports.length > 0 ? unresolvedReports.length + ' 条待处理汇报' : '运行正常' }}
+        {{ unresolvedReports.length > 0 ? ('setting.news.reportsPending' | t:{ count: unresolvedReports.length }) : ('setting.news.reportsHealthy' | t) }}
       </span>
     </div>
 
@@ -328,20 +332,20 @@
           <div class="ns-report-summary">{{ rep.summary }}</div>
           <div class="ns-report-detail" *ngIf="rep.detail">{{ rep.detail }}</div>
         </div>
-        <button *ngIf="!rep.resolved" type="button" racoonGlass variant="button" tone="default" size="xs" (click)="resolveReport(rep)">
-          标记已处理
+        <button *ngIf="!rep.resolved" type="button" racoonGlass variant="button" tone="default" size="xs" [busy]="resolvingReports.has(rep.id)" [disabled]="resolvingReports.has(rep.id)" (click)="resolveReport(rep)">
+          {{ 'setting.news.markResolved' | t }}
         </button>
-        <span *ngIf="rep.resolved" class="ns-dim">已处理</span>
+        <span *ngIf="rep.resolved" class="ns-dim">{{ 'setting.news.resolved' | t }}</span>
       </div>
     </div>
 
     <ng-template #noReportsTpl>
-      <div class="ns-empty-note">近 7 天暂无 AI 故障汇报。</div>
+      <div class="ns-empty-note">{{ 'setting.news.noReports' | t }}</div>
     </ng-template>
 
     <div class="ns-fold-row" *ngIf="errors.length > 0">
       <button type="button" class="link-btn" (click)="showServerErrors = !showServerErrors">
-        {{ showServerErrors ? '收起服务端自动错误日志' : '查看服务端自动记录的投递错误 (' + errors.length + ')' }}
+        {{ showServerErrors ? ('setting.news.hideServerErrors' | t) : ('setting.news.showServerErrors' | t:{ count: errors.length }) }}
       </button>
     </div>
 
@@ -357,3 +361,4 @@
 
   <div class="ns-toast" *ngIf="toastMsg">{{ toastMsg }}</div>
 </div>
+}

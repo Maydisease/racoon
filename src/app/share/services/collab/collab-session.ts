@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import {i18nT} from '../../i18n';
 import {
   b64ToU8,
   COLLAB_FRAME_AWARENESS,
@@ -86,7 +87,7 @@ export class CollabSession {
     defaultKeyProvider: CollabKeyProvider,
   ) {
     this.roomId = roomId;
-    this.deviceName = deviceName || 'Mac 桌面端';
+    this.deviceName = deviceName || i18nT('presence.macDesktop');
     this.deviceKind = deviceKind || 'desktop';
     this.peerId = randomPeerId(this.deviceKind);
     this.color = pickPeerColor(`${this.deviceName}:${this.deviceKind}`);
@@ -109,7 +110,7 @@ export class CollabSession {
       await this.transport.join(this.roomId, this.peerId);
     } catch (err) {
       if (!this.destroyed) {
-        this.setState('closed', String(err || '无法加入协同房间'));
+        this.setState('closed', String(err || i18nT('presence.collabJoinFailed')));
       }
     }
   }

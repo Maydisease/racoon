@@ -1,10 +1,12 @@
 import {Injectable} from '@angular/core';
+import {i18nT, TranslationKey} from '../share/i18n';
 
 interface ShortcutConfigItem {
   id: string;
   type: string;
-  desc: string;
-  desc_han: string;
+  labelKey: TranslationKey;
+  readonly desc: string;
+  readonly desc_han: string;
   key: string;
 }
 
@@ -28,126 +30,61 @@ export enum SHORTCUT_CONF_ENUM {
   NOTE_ZEN_MODE = "NOTE.ZEN_MODE",
 }
 
+function createShortcutItem(
+  id: SHORTCUT_CONF_ENUM,
+  type: string,
+  labelKey: TranslationKey,
+  key: string,
+): ShortcutConfigItem {
+  return {
+    id,
+    type,
+    labelKey,
+    key,
+    get desc(): string {
+      return i18nT(labelKey);
+    },
+    get desc_han(): string {
+      return i18nT(labelKey);
+    },
+  };
+}
+
 @Injectable({providedIn: 'root'})
 export class ShortcutService {
 
-  SHORTCUT_CONF = new Map();
+  SHORTCUT_CONF: Map<any, any> = new Map();
   list: ShortcutConfigItem[] = [];
 
   constructor() {
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_ADD_NOTE, {
-      type: "common",
-      desc: "Add Note",
-      desc_han: "添加一篇日志",
-      key: "⌃ + N"
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_FOCUS_SEARCH_WIDGET, {
-      type: "common",
-      desc: "Auto-focus on the search ",
-      desc_han: "自动聚焦搜索组件",
-      key: "⇧ + ⌘ + F"
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_CHANGE_SEARCH_MODE, {
-      type: "common",
-      desc: "Toggle Global/Content Search",
-      desc_han: "切换搜索模式",
-      key: "⌘ + E"
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_MANAGER_IMAGE, {
-      type: "common",
-      desc: "Image Manager",
-      desc_han: "管理图片",
-      key: ""
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_1_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 1",
-      desc_han: "编辑器设置1级标题",
-      key: "⌘ + 1",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_2_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 2",
-      desc_han: "编辑器设置2级标题",
-      key: "⌘ + 2",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_3_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 1 3",
-      desc_han: "编辑器设置3级标题",
-      key: "⌘ + 3",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_4_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 4",
-      desc_han: "编辑器设置4级标题",
-      key: "⌘ + 4",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_5_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 5",
-      desc_han: "编辑器设置5级标题",
-      key: "⌘ + 5",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_6_TEXT, {
-      type: "edit",
-      desc: "Set Heading Text 6",
-      desc_han: "编辑器设置6级标题",
-      key: "⌘ + 6",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_LINK, {
-      type: "edit",
-      desc: "Insert link",
-      desc_han: "编辑器插入链接",
-      key: "⌃ + L",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_ITALIC_TEXT, {
-      type: "edit",
-      desc: "Insert italic text",
-      desc_han: "编辑器插入斜体文字",
-      key: "⌃ + I",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_STRIKETHROUGH_TEXT, {
-      type: "edit",
-      desc: "Insert strikethrough text",
-      desc_han: "编辑器插入贯穿线文字",
-      key: "⌃ + U",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_BOLD_TEXT, {
-      type: "edit",
-      desc: "Insert bold text",
-      desc_han: "编辑器插入粗体文字",
-      key: "⌃ + B",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_TABLE, {
-      type: "edit",
-      desc: "Insert table",
-      desc_han: "编辑器插入表格",
-      key: "⌃ + T",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_EDIT_CHANGE_FULLSCREEN_MODE, {
-      type: "edit",
-      desc: "InFullscreen/exitFullScreen",
-      desc_han: "编辑器进入全屏/退出全屏",
-      key: "⌘ + \\",
-    });
-    this.SHORTCUT_CONF.set(SHORTCUT_CONF_ENUM.NOTE_ZEN_MODE, {
-      type: "common",
-      desc: "Toggle Immersive Zen Mode",
-      desc_han: "切换超级沉浸禅定模式",
-      key: "⌘ + \\",
-    });
+    const entries: Array<[SHORTCUT_CONF_ENUM, string, TranslationKey, string]> = [
+      [SHORTCUT_CONF_ENUM.NOTE_ADD_NOTE, 'common', 'common.shortcut.addNote', '⌃ + N'],
+      [SHORTCUT_CONF_ENUM.NOTE_FOCUS_SEARCH_WIDGET, 'common', 'common.shortcut.focusSearch', '⇧ + ⌘ + F'],
+      [SHORTCUT_CONF_ENUM.NOTE_CHANGE_SEARCH_MODE, 'common', 'common.shortcut.toggleSearchMode', '⌘ + E'],
+      [SHORTCUT_CONF_ENUM.NOTE_MANAGER_IMAGE, 'common', 'common.shortcut.imageManager', ''],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_1_TEXT, 'edit', 'common.shortcut.heading1', '⌘ + 1'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_2_TEXT, 'edit', 'common.shortcut.heading2', '⌘ + 2'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_3_TEXT, 'edit', 'common.shortcut.heading3', '⌘ + 3'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_4_TEXT, 'edit', 'common.shortcut.heading4', '⌘ + 4'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_5_TEXT, 'edit', 'common.shortcut.heading5', '⌘ + 5'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_6_TEXT, 'edit', 'common.shortcut.heading6', '⌘ + 6'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_LINK, 'edit', 'common.shortcut.insertLink', '⌃ + L'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_ITALIC_TEXT, 'edit', 'common.shortcut.insertItalic', '⌃ + I'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_STRIKETHROUGH_TEXT, 'edit', 'common.shortcut.insertStrike', '⌃ + U'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_BOLD_TEXT, 'edit', 'common.shortcut.insertBold', '⌃ + B'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_TABLE, 'edit', 'common.shortcut.insertTable', '⌃ + T'],
+      [SHORTCUT_CONF_ENUM.NOTE_EDIT_CHANGE_FULLSCREEN_MODE, 'edit', 'common.shortcut.toggleFullscreen', '⌘ + \\'],
+      [SHORTCUT_CONF_ENUM.NOTE_ZEN_MODE, 'common', 'common.shortcut.zenMode', '⌘ + \\'],
+    ];
+
+    for (const [id, type, labelKey, key] of entries) {
+      this.SHORTCUT_CONF.set(id, createShortcutItem(id, type, labelKey, key));
+    }
     this.init();
   }
 
   init() {
-    this.list = [];
-    this.SHORTCUT_CONF.forEach((value, key) => {
-      this.list.push({
-        id: key,
-        ...value,
-      })
-    })
+    this.list = Array.from(this.SHORTCUT_CONF.values());
   }
 
 }

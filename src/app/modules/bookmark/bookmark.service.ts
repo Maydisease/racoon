@@ -12,6 +12,7 @@ import {
   FaviconBatchEvent,
   FaviconDoneEvent,
 } from './bookmark.api';
+import {I18nService} from '../../share/i18n';
 
 @Injectable({providedIn: 'root'})
 export class BookmarkService implements OnDestroy {
@@ -53,6 +54,7 @@ export class BookmarkService implements OnDestroy {
   constructor(
     private api: BookmarkApi,
     private ngZone: NgZone,
+    private i18n: I18nService,
   ) {
     tauriEvent.listen('CLOUD_SYNC_BOOKMARKS_CHANGED', () => {
       this.ngZone.run(() => {
@@ -143,13 +145,13 @@ export class BookmarkService implements OnDestroy {
         this.faviconQueueDone = 0;
         this.faviconQueueTotal = res.totalOrigins;
         if (notify) {
-          this.showToast(`后台队列已启动，正在静默补全 ${res.totalOrigins} 个站点图标…`, 'info', 2600);
+          this.showToast(this.i18n.t('bookmark.toast.faviconQueueStarted', {count: res.totalOrigins}), 'info', 2600);
         }
       } else if (notify) {
         this.showToast(
           res.propagatedItems > 0
-            ? `已从本地缓存补全 ${res.propagatedItems} 条图标`
-            : '所有可识别的站点图标均已是最新',
+            ? this.i18n.t('bookmark.toast.faviconPropagated', {count: res.propagatedItems})
+            : this.i18n.t('bookmark.toast.faviconUpToDate'),
           'success',
         );
       }
@@ -174,7 +176,7 @@ export class BookmarkService implements OnDestroy {
     if (err && typeof err === 'object' && 'message' in err) {
       return String((err as any).message);
     }
-    return '操作失败，请重试';
+    return this.i18n.t('common.operationFailedRetry');
   }
 
   async ensureLoaded(): Promise<void> {
@@ -237,7 +239,7 @@ export class BookmarkService implements OnDestroy {
       const created = await this.api.createSpace(name, color);
       this.spaces = [...this.spaces, created];
       this.activeSpaceId = created.id;
-      this.showToast(`已创建视图「${created.name}」`, 'success');
+      this.showToast(this.i18n.t('bookmark.toast.spaceCreated', {name: created.name}), 'success');
       return created;
     } catch (err) {
       this.showToast(this.errMsg(err), 'error');
@@ -249,7 +251,7 @@ export class BookmarkService implements OnDestroy {
     try {
       const updated = await this.api.updateSpace(id, name, color);
       this.spaces = this.spaces.map(s => (s.id === id ? updated : s));
-      this.showToast(`已更新视图「${updated.name}」`, 'success');
+      this.showToast(this.i18n.t('bookmark.toast.spaceUpdated', {name: updated.name}), 'success');
       return true;
     } catch (err) {
       this.showToast(this.errMsg(err), 'error');
@@ -265,7 +267,7 @@ export class BookmarkService implements OnDestroy {
       if (this.activeSpaceId === id) {
         this.activeSpaceId = '';
       }
-      this.showToast('已删除视图，分类已保留在「全部」中', 'success');
+      this.showToast(this.i18n.t('bookmark.toast.spaceDeleted'), 'success');
       return true;
     } catch (err) {
       this.showToast(this.errMsg(err), 'error');
@@ -284,7 +286,7 @@ export class BookmarkService implements OnDestroy {
     try {
       const created = await this.api.createCategory(name, color, icon, spaceId);
       this.categories = this.sortCategories([...this.categories, created]);
-      this.showToast(`已创建分类「${created.name}」`, 'success');
+      this.showToast(this.i18n.t('bookmark.toast.categoryCreated', {name: created.name}), 'success');
       return created;
     } catch (err) {
       this.showToast(this.errMsg(err), 'error');
@@ -307,7 +309,7 @@ export class BookmarkService implements OnDestroy {
         this.categories.map(c => (c.id === params.id ? updated : c)),
       );
       if (!silent) {
-        this.showToast(`已更新分类「${updated.name}」`, 'success');
+        this.showToast(this.i18n.t('bookmark.toast.categoryUpdated', {name: updated.name}), 'success');
       }
       return updated;
     } catch (err) {
@@ -321,7 +323,7 @@ export class BookmarkService implements OnDestroy {
       await this.api.deleteCategory(id, moveToCategoryId);
       await this.loadBoard(true);
       this.showToast(
-        moveToCategoryId ? '已删除分类并迁移其中的链接' : '已删除分类',
+        this.i18n.t(moveToCategoryId ? 'bookmark.toast.categoryDeletedMoved' : 'bookmark.toast.categoryDeleted'),
         'success',
       );
       return true;
@@ -418,7 +420,7 @@ export class BookmarkService implements OnDestroy {
       const updated = await this.api.updateItem(params);
       this.items = this.sortItems(this.items.map(i => (i.id === params.id ? updated : i)));
       if (!silent) {
-        this.showToast('已保存书签修改', 'success');
+        this.showToast(this.i18n.t('bookmark.toast.itemSaved'), 'success');
       }
       return updated;
     } catch (err) {
@@ -432,7 +434,7 @@ export class BookmarkService implements OnDestroy {
     this.items = this.items.filter(i => i.id !== id);
     try {
       await this.api.deleteItem(id);
-      this.showToast('已删除书签', 'success');
+      this.showToast(this.i18n.t('bookmark.toast.itemDeleted'), 'success');
       return true;
     } catch (err) {
       this.items = prev;
@@ -471,7 +473,7 @@ export class BookmarkService implements OnDestroy {
     try {
       const cleanUrl = (item.url || '').trim();
       if (!/^https?:\/\//i.test(cleanUrl)) {
-        this.showToast('仅支持打开 http/https 链接', 'error');
+        this.showToast(this.i18n.t('bookmark.toast.httpOnly'), 'error');
         return;
       }
       await shell.open(cleanUrl);
@@ -482,7 +484,7 @@ export class BookmarkService implements OnDestroy {
     }
   }
 
-  async copyText(text: string, label = '已复制到剪贴板'): Promise<void> {
+  async copyText(text: string, label?: string): Promise<void> {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -496,9 +498,9 @@ export class BookmarkService implements OnDestroy {
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      this.showToast(label, 'success');
+      this.showToast(label || this.i18n.t('bookmark.toast.copiedToClipboard'), 'success');
     } catch {
-      this.showToast('复制失败', 'error');
+      this.showToast(this.i18n.t('common.copyFailed'), 'error');
     }
   }
 
@@ -520,7 +522,7 @@ export class BookmarkService implements OnDestroy {
       const report = await this.api.syncChromeProfile(profileDir, spaceId);
       await this.loadBoard(true);
       this.showToast(
-        `同步完成：新增 ${report.addedItems} 条、更新 ${report.updatedItems} 条`,
+        this.i18n.t('bookmark.toast.syncDone', {added: report.addedItems, updated: report.updatedItems}),
         'success',
         3400,
       );
@@ -536,7 +538,10 @@ export class BookmarkService implements OnDestroy {
       const report = await this.api.importHtml(html, spaceId);
       await this.loadBoard(true);
       this.showToast(
-        `导入完成：新增 ${report.addedCategories} 个分类、${report.addedItems} 条链接`,
+        this.i18n.t('bookmark.toast.importDone', {
+          categories: report.addedCategories,
+          items: report.addedItems,
+        }),
         'success',
         3400,
       );

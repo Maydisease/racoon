@@ -4,8 +4,8 @@
   <div class="warp">
     <div class="content">{{text}}</div>
     <div class="footer">
-      <easy-button [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onCancel.emit()">cancel</easy-button>
-      <easy-button style="margin-left: 5px;" [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onConfirm.emit()">ok</easy-button>
+      <easy-button [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onCancel.emit()">{{ 'common.cancel' | t }}</easy-button>
+      <easy-button style="margin-left: 5px;" [size]="BUTTON_SIZE.medium" [padding]="3" (click)="onConfirm.emit()">{{ 'common.ok' | t }}</easy-button>
     </div>
   </div>
   <div class="mark" [style.left]="arrowLeft !== null ? arrowLeft + 'px' : '20px'"></div>

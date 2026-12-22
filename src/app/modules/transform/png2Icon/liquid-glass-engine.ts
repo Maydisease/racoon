@@ -4,6 +4,8 @@
  * adapted only to sample coordinates relative to a scoped wallpaper stage element instead of the full viewport.
  */
 
+import {TranslationKey} from '../../../share/i18n';
+
 export interface LiquidGlassConfig {
   blur: number;
   bend: number;
@@ -21,7 +23,7 @@ export interface LiquidGlassItem {
 
 export interface MacOsWallpaperScene {
   id: string;
-  label: string;
+  labelKey: TranslationKey;
   src: string;
   thumb: string;
   posY: number;
@@ -41,7 +43,7 @@ export const LIQUID_GLASS_DEFAULTS: LiquidGlassConfig = {
 export const MACOS26_WALLPAPERS: MacOsWallpaperScene[] = [
   {
     id: 'clear-sky',
-    label: '晴空',
+    labelKey: 'transform.png2Icon.wallpaper.clearSky',
     src: 'assets/macos-preview/wallpapers/clear-sky.jpg',
     thumb: 'assets/macos-preview/wallpapers/clear-sky-thumb.jpg',
     posY: 27,
@@ -50,7 +52,7 @@ export const MACOS26_WALLPAPERS: MacOsWallpaperScene[] = [
   },
   {
     id: 'dusk',
-    label: '暮色',
+    labelKey: 'transform.png2Icon.wallpaper.dusk',
     src: 'assets/macos-preview/wallpapers/dusk.jpg',
     thumb: 'assets/macos-preview/wallpapers/dusk-thumb.jpg',
     posY: 36,
@@ -59,7 +61,7 @@ export const MACOS26_WALLPAPERS: MacOsWallpaperScene[] = [
   },
   {
     id: 'mountain-mist',
-    label: '山岚',
+    labelKey: 'transform.png2Icon.wallpaper.mountainMist',
     src: 'assets/macos-preview/wallpapers/mountain-mist.jpg',
     thumb: 'assets/macos-preview/wallpapers/mountain-mist-thumb.jpg',
     posY: 53,
@@ -68,7 +70,7 @@ export const MACOS26_WALLPAPERS: MacOsWallpaperScene[] = [
   },
   {
     id: 'tahoe',
-    label: '太浩湖',
+    labelKey: 'transform.png2Icon.wallpaper.tahoe',
     src: 'assets/macos-preview/wallpapers/tahoe.jpg',
     thumb: 'assets/macos-preview/wallpapers/tahoe-thumb.jpg',
     posY: 50,
@@ -77,7 +79,7 @@ export const MACOS26_WALLPAPERS: MacOsWallpaperScene[] = [
   },
   {
     id: 'starry-night',
-    label: '星夜',
+    labelKey: 'transform.png2Icon.wallpaper.starryNight',
     src: 'assets/macos-preview/wallpapers/starry-night.jpg',
     thumb: 'assets/macos-preview/wallpapers/starry-night-thumb.jpg',
     posY: 54,

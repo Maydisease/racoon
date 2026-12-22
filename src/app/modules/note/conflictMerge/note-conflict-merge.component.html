@@ -22,9 +22,9 @@
           </svg>
         </span>
         <div class="wsm-title-text">
-          <span class="wsm-title-main">冲突合并对比</span>
+          <span class="wsm-title-main">{{ 'note.merge.title' | t }}</span>
           <span class="wsm-title-sep">·</span>
-          <span class="wsm-title-file" [title]="copyNote?.title || ''">{{ copyNote?.title || '无标题笔记' }}</span>
+          <span class="wsm-title-file" [title]="copyNote?.title || ''">{{ copyNote?.title || ('note.untitled' | t) }}</span>
         </div>
       </div>
 
@@ -36,15 +36,15 @@
             class="wsm-seg-btn"
             [class.is-active]="viewMode === 'three-pane'"
             (click)="setViewMode('three-pane')"
-            title="WebStorm 经典三栏合并（左原件 · 中合并结果 · 右副本）"
-          >三栏合并</button>
+            [title]="'note.merge.threePaneTitle' | t"
+          >{{ 'note.merge.threePane' | t }}</button>
           <button
             type="button"
             class="wsm-seg-btn"
             [class.is-active]="viewMode === 'two-pane'"
             (click)="setViewMode('two-pane')"
-            title="左右双栏纯对比视图"
-          >双栏对比</button>
+            [title]="'note.merge.twoPaneTitle' | t"
+          >{{ 'note.merge.twoPane' | t }}</button>
         </div>
 
         <span class="wsm-divider"></span>
@@ -56,26 +56,26 @@
             class="wsm-icon-btn"
             [disabled]="diffResult.totalChanges === 0"
             (click)="jumpChange(-1)"
-            title="上一处差异 (Shift+F7 / Alt+↑)"
+            [title]="'note.merge.prevDiffTitle' | t"
           >↑</button>
           <button
             type="button"
             class="wsm-icon-btn"
             [disabled]="diffResult.totalChanges === 0"
             (click)="jumpChange(1)"
-            title="下一处差异 (F7 / Alt+↓)"
+            [title]="'note.merge.nextDiffTitle' | t"
           >↓</button>
           <span
             class="wsm-status-pill"
             [class.is-done]="diffResult.totalChanges > 0 && unresolvedCount === 0"
             [class.is-clean]="diffResult.totalChanges === 0"
           >
-            <ng-container *ngIf="diffResult.totalChanges === 0">无正文差异</ng-container>
+            <ng-container *ngIf="diffResult.totalChanges === 0">{{ 'note.merge.noDiff' | t }}</ng-container>
             <ng-container *ngIf="diffResult.totalChanges > 0 && unresolvedCount > 0">
-              未决策 {{ unresolvedCount }} / {{ diffResult.totalChanges }}
+              {{ 'note.merge.unresolved' | t: {unresolved: unresolvedCount, total: diffResult.totalChanges} }}
             </ng-container>
             <ng-container *ngIf="diffResult.totalChanges > 0 && unresolvedCount === 0">
-              ✓ 全部 {{ diffResult.totalChanges }} 处已解决
+              {{ 'note.merge.allResolved' | t: {total: diffResult.totalChanges} }}
             </ng-container>
           </span>
         </div>
@@ -89,24 +89,24 @@
             class="wsm-tool-btn is-magic"
             [disabled]="diffResult.totalChanges === 0 || unresolvedCount === 0"
             (click)="applyNonConflictingChanges()"
-            title="智能自动合并无冲突单边变更，仅保留双边冲突待确认"
+            [title]="'note.merge.smartMergeTitle' | t"
           >
-            <span class="wsm-btn-ico">✦</span> 智能合并
+            <span class="wsm-btn-ico">✦</span> {{ 'note.merge.smartMerge' | t }}
           </button>
           <button
             type="button"
             class="wsm-tool-btn"
             [disabled]="diffResult.totalChanges === 0"
             (click)="applyAllSide('left')"
-            title="全部差异块采用左侧原件"
-          >» 全部原件</button>
+            [title]="'note.merge.allLeftTitle' | t"
+          >{{ 'note.merge.allLeft' | t }}</button>
           <button
             type="button"
             class="wsm-tool-btn"
             [disabled]="diffResult.totalChanges === 0"
             (click)="applyAllSide('right')"
-            title="全部差异块采用右侧副本"
-          >« 全部副本</button>
+            [title]="'note.merge.allRightTitle' | t"
+          >{{ 'note.merge.allRight' | t }}</button>
         </div>
 
         <span class="wsm-divider" *ngIf="viewMode === 'three-pane'"></span>
@@ -118,14 +118,14 @@
             class="wsm-icon-btn"
             [disabled]="!canUndo"
             (click)="undoDecision()"
-            title="撤销上一步决策 (⌘Z)"
+            [title]="'note.merge.undoTitle' | t"
           >↶</button>
           <button
             type="button"
             class="wsm-icon-btn"
             [disabled]="!canRedo"
             (click)="redoDecision()"
-            title="重做决策 (⇧⌘Z)"
+            [title]="'note.merge.redoTitle' | t"
           >↷</button>
         </div>
 
@@ -137,22 +137,22 @@
           class="wsm-tool-btn"
           [class.is-toggled]="ignoreWhitespace"
           (click)="toggleIgnoreWhitespace()"
-          title="忽略行首尾和连续空白差异"
-        >忽略空白</button>
+          [title]="'note.merge.ignoreWsTitle' | t"
+        >{{ 'note.merge.ignoreWs' | t }}</button>
         <button
           type="button"
           class="wsm-tool-btn"
           [class.is-toggled]="wordWrap"
           (click)="toggleWordWrap()"
-          title="切换代码/文本自动换行"
-        >换行</button>
+          [title]="'note.merge.wrapTitle' | t"
+        >{{ 'note.merge.wrap' | t }}</button>
 
         <button
           type="button"
           class="wsm-close-btn"
           [disabled]="resolving"
           (click)="closeRequest.emit()"
-          title="关闭 (Esc)"
+          [title]="'note.merge.closeTitle' | t"
         >×</button>
       </div>
     </div>
@@ -160,16 +160,16 @@
     <!-- Error / Identical / Missing Original banners -->
     <div class="wsm-alert is-error" *ngIf="errorMessage">{{ errorMessage }}</div>
     <div class="wsm-alert is-warn" *ngIf="!loading && !origNote">
-      未自动匹配到同名原件笔记（可能原件已重命名、删除，或存在多篇未命名笔记）。你可在左栏头部手动选择一篇原件进行对比，或直接将此副本转为独立笔记。
+      {{ 'note.merge.missingOrigBanner' | t }}
     </div>
     <div class="wsm-alert is-ok" *ngIf="!loading && isIdenticalContent">
-      原件与冲突副本的正文完全一致（仅标题或修改时间不同），可直接安全删除此冲突副本。
+      {{ 'note.merge.identicalBanner' | t }}
     </div>
 
     <!-- Loading skeleton -->
     <div class="wsm-loading" *ngIf="loading">
       <div class="wsm-spinner"></div>
-      <span>正在加载原件与冲突副本正文并计算差异…</span>
+      <span>{{ 'note.merge.loading' | t }}</span>
     </div>
 
     <!-- Main 3-Pane / 2-Pane Split Workspace -->
@@ -183,14 +183,14 @@
       <section class="wsm-pane is-left">
         <div class="wsm-pane-head">
           <div class="wsm-pane-head-top">
-            <span class="wsm-pane-tag is-orig">原件 · Local</span>
+            <span class="wsm-pane-tag is-orig">{{ 'note.merge.paneOrigTag' | t }}</span>
             <div class="wsm-picker-wrap">
               <button
                 type="button"
                 class="wsm-switch-orig-btn"
                 (click)="toggleOrigPicker($event)"
-                title="如果自动匹配了错误的同名笔记，可手动切换对比原件"
-              >切换原件 ▾</button>
+                [title]="'note.merge.switchOrigTitle' | t"
+              >{{ 'note.merge.switchOrigBtn' | t }}</button>
 
               <div
                 class="wsm-orig-popover"
@@ -200,7 +200,7 @@
                 <input
                   type="text"
                   class="wsm-orig-search"
-                  placeholder="搜索笔记标题或摘要…"
+                  [placeholder]="'note.merge.origSearchPlaceholder' | t"
                   [(ngModel)]="origPickerQuery"
                 />
                 <div class="wsm-orig-list">
@@ -211,25 +211,25 @@
                     [class.is-current]="cand.id === origNote?.id"
                     (click)="pickOriginalCandidate(cand)"
                   >
-                    <div class="wsm-orig-item-title">{{ cand.title || '无标题笔记' }}</div>
+                    <div class="wsm-orig-item-title">{{ cand.title || ('note.untitled' | t) }}</div>
                     <div class="wsm-orig-item-meta">
                       <span>{{ formatDate(cand.updateDate || cand.createDate) }}</span>
                       <span *ngIf="cand.desc" class="wsm-orig-item-desc">{{ cand.desc }}</span>
                     </div>
                   </button>
                   <div class="wsm-orig-empty" *ngIf="filteredCandidateOriginals.length === 0">
-                    无匹配的笔记
+                    {{ 'note.merge.origSearchEmpty' | t }}
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div class="wsm-pane-title" [title]="origNote?.title || '未选定原件'">
-            {{ origNote ? (origNote.title || '无标题笔记') : '未匹配到原件' }}
+          <div class="wsm-pane-title" [title]="origNote?.title || ('note.merge.noOrigTitleAttr' | t)">
+            {{ origNote ? (origNote.title || ('note.untitled' | t)) : ('note.merge.noOrigMatched' | t) }}
           </div>
           <div class="wsm-pane-meta">
             <span>{{ origNote ? formatDate(origNote.updateDate || origNote.createDate) : '—' }}</span>
-            <span>{{ diffResult.leftTotalLines }} 行 · {{ (origNote?.content || '').length }} 字</span>
+            <span>{{ 'note.merge.linesChars' | t: {lines: diffResult.leftTotalLines, chars: (origNote?.content || '').length} }}</span>
           </div>
         </div>
 
@@ -263,10 +263,10 @@
                 </div>
               </ng-container>
               <ng-template #leftEmptyAnchor>
-                <div class="wsm-empty-anchor" title="此处为右侧副本新增内容"></div>
+                <div class="wsm-empty-anchor" [title]="'note.merge.leftEmptyAnchor' | t"></div>
               </ng-template>
             </div>
-            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">（空白内容）</div>
+            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">{{ 'note.merge.emptyDoc' | t }}</div>
           </div>
         </div>
       </section>
@@ -298,7 +298,7 @@
             type="button"
             class="wsm-arrow-btn is-ignore"
             *ngIf="r.canIgnore && !r.isResolved"
-            title="忽略此块差异"
+            [title]="'note.merge.ignoreHunkTitle' | t"
             (click)="onRibbonIgnore(r, $event)"
           >×</button>
         </div>
@@ -308,21 +308,21 @@
       <section class="wsm-pane is-center" *ngIf="viewMode === 'three-pane'">
         <div class="wsm-pane-head is-result-head">
           <div class="wsm-pane-head-top">
-            <span class="wsm-pane-tag is-result">合并结果 · Result</span>
+            <span class="wsm-pane-tag is-result">{{ 'note.merge.paneResultTag' | t }}</span>
             <button
               type="button"
               class="wsm-free-edit-btn"
               [class.is-active]="freeEditMode"
               (click)="toggleFreeEditMode()"
-              title="切换为整篇自由手改或返回分块联动视图"
-            >{{ freeEditMode ? '返回分块联动' : '自由手改全文' }}</button>
+              [title]="'note.merge.freeEditTitle' | t"
+            >{{ (freeEditMode ? 'note.merge.backToHunks' : 'note.merge.freeEditBtn') | t }}</button>
           </div>
           <div class="wsm-pane-title">
-            {{ origNote ? (origNote.title || '无标题笔记') : promotedTitlePreview }}
+            {{ origNote ? (origNote.title || ('note.untitled' | t)) : promotedTitlePreview }}
           </div>
           <div class="wsm-pane-meta">
-            <span>{{ freeEditMode ? '全文手改模式' : '点击 » / « 采纳块，或点块内「编辑」微调' }}</span>
-            <span>{{ mergedLineCount }} 行 · {{ mergedCharCount }} 字</span>
+            <span>{{ (freeEditMode ? 'note.merge.freeEditMeta' : 'note.merge.hunkEditMeta') | t }}</span>
+            <span>{{ 'note.merge.linesChars' | t: {lines: mergedLineCount, chars: mergedCharCount} }}</span>
           </div>
         </div>
 
@@ -333,7 +333,7 @@
             [ngModel]="freeEditText"
             (ngModelChange)="onFreeEditInput($event)"
             spellcheck="false"
-            placeholder="在此自由编辑最终合并后的笔记正文…"
+            [placeholder]="'note.merge.freeEditPlaceholder' | t"
           ></textarea>
         </div>
 
@@ -372,15 +372,15 @@
                     class="wsm-mini-chip"
                     *ngIf="editingHunkId !== hunk.id"
                     (click)="startInlineHunkEdit(hunk, $event)"
-                    title="直接手改此差异块的合并内容"
-                  >编辑</button>
+                    [title]="'note.merge.editHunkTitle' | t"
+                  >{{ 'common.edit' | t }}</button>
                   <button
                     type="button"
                     class="wsm-mini-chip"
                     *ngIf="getHunkResolution(hunk.id) !== 'pending'"
                     (click)="resetHunk(hunk, $event)"
-                    title="重置为未决策状态"
-                  >↺ 重置</button>
+                    [title]="'note.merge.resetHunkTitle' | t"
+                  >{{ 'note.merge.resetBtn' | t }}</button>
                 </div>
               </div>
 
@@ -393,8 +393,8 @@
                   spellcheck="false"
                 ></textarea>
                 <div class="wsm-hunk-editor-foot">
-                  <button type="button" class="wsm-mini-btn" (click)="cancelInlineHunkEdit()">取消</button>
-                  <button type="button" class="wsm-mini-btn is-primary" (click)="saveInlineHunkEdit(hunk)">应用此块修改</button>
+                  <button type="button" class="wsm-mini-btn" (click)="cancelInlineHunkEdit()">{{ 'common.cancel' | t }}</button>
+                  <button type="button" class="wsm-mini-btn is-primary" (click)="saveInlineHunkEdit(hunk)">{{ 'note.merge.applyHunkBtn' | t }}</button>
                 </div>
               </div>
 
@@ -411,12 +411,12 @@
                 </ng-container>
                 <ng-template #centerEmptyBlock>
                   <div class="wsm-empty-result-hint" *ngIf="hunk.kind !== 'equal'">
-                    {{ getHunkResolution(hunk.id) === 'ignored' ? '（此块已忽略，最终不包含）' : '（当前未包含右侧新增行，点右侧 « 可采纳）' }}
+                    {{ (getHunkResolution(hunk.id) === 'ignored' ? 'note.merge.hunkIgnoredHint' : 'note.merge.hunkInsertHint') | t }}
                   </div>
                 </ng-template>
               </ng-container>
             </div>
-            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">（空白内容）</div>
+            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">{{ 'note.merge.emptyDoc' | t }}</div>
           </div>
         </div>
       </section>
@@ -448,7 +448,7 @@
             type="button"
             class="wsm-arrow-btn is-ignore"
             *ngIf="r.canIgnore && !r.isResolved"
-            title="忽略此块差异"
+            [title]="'note.merge.ignoreHunkTitle' | t"
             (click)="onRibbonIgnore(r, $event)"
           >×</button>
         </div>
@@ -458,18 +458,18 @@
       <section class="wsm-pane is-right">
         <div class="wsm-pane-head">
           <div class="wsm-pane-head-top">
-            <span class="wsm-pane-tag is-copy">冲突副本 · Incoming</span>
+            <span class="wsm-pane-tag is-copy">{{ 'note.merge.paneCopyTag' | t }}</span>
             <span class="wsm-delta-pills">
               <span class="wsm-delta is-add">+{{ diffResult.addedLines }}</span>
               <span class="wsm-delta is-del">-{{ diffResult.removedLines }}</span>
             </span>
           </div>
           <div class="wsm-pane-title" [title]="copyNote?.title || ''">
-            {{ copyNote?.title || '无标题笔记' }}
+            {{ copyNote?.title || ('note.untitled' | t) }}
           </div>
           <div class="wsm-pane-meta">
             <span>{{ formatDate(copyNote?.updateDate || copyNote?.createDate) }}</span>
-            <span>{{ diffResult.rightTotalLines }} 行 · {{ (copyNote?.content || '').length }} 字</span>
+            <span>{{ 'note.merge.linesChars' | t: {lines: diffResult.rightTotalLines, chars: (copyNote?.content || '').length} }}</span>
           </div>
         </div>
 
@@ -503,16 +503,16 @@
                 </div>
               </ng-container>
               <ng-template #rightEmptyAnchor>
-                <div class="wsm-empty-anchor" title="此处为左侧原件内容在副本中已删除"></div>
+                <div class="wsm-empty-anchor" [title]="'note.merge.rightEmptyAnchor' | t"></div>
               </ng-template>
             </div>
-            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">（空白内容）</div>
+            <div class="wsm-empty-doc" *ngIf="diffResult.hunks.length === 0">{{ 'note.merge.emptyDoc' | t }}</div>
           </div>
         </div>
       </section>
 
       <!-- WebStorm Overview Marker Ruler on right edge -->
-      <aside class="wsm-ruler" title="点击色块快速跳转到对应差异">
+      <aside class="wsm-ruler" [title]="'note.merge.rulerTitle' | t">
         <button
           type="button"
           class="wsm-ruler-tick"
@@ -521,7 +521,7 @@
           [style.top.%]="tick.topPct"
           [style.height.%]="tick.heightPct"
           (click)="jumpToChangeIndex(tick.changeIndex)"
-          [title]="'跳转到第 ' + (tick.changeIndex + 1) + ' 处差异'"
+          [title]="'note.merge.rulerTickTitle' | t: {index: tick.changeIndex + 1}"
         ></button>
       </aside>
     </div>
@@ -530,10 +530,10 @@
     <div class="wsm-footer">
       <div class="wsm-footer-info">
         <span class="wsm-footer-tip" *ngIf="unresolvedCount > 0 && viewMode === 'three-pane' && !freeEditMode">
-          提示：点击连接带上的 <b>»</b> / <b>«</b> 采纳单侧，连续点两侧可<b>追加保留两段</b>；尚有 {{ unresolvedCount }} 处未决策（默认保留原件）。
+          {{ 'note.merge.footerUnresolvedTip' | t: {count: unresolvedCount} }}
         </span>
         <span class="wsm-footer-tip is-ok" *ngIf="unresolvedCount === 0 || freeEditMode">
-          合并结果已就绪（共 {{ mergedLineCount }} 行 · {{ mergedCharCount }} 字），点击右侧按钮完成决策。
+          {{ 'note.merge.footerReadyTip' | t: {lines: mergedLineCount, chars: mergedCharCount} }}
         </span>
       </div>
 
@@ -543,23 +543,23 @@
           class="wsm-btn"
           [disabled]="resolving"
           (click)="closeRequest.emit()"
-        >取消</button>
+        >{{ 'common.cancel' | t }}</button>
 
         <button
           type="button"
           class="wsm-btn is-danger"
           [disabled]="loading || resolving"
           (click)="onKeepOrigOnly()"
-          title="保持原件不变，将此冲突副本移入废纸篓"
-        >{{ resolving ? '处理中…' : '删除副本（保留原件）' }}</button>
+          [title]="'note.merge.keepOrigTitle' | t"
+        >{{ (resolving ? 'note.merge.processing' : 'note.merge.deleteCopyBtn') | t }}</button>
 
         <button
           type="button"
           class="wsm-btn is-secondary"
           [disabled]="loading || resolving"
           (click)="onPromoteCopy()"
-          [title]="'保留两份笔记：去掉冲突后缀，将此副本转为独立笔记《' + promotedTitlePreview + '》'"
-        >保留两份（副本转正）</button>
+          [title]="'note.merge.promoteCopyTitle' | t: {title: promotedTitlePreview}"
+        >{{ 'note.merge.promoteCopyBtn' | t }}</button>
 
         <button
           type="button"
@@ -567,8 +567,8 @@
           *ngIf="origNote"
           [disabled]="loading || resolving"
           (click)="onApplyMerge()"
-          title="将中栏合并结果写回原件并删除此冲突副本"
-        >{{ resolving ? '正在保存…' : '应用合并结果并删除副本' }}</button>
+          [title]="'note.merge.applyMergeTitle' | t"
+        >{{ (resolving ? 'common.saving' : 'note.merge.applyMergeBtn') | t }}</button>
       </div>
     </div>
   </div>

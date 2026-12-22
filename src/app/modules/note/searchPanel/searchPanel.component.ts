@@ -13,6 +13,7 @@ import {Router} from '@angular/router';
 import {SEARCH_MODE, SearchPanelService} from './searchPanel.service';
 import {ListBarService} from '../listBar/listBar.service';
 import {NoteService} from '../note.service';
+import {I18nService} from '../../../share/i18n';
 
 interface HighlightSegment {
   text: string;
@@ -76,6 +77,7 @@ export class SearchPanelComponent implements OnChanges, OnDestroy {
     public searchPanelService: SearchPanelService,
     public cdr: ChangeDetectorRef,
     public router: Router,
+    private i18n: I18nService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges) {
@@ -137,7 +139,7 @@ export class SearchPanelComponent implements OnChanges, OnDestroy {
       this.searchPanelService.findKeywordMarkCount = res.totalMatches;
       this.hitList = res.hits.map((hit) => ({
         ...hit,
-        titleSegments: buildHighlightSegments(hit.title || '未命名笔记', terms),
+        titleSegments: buildHighlightSegments(hit.title || this.i18n.t('note.unnamed'), terms),
         snippetSegments: buildHighlightSegments(hit.snippet || '', terms),
       }));
     } catch {

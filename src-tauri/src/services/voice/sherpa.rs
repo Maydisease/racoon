@@ -122,8 +122,14 @@ pub struct SenseVoiceStatus {
 }
 
 pub fn base_dir() -> Result<PathBuf, String> {
-    let app_dir = global_variable::get("PATH_APP_DIR")
-        .ok_or_else(|| "PATH_APP_DIR 未初始化".to_string())?;
+    let app_dir = global_variable::get("PATH_APP_DIR").ok_or_else(|| {
+        crate::tr!(
+            "PATH_APP_DIR 未初始化",
+            "PATH_APP_DIR 尚未初始化",
+            "PATH_APP_DIR is not initialized"
+        )
+        .to_string()
+    })?;
     Ok(PathBuf::from(app_dir)
         .join("voice_models")
         .join("sherpa-onnx"))
@@ -298,7 +304,14 @@ pub fn delete_installed() -> Result<(), String> {
     invalidate_paraformer_cache();
     let mdir = model_dir()?;
     if mdir.exists() {
-        fs::remove_dir_all(&mdir).map_err(|e| format!("清理 Paraformer 模型失败: {}", e))?;
+        fs::remove_dir_all(&mdir).map_err(|e| {
+            crate::tr_fmt!(
+                "清理 Paraformer 模型失败: {}",
+                "清理 Paraformer 模型失敗: {}",
+                "Failed to remove Paraformer model: {}",
+                e
+            )
+        })?;
     }
     cleanup_lib_if_unused();
     Ok(())
@@ -308,7 +321,14 @@ pub fn delete_sensevoice() -> Result<(), String> {
     invalidate_sensevoice_cache();
     let sdir = sensevoice_dir()?;
     if sdir.exists() {
-        fs::remove_dir_all(&sdir).map_err(|e| format!("清理 SenseVoice 模型失败: {}", e))?;
+        fs::remove_dir_all(&sdir).map_err(|e| {
+            crate::tr_fmt!(
+                "清理 SenseVoice 模型失败: {}",
+                "清理 SenseVoice 模型失敗: {}",
+                "Failed to remove SenseVoice model: {}",
+                e
+            )
+        })?;
     }
     cleanup_lib_if_unused();
     Ok(())
@@ -341,7 +361,7 @@ where
     let mut ok = false;
     for (idx, url) in SHERPA_RUNTIME_URLS.iter().enumerate() {
         if cancel_flag.load(Ordering::Relaxed) {
-            return Err("已取消下载".to_string());
+            return Err(crate::tr!("已取消下载", "已取消下載", "Download cancelled").to_string());
         }
         let client = if idx == 0 { direct_client } else { proxy_client };
         match download_file_with_progress(
@@ -357,7 +377,17 @@ where
                 } else {
                     0.0
                 };
-                on_progress("runtime", done, total, ratio * 0.12, "正在下载推理运行时…");
+                on_progress(
+                    "runtime",
+                    done,
+                    total,
+                    ratio * 0.12,
+                    crate::tr!(
+                        "正在下载推理运行时…",
+                        "正在下載推論執行階段…",
+                        "Downloading inference runtime…"
+                    ),
+                );
             },
         )
         .await
@@ -375,10 +405,25 @@ where
         }
     }
     if !ok {
-        return Err(format!("下载推理运行时失败: {}", last_err));
+        return Err(crate::tr_fmt!(
+            "下载推理运行时失败: {}",
+            "下載推論執行階段失敗: {}",
+            "Failed to download inference runtime: {}",
+            last_err
+        ));
     }
 
-    on_progress("extract_runtime", 0, 0, 0.14, "正在解压推理运行时…");
+    on_progress(
+        "extract_runtime",
+        0,
+        0,
+        0.14,
+        crate::tr!(
+            "正在解压推理运行时…",
+            "正在解壓縮推論執行階段…",
+            "Extracting inference runtime…"
+        ),
+    );
     extract_tar_bz2(&archive, &tmp_dir.join("runtime_extract"))?;
     copy_dylibs_recursive(&tmp_dir.join("runtime_extract"), ldir)?;
     let _ = fs::remove_file(&archive);
@@ -413,7 +458,7 @@ where
         }
 
         if cancel_flag.load(Ordering::Relaxed) {
-            return Err("已取消下载".to_string());
+            return Err(crate::tr!("已取消下载", "已取消下載", "Download cancelled").to_string());
         }
 
         let part = tmp_dir.join(format!("{}.part", spec.filename));
@@ -430,7 +475,9 @@ where
 
             for client in clients {
                 if cancel_flag.load(Ordering::Relaxed) {
-                    return Err("已取消下载".to_string());
+                    return Err(
+                        crate::tr!("已取消下载", "已取消下載", "Download cancelled").to_string()
+                    );
                 }
                 let base_done = completed_bytes;
                 match download_file_with_progress(
@@ -443,12 +490,18 @@ where
                     |done, _file_total| {
                         let agg_done = (base_done + done).min(grand_total);
                         let ratio = (agg_done as f64 / grand_total.max(1) as f64).min(1.0);
+                        let msg = crate::tr_fmt!(
+                            "正在下载 {}…",
+                            "正在下載 {}…",
+                            "Downloading {}…",
+                            spec.filename
+                        );
                         on_progress(
                             stage_name,
                             agg_done,
                             grand_total,
                             0.15 + ratio * 0.83,
-                            &format!("正在下载 {}…", spec.filename),
+                            &msg,
                         );
                     },
                 )
@@ -472,7 +525,13 @@ where
         }
 
         if !ok {
-            return Err(format!("下载 {} 失败: {}", spec.filename, last_err));
+            return Err(crate::tr_fmt!(
+                "下载 {} 失败: {}",
+                "下載 {} 失敗: {}",
+                "Failed to download {}: {}",
+                spec.filename,
+                last_err
+            ));
         }
 
         let written_len = fs::metadata(&part)
@@ -481,8 +540,15 @@ where
         if dest.exists() {
             let _ = fs::remove_file(&dest);
         }
-        fs::rename(&part, &dest)
-            .map_err(|e| format!("保存模型文件 {} 失败: {}", spec.filename, e))?;
+        fs::rename(&part, &dest).map_err(|e| {
+            crate::tr_fmt!(
+                "保存模型文件 {} 失败: {}",
+                "儲存模型檔案 {} 失敗: {}",
+                "Failed to save model file {}: {}",
+                spec.filename,
+                e
+            )
+        })?;
         completed_bytes += written_len;
     }
 
@@ -496,13 +562,27 @@ fn build_download_clients() -> Result<(reqwest::Client, reqwest::Client), String
         .timeout(Duration::from_secs(600))
         .user_agent("Racoon-Desktop/3.0")
         .build()
-        .map_err(|e| format!("创建直连下载客户端失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建直连下载客户端失败: {}",
+                "建立直連下載用戶端失敗: {}",
+                "Failed to create direct download client: {}",
+                e
+            )
+        })?;
     let proxy_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
         .user_agent("Racoon-Desktop/3.0")
         .build()
-        .map_err(|e| format!("创建下载客户端失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建下载客户端失败: {}",
+                "建立下載用戶端失敗: {}",
+                "Failed to create download client: {}",
+                e
+            )
+        })?;
     Ok((direct_client, proxy_client))
 }
 
@@ -518,9 +598,30 @@ where
     let ldir = base.join("lib");
     let mdir = base.join("model");
     let tmp_dir = base.join("_tmp_pf");
-    fs::create_dir_all(&ldir).map_err(|e| format!("创建运行时目录失败: {}", e))?;
-    fs::create_dir_all(&mdir).map_err(|e| format!("创建模型目录失败: {}", e))?;
-    fs::create_dir_all(&tmp_dir).map_err(|e| format!("创建临时目录失败: {}", e))?;
+    fs::create_dir_all(&ldir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建运行时目录失败: {}",
+            "建立執行階段目錄失敗: {}",
+            "Failed to create runtime directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&mdir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建模型目录失败: {}",
+            "建立模型目錄失敗: {}",
+            "Failed to create model directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&tmp_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建临时目录失败: {}",
+            "建立暫存目錄失敗: {}",
+            "Failed to create temporary directory: {}",
+            e
+        )
+    })?;
 
     let (direct_client, proxy_client) = build_download_clients()?;
     let res = async {
@@ -554,9 +655,24 @@ where
 
     let final_status = check_status();
     if !final_status.ready {
-        return Err("下载完成，但未找到完整的引擎或模型文件，请重试".to_string());
+        return Err(crate::tr!(
+            "下载完成，但未找到完整的引擎或模型文件，请重试",
+            "下載完成，但未找到完整的引擎或模型檔案，請重試",
+            "Download finished, but required engine or model files are missing; please retry"
+        )
+        .to_string());
     }
-    on_progress("done", 1, 1, 1.0, "Paraformer 中英双语模型已就绪");
+    on_progress(
+        "done",
+        1,
+        1,
+        1.0,
+        crate::tr!(
+            "Paraformer 中英双语模型已就绪",
+            "Paraformer 中英雙語模型已就緒",
+            "Paraformer bilingual model is ready"
+        ),
+    );
     Ok(final_status)
 }
 
@@ -572,9 +688,30 @@ where
     let ldir = base.join("lib");
     let sdir = base.join("sensevoice");
     let tmp_dir = base.join("_tmp_sv");
-    fs::create_dir_all(&ldir).map_err(|e| format!("创建运行时目录失败: {}", e))?;
-    fs::create_dir_all(&sdir).map_err(|e| format!("创建精修模型目录失败: {}", e))?;
-    fs::create_dir_all(&tmp_dir).map_err(|e| format!("创建临时目录失败: {}", e))?;
+    fs::create_dir_all(&ldir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建运行时目录失败: {}",
+            "建立執行階段目錄失敗: {}",
+            "Failed to create runtime directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&sdir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建精修模型目录失败: {}",
+            "建立精修模型目錄失敗: {}",
+            "Failed to create SenseVoice model directory: {}",
+            e
+        )
+    })?;
+    fs::create_dir_all(&tmp_dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建临时目录失败: {}",
+            "建立暫存目錄失敗: {}",
+            "Failed to create temporary directory: {}",
+            e
+        )
+    })?;
 
     let (direct_client, proxy_client) = build_download_clients()?;
     let res = async {
@@ -608,9 +745,24 @@ where
 
     let final_status = check_sensevoice_status();
     if !final_status.ready {
-        return Err("下载完成，但未找到完整的 SenseVoice 模型文件，请重试".to_string());
+        return Err(crate::tr!(
+            "下载完成，但未找到完整的 SenseVoice 模型文件，请重试",
+            "下載完成，但未找到完整的 SenseVoice 模型檔案，請重試",
+            "Download finished, but required SenseVoice model files are missing; please retry"
+        )
+        .to_string());
     }
-    on_progress("done", 1, 1, 1.0, "SenseVoice 精修模型已就绪");
+    on_progress(
+        "done",
+        1,
+        1,
+        1.0,
+        crate::tr!(
+            "SenseVoice 精修模型已就绪",
+            "SenseVoice 精修模型已就緒",
+            "SenseVoice model is ready"
+        ),
+    );
     Ok(final_status)
 }
 
@@ -626,16 +778,31 @@ async fn download_file_with_progress<F>(
 where
     F: FnMut(u64, u64),
 {
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("网络请求失败: {}", e))?;
+    let resp = client.get(url).send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "网络请求失败: {}",
+            "網路請求失敗: {}",
+            "Network request failed: {}",
+            e
+        )
+    })?;
     if !resp.status().is_success() {
-        return Err(format!("下载失败，HTTP {}", resp.status().as_u16()));
+        return Err(crate::tr_fmt!(
+            "下载失败，HTTP {}",
+            "下載失敗，HTTP {}",
+            "Download failed, HTTP {}",
+            resp.status().as_u16()
+        ));
     }
     let total = resp.content_length().unwrap_or(0);
-    let mut file = fs::File::create(dest).map_err(|e| format!("创建临时文件失败: {}", e))?;
+    let mut file = fs::File::create(dest).map_err(|e| {
+        crate::tr_fmt!(
+            "创建临时文件失败: {}",
+            "建立暫存檔案失敗: {}",
+            "Failed to create temporary file: {}",
+            e
+        )
+    })?;
     let mut stream = resp.bytes_stream();
     let mut downloaded: u64 = 0;
     let mut hasher = Sha256::new();
@@ -645,11 +812,24 @@ where
         if cancel_flag.load(Ordering::Relaxed) {
             drop(file);
             let _ = fs::remove_file(dest);
-            return Err("已取消下载".to_string());
+            return Err(crate::tr!("已取消下载", "已取消下載", "Download cancelled").to_string());
         }
-        let chunk = chunk_res.map_err(|e| format!("读取下载流失败: {}", e))?;
-        file.write_all(&chunk)
-            .map_err(|e| format!("写入文件失败: {}", e))?;
+        let chunk = chunk_res.map_err(|e| {
+            crate::tr_fmt!(
+                "读取下载流失败: {}",
+                "讀取下載串流失敗: {}",
+                "Failed to read download stream: {}",
+                e
+            )
+        })?;
+        file.write_all(&chunk).map_err(|e| {
+            crate::tr_fmt!(
+                "写入文件失败: {}",
+                "寫入檔案失敗: {}",
+                "Failed to write file: {}",
+                e
+            )
+        })?;
         hasher.update(&chunk);
         downloaded += chunk.len() as u64;
         if last_emit.elapsed() >= Duration::from_millis(120) {
@@ -657,19 +837,34 @@ where
             on_chunk(downloaded, total);
         }
     }
-    file.flush().map_err(|e| format!("刷新文件失败: {}", e))?;
+    file.flush().map_err(|e| {
+        crate::tr_fmt!(
+            "刷新文件失败: {}",
+            "重新整理檔案失敗: {}",
+            "Failed to flush file: {}",
+            e
+        )
+    })?;
     if downloaded < min_bytes {
         let _ = fs::remove_file(dest);
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "下载文件不完整（仅 {} 字节，预期至少 {} 字节）",
-            downloaded, min_bytes
+            "下載檔案不完整（僅 {} 位元組，預期至少 {} 位元組）",
+            "Downloaded file is incomplete ({} bytes received, expected at least {} bytes)",
+            downloaded,
+            min_bytes
         ));
     }
     if let Some(exp) = expected_sha256 {
         let actual = hex::encode(hasher.finalize());
         if !actual.eq_ignore_ascii_case(exp.trim()) {
             let _ = fs::remove_file(dest);
-            return Err("运行时压缩包 SHA-256 完整性校验失败，疑似镜像源返回异常文件".to_string());
+            return Err(crate::tr!(
+                "运行时压缩包 SHA-256 完整性校验失败，疑似镜像源返回异常文件",
+                "執行階段壓縮檔 SHA-256 完整性驗證失敗，疑似鏡像來源回傳異常檔案",
+                "Runtime archive SHA-256 verification failed; mirror may have returned an unexpected file"
+            )
+            .to_string());
         }
     }
     on_chunk(downloaded, total.max(downloaded));
@@ -681,10 +876,22 @@ fn validate_tar_entries(archive: &Path) -> Result<(), String> {
         .arg("-tjf")
         .arg(archive)
         .output()
-        .map_err(|e| format!("检查压缩包目录失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "检查压缩包目录失败: {}",
+                "檢查壓縮檔目錄失敗: {}",
+                "Failed to inspect archive entries: {}",
+                e
+            )
+        })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("读取压缩包目录失败: {}", stderr.trim()));
+        return Err(crate::tr_fmt!(
+            "读取压缩包目录失败: {}",
+            "讀取壓縮檔目錄失敗: {}",
+            "Failed to read archive listing: {}",
+            stderr.trim()
+        ));
     }
     let listing = String::from_utf8_lossy(&out.stdout);
     for raw_line in listing.lines() {
@@ -693,11 +900,21 @@ fn validate_tar_entries(archive: &Path) -> Result<(), String> {
             continue;
         }
         if entry.starts_with('/') || entry.contains('\0') {
-            return Err(format!("压缩包包含非法绝对路径条目: {}", entry));
+            return Err(crate::tr_fmt!(
+                "压缩包包含非法绝对路径条目: {}",
+                "壓縮檔包含非法絕對路徑項目: {}",
+                "Archive contains illegal absolute path entry: {}",
+                entry
+            ));
         }
         for comp in Path::new(entry).components() {
             if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
-                return Err(format!("压缩包包含越权路径条目: {}", entry));
+                return Err(crate::tr_fmt!(
+                    "压缩包包含越权路径条目: {}",
+                    "壓縮檔包含越權路徑項目: {}",
+                    "Archive contains disallowed path traversal entry: {}",
+                    entry
+                ));
             }
         }
     }
@@ -707,17 +924,36 @@ fn validate_tar_entries(archive: &Path) -> Result<(), String> {
 fn extract_tar_bz2(archive: &Path, dest: &Path) -> Result<(), String> {
     validate_tar_entries(archive)?;
     let _ = fs::remove_dir_all(dest);
-    fs::create_dir_all(dest).map_err(|e| format!("创建解压目录失败: {}", e))?;
+    fs::create_dir_all(dest).map_err(|e| {
+        crate::tr_fmt!(
+            "创建解压目录失败: {}",
+            "建立解壓縮目錄失敗: {}",
+            "Failed to create extraction directory: {}",
+            e
+        )
+    })?;
     let out = Command::new("/usr/bin/tar")
         .arg("-xjf")
         .arg(archive)
         .arg("-C")
         .arg(dest)
         .output()
-        .map_err(|e| format!("调用 tar 解压失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "调用 tar 解压失败: {}",
+                "呼叫 tar 解壓縮失敗: {}",
+                "Failed to run tar extraction: {}",
+                e
+            )
+        })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("解压压缩包失败: {}", stderr.trim()));
+        return Err(crate::tr_fmt!(
+            "解压压缩包失败: {}",
+            "解壓縮檔案失敗: {}",
+            "Failed to extract archive: {}",
+            stderr.trim()
+        ));
     }
     Ok(())
 }
@@ -751,8 +987,15 @@ fn copy_dylibs_recursive(src: &Path, dst: &Path) -> Result<(), String> {
                 if let Ok(bytes) = fs::read(&p) {
                     let digest = hex::encode(Sha256::digest(&bytes));
                     let target = dst.join(name);
-                    fs::write(&target, &bytes)
-                        .map_err(|e| format!("复制动态库 {} 失败: {}", name, e))?;
+                    fs::write(&target, &bytes).map_err(|e| {
+                        crate::tr_fmt!(
+                            "复制动态库 {} 失败: {}",
+                            "複製動態函式庫 {} 失敗: {}",
+                            "Failed to copy dynamic library {}: {}",
+                            name,
+                            e
+                        )
+                    })?;
                     #[cfg(unix)]
                     let _ = fs::set_permissions(&target, fs::Permissions::from_mode(0o755));
                     digests.insert(name.to_string(), digest);
@@ -776,22 +1019,58 @@ fn verify_dylib_digest_if_pinned(ldir: &Path, dylib_path: &Path) -> Result<(), S
     if !manifest_path.is_file() {
         return Ok(());
     }
-    let raw = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("读取运行时校验清单失败: {}", e))?;
-    let map: HashMap<String, String> = serde_json::from_str(&raw)
-        .map_err(|e| format!("解析运行时校验清单失败: {}", e))?;
+    let raw = fs::read_to_string(&manifest_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取运行时校验清单失败: {}",
+            "讀取執行階段驗證清單失敗: {}",
+            "Failed to read runtime digest manifest: {}",
+            e
+        )
+    })?;
+    let map: HashMap<String, String> = serde_json::from_str(&raw).map_err(|e| {
+        crate::tr_fmt!(
+            "解析运行时校验清单失败: {}",
+            "解析執行階段驗證清單失敗: {}",
+            "Failed to parse runtime digest manifest: {}",
+            e
+        )
+    })?;
     let name = dylib_path
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or_else(|| "无效动态库文件名".to_string())?;
+        .ok_or_else(|| {
+            crate::tr!(
+                "无效动态库文件名",
+                "無效的動態函式庫檔名",
+                "Invalid dynamic library filename"
+            )
+            .to_string()
+        })?;
     let Some(expected) = map.get(name) else {
-        return Err(format!("动态库 {} 不在已校验清单内，拒绝加载", name));
+        return Err(crate::tr_fmt!(
+            "动态库 {} 不在已校验清单内，拒绝加载",
+            "動態函式庫 {} 不在已驗證清單內，拒絕載入",
+            "Dynamic library {} is not in the verified manifest; refusing to load",
+            name
+        ));
     };
-    let bytes = fs::read(dylib_path)
-        .map_err(|e| format!("读取动态库 {} 失败: {}", name, e))?;
+    let bytes = fs::read(dylib_path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取动态库 {} 失败: {}",
+            "讀取動態函式庫 {} 失敗: {}",
+            "Failed to read dynamic library {}: {}",
+            name,
+            e
+        )
+    })?;
     let actual = hex::encode(Sha256::digest(&bytes));
     if !actual.eq_ignore_ascii_case(expected) {
-        return Err(format!("动态库 {} 完整性校验失败，请重新下载语音模型", name));
+        return Err(crate::tr_fmt!(
+            "动态库 {} 完整性校验失败，请重新下载语音模型",
+            "動態函式庫 {} 完整性驗證失敗，請重新下載語音模型",
+            "Integrity check failed for dynamic library {}; please re-download the voice model",
+            name
+        ));
     }
     Ok(())
 }
@@ -1246,7 +1525,14 @@ fn touch_voice_model_use() {
 
 #[cfg(target_os = "macos")]
 unsafe fn load_symbol<T>(handle: *mut c_void, name: &str) -> Result<T, String> {
-    let cname = CString::new(name).map_err(|_| format!("非法符号名: {}", name))?;
+    let cname = CString::new(name).map_err(|_| {
+        crate::tr_fmt!(
+            "非法符号名: {}",
+            "非法符號名稱: {}",
+            "Invalid symbol name: {}",
+            name
+        )
+    })?;
     let sym = dlsym(handle, cname.as_ptr());
     if sym.is_null() {
         let err = dlerror();
@@ -1255,7 +1541,13 @@ unsafe fn load_symbol<T>(handle: *mut c_void, name: &str) -> Result<T, String> {
         } else {
             CStr::from_ptr(err).to_string_lossy().into_owned()
         };
-        return Err(format!("加载 Sherpa-ONNX 符号 {} 失败: {}", name, msg));
+        return Err(crate::tr_fmt!(
+            "加载 Sherpa-ONNX 符号 {} 失败: {}",
+            "載入 Sherpa-ONNX 符號 {} 失敗: {}",
+            "Failed to load Sherpa-ONNX symbol {}: {}",
+            name,
+            msg
+        ));
     }
     Ok(std::mem::transmute_copy(&sym))
 }
@@ -1268,17 +1560,35 @@ fn get_or_load_api() -> Result<Arc<SherpaApi>, String> {
     }
 
     let ldir = lib_dir()?;
-    let ort_dylib = find_dylib(&ldir, "libonnxruntime")
-        .ok_or_else(|| "未找到 libonnxruntime.dylib，请先在「设置 → 语音便签」下载模型".to_string())?;
-    let c_api_dylib = find_dylib(&ldir, "libsherpa-onnx-c-api")
-        .ok_or_else(|| "未找到 libsherpa-onnx-c-api.dylib，请先在「设置 → 语音便签」下载模型".to_string())?;
+    let ort_dylib = find_dylib(&ldir, "libonnxruntime").ok_or_else(|| {
+        crate::tr!(
+            "未找到 libonnxruntime.dylib，请先在「设置 → 语音便签」下载模型",
+            "找不到 libonnxruntime.dylib，請先在「設定 → 語音便籤」下載模型",
+            "libonnxruntime.dylib not found; please download the voice model in \"Settings → Voice Notes\""
+        )
+        .to_string()
+    })?;
+    let c_api_dylib = find_dylib(&ldir, "libsherpa-onnx-c-api").ok_or_else(|| {
+        crate::tr!(
+            "未找到 libsherpa-onnx-c-api.dylib，请先在「设置 → 语音便签」下载模型",
+            "找不到 libsherpa-onnx-c-api.dylib，請先在「設定 → 語音便籤」下載模型",
+            "libsherpa-onnx-c-api.dylib not found; please download the voice model in \"Settings → Voice Notes\""
+        )
+        .to_string()
+    })?;
 
     verify_dylib_digest_if_pinned(&ldir, &ort_dylib)?;
     verify_dylib_digest_if_pinned(&ldir, &c_api_dylib)?;
 
     unsafe {
-        let c_ort = CString::new(ort_dylib.to_string_lossy().as_bytes())
-            .map_err(|_| "无效的 onnxruntime 路径".to_string())?;
+        let c_ort = CString::new(ort_dylib.to_string_lossy().as_bytes()).map_err(|_| {
+            crate::tr!(
+                "无效的 onnxruntime 路径",
+                "無效的 onnxruntime 路徑",
+                "Invalid onnxruntime path"
+            )
+            .to_string()
+        })?;
         let ort_handle = dlopen(c_ort.as_ptr(), RTLD_NOW | RTLD_GLOBAL);
         if ort_handle.is_null() {
             let err = dlerror();
@@ -1287,11 +1597,22 @@ fn get_or_load_api() -> Result<Arc<SherpaApi>, String> {
             } else {
                 CStr::from_ptr(err).to_string_lossy().into_owned()
             };
-            return Err(format!("加载 libonnxruntime 失败: {}", msg));
+            return Err(crate::tr_fmt!(
+                "加载 libonnxruntime 失败: {}",
+                "載入 libonnxruntime 失敗: {}",
+                "Failed to load libonnxruntime: {}",
+                msg
+            ));
         }
 
-        let c_api = CString::new(c_api_dylib.to_string_lossy().as_bytes())
-            .map_err(|_| "无效的 sherpa-onnx 路径".to_string())?;
+        let c_api = CString::new(c_api_dylib.to_string_lossy().as_bytes()).map_err(|_| {
+            crate::tr!(
+                "无效的 sherpa-onnx 路径",
+                "無效的 sherpa-onnx 路徑",
+                "Invalid sherpa-onnx path"
+            )
+            .to_string()
+        })?;
         let handle = dlopen(c_api.as_ptr(), RTLD_NOW | RTLD_LOCAL);
         if handle.is_null() {
             let err = dlerror();
@@ -1300,7 +1621,12 @@ fn get_or_load_api() -> Result<Arc<SherpaApi>, String> {
             } else {
                 CStr::from_ptr(err).to_string_lossy().into_owned()
             };
-            return Err(format!("加载 libsherpa-onnx-c-api 失败: {}", msg));
+            return Err(crate::tr_fmt!(
+                "加载 libsherpa-onnx-c-api 失败: {}",
+                "載入 libsherpa-onnx-c-api 失敗: {}",
+                "Failed to load libsherpa-onnx-c-api: {}",
+                msg
+            ));
         }
 
         let api = Arc::new(SherpaApi {
@@ -1342,12 +1668,30 @@ fn get_or_init_recognizer() -> Result<Arc<CachedRecognizer>, String> {
 
     let api = get_or_load_api()?;
     let mdir = model_dir()?;
-    let encoder = find_file_in_dir(&mdir, &["encoder.int8.onnx", "encoder.onnx"])
-        .ok_or_else(|| "未找到 Paraformer encoder.onnx 模型文件".to_string())?;
-    let decoder = find_file_in_dir(&mdir, &["decoder.int8.onnx", "decoder.onnx"])
-        .ok_or_else(|| "未找到 Paraformer decoder.onnx 模型文件".to_string())?;
-    let tokens = find_file_in_dir(&mdir, &["tokens.txt"])
-        .ok_or_else(|| "未找到 Paraformer tokens.txt 词表文件".to_string())?;
+    let encoder = find_file_in_dir(&mdir, &["encoder.int8.onnx", "encoder.onnx"]).ok_or_else(|| {
+        crate::tr!(
+            "未找到 Paraformer encoder.onnx 模型文件",
+            "找不到 Paraformer encoder.onnx 模型檔案",
+            "Paraformer encoder.onnx model file not found"
+        )
+        .to_string()
+    })?;
+    let decoder = find_file_in_dir(&mdir, &["decoder.int8.onnx", "decoder.onnx"]).ok_or_else(|| {
+        crate::tr!(
+            "未找到 Paraformer decoder.onnx 模型文件",
+            "找不到 Paraformer decoder.onnx 模型檔案",
+            "Paraformer decoder.onnx model file not found"
+        )
+        .to_string()
+    })?;
+    let tokens = find_file_in_dir(&mdir, &["tokens.txt"]).ok_or_else(|| {
+        crate::tr!(
+            "未找到 Paraformer tokens.txt 词表文件",
+            "找不到 Paraformer tokens.txt 詞表檔案",
+            "Paraformer tokens.txt vocabulary file not found"
+        )
+        .to_string()
+    })?;
 
     unsafe {
         let c_enc = CString::new(encoder.to_string_lossy().as_bytes()).unwrap();
@@ -1376,7 +1720,12 @@ fn get_or_init_recognizer() -> Result<Arc<CachedRecognizer>, String> {
 
         let rec = (api.create_recognizer)(&cfg);
         if rec.is_null() {
-            return Err("初始化 Paraformer 识别器失败，请检查模型文件是否完整".to_string());
+            return Err(crate::tr!(
+                "初始化 Paraformer 识别器失败，请检查模型文件是否完整",
+                "初始化 Paraformer 辨識器失敗，請檢查模型檔案是否完整",
+                "Failed to initialize Paraformer recognizer; please verify model files are intact"
+            )
+            .to_string());
         }
         let rec_addr = rec as usize;
         let arc = Arc::new(CachedRecognizer {
@@ -1413,10 +1762,22 @@ fn get_or_init_sensevoice(locale: &str) -> Result<Arc<CachedSenseVoice>, String>
 
     let api = get_or_load_api()?;
     let sdir = sensevoice_dir()?;
-    let model = find_file_in_dir(&sdir, &["model.int8.onnx", "model.onnx"])
-        .ok_or_else(|| "未找到 SenseVoice 模型文件".to_string())?;
-    let tokens = find_file_in_dir(&sdir, &["tokens.txt"])
-        .ok_or_else(|| "未找到 SenseVoice tokens.txt".to_string())?;
+    let model = find_file_in_dir(&sdir, &["model.int8.onnx", "model.onnx"]).ok_or_else(|| {
+        crate::tr!(
+            "未找到 SenseVoice 模型文件",
+            "找不到 SenseVoice 模型檔案",
+            "SenseVoice model file not found"
+        )
+        .to_string()
+    })?;
+    let tokens = find_file_in_dir(&sdir, &["tokens.txt"]).ok_or_else(|| {
+        crate::tr!(
+            "未找到 SenseVoice tokens.txt",
+            "找不到 SenseVoice tokens.txt",
+            "SenseVoice tokens.txt not found"
+        )
+        .to_string()
+    })?;
 
     unsafe {
         let c_model = CString::new(model.to_string_lossy().as_bytes()).unwrap();
@@ -1442,7 +1803,12 @@ fn get_or_init_sensevoice(locale: &str) -> Result<Arc<CachedSenseVoice>, String>
 
         let rec = (api.create_offline_recognizer)(&cfg);
         if rec.is_null() {
-            return Err("初始化 SenseVoice 引擎失败".to_string());
+            return Err(crate::tr!(
+                "初始化 SenseVoice 引擎失败",
+                "初始化 SenseVoice 引擎失敗",
+                "Failed to initialize SenseVoice engine"
+            )
+            .to_string());
         }
         let rec_addr = rec as usize;
         let arc = Arc::new(CachedSenseVoice {
@@ -1539,7 +1905,12 @@ pub fn refine_pcm_with_sensevoice(samples: &[f32], locale: &str) -> Result<Strin
 
 #[cfg(not(target_os = "macos"))]
 pub fn refine_pcm_with_sensevoice(_samples: &[f32], _locale: &str) -> Result<String, String> {
-    Err("当前平台暂不支持 SenseVoice".to_string())
+    Err(crate::tr!(
+        "当前平台暂不支持 SenseVoice",
+        "目前平台暫不支援 SenseVoice",
+        "SenseVoice is not supported on this platform"
+    )
+    .to_string())
 }
 
 /// Safety guard: never allow a short/hallucinated refinement (e.g. "i.") to overwrite
@@ -1581,7 +1952,12 @@ impl SenseVoiceStreamSession {
         F: FnMut(String, String) + Send + 'static,
     {
         if !check_sensevoice_status().ready {
-            return Err("请先在「设置 → 语音便签」下载 SenseVoice 模型".to_string());
+            return Err(crate::tr!(
+                "请先在「设置 → 语音便签」下载 SenseVoice 模型",
+                "請先在「設定 → 語音便籤」下載 SenseVoice 模型",
+                "Please download the SenseVoice model in \"Settings → Voice Notes\" first"
+            )
+            .to_string());
         }
         let loc = locale.to_string();
         let (tx, rx) = mpsc::channel::<DecoderMsg>();
@@ -1742,7 +2118,12 @@ impl SenseVoiceStreamSession {
     where
         F: FnMut(String, String) + Send + 'static,
     {
-        Err("当前平台暂不支持 SenseVoice".to_string())
+        Err(crate::tr!(
+            "当前平台暂不支持 SenseVoice",
+            "目前平台暫不支援 SenseVoice",
+            "SenseVoice is not supported on this platform"
+        )
+        .to_string())
     }
 
     pub fn push_pcm(&self, samples: &[f32]) {
@@ -1857,7 +2238,12 @@ impl SherpaStreamSession {
     {
         // Fast check without blocking caller on cold ONNX weight load
         if !check_status().ready {
-            return Err("请先在「设置 → 语音便签」下载 Paraformer 模型".to_string());
+            return Err(crate::tr!(
+                "请先在「设置 → 语音便签」下载 Paraformer 模型",
+                "請先在「設定 → 語音便籤」下載 Paraformer 模型",
+                "Please download the Paraformer model in \"Settings → Voice Notes\" first"
+            )
+            .to_string());
         }
 
         let (tx, rx) = mpsc::channel::<DecoderMsg>();
@@ -1972,7 +2358,12 @@ impl SherpaStreamSession {
     where
         F: FnMut(String, String) + Send + 'static,
     {
-        Err("当前平台暂不支持 Sherpa-ONNX".to_string())
+        Err(crate::tr!(
+            "当前平台暂不支持 Sherpa-ONNX",
+            "目前平台暫不支援 Sherpa-ONNX",
+            "Sherpa-ONNX is not supported on this platform"
+        )
+        .to_string())
     }
 
     pub fn push_pcm(&self, samples: &[f32]) {

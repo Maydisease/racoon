@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Racoon Cloud",
   "short_name": "Racoon",
-  "description": "端到端零知识加密笔记、书签与密码库",
+  "description": "Zero-knowledge end-to-end encrypted notes, whiteboards, bookmarks & password vault",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

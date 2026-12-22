@@ -1,19 +1,19 @@
 <div class="tf-page">
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">Text To AES</h1>
-      <p class="tf-desc">支持 AES-128 / 192 / 256 的 CBC 与 GCM 模式加解密，实时随机生成密钥与偏移量。</p>
+      <h1 class="tf-title">{{ 'transform.tool.aes.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.aes.desc' | t }}</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
-      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">执行加密</button>
-      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">执行解密</button>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">{{ 'transform.common.encrypt' | t }}</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">{{ 'transform.common.decrypt' | t }}</button>
     </div>
   </header>
 
-  <section class="tf-config-card" aria-label="AES 参数">
+  <section class="tf-config-card" [attr.aria-label]="'transform.aes.configAria' | t">
     <div class="tf-config-grid">
       <div class="tf-config-item">
-        <span class="tf-label">模式</span>
+        <span class="tf-label">{{ 'transform.aes.mode' | t }}</span>
         <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
           @for (item of modeEnums; track item.code) {
             <button
@@ -31,7 +31,7 @@
       </div>
 
       <div class="tf-config-item">
-        <span class="tf-label">密钥长度</span>
+        <span class="tf-label">{{ 'transform.aes.keyLength' | t }}</span>
         <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
           @for (item of keyLengthEnums; track item.code) {
             <button
@@ -43,13 +43,13 @@
               spotlightTone="subtle"
               [active]="form.keyLength === item.code"
               (click)="keyLengthChangeHandle({code: item.code, record: item, index: $index})"
-            >{{ item.name }}</button>
+            >{{ 'transform.aes.bits' | t: {bits: item.code} }}</button>
           }
         </racoon-glass>
       </div>
 
       <div class="tf-config-item">
-        <span class="tf-label">输出格式</span>
+        <span class="tf-label">{{ 'transform.common.outputFormat' | t }}</span>
         <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
           @for (item of outputFormatEnums; track item.code) {
             <button
@@ -68,7 +68,7 @@
 
       @if (form.mode === 'cbc') {
         <div class="tf-config-item">
-          <span class="tf-label">填充</span>
+          <span class="tf-label">{{ 'transform.aes.padding' | t }}</span>
           <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
             @for (item of paddingEnums; track item.code) {
               <button
@@ -89,7 +89,7 @@
 
     <div class="tf-field-row">
       <div class="tf-field">
-        <label class="tf-label" for="aes-key">密钥 (Key)</label>
+        <label class="tf-label" for="aes-key">{{ 'transform.aes.keyLabel' | t }}</label>
         <div class="tf-input-box">
           <input
             #keyInput
@@ -97,16 +97,16 @@
             type="text"
             [value]="form.key"
             (input)="keyChangeHandle(keyInput.value)"
-            placeholder="请输入密钥"
+            [placeholder]="'transform.aes.keyPlaceholder' | t"
             spellcheck="false"
             autocomplete="off"
           />
-          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createKeyRandomHandle()">随机生成</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createKeyRandomHandle()">{{ 'transform.common.randomGenerate' | t }}</button>
         </div>
       </div>
 
       <div class="tf-field">
-        <label class="tf-label" for="aes-iv">{{ form.mode === 'gcm' ? 'Nonce (12 字节)' : '偏移量 IV (16 字节)' }}</label>
+        <label class="tf-label" for="aes-iv">{{ (form.mode === 'gcm' ? 'transform.aes.nonceLabel' : 'transform.aes.ivLabel') | t }}</label>
         <div class="tf-input-box">
           <input
             #ivInput
@@ -114,11 +114,11 @@
             type="text"
             [value]="form.iv"
             (input)="ivChangeHandle(ivInput.value)"
-            [placeholder]="form.mode === 'gcm' ? '请输入 Nonce' : '请输入 IV'"
+            [placeholder]="(form.mode === 'gcm' ? 'transform.aes.noncePlaceholder' : 'transform.aes.ivPlaceholder') | t"
             spellcheck="false"
             autocomplete="off"
           />
-          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createIVRandomHandle()">随机生成</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="createIVRandomHandle()">{{ 'transform.common.randomGenerate' | t }}</button>
         </div>
       </div>
     </div>
@@ -127,28 +127,28 @@
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>输入内容</span>
+        <span>{{ 'transform.common.inputContent' | t }}</span>
         @if (contentLen) {
-          <span class="tf-badge">{{ contentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: contentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor (change)="contentUpdateChange()" [height]="170" language="txt" placeholder="输入待加密的明文，或粘贴待解密的 Base64 / Hex 密文..." #inputContentEditRef></easy-editor>
+      <easy-editor (change)="contentUpdateChange()" [height]="170" language="txt" [placeholder]="'transform.aes.inputPlaceholder' | t" #inputContentEditRef></easy-editor>
     </div>
   </div>
 
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>输出内容</span>
+        <span>{{ 'transform.common.outputContent' | t }}</span>
         @if (resultContentLen) {
-          <span class="tf-badge">{{ resultContentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: resultContentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [height]="180" language="txt" placeholder="点击右上角「执行加密」或「执行解密」后，在此查看结果..." #outputContentEditRef></easy-editor>
+      <easy-editor [height]="180" language="txt" [placeholder]="'transform.aes.outputPlaceholder' | t" #outputContentEditRef></easy-editor>
     </div>
   </div>
 </div>

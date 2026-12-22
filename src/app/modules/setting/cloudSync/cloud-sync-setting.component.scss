@@ -68,12 +68,6 @@
   color: rgba(var(--rc-dim-rgb, 148, 163, 184), .85);
 }
 
-.cs-loading {
-  font-size: 13px;
-  color: rgba(var(--rc-dim-rgb, 203, 213, 225), .72);
-  padding: 28px 22px;
-}
-
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -188,6 +182,37 @@
     border: 1px solid rgba(var(--rc-ink-rgb), .09);
     color: rgba(var(--rc-dim-rgb, 203, 213, 225), .82);
   }
+
+  &.upgrade-notice {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: rgba(56, 189, 248, .08);
+    border: 1px solid rgba(56, 189, 248, .26);
+    color: var(--rc-ink, #E0F2FE);
+  }
+}
+
+.upgrade-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.upgrade-scope {
+  font-size: 11.5px;
+  opacity: .82;
+}
+
+.upgrade-snapshot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
 }
 
 /* ==================== 已连接仪表盘 ==================== */
@@ -376,7 +401,7 @@
   }
 
   &.active {
-    color: #F1F5F9;
+    color: var(--rc-ink, #F1F5F9);
     font-weight: 500;
 
     .step-num {
@@ -993,7 +1018,7 @@
     background: rgba(37, 99, 235, .1);
 
     .pipe-ico {
-      background: rgba(59, 130, 246, .2);
+      background: transparent;
       color: var(--rc-link, #93C5FD);
     }
 
@@ -1027,22 +1052,6 @@
     .pipe-detail {
       color: var(--rc-ink, #FECDD3);
     }
-  }
-}
-
-.mini-spin {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid rgba(147, 197, 253, .3);
-  border-top-color: #60A5FA;
-  display: inline-block;
-  animation: csSpin .75s linear infinite;
-}
-
-@keyframes csSpin {
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -1101,12 +1110,12 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: nowrap;
+  gap: 10px 16px;
+  flex-wrap: wrap;
 }
 
 .card-head-text {
-  flex: 1;
+  flex: 1 1 280px;
   min-width: 0;
 }
 
@@ -2721,14 +2730,6 @@
     cursor: default;
   }
 
-  .ar-spin {
-    animation: arSpin .85s linear infinite;
-  }
-}
-
-@keyframes arSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
 
 .ar-sub {

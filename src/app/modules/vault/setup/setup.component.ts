@@ -2,6 +2,7 @@ import {Component, OnDestroy} from '@angular/core';
 import {toVaultError} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {formatRecoveryKey, MIN_MASTER_PASSWORD_LENGTH, StrengthProbe} from "../vault.util";
+import {I18nService} from "../../../share/i18n";
 
 @Component({
   selector: 'vault-setup',
@@ -18,7 +19,7 @@ export class VaultSetupComponent implements OnDestroy {
   public error = '';
   public strength = new StrengthProbe();
 
-  constructor(public vault: VaultService) {
+  constructor(public vault: VaultService, private i18n: I18nService) {
   }
 
   get recoveryGroups(): string[] {
@@ -27,13 +28,13 @@ export class VaultSetupComponent implements OnDestroy {
 
   get hint(): string {
     if (this.password && this.password.length < MIN_MASTER_PASSWORD_LENGTH) {
-      return `主密码至少需要 ${MIN_MASTER_PASSWORD_LENGTH} 个字符`;
+      return this.i18n.t('vault.setup.hintMinLength', {min: MIN_MASTER_PASSWORD_LENGTH});
     }
     if (this.confirmPassword && this.password !== this.confirmPassword) {
-      return '两次输入的主密码不一致';
+      return this.i18n.t('vault.setup.hintMismatch');
     }
     if (this.strength.value && this.strength.value.score < 3) {
-      return '主密码偏弱，建议使用更长的短语';
+      return this.i18n.t('vault.setup.hintWeak');
     }
     return '';
   }
@@ -70,7 +71,7 @@ export class VaultSetupComponent implements OnDestroy {
 
   copyRecoveryKey() {
     if (this.vault.pendingRecoveryKey) {
-      this.vault.copyText(this.vault.pendingRecoveryKey, '恢复密钥', true);
+      this.vault.copyText(this.vault.pendingRecoveryKey, this.i18n.t('vault.field.recoveryKey'), true);
     }
   }
 

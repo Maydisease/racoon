@@ -12,14 +12,14 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
           <input
             class="wb-cl-title-input"
             [value]="data.title"
-            placeholder="清单标题"
+            [placeholder]="'whiteboard.checklist.titlePlaceholder' | t"
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (input)="onTitleInput($event)"
             (keydown.escape)="editingChange.emit(false)"
           />
         } @else {
-          <span class="wb-cl-title">{{ data.title || '待办清单' }}</span>
+          <span class="wb-cl-title">{{ data.title || ('whiteboard.widgetType.checklist' | t) }}</span>
         }
         <span class="wb-cl-progress">{{ doneCount }}/{{ items.length }}</span>
       </div>
@@ -54,7 +54,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             <input
               class="wb-cl-item-input"
               [value]="item.text"
-              placeholder="待办事项…"
+              [placeholder]="'whiteboard.checklist.itemPlaceholder' | t"
               (pointerdown)="$event.stopPropagation()"
               (mousedown)="$event.stopPropagation()"
               (input)="onItemText(item, $event)"
@@ -63,7 +63,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             <button
               type="button"
               class="wb-cl-del"
-              title="删除此项"
+              [title]="'whiteboard.checklist.deleteItem' | t"
               (pointerdown)="$event.stopPropagation()"
               (mousedown)="$event.stopPropagation()"
               (click)="removeItem(item, $event)"
@@ -77,7 +77,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (click)="loadMoreItems($event)"
-          >展开更多事项（已显示 {{ visibleLimit }} / {{ items.length }}）</button>
+          >{{ 'whiteboard.checklist.loadMore' | t:{shown: visibleLimit, total: items.length} }}</button>
         }
       </div>
 
@@ -88,7 +88,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
         (mousedown)="$event.stopPropagation()"
         (click)="addItem($event)"
       >
-        + 添加事项
+        {{ 'whiteboard.checklist.addItem' | t }}
       </button>
     </div>
   `,

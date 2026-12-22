@@ -8,7 +8,7 @@ import {SHORTCUT_CONF_ENUM, ShortcutService} from "../../../configs/shortcut.con
 interface Config {
   iconName: string;
   handle: () => void;
-  tooltip?: string;
+  tooltipKey: string;
 }
 
 @Component({
@@ -42,27 +42,27 @@ export class EditorToolComponent implements OnInit {
     {
       iconName: "edit-tool-link",
       handle: this.editorService.insertLinkText.bind(this.editorService),
-      tooltip: this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_LINK).desc,
+      tooltipKey: 'note.shortcut.NOTE.EDIT.INSERT_LINK',
     },
     {
       iconName: "edit-tool-italic",
       handle: this.editorService.insertItalicText.bind(this.editorService),
-      tooltip: this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_ITALIC_TEXT).desc,
+      tooltipKey: 'note.shortcut.NOTE.EDIT.INSERT_ITALIC_TEXT',
     },
     {
       iconName: "edit-tool-underline",
       handle: this.editorService.insertStrikethroughText.bind(this.editorService),
-      tooltip: this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_STRIKETHROUGH_TEXT).desc,
+      tooltipKey: 'note.shortcut.NOTE.EDIT.INSERT_STRIKETHROUGH_TEXT',
     },
     {
       iconName: "edit-tool-bold",
       handle: this.editorService.insertBoldText.bind(this.editorService),
-      tooltip: this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_BOLD_TEXT).desc,
+      tooltipKey: 'note.shortcut.NOTE.EDIT.INSERT_BOLD_TEXT',
     },
     {
       iconName: "edit-tool-table",
       handle: this.editorService.insertTable.bind(this.editorService),
-      tooltip: this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_INSERT_TABLE).desc,
+      tooltipKey: 'note.shortcut.NOTE.EDIT.INSERT_TABLE',
     }
   ]
 

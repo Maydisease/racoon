@@ -1,37 +1,41 @@
 import type {MonacoNamespace} from '../utils/monaco-loader';
+import type {MonacoThemeSpec, ThemeManifest} from './theme.manifest';
+import {themeRegistry} from './theme.registry';
 
 // Monaco uses one palette per document, including diff editors. Keep the lazy import.
 let editorApi: MonacoNamespace['editor'] | undefined;
 let darkTheme = 'vs-dark';
+const definedThemes = new Set<string>();
 
-export function editorTheme(monaco: MonacoNamespace, dark: string): string {
-  if (!editorApi) {
-    editorApi = monaco.editor;
-    editorApi.defineTheme('racoon-snow', {
-      base: 'vs', inherit: true,
-      rules: [
-        {token: 'string', foreground: '925033'},
-        {token: 'string.key.json', foreground: '246550'},
-        {token: 'keyword', foreground: '345F87'},
-        {token: 'number', foreground: '345F87'},
-      ],
-      colors: {
-        'editor.background': '#FBFDFC',
-        'editor.foreground': '#202E2A',
-        'editorGutter.background': '#FBFDFC',
-        'editor.lineHighlightBackground': '#F1F4ED',
-        'editor.lineHighlightBorder': '#00000000',
-        'editorLineNumber.foreground': '#69776C',
-        'editor.selectionBackground': '#C7DECF',
-        'editorCursor.foreground': '#306853',
-        'scrollbar.shadow': '#00000000',
-      },
-    });
-  }
-  darkTheme = dark;
-  return document.documentElement.dataset['scheme'] === 'light' ? 'racoon-snow' : dark;
+function ensureMonacoTheme(spec: MonacoThemeSpec) {
+  if (!editorApi || definedThemes.has(spec.name)) return;
+  editorApi.defineTheme(spec.name, {
+    base: spec.base,
+    inherit: spec.inherit,
+    rules: spec.rules.map(r => ({...r})),
+    colors: {...spec.colors},
+  });
+  definedThemes.add(spec.name);
 }
 
-export function updateMonacoTheme(light: boolean) {
-  editorApi?.setTheme(light ? 'racoon-snow' : darkTheme);
+export function editorTheme(monaco: MonacoNamespace, dark: string): string {
+  editorApi = monaco.editor;
+  darkTheme = dark;
+  const activeId = document.documentElement.dataset['theme'] ?? '';
+  const active = themeRegistry.resolve(activeId, true);
+  if (active.monaco) {
+    ensureMonacoTheme(active.monaco);
+    return active.monaco.name;
+  }
+  return active.scheme === 'light' ? 'vs' : dark;
+}
+
+export function updateMonacoTheme(theme: ThemeManifest) {
+  if (!editorApi) return;
+  if (theme.monaco) {
+    ensureMonacoTheme(theme.monaco);
+    editorApi.setTheme(theme.monaco.name);
+  } else {
+    editorApi.setTheme(theme.scheme === 'light' ? 'vs' : darkTheme);
+  }
 }

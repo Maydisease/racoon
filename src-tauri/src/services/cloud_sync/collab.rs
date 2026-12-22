@@ -62,7 +62,12 @@ lazy_static! {
 fn validate_room_id(room_id: &str) -> Result<String, String> {
     let trimmed = room_id.trim();
     let Some((module, entity)) = trimmed.split_once(':') else {
-        return Err("无效的协同房间 ID（格式需为 module:entity_id）".to_string());
+        return Err(crate::tr!(
+            "无效的协同房间 ID（格式需为 module:entity_id）",
+            "無效的協同房間 ID（格式須為 module:entity_id）",
+            "Invalid collaboration room ID (expected format: module:entity_id)"
+        )
+        .to_string());
     };
     let ok_mod = !module.is_empty()
         && module.len() <= 32
@@ -75,7 +80,12 @@ fn validate_room_id(room_id: &str) -> Result<String, String> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
     if !ok_mod || !ok_ent {
-        return Err("协同房间 ID 包含非法字符".to_string());
+        return Err(crate::tr!(
+            "协同房间 ID 包含非法字符",
+            "協同房間 ID 包含非法字元",
+            "Collaboration room ID contains invalid characters"
+        )
+        .to_string());
     }
     Ok(trimmed.to_string())
 }
@@ -142,7 +152,14 @@ fn build_ws_http1_client(user_agent: &str) -> Result<Client, String> {
         .connect_timeout(Duration::from_secs(15))
         .user_agent(user_agent)
         .build()
-        .map_err(|e| format!("初始化协同 WebSocket 客户端失败: {e}"))
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "初始化协同 WebSocket 客户端失败: {}",
+                "初始化協同 WebSocket 用戶端失敗: {}",
+                "Failed to initialize collaboration WebSocket client: {}",
+                e
+            )
+        })
 }
 
 fn compute_ws_accept(sec_key: &str) -> String {
@@ -190,49 +207,79 @@ enum WsInbound {
 
 async fn read_ws_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<(bool, u8, Vec<u8>), String> {
     let mut hdr = [0u8; 2];
-    reader
-        .read_exact(&mut hdr)
-        .await
-        .map_err(|e| format!("读取 WebSocket 帧头失败: {e}"))?;
+    reader.read_exact(&mut hdr).await.map_err(|e| {
+        crate::tr_fmt!(
+            "读取 WebSocket 帧头失败: {}",
+            "讀取 WebSocket 訊框標頭失敗: {}",
+            "Failed to read WebSocket frame header: {}",
+            e
+        )
+    })?;
     let fin = (hdr[0] & 0x80) != 0;
     let opcode = hdr[0] & 0x0f;
     let masked = (hdr[1] & 0x80) != 0;
     let mut len = (hdr[1] & 0x7f) as usize;
     if len == 126 {
         let mut ext = [0u8; 2];
-        reader
-            .read_exact(&mut ext)
-            .await
-            .map_err(|e| format!("读取 WebSocket 长度失败: {e}"))?;
+        reader.read_exact(&mut ext).await.map_err(|e| {
+            crate::tr_fmt!(
+                "读取 WebSocket 长度失败: {}",
+                "讀取 WebSocket 長度失敗: {}",
+                "Failed to read WebSocket frame length: {}",
+                e
+            )
+        })?;
         len = u16::from_be_bytes(ext) as usize;
     } else if len == 127 {
         let mut ext = [0u8; 8];
-        reader
-            .read_exact(&mut ext)
-            .await
-            .map_err(|e| format!("读取 WebSocket 扩展长度失败: {e}"))?;
+        reader.read_exact(&mut ext).await.map_err(|e| {
+            crate::tr_fmt!(
+                "读取 WebSocket 扩展长度失败: {}",
+                "讀取 WebSocket 擴充長度失敗: {}",
+                "Failed to read WebSocket extended length: {}",
+                e
+            )
+        })?;
         let raw = u64::from_be_bytes(ext);
         if raw > MAX_WS_FRAME_BYTES as u64 {
-            return Err("WebSocket 帧超出最大限制".to_string());
+            return Err(crate::tr!(
+                "WebSocket 帧超出最大限制",
+                "WebSocket 訊框超出最大限制",
+                "WebSocket frame exceeds maximum size limit"
+            )
+            .to_string());
         }
         len = raw as usize;
     }
     if len > MAX_WS_FRAME_BYTES {
-        return Err("WebSocket 帧超出最大限制".to_string());
+        return Err(crate::tr!(
+            "WebSocket 帧超出最大限制",
+            "WebSocket 訊框超出最大限制",
+            "WebSocket frame exceeds maximum size limit"
+        )
+        .to_string());
     }
     let mut mask = [0u8; 4];
     if masked {
-        reader
-            .read_exact(&mut mask)
-            .await
-            .map_err(|e| format!("读取 WebSocket 掩码失败: {e}"))?;
+        reader.read_exact(&mut mask).await.map_err(|e| {
+            crate::tr_fmt!(
+                "读取 WebSocket 掩码失败: {}",
+                "讀取 WebSocket 遮罩失敗: {}",
+                "Failed to read WebSocket mask: {}",
+                e
+            )
+        })?;
     }
     let mut payload = vec![0u8; len];
     if len > 0 {
-        reader
-            .read_exact(&mut payload)
-            .await
-            .map_err(|e| format!("读取 WebSocket 负载失败: {e}"))?;
+        reader.read_exact(&mut payload).await.map_err(|e| {
+            crate::tr_fmt!(
+                "读取 WebSocket 负载失败: {}",
+                "讀取 WebSocket 負載失敗: {}",
+                "Failed to read WebSocket payload: {}",
+                e
+            )
+        })?;
         if masked {
             for (i, b) in payload.iter_mut().enumerate() {
                 *b ^= mask[i & 3];
@@ -259,7 +306,12 @@ async fn read_ws_message<R: AsyncRead + Unpin>(reader: &mut R) -> Result<WsInbou
             0x0 => {
                 if let Some(ref mut buf) = frag_buf {
                     if buf.len() + payload.len() > MAX_WS_FRAME_BYTES {
-                        return Err("分片消息过大".to_string());
+                        return Err(crate::tr!(
+                            "分片消息过大",
+                            "分片訊息過大",
+                            "Fragmented message is too large"
+                        )
+                        .to_string());
                     }
                     buf.extend_from_slice(&payload);
                     if fin {
@@ -278,14 +330,22 @@ async fn write_ws_frame<W: AsyncWrite + Unpin>(
     payload: &[u8],
 ) -> Result<(), String> {
     let frame = encode_client_ws_frame(opcode, payload);
-    writer
-        .write_all(&frame)
-        .await
-        .map_err(|e| format!("发送 WebSocket 帧失败: {e}"))?;
-    writer
-        .flush()
-        .await
-        .map_err(|e| format!("刷新 WebSocket 缓冲失败: {e}"))
+    writer.write_all(&frame).await.map_err(|e| {
+        crate::tr_fmt!(
+            "发送 WebSocket 帧失败: {}",
+            "傳送 WebSocket 訊框失敗: {}",
+            "Failed to send WebSocket frame: {}",
+            e
+        )
+    })?;
+    writer.flush().await.map_err(|e| {
+        crate::tr_fmt!(
+            "刷新 WebSocket 缓冲失败: {}",
+            "重新整理 WebSocket 緩衝失敗: {}",
+            "Failed to flush WebSocket buffer: {}",
+            e
+        )
+    })
 }
 
 fn emit_state(app: &AppHandle, room_id: &str, state: &str, error: Option<String>) {
@@ -338,7 +398,17 @@ async fn connect_ws_once(
         .header("X-Racoon-Task", "desktop:collab_ws")
         .send()
         .await
-        .map_err(|e| (false, format!("连接协同房间失败: {e}")))?;
+        .map_err(|e| {
+            (
+                false,
+                crate::tr_fmt!(
+                    "连接协同房间失败: {}",
+                    "連線協同房間失敗: {}",
+                    "Failed to connect to collaboration room: {}",
+                    e
+                ),
+            )
+        })?;
 
     let status = resp.status();
     if status != StatusCode::SWITCHING_PROTOCOLS {
@@ -353,7 +423,13 @@ async fn connect_ws_once(
         let body = resp.text().await.unwrap_or_default();
         return Err((
             fatal,
-            format!("协同握手被拒绝 (HTTP {}): {}", status.as_u16(), body.chars().take(120).collect::<String>()),
+            crate::tr_fmt!(
+                "协同握手被拒绝 (HTTP {}): {}",
+                "協同交握遭到拒絕 (HTTP {}): {}",
+                "Collaboration handshake rejected (HTTP {}): {}",
+                status.as_u16(),
+                body.chars().take(120).collect::<String>()
+            ),
         ));
     }
 
@@ -363,12 +439,28 @@ async fn connect_ws_once(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.trim() == expected_accept);
     if !accept_ok {
-        return Err((false, "WebSocket 握手校验码不匹配".to_string()));
+        return Err((
+            false,
+            crate::tr!(
+                "WebSocket 握手校验码不匹配",
+                "WebSocket 交握驗證碼不符",
+                "WebSocket handshake accept key mismatch"
+            )
+            .to_string(),
+        ));
     }
 
-    resp.upgrade()
-        .await
-        .map_err(|e| (false, format!("WebSocket 协议升级失败: {e}")))
+    resp.upgrade().await.map_err(|e| {
+        (
+            false,
+            crate::tr_fmt!(
+                "WebSocket 协议升级失败: {}",
+                "WebSocket 通訊協定升級失敗: {}",
+                "WebSocket protocol upgrade failed: {}",
+                e
+            ),
+        )
+    })
 }
 
 pub fn join_room(app: AppHandle, room_id_raw: String, peer_id: String) -> Result<(), String> {
@@ -377,11 +469,21 @@ pub fn join_room(app: AppHandle, room_id_raw: String, peer_id: String) -> Result
     let endpoint_base = cfg.endpoint_url.trim().trim_end_matches('/').to_string();
     let auth_proof = Zeroizing::new(cfg.sync_auth_proof_hex.trim().to_string());
     if !cfg.enabled || endpoint_base.is_empty() || !cfg.sync_initialized || auth_proof.is_empty() {
-        return Err("云端同步未开启，无法开启实时协同".to_string());
+        return Err(crate::tr!(
+            "云端同步未开启，无法开启实时协同",
+            "雲端同步未開啟，無法啟動即時協同",
+            "Cloud sync is disabled; unable to start real-time collaboration"
+        )
+        .to_string());
     }
     #[cfg(not(test))]
     if !endpoint_base.starts_with("https://") {
-        return Err("实时协同必须使用 https:// 加密连接".to_string());
+        return Err(crate::tr!(
+            "实时协同必须使用 https:// 加密连接",
+            "即時協同必須使用 https:// 加密連線",
+            "Real-time collaboration requires an https:// encrypted connection"
+        )
+        .to_string());
     }
 
     // Stop any previous session for the same room before opening a fresh one
@@ -544,20 +646,39 @@ pub fn join_room(app: AppHandle, room_id_raw: String, peer_id: String) -> Result
 }
 
 pub fn send_frame(room_id: &str, data_b64: &str) -> Result<(), String> {
-    let bytes = BASE64
-        .decode(data_b64.trim())
-        .map_err(|_| "协同帧 Base64 解码失败".to_string())?;
+    let bytes = BASE64.decode(data_b64.trim()).map_err(|_| {
+        crate::tr!(
+            "协同帧 Base64 解码失败",
+            "協同訊框 Base64 解碼失敗",
+            "Failed to decode collaboration frame Base64"
+        )
+        .to_string()
+    })?;
     if bytes.len() > MAX_WS_FRAME_BYTES {
-        return Err("协同帧超过最大限制".to_string());
+        return Err(crate::tr!(
+            "协同帧超过最大限制",
+            "協同訊框超過最大限制",
+            "Collaboration frame exceeds maximum size limit"
+        )
+        .to_string());
     }
     let map = ACTIVE_ROOMS.lock().unwrap();
     let Some(handle) = map.get(room_id.trim()) else {
-        return Err("协同房间未连接".to_string());
+        return Err(crate::tr!(
+            "协同房间未连接",
+            "協同房間未連線",
+            "Collaboration room is not connected"
+        )
+        .to_string());
     };
-    handle
-        .tx
-        .send(bytes)
-        .map_err(|_| "协同通道已关闭".to_string())
+    handle.tx.send(bytes).map_err(|_| {
+        crate::tr!(
+            "协同通道已关闭",
+            "協同通道已關閉",
+            "Collaboration channel is closed"
+        )
+        .to_string()
+    })
 }
 
 pub fn leave_room(room_id: &str) {

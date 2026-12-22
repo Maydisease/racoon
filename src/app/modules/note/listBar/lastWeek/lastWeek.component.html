@@ -1,6 +1,6 @@
-<div class="note-list last-week" [class.snow-empty]="theme.active.id === 'snow' && !lastWeekNoteList.length">
+<div class="note-list last-week" [class.illustrated-empty]="theme.active.chrome.noteIllustratedEmpty && !lastWeekNoteList.length">
   <div class="category">
-    <span>{{ theme.active.id === 'snow' ? '本周访问' : 'Visits Week' }}</span>
+    <span>{{ 'note.sidebar.visitsWeek' | t }}</span>
     <span class="count">({{ lastWeekNoteList.length }})</span>
     <span class="spacer"></span>
     <div class="action" [ngClass]="{'open': openState}">
@@ -24,14 +24,14 @@
           [cdkContextMenuTriggerFor]="context_menu"
           spotlightCard
           class="item">
-          @if (rowLink.isActive && theme.active.id === 'snow' && theme.preferences().glass) {
-            <racoon-liquid-glass class="snow-note-glass" kind="bar" aria-hidden="true"/>
+          @if (theme.active.chrome.noteListActiveGlass) {
+            <racoon-liquid-glass *noteSelection="rowLink.isActive" class="note-selection-glass" kind="bar" aria-hidden="true"/>
           }
           <span class="active-bar" aria-hidden="true"></span>
           <span class="title">{{ note.title }}</span>
         </div>
       } @empty {
-        <div class="empty">No data.</div>
+        <div class="empty">{{ 'common.noData' | t }}</div>
       }
     </div>
   </div>

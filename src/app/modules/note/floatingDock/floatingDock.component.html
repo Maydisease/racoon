@@ -1,10 +1,10 @@
-<!-- 可自由拖拽与六点二次磁吸归位的浮动胶囊舞台（百分比相对坐标自适应任意窗口缩放与侧栏收展） -->
+<!-- Draggable floating toolbar capsule with 6-point magnetic snap -->
 <div
   #dockStageRef
   class="floating-dock-stage"
   [class.clear-offset]="clearOffset"
 >
-  <!-- 靠近六大磁吸锚点时的轻透虚线落点提示（拖拽时不强拉，松手后二次弹性归位） -->
+  <!-- Magnetic snap anchor ghost hint -->
   <div
     #snapGhostRef
     class="dock-snap-ghost"
@@ -35,16 +35,16 @@
       [class.is-dragging]="isDraggingDock"
       [class.snap-landed]="isSnapLandedPulse"
     >
-      <!-- 最左侧可拖拽手柄（按住左键自由拖移，松手靠近 6 点自动二次归位，双击复位顶部中间） -->
+      <!-- Leftmost drag handle (drag to move, double-click to reset to top center) -->
       <button
         type="button"
         class="dock-drag-handle"
         [class.active]="isDraggingDock"
         [class.snapping]="isSnappingDock"
-        [popHover]="'按住左键拖拽位置 · 双击复位顶部居中'"
+        [popHover]="'note.dock.dragHover' | t"
         (mousedown)="onDragHandleMouseDown($event)"
         (dblclick)="resetDockToTopCenter($event)"
-        aria-label="拖拽移动胶囊菜单"
+        [attr.aria-label]="'note.dock.dragAria' | t"
       >
         <span class="drag-handle-halo" aria-hidden="true"></span>
         <span class="grip-dots" aria-hidden="true">
@@ -56,20 +56,20 @@
 
       <span class="dock-divider drag-divider"></span>
 
-      <!-- 模式切换器：Block 所见即所得模式下隐藏冗余滑块（仅临时切到源码时显示返回键）；传统 Monaco 模式保留经典「编辑 / 阅读」 -->
+      <!-- Mode switch: Block WYSIWYG mode shows return button in source view; classic Monaco shows Edit / Read -->
       @if (noteService.editorModeService.isBlockMode) {
         @if (noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT && !disableEditButton) {
           <button
             type="button"
             class="dock-return-block-btn"
             spotlightCard
-            [popHover]="'⌘ + E / ⌘ + ⇧ + M\n返回 Block 所见即所得'"
+            [popHover]="'note.dock.returnBlockHover' | t"
             (click)="switchMode(CONTENT_MODE.IS_WYSIWYG, $event)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 2.4 9.3 6l3.6 1.3-3.6 1.3L8 12.2 6.7 8.6 3.1 7.3 6.7 6 8 2.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
             </svg>
-            <span>返回 Block</span>
+            <span>{{ 'note.dock.returnBlock' | t }}</span>
           </button>
           <span class="dock-divider"></span>
         }
@@ -86,13 +86,13 @@
             class="mode-pill"
             [disabled]="disableEditButton"
             [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT"
-            [popHover]="'⌘ + E\n切换为 Monaco 源码编辑'"
+            [popHover]="'note.dock.editHover' | t"
             (click)="switchMode(CONTENT_MODE.IS_EDIT, $event)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M11.3 2.7a1.55 1.55 0 0 1 2.2 2.2L6.1 12.3l-3 .8.8-3 7.4-7.4Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
             </svg>
-            <span>编辑</span>
+            <span>{{ 'note.dock.edit' | t }}</span>
           </button>
 
           <button
@@ -100,20 +100,20 @@
             class="mode-pill"
             [disabled]="disableEditButton"
             [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
-            [popHover]="'⌘ + E\n切换为阅读预览模式'"
+            [popHover]="'note.dock.readHover' | t"
             (click)="switchMode(CONTENT_MODE.IS_PREVIEW, $event)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M1.75 8S4 3.9 8 3.9 14.25 8 14.25 8 12 12.1 8 12.1 1.75 8 1.75 8Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
               <circle cx="8" cy="8" r="1.85" fill="none" stroke="currentColor" stroke-width="1.35"/>
             </svg>
-            <span>阅读</span>
+            <span>{{ 'note.dock.read' | t }}</span>
           </button>
         </div>
         <span class="dock-divider"></span>
       }
 
-      <!-- 搜索（单容器 30px ↔ 236px 丝滑伸缩，无节点卸载跳动） -->
+      <!-- Search (single-container smooth expand) -->
       <div
         class="dock-search"
         [class.expanded]="isSearchOpen"
@@ -125,7 +125,7 @@
           class="dock-icon-btn search-trigger"
           spotlightCard
           [tabIndex]="isSearchOpen ? -1 : 0"
-          [popHover]="'⌘F · 本文搜索\n⇧⌘F · 全局搜索'"
+          [popHover]="'note.dock.searchHover' | t"
           (click)="openSearchInline()"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -140,17 +140,17 @@
             class="search-mode-chip"
             [tabIndex]="isSearchOpen ? 0 : -1"
             [class.is-content]="searchPanelService.searchMode === SEARCH_MODE.CONTENT"
-            [popHover]="searchPanelService.searchMode === SEARCH_MODE.CONTENT ? 'Tab / ⇧⌘F · 切换为全局搜索' : 'Tab / ⌘F · 切换为本文内容搜索'"
+            [popHover]="(searchPanelService.searchMode === SEARCH_MODE.CONTENT ? 'note.dock.toGlobalHover' : 'note.dock.toContentHover') | t"
             (click)="changeSearchModeHandle()"
           >
-            {{ searchPanelService.searchMode === SEARCH_MODE.CONTENT ? '本文' : '全局' }}
+            {{ (searchPanelService.searchMode === SEARCH_MODE.CONTENT ? 'note.dock.scopeContent' : 'note.dock.scopeGlobal') | t }}
           </button>
 
           <input
             id="navTopBarSearchElement"
             #searchInputElementRef
             [tabIndex]="isSearchOpen ? 0 : -1"
-            placeholder="搜索关键字..."
+            [placeholder]="'note.dock.searchPlaceholder' | t"
             (compositionstart)="searchPanelService.compositionStartHandle()"
             (compositionend)="searchPanelService.compositionEndHandle($event)"
             (input)="searchPanelService.searchHandle($event)"
@@ -176,10 +176,10 @@
               class="search-step-btn"
               [tabIndex]="isSearchOpen ? 0 : -1"
               [disabled]="searchPanelService.findKeywordMarkCount === 0"
-              [popHover]="'⇧ + Enter · 上一处'"
+              [popHover]="'note.dock.prevMatchHover' | t"
               (mousedown)="$event.preventDefault()"
               (click)="stepSearchMatch(-1)"
-              aria-label="上一处匹配"
+              [attr.aria-label]="'note.dock.prevMatchAria' | t"
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 7.75 6 4.25l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -191,10 +191,10 @@
               class="search-step-btn"
               [tabIndex]="isSearchOpen ? 0 : -1"
               [disabled]="searchPanelService.findKeywordMarkCount === 0"
-              [popHover]="'Enter · 下一处'"
+              [popHover]="'note.dock.nextMatchHover' | t"
               (mousedown)="$event.preventDefault()"
               (click)="stepSearchMatch(1)"
-              aria-label="下一处匹配"
+              [attr.aria-label]="'note.dock.nextMatchAria' | t"
             >
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 4.25 6 7.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -207,7 +207,7 @@
             class="search-clear-btn"
             [tabIndex]="isSearchOpen ? 0 : -1"
             (click)="clearOrCloseSearch()"
-            aria-label="清空或收起搜索"
+            [attr.aria-label]="'note.dock.clearSearchAria' | t"
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
@@ -218,14 +218,14 @@
 
       <span class="dock-divider"></span>
 
-      <!-- 沉浸控制组（版心切换与禅定模式） -->
+      <!-- Immersive controls (reading width and Zen mode) -->
       <div class="immersive-group">
         <button
           type="button"
           class="dock-icon-btn"
           spotlightCard
           [class.active]="noteService.readingWidth === 'wide'"
-          [popHover]="noteService.readingWidth === 'wide' ? '当前：宽屏版心（点击切换标准版心）' : '当前：标准版心（点击切换宽屏版心）'"
+          [popHover]="(noteService.readingWidth === 'wide' ? 'note.dock.widthWideHover' : 'note.dock.widthStdHover') | t"
           (click)="noteService.toggleReadingWidth()"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -239,7 +239,7 @@
           spotlightCard
           [class.active]="noteService.isZenMode"
           [class.morphed]="noteService.isZenMode"
-          [popHover]="noteService.isZenMode ? '⌘ + \\ 或 Esc\n退出沉浸禅定（左边缘可呼出列表）' : '⌘ + \\\n进入超级沉浸禅定模式'"
+          [popHover]="(noteService.isZenMode ? 'note.dock.zenExitHover' : 'note.dock.zenEnterHover') | t"
           (click)="noteService.toggleZenMode()"
         >
           <svg class="icon-state-a" viewBox="0 0 16 16" aria-hidden="true">
@@ -254,7 +254,7 @@
   </div>
 </div>
 
-<!-- 全局搜索结果浮层（自适应胶囊在屏幕上半区向下弹、下半区向上弹） -->
+<!-- Global search results overlay -->
 <ng-template
   cdkConnectedOverlay
   [cdkConnectedOverlayPositions]="searchOverlayPositions"

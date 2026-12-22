@@ -1,5 +1,7 @@
-/* global importScripts, RACOON_BRIDGE_CONFIG */
-importScripts('bridge-config.js');
+/* global importScripts, RACOON_BRIDGE_CONFIG, RacoonExtI18n */
+importScripts('bridge-config.js', 'i18n.js');
+
+const t = (key, params) => RacoonExtI18n.t(key, params);
 
 const BASE_URL = `http://127.0.0.1:${RACOON_BRIDGE_CONFIG.port}`;
 const TOKEN = RACOON_BRIDGE_CONFIG.token;
@@ -19,19 +21,19 @@ async function callBridge(path, method = 'GET', body = null) {
   try {
     res = await fetch(`${BASE_URL}${path}`, init);
   } catch (_err) {
-    return {ok: false, code: 'unreachable', message: '未连接到 Racoon 客户端，请确认 Racoon 正在运行'};
+    return {ok: false, code: 'unreachable', message: t('bg.unreachable')};
   }
   let data = null;
   try {
     data = await res.json();
   } catch (_err) {
-    return {ok: false, code: 'bad_response', message: 'Racoon 返回了无效响应'};
+    return {ok: false, code: 'bad_response', message: t('bg.badResponse')};
   }
   if (!res.ok) {
     return {
       ok: false,
       code: data?.code || 'error',
-      message: data?.message || `请求失败 (${res.status})`,
+      message: data?.message || t('bg.reqFailed', {status: res.status}),
     };
   }
   return {ok: true, data};
@@ -175,8 +177,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         );
         return;
       }
+      case 'RACOON_SET_LOCALE_MODE': {
+        RacoonExtI18n.setMode(msg.mode || 'auto');
+        sendResponse({ok: true, locale: RacoonExtI18n.getLocale()});
+        return;
+      }
       default:
-        sendResponse({ok: false, code: 'unknown', message: '未知消息类型'});
+        sendResponse({ok: false, code: 'unknown', message: t('bg.unknownMessage')});
     }
   })();
 

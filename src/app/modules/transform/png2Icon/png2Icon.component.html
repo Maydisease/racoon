@@ -9,13 +9,13 @@
 >
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">PNG To Icon</h1>
-      <p class="tf-desc">拖拽或选择 PNG / JPG / WebP 原图，按真实尺寸与 macOS 26 Liquid Glass 桌面实景预览并生成完整 .icns 图标。</p>
+      <h1 class="tf-title">{{ 'transform.tool.png2Icon.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.png2Icon.desc' | t }}</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
       <label class="tf-upload-btn" racoonGlass variant="button" [tone]="!isSelectedFile && !transformDone ? 'primary' : 'default'" size="md">
         <input #fileInputRef (change)="uploadFileHandle($event)" type="file" accept=".jpg, .jpeg, .png, .webp"/>
-        <span>{{ isSelectedFile ? '更换图片' : '选择图片' }}</span>
+        <span>{{ (isSelectedFile ? 'transform.png2Icon.replaceImage' : 'transform.png2Icon.chooseImage') | t }}</span>
       </label>
       <button
         type="button"
@@ -25,7 +25,7 @@
         size="md"
         [disabled]="!isSelectedFile || isConverting"
         (click)="submitHandle()"
-      >{{ isConverting ? '正在转换…' : '开始转换' }}</button>
+      >{{ (isConverting ? 'transform.png2Icon.converting' : 'transform.png2Icon.convert') | t }}</button>
       <button
         type="button"
         racoonGlass
@@ -34,7 +34,7 @@
         size="md"
         [disabled]="!outputAddress"
         (click)="openOutputFolder()"
-      >打开目录</button>
+      >{{ 'transform.png2Icon.openFolder' | t }}</button>
     </div>
   </header>
 
@@ -44,7 +44,7 @@
     </div>
   } @else if (outputAddress) {
     <div class="tf-status-bar">
-      <span class="tf-status-msg">已生成 .icns 图标：{{ outputAddress }}</span>
+      <span class="tf-status-msg">{{ 'transform.png2Icon.generatedNotice' | t: {path: outputAddress} }}</span>
       @if (outputDate) {
         <span class="tf-status-time">{{ outputDate | date: 'HH:mm:ss' }}</span>
       }
@@ -58,9 +58,9 @@
   <!-- Left Vertical Specimen Rail + Right Live Preview & macOS 26 Context Scenes -->
   <div class="icon-workbench">
     <!-- Left Column: Vertical Proportional Specimen List (No nested boxes) -->
-    <aside class="workbench-rail" aria-label="尺寸梯队">
+    <aside class="workbench-rail" [attr.aria-label]="'transform.png2Icon.sizeRail' | t">
       <div class="rail-head">
-        <span class="rail-title">尺寸梯队</span>
+        <span class="rail-title">{{ 'transform.png2Icon.sizeRail' | t }}</span>
         <racoon-glass variant="capsule" [segmented]="true" class="tf-seg rail-seg" cardSpotlightGroup>
           <button
             type="button"
@@ -79,7 +79,7 @@
             size="xs"
             [active]="activeScale === '2x'"
             [disabled]="isSelectedFile && !has2xAssets"
-            [attr.title]="isSelectedFile && !has2xAssets ? '需提供 ≥ 1024px 原图以生成 @2x' : null"
+            [attr.title]="isSelectedFile && !has2xAssets ? ('transform.png2Icon.need1024Tip' | t) : null"
             (click)="setScaleTab('2x')"
           >&#64;2x</button>
         </racoon-glass>
@@ -133,7 +133,7 @@
             <span class="spec-dot">·</span>
             <span class="spec-px">{{ stageActualPx }}×{{ stageActualPx }} px</span>
             <span class="spec-scale" [class.is-actual]="stageScalePercent === 100">
-              {{ stageScalePercent === 100 ? '1:1 实际尺寸' : '画布适配 ' + stageScalePercent + '%' }}
+              {{ stageScalePercent === 100 ? ('transform.png2Icon.actualSizeBadge' | t) : ('transform.png2Icon.fitScaleBadge' | t: {percent: stageScalePercent}) }}
             </span>
           </div>
 
@@ -162,13 +162,13 @@
                 tone="subtle"
                 size="xs"
                 (click)="openActualSizeLightbox()"
-              >1:1 原大检视</button>
+              >{{ 'transform.png2Icon.inspectActual' | t }}</button>
             }
 
             <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
-              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">透明</button>
-              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">深色</button>
-              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">浅色</button>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">{{ 'transform.png2Icon.surface.checker' | t }}</button>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">{{ 'transform.png2Icon.surface.dark' | t }}</button>
+              <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">{{ 'transform.png2Icon.surface.light' | t }}</button>
             </racoon-glass>
           </div>
         </div>
@@ -187,7 +187,7 @@
             [style.width.px]="stageRenderPx"
             [style.height.px]="stageRenderPx"
             [style.--tile.px]="getCheckerTilePx(stageRenderPx)"
-            [attr.title]="stageIsOversized ? '双击查看 1:1 原尺寸（' + stageActualPx + '×' + stageActualPx + ' px）' : null"
+            [attr.title]="stageIsOversized ? ('transform.png2Icon.dblClickActualTip' | t: {px: stageActualPx}) : null"
             (dblclick)="stageIsOversized && openActualSizeLightbox()"
           >
             @if (activeSlot.url) {
@@ -199,8 +199,8 @@
         <!-- Unified macOS 26 Liquid Glass Desktop Stage (All Scenes on Live Wallpaper via Liquid-Glass.html Engine) -->
         <div class="macos-scenes">
           <div class="scenes-head">
-            <span class="scenes-title">macOS 26 实景预览</span>
-            <span class="scenes-hint">所见即所得 · 程序坞、访达、聚焦搜索、⌘Tab 切换器与通知中心</span>
+            <span class="scenes-title">{{ 'transform.png2Icon.scenesTitle' | t }}</span>
+            <span class="scenes-hint">{{ 'transform.png2Icon.scenesHint' | t }}</span>
           </div>
 
           <div #lgDesktopRef class="lg-desktop-stage">
@@ -220,10 +220,10 @@
                   <svg viewBox="0 0 24 24"><path d="M17.06 12.54c-.03-2.95 2.41-4.38 2.52-4.45-1.38-2.01-3.51-2.29-4.26-2.31-1.79-.19-3.53 1.08-4.44 1.08-.93 0-2.34-1.06-3.85-1.03A5.65 5.65 0 0 0 2.19 8.8c-2.09 3.62-.53 8.94 1.47 11.87 1.01 1.43 2.17 3.03 3.7 2.97 1.5-.06 2.06-.96 3.86-.96 1.78 0 2.3.96 3.86.92 1.61-.02 2.61-1.44 3.58-2.88 1.16-1.65 1.62-3.27 1.64-3.35-.04-.01-3.21-1.22-3.24-4.83ZM14.13 3.88C14.94 2.87 15.49 1.5 15.34.1c-1.17.06-2.65.81-3.49 1.8-.75.87-1.41 2.3-1.24 3.64 1.32.1 2.67-.67 3.52-1.66Z" transform="translate(1)"/></svg>
                 </span>
                 <span class="lg-menu-bold">{{ sourceAppName }}</span>
-                <span>文件</span>
-                <span>编辑</span>
-                <span>显示</span>
-                <span>窗口</span>
+                <span>{{ 'transform.png2Icon.menu.file' | t }}</span>
+                <span>{{ 'transform.png2Icon.menu.edit' | t }}</span>
+                <span>{{ 'transform.png2Icon.menu.view' | t }}</span>
+                <span>{{ 'transform.png2Icon.menu.window' | t }}</span>
               </div>
               <div class="lg-status">
                 <span class="lg-clock">{{ menuClockText }}</span>
@@ -243,8 +243,8 @@
                   <canvas aria-hidden="true"></canvas>
                   <div class="lg-finder-head">
                     <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-                    <span class="lg-finder-title">应用程序</span>
-                    <span class="lg-finder-badge">Finder</span>
+                    <span class="lg-finder-title">{{ 'transform.png2Icon.finder.applications' | t }}</span>
+                    <span class="lg-finder-badge">{{ 'transform.png2Icon.finder.name' | t }}</span>
                   </div>
                   <div class="lg-finder-body">
                     <div class="lg-finder-icon-cell">
@@ -257,17 +257,17 @@
                       <div class="lg-fl-row is-active">
                         <img class="fl-ico" [src]="getSceneIconUrl(16)" [alt]="sourceAppName" draggable="false"/>
                         <span class="fl-name">{{ sourceAppName }}.app</span>
-                        <span class="fl-kind">应用程序</span>
+                        <span class="fl-kind">{{ 'transform.png2Icon.finder.appKind' | t }}</span>
                       </div>
                       <div class="lg-fl-row">
                         <img class="fl-ico" src="assets/macos-preview/dock/safari.png" alt="" draggable="false"/>
                         <span class="fl-name">Safari.app</span>
-                        <span class="fl-kind">应用程序</span>
+                        <span class="fl-kind">{{ 'transform.png2Icon.finder.appKind' | t }}</span>
                       </div>
                       <div class="lg-fl-row">
                         <img class="fl-ico" src="assets/macos-preview/dock/notes.png" alt="" draggable="false"/>
                         <span class="fl-name">Notes.app</span>
-                        <span class="fl-kind">应用程序</span>
+                        <span class="fl-kind">{{ 'transform.png2Icon.finder.appKind' | t }}</span>
                       </div>
                     </div>
                   </div>
@@ -288,13 +288,13 @@
                         <path d="m10.7 10.7 3.2 3.2"/>
                       </svg>
                       <span class="sp-query">{{ sourceAppName }}</span>
-                      <span class="sp-tag">聚焦搜索</span>
+                      <span class="sp-tag">{{ 'transform.png2Icon.spotlight.name' | t }}</span>
                     </div>
                     <div class="lg-sp-result">
                       <img class="sp-app-ico" [src]="getSceneIconUrl(32)" [alt]="sourceAppName" draggable="false"/>
                       <div class="sp-res-copy">
                         <span class="sp-res-name">{{ sourceAppName }}</span>
-                        <span class="sp-res-sub">最佳匹配 · 应用程序</span>
+                        <span class="sp-res-sub">{{ 'transform.png2Icon.spotlight.topHit' | t }}</span>
                       </div>
                       <span class="sp-enter">↵</span>
                     </div>
@@ -329,9 +329,9 @@
                       <div class="nt-copy">
                         <div class="nt-head">
                           <span class="nt-app">{{ sourceAppName }}</span>
-                          <span class="nt-time">现在</span>
+                          <span class="nt-time">{{ 'transform.png2Icon.notify.now' | t }}</span>
                         </div>
-                        <div class="nt-msg">图标导出已完成</div>
+                        <div class="nt-msg">{{ 'transform.png2Icon.notify.exported' | t }}</div>
                       </div>
                     </article>
                   </div>
@@ -343,7 +343,7 @@
                 <div
                   class="lg-glass lg-palette"
                   role="group"
-                  aria-label="切换壁纸"
+                  [attr.aria-label]="'transform.png2Icon.switchWallpaper' | t"
                   (pointermove)="onGlassPointerMove($event)"
                   (pointerleave)="onGlassPointerLeave($event)"
                 >
@@ -352,8 +352,8 @@
                     <button
                       type="button"
                       class="lg-swatch"
-                      [title]="wp.label"
-                      [attr.aria-label]="wp.label"
+                      [title]="wp.labelKey | t"
+                      [attr.aria-label]="wp.labelKey | t"
                       [attr.aria-pressed]="activeWallpaperIndex === idx"
                       [style.backgroundImage]="'url(' + wp.thumb + ')'"
                       (click)="selectWallpaper(idx)"
@@ -369,20 +369,20 @@
                 #lgDockRef
                 class="lg-glass lg-dock"
                 [class.is-matched]="isSceneMatched('dock')"
-                aria-label="程序坞"
+                [attr.aria-label]="'transform.png2Icon.dock.name' | t"
                 (pointermove)="onDockPointerMove($event)"
                 (pointerleave)="onDockPointerLeave($event)"
               >
                 <canvas aria-hidden="true"></canvas>
 
-                <button type="button" class="active" aria-label="访达">
-                  <img draggable="false" alt="访达" src="assets/macos-preview/dock/finder.png"/>
+                <button type="button" class="active" [attr.aria-label]="'transform.png2Icon.finder.name' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.finder.name' | t" src="assets/macos-preview/dock/finder.png"/>
                 </button>
-                <button type="button" aria-label="Safari 浏览器">
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.safari' | t">
                   <img draggable="false" alt="Safari" src="assets/macos-preview/dock/safari.png"/>
                 </button>
-                <button type="button" aria-label="信息">
-                  <img draggable="false" alt="信息" src="assets/macos-preview/dock/messages.png"/>
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.messages' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.dock.messages' | t" src="assets/macos-preview/dock/messages.png"/>
                 </button>
 
                 <!-- User's live icon in Dock -->
@@ -390,20 +390,20 @@
                   <img draggable="false" [alt]="sourceAppName" [src]="getSceneIconUrl(64)"/>
                 </button>
 
-                <button type="button" aria-label="照片">
-                  <img draggable="false" alt="照片" src="assets/macos-preview/dock/photos.png"/>
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.photos' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.dock.photos' | t" src="assets/macos-preview/dock/photos.png"/>
                 </button>
-                <button type="button" aria-label="备忘录">
-                  <img draggable="false" alt="备忘录" src="assets/macos-preview/dock/notes.png"/>
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.notes' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.dock.notes' | t" src="assets/macos-preview/dock/notes.png"/>
                 </button>
-                <button type="button" aria-label="系统设置">
-                  <img draggable="false" alt="系统设置" src="assets/macos-preview/dock/settings.png"/>
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.settings' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.dock.settings' | t" src="assets/macos-preview/dock/settings.png"/>
                 </button>
 
                 <span class="lg-divider" aria-hidden="true"></span>
 
-                <button type="button" aria-label="废纸篓">
-                  <img draggable="false" alt="废纸篓" src="assets/macos-preview/dock/trash.png"/>
+                <button type="button" [attr.aria-label]="'transform.png2Icon.dock.trash' | t">
+                  <img draggable="false" [alt]="'transform.png2Icon.dock.trash' | t" src="assets/macos-preview/dock/trash.png"/>
                 </button>
               </nav>
             </div>
@@ -417,8 +417,8 @@
             <circle cx="9.2" cy="9.2" r="1.5"/>
             <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.2 3.4 3.6"/>
           </svg>
-          <div class="prompt-title">拖入图片到此处，或点击选择原图</div>
-          <div class="prompt-sub">最短边 ≥ 512px · 推荐 1024×1024 生成完整 &#64;2x Retina 图标 · 载入后自动预览 macOS 26 Liquid Glass 程序坞与系统实景</div>
+          <div class="prompt-title">{{ 'transform.png2Icon.dropTitle' | t }}</div>
+          <div class="prompt-sub">{{ 'transform.png2Icon.dropSub' | t }}</div>
         </button>
       }
     </section>
@@ -428,14 +428,14 @@
   @if (actualSizeLightboxOpen && activeSlot.url) {
     <div class="actual-lightbox-backdrop" (click)="closeActualSizeLightbox()">
       <div class="actual-lightbox-bar" (click)="$event.stopPropagation()">
-        <span class="lb-title">{{ getSlotLabel(activeSlot) }} · 1:1 原尺寸（{{ stageActualPx }}×{{ stageActualPx }} px）</span>
+        <span class="lb-title">{{ 'transform.png2Icon.lightboxTitle' | t: {slot: getSlotLabel(activeSlot), px: stageActualPx} }}</span>
         <div class="lb-actions">
           <racoon-glass variant="capsule" [segmented]="true" class="tf-seg" cardSpotlightGroup>
-            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">透明</button>
-            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">深色</button>
-            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">浅色</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'checker'" (click)="setSurfaceTheme('checker')">{{ 'transform.png2Icon.surface.checker' | t }}</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'dark'" (click)="setSurfaceTheme('dark')">{{ 'transform.png2Icon.surface.dark' | t }}</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="xs" [active]="surfaceTheme === 'light'" (click)="setSurfaceTheme('light')">{{ 'transform.png2Icon.surface.light' | t }}</button>
           </racoon-glass>
-          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="closeActualSizeLightbox()">关闭 (Esc)</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="closeActualSizeLightbox()">{{ 'transform.png2Icon.closeLightbox' | t }}</button>
         </div>
       </div>
 

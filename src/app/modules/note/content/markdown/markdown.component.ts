@@ -47,6 +47,7 @@ import {open as openExternal} from "@tauri-apps/api/shell";
 import {clipboard} from "@tauri-apps/api";
 import {isEditableKeyboardEvent} from "../../../../share/utils/keyboard.util";
 import {isConflictCopyTitle} from "../../../../share/utils/conflict-diff.util";
+import {I18nService} from "../../../../share/i18n";
 import {WysiwygEditorComponent} from "../wysiwyg/wysiwyg-editor.component";
 
 export interface MarkdownReaderMeta {
@@ -366,7 +367,18 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     public searchPanelService: SearchPanelService,
     private activationScheduler: NoteActivationScheduler,
     private imageLightboxService: ImageLightboxService,
+    private i18n: I18nService,
   ) {
+  }
+
+  public formatReadStats(stats: MarkdownReadStats): string {
+    const raw = (stats.countLabel || '').trim();
+    const approx = /^[约約~]/.test(raw);
+    const count = raw.replace(/^[约約~]\s*/, '').replace(/\s*(字|words?)$/i, '').trim();
+    return this.i18n.t(approx ? 'note.doc.readStatsApprox' : 'note.doc.readStats', {
+      count,
+      minutes: stats.readMinutes,
+    });
   }
 
   get isContentSearching(): boolean {
@@ -530,10 +542,10 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
           }
         }
         if (wrote) {
-          this.showImageToast('已复制整篇文档完整原文');
+          this.showImageToast(this.i18n.t('note.doc.copiedFullDoc'));
         } else {
           void this.writeLargeTextToClipboard(raw).then((ok) => {
-            this.showImageToast(ok ? '已复制整篇文档完整原文' : '复制失败，请重试');
+            this.showImageToast(this.i18n.t(ok ? 'note.doc.copiedFullDoc' : 'note.doc.copyFailed'));
           });
         }
       };
@@ -598,10 +610,12 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       this.isVirtualAllSelected = true;
       bodyEl.classList.add('is-virtual-all-selected');
       const totalChars = (this.markdown ?? '').length;
-      const charLabel = totalChars >= 10_000
-        ? `${(totalChars / 10_000).toFixed(1)} 万字符`
-        : `${totalChars.toLocaleString('en-US')} 字符`;
-      this.showImageToast(`已全选整篇文档（${charLabel}），按 ⌘C 复制完整原文`);
+      const charLabel = this.i18n.current === 'en'
+        ? this.i18n.t('note.doc.charsCount', {count: totalChars.toLocaleString('en-US')})
+        : totalChars >= 10_000
+          ? this.i18n.t('note.doc.charsWan', {count: (totalChars / 10_000).toFixed(1)})
+          : this.i18n.t('note.doc.charsCount', {count: totalChars.toLocaleString('en-US')});
+      this.showImageToast(this.i18n.t('note.doc.selectedAllToast', {chars: charLabel}));
       return;
     }
 
@@ -2686,7 +2700,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     };
     this.imageLightboxService.open(images, Math.max(0, idx), {
       owner: this,
-      singleImageHint: '当前笔记仅 1 张图片',
+      singleImageHint: this.i18n.t('note.doc.singleImgHint'),
       sourceRect: toRect(clickedImg),
       getSourceRect: (i) => toRect(allImgs[i] || (i === 0 ? clickedImg : undefined)),
       onOpenChange: (open) => this.onLightboxOpenChange(open),
@@ -2726,7 +2740,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   ) {
     const items: MenuDataItem[] = [
       {
-        label: '复制图片',
+        label: this.i18n.t('note.doc.ctxCopyImg'),
         action: 'copy-image',
         iconName: 'copy',
         handle: () => {
@@ -2737,7 +2751,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
 
     if (meta.imgEl) {
       items.push({
-        label: '在灯箱中查看',
+        label: this.i18n.t('note.doc.ctxLightbox'),
         action: 'open-lightbox',
         iconName: 'search-content',
         handle: () => {
@@ -2750,7 +2764,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
 
     if (!this.readonlyNote && meta.containerEl) {
       items.push({
-        label: '调整图片尺寸',
+        label: this.i18n.t('note.doc.ctxResizeImg'),
         action: 'resize-image',
         iconName: 'resize',
         handle: () => {
@@ -2772,7 +2786,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
 
   private async copyInlineImageToClipboard(src: string, imgEl: HTMLImageElement | null): Promise<boolean> {
     const ok = await copyImageToNativeClipboard(src, imgEl);
-    this.showImageToast(ok ? '已复制图片到剪贴板' : '复制图片失败');
+    this.showImageToast(this.i18n.t(ok ? 'note.doc.imgCopied' : 'note.doc.imgCopyFailed'));
     return ok;
   }
 
@@ -3649,7 +3663,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       if (foldBar && matchBadge) {
         if (count > 0) {
           foldBar.setAttribute('data-has-match', 'true');
-          matchBadge.setAttribute('data-match', `匹配 ${count} 处`);
+          matchBadge.setAttribute('data-match', this.i18n.t('note.doc.matchBadge', {count}));
         } else {
           foldBar.removeAttribute('data-has-match');
           matchBadge.removeAttribute('data-match');

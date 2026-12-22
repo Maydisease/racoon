@@ -1,26 +1,26 @@
 <div class="easy-component-search-panel" cdkDrag cdkDragBoundary="body">
   <div class="head">
     <span>
-      Search result <i>{{ totalNotes }}</i> count，<i>{{ totalMatches }}</i> keyword
-      <span class="limit-hint" *ngIf="totalNotes > hitList.length">（展示前 {{ hitList.length }} 条）</span>
+      {{ 'note.search.summary' | t: {notes: totalNotes, matches: totalMatches} }}
+      <span class="limit-hint" *ngIf="totalNotes > hitList.length">{{ 'note.search.limitHint' | t: {count: hitList.length} }}</span>
     </span>
     <span class="spacer"></span>
     <easy-icon (click)="searchPanelService.isOpenSearchPanel = false" [size]="16" type="close"></easy-icon>
   </div>
   <div class="content">
     <div class="empty" [hidden]="hitList.length || isSearching">
-      未检索到任何内容
+      {{ 'note.search.empty' | t }}
     </div>
     <div class="wrap">
       <div class="item" *ngFor="let item of hitList; trackBy: trackByHitId" (click)="selectedSearchItemHandle(item)">
         <div class="title">
-          <div class="tag">title</div>
+          <div class="tag">{{ 'note.search.tagTitle' | t }}</div>
           <div class="text">
             <span *ngFor="let seg of item.titleSegments" [class.search-keyword-highlight]="seg.hit">{{ seg.text }}</span>
           </div>
         </div>
         <div class="content" *ngIf="item.snippetSegments.length">
-          <div class="tag">content</div>
+          <div class="tag">{{ 'note.search.tagContent' | t }}</div>
           <div class="text">
             <span *ngFor="let seg of item.snippetSegments" [class.search-keyword-highlight]="seg.hit">{{ seg.text }}</span>
           </div>

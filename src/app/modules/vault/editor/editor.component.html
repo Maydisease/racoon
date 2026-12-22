@@ -2,8 +2,8 @@
   <div class="body">
     <div class="hero">
       <span class="avatar" [class.blank]="!item.title.trim()" [style.--hue]="hue">{{ initial }}</span>
-      <input #titleRef class="title-input" placeholder="条目名称" [(ngModel)]="item.title" autocomplete="off" spellcheck="false"/>
-      <button class="round" [class.on]="item.favorite" [popHover]="item.favorite ? '取消收藏' : '加入收藏'" (click)="item.favorite = !item.favorite">
+      <input #titleRef class="title-input" [placeholder]="'vault.editor.titlePlaceholder' | t" [(ngModel)]="item.title" autocomplete="off" spellcheck="false"/>
+      <button class="round" [class.on]="item.favorite" [popHover]="(item.favorite ? 'vault.action.unfavorite' : 'vault.action.addFavorite') | t" (click)="item.favorite = !item.favorite">
         <vault-icon name="star" [class.filled]="item.favorite" [size]="15"/>
       </button>
     </div>
@@ -11,16 +11,16 @@
     <div class="group">
       <div class="line">
         <vault-icon class="lead" name="user" [size]="15"/>
-        <label>用户名</label>
-        <input class="plain" placeholder="用户名、邮箱或手机号" [(ngModel)]="item.username" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+        <label>{{ 'vault.field.username' | t }}</label>
+        <input class="plain" [placeholder]="'vault.editor.usernamePlaceholder' | t" [(ngModel)]="item.username" autocomplete="off" autocapitalize="off" spellcheck="false"/>
       </div>
       <div class="line">
         <vault-icon class="lead" name="key" [size]="15"/>
-        <label>密码</label>
-        <vault-secret-input class="grow" [plain]="true" placeholder="输入，或点右侧生成" [value]="item.password" (valueChange)="setPassword($event)"/>
+        <label>{{ 'vault.field.password' | t }}</label>
+        <vault-secret-input class="grow" [plain]="true" [placeholder]="'vault.editor.passwordPlaceholder' | t" [value]="item.password" (valueChange)="setPassword($event)"/>
         <button class="pill" [class.on]="generatorOpen" (click)="generatorOpen = !generatorOpen">
           <vault-icon name="zap" [size]="12"/>
-          生成
+          {{ 'vault.editor.generate' | t }}
         </button>
       </div>
       @if (item.password) {
@@ -39,7 +39,7 @@
       @for (url of item.urls; track index; let index = $index) {
         <div class="line">
           <vault-icon class="lead" name="globe" [size]="15"/>
-          <label>{{ index === 0 ? '网址' : '' }}</label>
+          <label>{{ index === 0 ? ('vault.field.url' | t) : '' }}</label>
           <input
             class="plain"
             placeholder="https://example.com"
@@ -50,7 +50,7 @@
             spellcheck="false"
           />
           @if (item.urls.length > 1) {
-            <button class="mini danger" [popHover]="'移除'" (click)="removeUrl(index)">
+            <button class="mini danger" [popHover]="'common.remove' | t" (click)="removeUrl(index)">
               <vault-icon name="close" [size]="12"/>
             </button>
           }
@@ -58,15 +58,15 @@
       }
       <button class="line add" (click)="addUrl()">
         <vault-icon class="lead" name="plus" [size]="14"/>
-        添加网址
+        {{ 'vault.editor.addUrl' | t }}
       </button>
     </div>
 
     <div class="group">
       <div class="line">
         <vault-icon class="lead" name="smartphone" [size]="15"/>
-        <label>两步验证</label>
-        <input class="plain mono" placeholder="Base32 密钥或 otpauth:// 链接" [(ngModel)]="item.totp" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+        <label>{{ 'vault.field.totp' | t }}</label>
+        <input class="plain mono" [placeholder]="'vault.editor.totpPlaceholder' | t" [(ngModel)]="item.totp" autocomplete="off" autocapitalize="off" spellcheck="false"/>
       </div>
     </div>
 
@@ -74,22 +74,22 @@
       @for (field of item.fields; track index; let index = $index) {
         <div class="line">
           <vault-icon class="lead" [name]="field.hidden ? 'lock' : 'edit'" [size]="14"/>
-          <input class="plain name" placeholder="字段名" [(ngModel)]="field.label" autocomplete="off" spellcheck="false"/>
+          <input class="plain name" [placeholder]="'vault.editor.fieldLabelPlaceholder' | t" [(ngModel)]="field.label" autocomplete="off" spellcheck="false"/>
           <span class="divider"></span>
           <input
             class="plain"
             [class.mono]="field.hidden"
             [type]="field.hidden ? 'password' : 'text'"
-            placeholder="内容"
+            [placeholder]="'vault.editor.fieldValuePlaceholder' | t"
             [(ngModel)]="field.value"
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
           />
-          <button class="mini" [class.on]="field.hidden" [popHover]="field.hidden ? '隐藏字段：默认以圆点显示' : '普通字段：直接显示'" (click)="field.hidden = !field.hidden">
+          <button class="mini" [class.on]="field.hidden" [popHover]="(field.hidden ? 'vault.editor.hiddenFieldTip' : 'vault.editor.plainFieldTip') | t" (click)="field.hidden = !field.hidden">
             <vault-icon [name]="field.hidden ? 'eye-off' : 'eye'" [size]="13"/>
           </button>
-          <button class="mini danger" [popHover]="'移除'" (click)="removeField(index)">
+          <button class="mini danger" [popHover]="'common.remove' | t" (click)="removeField(index)">
             <vault-icon name="close" [size]="12"/>
           </button>
         </div>
@@ -97,11 +97,11 @@
       <div class="line adds">
         <button class="add-inline" (click)="addField(false)">
           <vault-icon name="plus" [size]="14"/>
-          添加字段
+          {{ 'vault.editor.addField' | t }}
         </button>
         <button class="add-inline" (click)="addField(true)">
           <vault-icon name="lock" [size]="13"/>
-          添加隐藏字段
+          {{ 'vault.editor.addHiddenField' | t }}
         </button>
       </div>
     </div>
@@ -109,7 +109,7 @@
     <div class="group">
       <div class="line">
         <vault-icon class="lead" name="tag" [size]="15"/>
-        <label>标签</label>
+        <label>{{ 'vault.field.tags' | t }}</label>
         <div class="tag-input">
           @for (tag of item.tags; track index; let index = $index) {
             <span class="tag">
@@ -118,7 +118,7 @@
             </span>
           }
           <input
-            placeholder="{{ item.tags.length ? '' : '回车确认，多个用逗号分隔' }}"
+            [placeholder]="item.tags.length ? '' : ('vault.editor.tagsPlaceholder' | t)"
             [(ngModel)]="tagDraft"
             (keydown.enter)="commitTagsOnEnter($event)"
             (keydown.backspace)="removeLastTag()"
@@ -130,15 +130,15 @@
       </div>
       <div class="line top">
         <vault-icon class="lead" name="edit" [size]="14"/>
-        <label>备注</label>
-        <textarea class="plain area" placeholder="安全问题答案、备用码等" [(ngModel)]="item.notes" spellcheck="false"></textarea>
+        <label>{{ 'vault.field.notes' | t }}</label>
+        <textarea class="plain area" [placeholder]="'vault.editor.notesPlaceholder' | t" [(ngModel)]="item.notes" spellcheck="false"></textarea>
       </div>
     </div>
   </div>
 
   <div class="foot">
     <span class="error">{{ error }}</span>
-    <button class="pill-btn" [disabled]="busy" (click)="vault.cancelEdit()">取消</button>
-    <button class="pill-btn primary" [disabled]="busy" (click)="save()">{{ busy ? '正在保存…' : '保存' }}</button>
+    <button class="pill-btn" [disabled]="busy" (click)="vault.cancelEdit()">{{ 'common.cancel' | t }}</button>
+    <button class="pill-btn primary" [disabled]="busy" (click)="save()">{{ (busy ? 'vault.editor.saving' : 'common.save') | t }}</button>
   </div>
 </div>

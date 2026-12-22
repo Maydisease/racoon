@@ -1,14 +1,14 @@
 <div class="tf-page">
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">2FA (TOTP)</h1>
-      <p class="tf-desc">纯本地生成动态两步验证码，密钥仅留存在当前页面内存中，到期自动刷新。</p>
+      <h1 class="tf-title">{{ 'transform.tool.totp.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.totp.desc' | t }}</p>
     </div>
   </header>
 
   <div class="totp-stack">
     <form class="tf-card totp-form" (submit)="$event.preventDefault(); generate()">
-      <label class="tf-label" for="totp-secret">两步验证密钥</label>
+      <label class="tf-label" for="totp-secret">{{ 'transform.totp.secretLabel' | t }}</label>
       <div class="tf-input-box totp-input">
         <input
           #secretField
@@ -18,7 +18,7 @@
           (input)="changeSecret(secretField.value)"
           [attr.aria-invalid]="error() ? 'true' : null"
           [attr.aria-describedby]="error() ? 'totp-error' : null"
-          placeholder="Base32 密钥或 otpauth://totp 链接"
+          [placeholder]="'transform.totp.secretPlaceholder' | t"
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
@@ -30,9 +30,9 @@
           variant="button"
           tone="subtle"
           size="xs"
-          [attr.aria-label]="visible() ? '隐藏密钥' : '显示密钥'"
+          [attr.aria-label]="(visible() ? 'transform.totp.hideSecretAria' : 'transform.totp.showSecretAria') | t"
           (click)="visible.set(!visible())"
-        >{{ visible() ? '隐藏' : '显示' }}</button>
+        >{{ (visible() ? 'transform.totp.hide' : 'transform.totp.show') | t }}</button>
       </div>
 
       @if (error()) {
@@ -41,26 +41,26 @@
 
       <div class="tf-toolbar" cardSpotlightGroup>
         <button type="submit" racoonGlass variant="button" tone="primary" size="md" [disabled]="!canGenerate()">
-          {{ pending() ? '正在生成…' : '生成验证码' }}
+          {{ (pending() ? 'transform.totp.generating' : 'transform.totp.generate') | t }}
         </button>
         <button type="button" racoonGlass variant="button" tone="subtle" size="md" [disabled]="!secret()" (click)="clear(); secretField.focus()">
-          清空
+          {{ 'transform.common.clear' | t }}
         </button>
       </div>
     </form>
 
     <section class="tf-card totp-hero" aria-labelledby="totp-result-label">
       <div class="totp-hero-top">
-        <span class="tf-label" id="totp-result-label">当前动态验证码</span>
+        <span class="tf-label" id="totp-result-label">{{ 'transform.totp.currentCode' | t }}</span>
         @if (result(); as code) {
-          <span class="tf-badge" [class.is-low]="remaining() <= 5">剩余 {{ remaining() }}s</span>
+          <span class="tf-badge" [class.is-low]="remaining() <= 5">{{ 'transform.totp.remaining' | t: {seconds: remaining()} }}</span>
         }
       </div>
 
       <div class="totp-code-row">
         <output class="totp-code" aria-live="off" aria-labelledby="totp-result-label" [class.empty]="!result()">{{ result()?.code ?? '······' }}</output>
         <button type="button" racoonGlass variant="button" tone="default" size="md" [disabled]="!result()" (click)="copyCode()">
-          {{ copyStatus() || '复制验证码' }}
+          {{ (copyStatusKey() || 'transform.totp.copyCode') | t }}
         </button>
       </div>
 

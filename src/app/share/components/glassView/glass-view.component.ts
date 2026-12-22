@@ -14,6 +14,7 @@ import {
   inject,
 } from '@angular/core';
 import {CommonModule} from '@angular/common';
+import {LoaderComponent} from '../loader/loader.component';
 import {CardSpotlightGroupDirective} from '../../directives/card-spotlight.directive';
 
 export type GlassViewVariant = 'capsule' | 'orb' | 'card' | 'pill' | 'ghost' | 'button';
@@ -39,7 +40,7 @@ export type GlassButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 @Component({
   selector: 'racoon-glass, [racoonGlass]',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LoaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (variant === 'capsule' && segmented) {
@@ -50,7 +51,10 @@ export type GlassButtonSize = 'xs' | 'sm' | 'md' | 'lg';
     }
     <ng-template #projected><ng-content></ng-content></ng-template>
     @if (variant === 'button') {
-      <span class="rg-btn-label"><ng-container *ngTemplateOutlet="projected"></ng-container></span>
+      <span class="rg-btn-label" [class.rg-busy-label]="busy"><ng-container *ngTemplateOutlet="projected"></ng-container></span>
+      @if (busy) {
+        <racoon-loader mode="action" />
+      }
     } @else {
       <ng-container *ngTemplateOutlet="projected"></ng-container>
     }
@@ -67,6 +71,8 @@ export class GlassViewComponent implements OnInit, AfterViewInit, OnChanges, OnD
   @Input() active = false;
   @Input() indicator = false;
   @Input() interactive = false;
+  @Input() busy = false;
+  @HostBinding('attr.aria-busy') get ariaBusy(): string | null { return this.busy ? 'true' : null; }
   @Input() segmented = false;
   @Input() radius?: string;
   @Input() borderReach?: number;
@@ -262,7 +268,6 @@ export class GlassViewComponent implements OnInit, AfterViewInit, OnChanges, OnD
       };
 
       const onMove = (ev: PointerEvent) => {
-        if (document.documentElement.classList.contains('no-spotlight')) return;
         if (ev.pointerType === 'touch') return;
         this.pendingPt = {x: ev.clientX, y: ev.clientY};
         if (this.rafId) return;

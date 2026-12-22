@@ -168,12 +168,19 @@ enum FailureClass {
 
 fn classify_error(err: &str) -> FailureClass {
     let lower = err.to_ascii_lowercase();
-    if lower.contains("止损熔断") || lower.contains("quota_stop_loss") || lower.contains("http 429") {
+    if lower.contains("止损熔断")
+        || lower.contains("止損熔斷")
+        || lower.contains("stop-loss")
+        || lower.contains("quota_stop_loss")
+        || lower.contains("http 429")
+    {
         return FailureClass::StopLoss;
     }
     if lower.contains("http 401")
         || lower.contains("invalid sync credentials")
         || lower.contains("主密码不正确")
+        || lower.contains("主密碼不正確")
+        || lower.contains("incorrect cloud sync master password")
     {
         return FailureClass::AuthFailed;
     }
@@ -195,13 +202,21 @@ fn friendly_pause_message(kind: &FailureClass, raw: &str) -> (String, String) {
     match kind {
         FailureClass::CloudGone => (
             "cloud_gone".into(),
-            format!(
-                "检测到云端节点已关闭、未初始化或被删除，已自动暂停后台同步（本地数据完全不受影响）：{raw}"
+            crate::tr_fmt!(
+                "检测到云端节点已关闭、未初始化或被删除，已自动暂停后台同步（本地数据完全不受影响）：{}",
+                "偵測到雲端節點已關閉、未初始化或已刪除，已自動暫停背景同步（本機資料完全不受影響）：{}",
+                "Detected that the cloud endpoint is shut down, uninitialized, or deleted. Background sync has been automatically paused (your local data is unaffected): {}",
+                raw
             ),
         ),
         FailureClass::AuthFailed => (
             "auth_failed".into(),
-            "云端密钥校验未通过（可能云端已被重置或更换了同步密码），已自动暂停后台同步，请检查配置后恢复".into(),
+            crate::tr!(
+                "云端密钥校验未通过（可能云端已被重置或更换了同步密码），已自动暂停后台同步，请检查配置后恢复",
+                "雲端金鑰驗證未通過（可能雲端已重設或更換同步密碼），已自動暫停背景同步，請檢查設定後恢復",
+                "Cloud key verification failed (the cloud may have been reset or the sync password changed). Background sync has been automatically paused; please check your settings before resuming"
+            )
+            .into(),
         ),
         FailureClass::StopLoss => (
             "stop_loss".into(),
@@ -209,8 +224,11 @@ fn friendly_pause_message(kind: &FailureClass, raw: &str) -> (String, String) {
         ),
         FailureClass::TransientNetwork => (
             "network_backoff".into(),
-            format!(
-                "连续多次无法连接云端节点（网络断开或代理异常），已自动休眠后台同步以节省资源；恢复网络后可一键重启同步（最近错误：{raw}）"
+            crate::tr_fmt!(
+                "连续多次无法连接云端节点（网络断开或代理异常），已自动休眠后台同步以节省资源；恢复网络后可一键重启同步（最近错误：{}）",
+                "連續多次無法連線雲端節點（網路中斷或代理異常），已自動休眠背景同步以節省資源；網路恢復後可一鍵重新啟動同步（最近錯誤：{}）",
+                "Repeatedly failed to reach the cloud endpoint (network offline or proxy error). Background sync has been put to sleep to save resources; resume sync once your connection is restored (last error: {})",
+                raw
             ),
         ),
     }
@@ -236,9 +254,19 @@ pub async fn run_sync_with_options(
         let mut inner = RUNTIME.lock().unwrap_or_else(|p| p.into_inner());
         if inner.in_flight {
             if !manual {
-                return Err("同步任务正在执行中".to_string());
+                return Err(crate::tr!(
+                    "同步任务正在执行中",
+                    "同步任務正在執行中",
+                    "A sync task is already in progress"
+                )
+                .to_string());
             }
-            return Err("已有同步任务正在运行中，请等待当前进度完成".to_string());
+            return Err(crate::tr!(
+                "已有同步任务正在运行中，请等待当前进度完成",
+                "已有同步任務正在執行中，請等待目前進度完成",
+                "A sync task is already running; please wait for it to finish"
+            )
+            .to_string());
         }
         inner.in_flight = true;
         inner.pending_local_change = false;
@@ -371,11 +399,23 @@ pub async fn fetch_remote_presence(app: Option<&AppHandle>) -> Result<Option<Clo
         .header("X-Racoon-Task", "desktop:presence_poll")
         .send()
         .await
-        .map_err(|e| format!("云端探活失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "云端探活失败: {}",
+                "雲端連線探測失敗: {}",
+                "Cloud health probe failed: {}",
+                e
+            )
+        })?;
     let st = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !st.is_success() {
-        return Err(format!("云端探活返回 HTTP {}", st.as_u16()));
+        return Err(crate::tr_fmt!(
+            "云端探活返回 HTTP {}",
+            "雲端連線探測回傳 HTTP {}",
+            "Cloud health probe returned HTTP {}",
+            st.as_u16()
+        ));
     }
     let snap: CloudPresenceSnapshot = serde_json::from_str(&text).unwrap_or_else(|_| {
         let val: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -448,7 +488,14 @@ pub fn spawn_background_scheduler(app: AppHandle) {
                 if quiet_ok {
                     let (can_backup, trigger_note) = if !cloud_active {
                         // Local-only / cloud-paused / cloud-disconnected: local quietness IS stability!
-                        (true, "本地稳定自动快照")
+                        (
+                            true,
+                            crate::tr!(
+                                "本地稳定自动快照",
+                                "本機穩定自動快照",
+                                "Local stable auto-snapshot"
+                            ),
+                        )
                     } else {
                         let inner = RUNTIME.lock().unwrap_or_else(|p| p.into_inner());
                         let converged = !inner.in_flight
@@ -461,9 +508,23 @@ pub fn spawn_background_scheduler(app: AppHandle) {
                             && inner.consecutive_failures > 0
                             && quiet_elapsed.is_some_and(|d| d >= Duration::from_secs(300));
                         if converged {
-                            (true, "多端一致稳定快照")
+                            (
+                                true,
+                                crate::tr!(
+                                    "多端一致稳定快照",
+                                    "多端一致穩定快照",
+                                    "Multi-device converged snapshot"
+                                ),
+                            )
                         } else if offline_fallback {
-                            (true, "离线本地稳定快照")
+                            (
+                                true,
+                                crate::tr!(
+                                    "离线本地稳定快照",
+                                    "離線本機穩定快照",
+                                    "Offline local stable snapshot"
+                                ),
+                            )
                         } else {
                             (false, "")
                         }

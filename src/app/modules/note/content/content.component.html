@@ -55,7 +55,7 @@
       <div class="toc-panel">
         <div class="toc-panel-head">
           <span class="toc-title">
-            目录大纲<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
+            {{ 'note.toc.title' | t }}<ng-container *ngIf="isTocVirtualized"> · {{ activeTocId + 1 }}/{{ tocItems.length }}</ng-container>
           </span>
           <span class="toc-percent">{{ readingPercentLabel }}</span>
         </div>
@@ -99,9 +99,9 @@
           </ng-template>
         </div>
         <div class="toc-panel-foot" *ngIf="isTocVirtualized">
-          <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">顶部</button>
-          <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">定位当前</button>
-          <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">底部</button>
+          <button type="button" class="toc-nav-btn" (click)="jumpTocList('top', $event)">{{ 'note.toc.top' | t }}</button>
+          <button type="button" class="toc-nav-btn is-accent" (click)="jumpTocList('current', $event)">{{ 'note.toc.current' | t }}</button>
+          <button type="button" class="toc-nav-btn" (click)="jumpTocList('bottom', $event)">{{ 'note.toc.bottom' | t }}</button>
         </div>
       </div>
     </aside>
@@ -116,7 +116,7 @@
       <div class="editor" #editorContainer></div>
     </div>
 
-    <!-- TipTap / ProseMirror 整篇所见即所得编辑器（<= 160KB 常规文档；首次挂载后常驻复用，避免经过大文档反复销毁重建） -->
+    <!-- Full-document TipTap WYSIWYG editor (<= 160KB docs; mounted once and reused) -->
     <div
       class="wysiwyg-container"
       *ngIf="wysiwygEverMounted"
@@ -142,7 +142,7 @@
       ></wysiwyg-editor>
     </div>
 
-    <!-- 实时协同在线感知条（直角标签，仅当其他设备同时打开此笔记时显示） -->
+    <!-- Real-time collaboration presence dock -->
     <div class="collab-presence-dock" *ngIf="collabPeers.length > 0">
       <button
         type="button"
@@ -150,13 +150,13 @@
         [class.is-typing]="peer.status === 'typing'"
         [style.--rc-peer-color]="peer.color"
         *ngFor="let peer of collabPeers"
-        [title]="'点击定位到 ' + peer.deviceName + ' 所在第 ' + peer.line + ' 行'"
+        [title]="'note.collab.jumpPeerTitle' | t: {name: peer.deviceName, line: peer.line}"
         (click)="jumpToCollabPeer(peer)"
       >
         <span class="cpp-sq" [style.background]="peer.color"></span>
         <span class="cpp-name">{{ peer.deviceName }}</span>
         <span class="cpp-line">L{{ peer.line }}</span>
-        <span class="cpp-meta">{{ peer.status === 'typing' ? '输入中' : '查看中' }}</span>
+        <span class="cpp-meta">{{ (peer.status === 'typing' ? 'note.collab.typing' : 'note.collab.viewing') | t }}</span>
       </button>
     </div>
     <search-minimap
@@ -195,7 +195,7 @@
     </div>
   </div>
 
-  <!-- 仅覆盖右侧主内容区域的局部加载遮罩，左侧笔记列表与导航栏保持完全稳定 -->
+  <!-- Local loading mask covering only the right content pane -->
   <doc-loading-mask #contentDocMaskRef></doc-loading-mask>
 </div>
 
@@ -216,7 +216,7 @@
     [target]="diffList"/>
 </ng-template>
 
-<!-- 图片资源库共享浮层（供 Block / Markdown 文档头按钮与 Monaco / 菜单统一唤起） -->
+<!-- Shared image gallery overlay -->
 <ng-template
   cdkConnectedOverlay
   [cdkConnectedOverlayOffsetY]="10"
@@ -229,7 +229,7 @@
   <image-panel-mange-component (closeEvent)="isOpenImageGalleryPanel = false"></image-panel-mange-component>
 </ng-template>
 
-<!-- 隐藏图片选择器（供 Monaco 源码模式 / 菜单「插入图片」调用） -->
+<!-- Hidden image picker input for Monaco source mode -->
 <input
   #monacoImageInputRef
   type="file"
@@ -239,7 +239,7 @@
   (change)="onMonacoImageFileInputChange($event)"
 />
 
-<!-- Monaco 源码模式 "/" / "、" 块插入菜单（复用全局共享 macOS 毛玻璃 <context-menu> 组件） -->
+<!-- Monaco source mode slash menu -->
 <div
   #monacoSlashHostRef
   class="rc-monaco-slash-host"

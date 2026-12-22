@@ -237,7 +237,7 @@ pub fn ensure_schema(conn: &Connection) -> Result<(), String> {
             purged_at INTEGER NOT NULL DEFAULT 0
         );",
     )
-    .map_err(|e| format!("初始化笔记存储表失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("初始化笔记存储表失败: {}", "初始化筆記儲存資料表失敗: {}", "Failed to initialize note storage tables: {}", e))?;
 
     // Legacy `note` mirror table lacked `unread` / `yjs_state_b64`; safely add if missing.
     let _ = conn.execute("ALTER TABLE note ADD COLUMN unread INTEGER DEFAULT 0", []);
@@ -263,7 +263,7 @@ pub fn ensure_schema(conn: &Connection) -> Result<(), String> {
              WHERE hash IS NOT NULL AND trim(hash) != ''",
             [],
         )
-        .map_err(|e| format!("创建笔记 hash 唯一索引失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("创建笔记 hash 唯一索引失败: {}", "建立筆記 hash 唯一索引失敗: {}", "Failed to create unique note hash index: {}", e))?;
     }
     Ok(())
 }
@@ -281,10 +281,10 @@ fn dedup_duplicate_note_hashes(conn: &Connection) -> Result<(), String> {
              WHERE hash IS NOT NULL AND trim(hash) != ''
              GROUP BY hash HAVING COUNT(*) > 1",
         )
-        .map_err(|e| format!("扫描重复笔记 hash 失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("扫描重复笔记 hash 失败: {}", "掃描重複筆記 hash 失敗: {}", "Failed to scan duplicate note hashes: {}", e))?;
     let dup_hashes: Vec<String> = dup_stmt
         .query_map([], |r| r.get::<_, String>(0))
-        .map_err(|e| format!("读取重复笔记 hash 失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取重复笔记 hash 失败: {}", "讀取重複筆記 hash 失敗: {}", "Failed to read duplicate note hashes: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -305,10 +305,10 @@ fn dedup_duplicate_note_hashes(conn: &Connection) -> Result<(), String> {
                    length(COALESCE(yjs_state_b64, '')) DESC,
                    id DESC",
             )
-            .map_err(|e| format!("查询重复笔记行失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询重复笔记行失败: {}", "查詢重複筆記列失敗: {}", "Failed to query duplicate note rows: {}", e))?;
         let rows: Vec<NoteDto> = rows_stmt
             .query_map(params![dup_hash], |r| row_to_note(r, true))
-            .map_err(|e| format!("遍历重复笔记行失败: {}", e))?
+            .map_err(|e| crate::tr_fmt!("遍历重复笔记行失败: {}", "遍歷重複筆記列失敗: {}", "Failed to iterate duplicate note rows: {}", e))?
             .filter_map(|r| r.ok())
             .collect();
 
@@ -336,12 +336,12 @@ fn dedup_duplicate_note_hashes(conn: &Connection) -> Result<(), String> {
             } else {
                 let fresh_hash = uuid::Uuid::new_v4().to_string();
                 let old_title = loser.title.as_deref().unwrap_or("").trim();
-                let new_title = if old_title.contains("冲突副本") {
+                let new_title = if old_title.contains("冲突副本") || old_title.contains("衝突副本") || old_title.contains("Conflict Copy") {
                     old_title.to_string()
                 } else if old_title.is_empty() {
-                    "未命名笔记（冲突副本）".to_string()
+                    crate::tr!("未命名笔记（冲突副本）", "未命名筆記（衝突副本）", "Untitled Note (Conflict Copy)").to_string()
                 } else {
-                    format!("{}（冲突副本）", old_title)
+                    crate::tr_fmt!("{}（冲突副本）", "{}（衝突副本）", "{} (Conflict Copy)", old_title)
                 };
                 let _ = conn.execute(
                     "UPDATE note SET hash = ?1, title = ?2 WHERE id = ?3",
@@ -465,7 +465,7 @@ pub fn get_status_at(db_path: &Path) -> Result<NoteStoreStatus, String> {
             |r| r.get::<_, String>(0),
         )
         .optional()
-        .map_err(|e| format!("读取迁移状态失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取迁移状态失败: {}", "讀取遷移狀態失敗: {}", "Failed to read migration status: {}", e))?
         .map(|v| v == "1")
         .unwrap_or(false);
 
@@ -696,7 +696,7 @@ fn backfill_missing_note_thumbnails(conn: &Connection) -> Result<(), String> {
              WHERE (thumb_hash IS NULL OR thumb_hash = '' OR instr(desc, '![') > 0 OR instr(lower(desc), '<img') > 0)
                AND (instr(SUBSTR(content, 1, 65536), '![') > 0 OR instr(lower(SUBSTR(content, 1, 65536)), '<img') > 0 OR instr(desc, '![') > 0)",
         )
-        .map_err(|e| format!("扫描缺失缩略图笔记失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("扫描缺失缩略图笔记失败: {}", "掃描缺失縮圖筆記失敗: {}", "Failed to scan notes missing thumbnails: {}", e))?;
 
     let candidates: Vec<(i64, String, String, String)> = stmt
         .query_map([], |r| {
@@ -707,7 +707,7 @@ fn backfill_missing_note_thumbnails(conn: &Connection) -> Result<(), String> {
                 r.get::<_, Option<String>>(3)?.unwrap_or_default(),
             ))
         })
-        .map_err(|e| format!("读取缺失缩略图笔记失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("读取缺失缩略图笔记失败: {}", "讀取缺失縮圖筆記失敗: {}", "Failed to read notes missing thumbnails: {}", e))?
         .filter_map(|r| r.ok())
         .collect();
 
@@ -774,13 +774,13 @@ pub fn get_note_summaries_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
             "SELECT id, title, COALESCE(LENGTH(content), 0) AS content_length, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
              FROM note ORDER BY id ASC",
         )
-        .map_err(|e| format!("查询笔记摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询笔记摘要失败: {}", "查詢筆記摘要失敗: {}", "Failed to query note summaries: {}", e))?;
     let rows = stmt
         .query_map([], |r| row_to_note(r, false))
-        .map_err(|e| format!("遍历笔记摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历笔记摘要失败: {}", "遍歷筆記摘要失敗: {}", "Failed to iterate note summaries: {}", e))?;
     let mut out = Vec::new();
     for row in rows {
-        let mut dto = row.map_err(|e| format!("解析笔记摘要失败: {}", e))?;
+        let mut dto = row.map_err(|e| crate::tr_fmt!("解析笔记摘要失败: {}", "解析筆記摘要失敗: {}", "Failed to parse note summary: {}", e))?;
         // Only advertise thumb_hash if the corresponding local file exists (avoids broken <img> icons before file sync finishes)
         if let Some(ref th) = dto.thumb_hash {
             if !th.is_empty() && !existing_file_hashes.contains(th) {
@@ -808,7 +808,7 @@ pub fn get_note_audit_inputs_at(db_path: &Path) -> Result<Vec<NoteDto>, String> 
                     content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date
              FROM note WHERE COALESCE(is_delete, 0) = 0 ORDER BY id ASC",
         )
-        .map_err(|e| format!("查询笔记体检摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询笔记体检摘要失败: {}", "查詢筆記體檢摘要失敗: {}", "Failed to query note audit summaries: {}", e))?;
     let rows = stmt
         .query_map([], |r| {
             let is_del: Option<i64> = r.get("is_delete")?;
@@ -836,10 +836,10 @@ pub fn get_note_audit_inputs_at(db_path: &Path) -> Result<Vec<NoteDto>, String> 
                 yjs_state_b64: None,
             })
         })
-        .map_err(|e| format!("遍历笔记体检摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历笔记体检摘要失败: {}", "遍歷筆記體檢摘要失敗: {}", "Failed to iterate note audit summaries: {}", e))?;
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("解析笔记体检摘要失败: {}", e))?);
+        out.push(row.map_err(|e| crate::tr_fmt!("解析笔记体检摘要失败: {}", "解析筆記體檢摘要失敗: {}", "Failed to parse note audit summary: {}", e))?);
     }
     Ok(out)
 }
@@ -855,13 +855,13 @@ pub fn get_all_notes_at(db_path: &Path) -> Result<Vec<NoteDto>, String> {
             "SELECT id, title, content, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date, yjs_state_b64
              FROM note ORDER BY id ASC",
         )
-        .map_err(|e| format!("查询全部笔记失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询全部笔记失败: {}", "查詢全部筆記失敗: {}", "Failed to query all notes: {}", e))?;
     let rows = stmt
         .query_map([], |r| row_to_note(r, true))
-        .map_err(|e| format!("遍历全部笔记失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历全部笔记失败: {}", "遍歷全部筆記失敗: {}", "Failed to iterate all notes: {}", e))?;
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("解析笔记失败: {}", e))?);
+        out.push(row.map_err(|e| crate::tr_fmt!("解析笔记失败: {}", "解析筆記失敗: {}", "Failed to parse note: {}", e))?);
     }
     Ok(out)
 }
@@ -875,7 +875,7 @@ pub fn get_note_at(db_path: &Path, id: i64) -> Result<Option<NoteDto>, String> {
         |r| row_to_note(r, true),
     )
     .optional()
-    .map_err(|e| format!("查询单篇笔记失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("查询单篇笔记失败: {}", "查詢單篇筆記失敗: {}", "Failed to query note: {}", e))
 }
 
 pub fn get_note_by_hash_at(db_path: &Path, hash: &str) -> Result<Option<NoteDto>, String> {
@@ -891,7 +891,7 @@ pub fn get_note_by_hash_at(db_path: &Path, hash: &str) -> Result<Option<NoteDto>
         |r| row_to_note(r, true),
     )
     .optional()
-    .map_err(|e| format!("按 hash 查询笔记失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("按 hash 查询笔记失败: {}", "按 hash 查詢筆記失敗: {}", "Failed to query note by hash: {}", e))
 }
 
 pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> {
@@ -905,7 +905,7 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
 
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|e| format!("开启写入笔记事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启写入笔记事务失败: {}", "開啟寫入筆記交易失敗: {}", "Failed to begin note write transaction: {}", e))?;
 
     let id = if let Some(explicit_id) = payload.id {
         tx.execute(
@@ -928,7 +928,7 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                 payload.yjs_state_b64.as_deref().unwrap_or(""),
             ],
         )
-        .map_err(|e| format!("写入笔记失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("写入笔记失败: {}", "寫入筆記失敗: {}", "Failed to write note: {}", e))?;
         explicit_id
     } else if !clean_hash.is_empty() {
         // Atomic upsert-by-hash: prevents duplicate rows when WebSocket (`note:_index`) and
@@ -941,10 +941,10 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                 |r| row_to_note(r, true),
             )
             .optional()
-            .map_err(|e| format!("检查重复笔记 hash 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("检查重复笔记 hash 失败: {}", "檢查重複筆記 hash 失敗: {}", "Failed to check duplicate note hash: {}", e))?;
 
         if let Some(existing) = existing_opt {
-            let existing_id = existing.id.ok_or_else(|| "已存在笔记缺少 id".to_string())?;
+            let existing_id = existing.id.ok_or_else(|| crate::tr!("已存在笔记缺少 id", "已存在筆記缺少 id", "Existing note is missing id").to_string())?;
             let existing_upd = existing.update_date.unwrap_or(0);
             let existing_has_body = !existing.content.trim().is_empty();
             let incoming_has_body = !payload.content.trim().is_empty();
@@ -1036,7 +1036,7 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                     existing_id,
                 ],
             )
-            .map_err(|e| format!("合并更新重复 hash 笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("合并更新重复 hash 笔记失败: {}", "合併更新重複 hash 筆記失敗: {}", "Failed to merge duplicate hash note: {}", e))?;
             existing_id
         } else {
             let (eff_thumb_hash, eff_desc) = resolve_effective_thumb_and_desc(
@@ -1063,7 +1063,7 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                     payload.yjs_state_b64.as_deref().unwrap_or(""),
                 ],
             )
-            .map_err(|e| format!("新建笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("新建笔记失败: {}", "新建筆記失敗: {}", "Failed to create note: {}", e))?;
             tx.last_insert_rowid()
         }
     } else {
@@ -1091,13 +1091,13 @@ pub fn add_note_at(db_path: &Path, payload: NoteDto) -> Result<NoteDto, String> 
                 payload.yjs_state_b64.as_deref().unwrap_or(""),
             ],
         )
-        .map_err(|e| format!("新建笔记失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("新建笔记失败: {}", "新建筆記失敗: {}", "Failed to create note: {}", e))?;
         tx.last_insert_rowid()
     };
 
-    tx.commit().map_err(|e| format!("提交写入笔记事务失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交写入笔记事务失败: {}", "提交寫入筆記交易失敗: {}", "Failed to commit note write transaction: {}", e))?;
 
-    let saved = get_note_at(db_path, id)?.ok_or_else(|| "新建笔记后回读失败".to_string())?;
+    let saved = get_note_at(db_path, id)?.ok_or_else(|| crate::tr!("新建笔记后回读失败", "新建筆記後回讀失敗", "Failed to read back created note").to_string())?;
     upsert_search_cache_note(db_path, &saved);
     Ok(saved)
 }
@@ -1124,8 +1124,8 @@ fn update_note_core(
                 |r| row_to_note(r, false),
             )
             .optional()
-            .map_err(|e| format!("读取待更新笔记元数据失败: {}", e))?
-            .ok_or_else(|| format!("笔记不存在: {}", id))?;
+            .map_err(|e| crate::tr_fmt!("读取待更新笔记元数据失败: {}", "讀取待更新筆記中繼資料失敗: {}", "Failed to read note metadata for update: {}", e))?
+            .ok_or_else(|| crate::tr_fmt!("笔记不存在: {}", "筆記不存在: {}", "Note does not exist: {}", id))?;
 
         let title = patch.title.or(existing.title).unwrap_or_default();
         let content_hash = patch.content_hash.or(existing.content_hash).unwrap_or_default();
@@ -1176,10 +1176,10 @@ fn update_note_core(
                 id
             ],
         )
-        .map_err(|e| format!("更新笔记元数据失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("更新笔记元数据失败: {}", "更新筆記中繼資料失敗: {}", "Failed to update note metadata: {}", e))?;
 
         if touches_search || return_content {
-            let full = get_note_at(db_path, id)?.ok_or_else(|| "更新笔记后回读失败".to_string())?;
+            let full = get_note_at(db_path, id)?.ok_or_else(|| crate::tr!("更新笔记后回读失败", "更新筆記後回讀失敗", "Failed to read back updated note").to_string())?;
             if touches_search {
                 upsert_search_cache_note(db_path, &full);
             }
@@ -1215,8 +1215,8 @@ fn update_note_core(
             |r| row_to_note(r, true),
         )
         .optional()
-        .map_err(|e| format!("读取待更新笔记失败: {}", e))?
-        .ok_or_else(|| format!("笔记不存在: {}", id))?;
+        .map_err(|e| crate::tr_fmt!("读取待更新笔记失败: {}", "讀取待更新筆記失敗: {}", "Failed to read note for update: {}", e))?
+        .ok_or_else(|| crate::tr_fmt!("笔记不存在: {}", "筆記不存在: {}", "Note does not exist: {}", id))?;
 
     let title = patch.title.or(existing.title).unwrap_or_default();
     let content_updated = patch.content.is_some();
@@ -1292,7 +1292,7 @@ fn update_note_core(
             id
         ],
     )
-    .map_err(|e| format!("更新笔记失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("更新笔记失败: {}", "更新筆記失敗: {}", "Failed to update note: {}", e))?;
 
     let saved = NoteDto {
         id: Some(id),
@@ -1342,7 +1342,7 @@ pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, Strin
     if hard {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|e| format!("开启永久删除笔记事务失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("开启永久删除笔记事务失败: {}", "開啟永久刪除筆記交易失敗: {}", "Failed to begin permanent delete transaction: {}", e))?;
         let existing: Option<(String, i64)> = tx
             .query_row(
                 "SELECT COALESCE(hash, ''), COALESCE(is_delete, 0) FROM note WHERE id = ?1",
@@ -1350,7 +1350,7 @@ pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, Strin
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
             )
             .optional()
-            .map_err(|e| format!("查询待删除笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询待删除笔记失败: {}", "查詢待刪除筆記失敗: {}", "Failed to query note for deletion: {}", e))?;
         if let Some((hash, is_del)) = existing {
             let clean_hash = hash.trim();
             if is_del != 0 && !clean_hash.is_empty() {
@@ -1368,16 +1368,16 @@ pub fn delete_note_at(db_path: &Path, id: i64, hard: bool) -> Result<bool, Strin
         }
         let _ = tx.execute("DELETE FROM note_image_config WHERE note_id = ?1", params![id]);
         tx.execute("DELETE FROM note WHERE id = ?1", params![id])
-            .map_err(|e| format!("永久删除笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("永久删除笔记失败: {}", "永久刪除筆記失敗: {}", "Failed to permanently delete note: {}", e))?;
         tx.commit()
-            .map_err(|e| format!("提交永久删除笔记事务失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("提交永久删除笔记事务失败: {}", "提交永久刪除筆記交易失敗: {}", "Failed to commit permanent delete transaction: {}", e))?;
     } else {
         let now = now_ms();
         conn.execute(
             "UPDATE note SET is_delete = 1, update_date = CASE WHEN COALESCE(update_date, 0) > ?1 THEN update_date ELSE ?1 END WHERE id = ?2",
             params![now, id],
         )
-        .map_err(|e| format!("移入回收站失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("移入回收站失败: {}", "移入垃圾桶失敗: {}", "Failed to move note to Trash: {}", e))?;
     }
     remove_search_cache_note(db_path, id);
     Ok(true)
@@ -1387,10 +1387,10 @@ pub fn list_trashed_purge_hashes_at(db_path: &Path) -> Result<HashSet<String>, S
     let conn = open_store(db_path)?;
     let mut stmt = conn
         .prepare("SELECT hash FROM note_trash_purge_log")
-        .map_err(|e| format!("查询回收站清理记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询回收站清理记录失败: {}", "查詢垃圾桶清理紀錄失敗: {}", "Failed to query trash purge records: {}", e))?;
     let rows = stmt
         .query_map([], |r| r.get::<_, String>(0))
-        .map_err(|e| format!("读取回收站清理记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取回收站清理记录失败: {}", "讀取垃圾桶清理紀錄失敗: {}", "Failed to read trash purge records: {}", e))?;
     let mut out = HashSet::new();
     for h in rows.flatten() {
         let clean = h.trim();
@@ -1408,7 +1408,7 @@ pub fn clear_trashed_purge_hashes_at(db_path: &Path, hashes: &[String]) -> Resul
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|e| format!("开启清理回收站日志事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启清理回收站日志事务失败: {}", "開啟清理垃圾桶日誌交易失敗: {}", "Failed to begin trash log cleanup transaction: {}", e))?;
     for h in hashes {
         let clean = h.trim();
         if !clean.is_empty() {
@@ -1419,13 +1419,13 @@ pub fn clear_trashed_purge_hashes_at(db_path: &Path, hashes: &[String]) -> Resul
         }
     }
     tx.commit()
-        .map_err(|e| format!("提交清理回收站日志事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交清理回收站日志事务失败: {}", "提交清理垃圾桶日誌交易失敗: {}", "Failed to commit trash log cleanup transaction: {}", e))?;
     Ok(())
 }
 
 fn normalize_trash_title(raw: &str) -> String {
     let t = raw.trim();
-    if t.is_empty() || t == "无标题笔记" || t == "未命名笔记" {
+    if t.is_empty() || t == "无标题笔记" || t == "未命名笔记" || t == "無標題筆記" || t == "未命名筆記" || t.eq_ignore_ascii_case("untitled note") {
         String::new()
     } else {
         t.to_string()
@@ -1444,7 +1444,7 @@ pub fn dedup_trash_notes_at(db_path: &Path) -> Result<TrashDedupResult, String> 
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|e| format!("开启回收站去重事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启回收站去重事务失败: {}", "開啟垃圾桶去重交易失敗: {}", "Failed to begin trash deduplication transaction: {}", e))?;
 
     let rows: Vec<(i64, String, String, String)> = {
         let mut stmt = tx
@@ -1459,7 +1459,7 @@ pub fn dedup_trash_notes_at(db_path: &Path) -> Result<TrashDedupResult, String> 
                    COALESCE(create_date, 0) DESC,
                    id DESC",
             )
-            .map_err(|e| format!("查询回收站笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询回收站笔记失败: {}", "查詢垃圾桶筆記失敗: {}", "Failed to query trashed notes: {}", e))?;
         let iter = stmt
             .query_map([], |r| {
                 Ok((
@@ -1469,7 +1469,7 @@ pub fn dedup_trash_notes_at(db_path: &Path) -> Result<TrashDedupResult, String> 
                     r.get::<_, String>(3)?,
                 ))
             })
-            .map_err(|e| format!("读取回收站笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("读取回收站笔记失败: {}", "讀取垃圾桶筆記失敗: {}", "Failed to read trashed notes: {}", e))?;
         iter.filter_map(Result::ok).collect()
     };
 
@@ -1497,12 +1497,12 @@ pub fn dedup_trash_notes_at(db_path: &Path) -> Result<TrashDedupResult, String> 
         }
         let _ = tx.execute("DELETE FROM note_image_config WHERE note_id = ?1", params![id]);
         tx.execute("DELETE FROM note WHERE id = ?1", params![id])
-            .map_err(|e| format!("删除回收站重复笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("删除回收站重复笔记失败: {}", "刪除垃圾桶重複筆記失敗: {}", "Failed to remove duplicate trashed notes: {}", e))?;
         removed_ids.push(id);
     }
 
     tx.commit()
-        .map_err(|e| format!("提交回收站去重事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交回收站去重事务失败: {}", "提交垃圾桶去重交易失敗: {}", "Failed to commit trash deduplication transaction: {}", e))?;
 
     for id in &removed_ids {
         remove_search_cache_note(db_path, *id);
@@ -1530,7 +1530,7 @@ pub fn restore_note_hash_for_cloud_recovery_at(
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|e| format!("开启笔记 hash 恢复事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启笔记 hash 恢复事务失败: {}", "開啟筆記 hash 復原交易失敗: {}", "Failed to begin note hash restore transaction: {}", e))?;
 
     let conflict_id: Option<i64> = tx
         .query_row(
@@ -1539,7 +1539,7 @@ pub fn restore_note_hash_for_cloud_recovery_at(
             |r| r.get(0),
         )
         .optional()
-        .map_err(|e| format!("检查目标 hash 冲突失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("检查目标 hash 冲突失败: {}", "檢查目標 hash 衝突失敗: {}", "Failed to check target hash conflict: {}", e))?;
     if let Some(existing_id) = conflict_id {
         if existing_id != id {
             return Ok(false);
@@ -1549,9 +1549,9 @@ pub fn restore_note_hash_for_cloud_recovery_at(
 
     let changed = tx
         .execute("UPDATE note SET hash = ?1 WHERE id = ?2", params![clean, id])
-        .map_err(|e| format!("恢复笔记 hash 失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("恢复笔记 hash 失败: {}", "復原筆記 hash 失敗: {}", "Failed to restore note hash: {}", e))?;
     tx.commit()
-        .map_err(|e| format!("提交笔记 hash 恢复事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交笔记 hash 恢复事务失败: {}", "提交筆記 hash 復原交易失敗: {}", "Failed to commit note hash restore transaction: {}", e))?;
 
     if changed > 0 {
         invalidate_search_cache(db_path);
@@ -1573,7 +1573,7 @@ pub fn merge_duplicate_orphan_note_into_canonical_at(
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|e| format!("开启去重合并事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启去重合并事务失败: {}", "開啟去重合併交易失敗: {}", "Failed to begin dedup merge transaction: {}", e))?;
 
     let _ = tx.execute(
         "UPDATE note_image_config SET note_id = ?1 WHERE note_id = ?2",
@@ -1581,9 +1581,9 @@ pub fn merge_duplicate_orphan_note_into_canonical_at(
     );
     let deleted = tx
         .execute("DELETE FROM note WHERE id = ?1", params![orphan_id])
-        .map_err(|e| format!("清理重复副本失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("清理重复副本失败: {}", "清理重複副本失敗: {}", "Failed to clean up duplicate copies: {}", e))?;
     tx.commit()
-        .map_err(|e| format!("提交去重合并事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("提交去重合并事务失败: {}", "提交去重合併交易失敗: {}", "Failed to commit dedup merge transaction: {}", e))?;
 
     if deleted > 0 {
         remove_search_cache_note(db_path, orphan_id);
@@ -1600,7 +1600,7 @@ pub fn get_all_file_summaries_at(db_path: &Path) -> Result<Vec<NoteFileDto>, Str
             "SELECT id, name, mime, size, last_modified, hash, url, is_temp, is_delete, create_date, update_date
              FROM note_file ORDER BY id ASC",
         )
-        .map_err(|e| format!("查询笔记文件摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询笔记文件摘要失败: {}", "查詢筆記檔案摘要失敗: {}", "Failed to query note file summaries: {}", e))?;
 
     let rows = stmt
         .query_map([], |r| {
@@ -1624,11 +1624,11 @@ pub fn get_all_file_summaries_at(db_path: &Path) -> Result<Vec<NoteFileDto>, Str
                 update_date: r.get::<_, Option<i64>>("update_date")?.unwrap_or(0),
             })
         })
-        .map_err(|e| format!("遍历笔记文件摘要失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历笔记文件摘要失败: {}", "遍歷筆記檔案摘要失敗: {}", "Failed to iterate note file summaries: {}", e))?;
 
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("解析笔记文件摘要失败: {}", e))?);
+        out.push(row.map_err(|e| crate::tr_fmt!("解析笔记文件摘要失败: {}", "解析筆記檔案摘要失敗: {}", "Failed to parse note file summary: {}", e))?);
     }
     Ok(out)
 }
@@ -1646,7 +1646,7 @@ pub fn read_file_raw_bytes_at(
             |r| r.get(0),
         )
         .optional()
-        .map_err(|e| format!("查询附件文件名失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询附件文件名失败: {}", "查詢附件檔案名稱失敗: {}", "Failed to query attachment filename: {}", e))?;
     let Some(name) = asset_file.filter(|s| !s.trim().is_empty()) else {
         return Ok(None);
     };
@@ -1839,7 +1839,7 @@ pub fn read_file_bytes_by_hash_at(
             },
         )
         .optional()
-        .map_err(|e| format!("按 hash 查询附件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("按 hash 查询附件失败: {}", "按 hash 查詢附件失敗: {}", "Failed to query attachment by hash: {}", e))?;
 
     let Some((asset_file, mime)) = row else {
         return Ok(None);
@@ -1978,13 +1978,13 @@ pub fn get_all_files_at(
             );
             let mut stmt = conn
                 .prepare(&sql)
-                .map_err(|e| format!("按 hash 批量查询笔记文件失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("按 hash 批量查询笔记文件失败: {}", "按 hash 批次查詢筆記檔案失敗: {}", "Failed to batch-query note files by hash: {}", e))?;
             let params_iter = rusqlite::params_from_iter(chunk.iter());
             let rows = stmt
                 .query_map(params_iter, |r| row_to_file(r, assets_dir))
-                .map_err(|e| format!("遍历笔记文件失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("遍历笔记文件失败: {}", "遍歷筆記檔案失敗: {}", "Failed to iterate note files: {}", e))?;
             for row in rows {
-                out.push(row.map_err(|e| format!("解析笔记文件失败: {}", e))?);
+                out.push(row.map_err(|e| crate::tr_fmt!("解析笔记文件失败: {}", "解析筆記檔案失敗: {}", "Failed to parse note file: {}", e))?);
             }
         }
         return Ok(out);
@@ -1995,15 +1995,15 @@ pub fn get_all_files_at(
             "SELECT id, name, mime, size, last_modified, hash, url, asset_file, is_temp, is_delete, create_date, update_date
              FROM note_file ORDER BY id ASC",
         )
-        .map_err(|e| format!("查询笔记文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询笔记文件失败: {}", "查詢筆記檔案失敗: {}", "Failed to query note files: {}", e))?;
 
     let rows = stmt
         .query_map([], |r| row_to_file(r, assets_dir))
-        .map_err(|e| format!("遍历笔记文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历笔记文件失败: {}", "遍歷筆記檔案失敗: {}", "Failed to iterate note files: {}", e))?;
 
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("解析笔记文件失败: {}", e))?);
+        out.push(row.map_err(|e| crate::tr_fmt!("解析笔记文件失败: {}", "解析筆記檔案失敗: {}", "Failed to parse note file: {}", e))?);
     }
     Ok(out)
 }
@@ -2021,7 +2021,7 @@ pub fn get_file_at(
         |r| row_to_file(r, assets_dir),
     )
     .optional()
-    .map_err(|e| format!("查询单个笔记文件失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("查询单个笔记文件失败: {}", "查詢單個筆記檔案失敗: {}", "Failed to query note file: {}", e))
 }
 
 pub fn add_file_at(
@@ -2044,7 +2044,7 @@ pub fn add_file_at(
     let decoded_bytes = match payload.base64.as_deref() {
         Some(b64) if !b64.is_empty() => {
             let clean = b64.split(',').last().unwrap_or(b64);
-            Some(BASE64.decode(clean).map_err(|e| format!("解码图片 base64 失败: {}", e))?)
+            Some(BASE64.decode(clean).map_err(|e| crate::tr_fmt!("解码图片 base64 失败: {}", "解碼圖片 base64 失敗: {}", "Failed to decode image base64: {}", e))?)
         }
         _ => None,
     };
@@ -2071,7 +2071,7 @@ pub fn add_file_at(
                 update_date,
             ],
         )
-        .map_err(|e| format!("写入笔记文件记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("写入笔记文件记录失败: {}", "寫入筆記檔案紀錄失敗: {}", "Failed to write note file record: {}", e))?;
         explicit_id
     } else {
         let clean_file_hash = payload.hash.trim();
@@ -2106,7 +2106,7 @@ pub fn add_file_at(
                     update_date,
                 ],
             )
-            .map_err(|e| format!("新建笔记文件记录失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("新建笔记文件记录失败: {}", "新建筆記檔案紀錄失敗: {}", "Failed to create note file record: {}", e))?;
             conn.last_insert_rowid()
         }
     };
@@ -2118,7 +2118,7 @@ pub fn add_file_at(
             "UPDATE note_file SET asset_file = ?1 WHERE id = ?2",
             params![asset_name, id],
         )
-        .map_err(|e| format!("记录附件路径失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("记录附件路径失败: {}", "記錄附件路徑失敗: {}", "Failed to record attachment path: {}", e))?;
         if !payload.hash.trim().is_empty() && app_db::default_db_path().map(|d| d == db_path).unwrap_or(false) {
             if let Ok(mut guard) = FILE_META_CACHE.write() {
                 guard.insert(payload.hash.clone(), (asset_name, mime.clone()));
@@ -2127,7 +2127,7 @@ pub fn add_file_at(
         }
     }
 
-    get_file_at(db_path, assets_dir, id)?.ok_or_else(|| "保存笔记文件后回读失败".to_string())
+    get_file_at(db_path, assets_dir, id)?.ok_or_else(|| crate::tr!("保存笔记文件后回读失败", "儲存筆記檔案後回讀失敗", "Failed to read back saved note file").to_string())
 }
 
 pub fn update_file_at(
@@ -2158,10 +2158,10 @@ pub fn update_file_at(
             },
         )
         .optional()
-        .map_err(|e| format!("读取待更新文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("读取待更新文件失败: {}", "讀取待更新檔案失敗: {}", "Failed to read file for update: {}", e))?;
 
     let (old_name, old_mime, old_size, old_lm, old_hash, old_url, mut asset_file, old_temp, old_del, old_upd) =
-        existing_row.ok_or_else(|| format!("文件记录不存在: {}", id))?;
+        existing_row.ok_or_else(|| crate::tr_fmt!("文件记录不存在: {}", "檔案紀錄不存在: {}", "File record does not exist: {}", id))?;
 
     let name = patch.name.unwrap_or(old_name);
     let mime = patch.mime.unwrap_or(old_mime);
@@ -2176,7 +2176,7 @@ pub fn update_file_at(
     if let Some(b64) = patch.base64.as_deref() {
         if !b64.is_empty() {
             let clean = b64.split(',').last().unwrap_or(b64);
-            let bytes = BASE64.decode(clean).map_err(|e| format!("解码图片失败: {}", e))?;
+            let bytes = BASE64.decode(clean).map_err(|e| crate::tr_fmt!("解码图片失败: {}", "解碼圖片失敗: {}", "Failed to decode image: {}", e))?;
             size = bytes.len() as i64;
             if asset_file.is_empty() {
                 asset_file = note_asset_filename(id, &hash);
@@ -2191,9 +2191,9 @@ pub fn update_file_at(
          WHERE id=?11",
         params![name, mime, size, last_modified, hash, url, asset_file, is_temp, is_del, update_date, id],
     )
-    .map_err(|e| format!("更新笔记文件失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("更新笔记文件失败: {}", "更新筆記檔案失敗: {}", "Failed to update note file: {}", e))?;
 
-    get_file_at(db_path, assets_dir, id)?.ok_or_else(|| "更新文件后回读失败".to_string())
+    get_file_at(db_path, assets_dir, id)?.ok_or_else(|| crate::tr!("更新文件后回读失败", "更新檔案後回讀失敗", "Failed to read back updated file").to_string())
 }
 
 pub fn delete_file_at(
@@ -2211,9 +2211,9 @@ pub fn delete_file_at(
                 |r| r.get(0),
             )
             .optional()
-            .map_err(|e| format!("查询待删文件失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("查询待删文件失败: {}", "查詢待刪檔案失敗: {}", "Failed to query file for deletion: {}", e))?;
         conn.execute("DELETE FROM note_file WHERE id = ?1", params![id])
-            .map_err(|e| format!("删除文件记录失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("删除文件记录失败: {}", "刪除檔案紀錄失敗: {}", "Failed to delete file record: {}", e))?;
         if let Some(af) = asset_file {
             if !af.is_empty() {
                 app_db::delete_asset_file(assets_dir, &af);
@@ -2224,7 +2224,7 @@ pub fn delete_file_at(
             "UPDATE note_file SET is_delete = 1 WHERE id = ?1",
             params![id],
         )
-        .map_err(|e| format!("标记删除文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("标记删除文件失败: {}", "標記刪除檔案失敗: {}", "Failed to mark file as deleted: {}", e))?;
     }
     Ok(true)
 }
@@ -2235,7 +2235,7 @@ pub fn get_all_image_configs_at(db_path: &Path) -> Result<Vec<ImageConfigDto>, S
     let conn = open_store(db_path)?;
     let mut stmt = conn
         .prepare("SELECT id, note_id, hash, create_date, width, height FROM note_image_config ORDER BY id ASC")
-        .map_err(|e| format!("查询图片配置失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询图片配置失败: {}", "查詢圖片設定失敗: {}", "Failed to query image configs: {}", e))?;
     let rows = stmt
         .query_map([], |r| {
             Ok(ImageConfigDto {
@@ -2247,10 +2247,10 @@ pub fn get_all_image_configs_at(db_path: &Path) -> Result<Vec<ImageConfigDto>, S
                 height: r.get(5)?,
             })
         })
-        .map_err(|e| format!("遍历图片配置失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历图片配置失败: {}", "遍歷圖片設定失敗: {}", "Failed to iterate image configs: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
-        out.push(r.map_err(|e| format!("解析图片配置失败: {}", e))?);
+        out.push(r.map_err(|e| crate::tr_fmt!("解析图片配置失败: {}", "解析圖片設定失敗: {}", "Failed to parse image config: {}", e))?);
     }
     Ok(out)
 }
@@ -2272,7 +2272,7 @@ pub fn get_image_config_at(db_path: &Path, id: i64) -> Result<Option<ImageConfig
         },
     )
     .optional()
-    .map_err(|e| format!("查询单个图片配置失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("查询单个图片配置失败: {}", "查詢單個圖片設定失敗: {}", "Failed to query image config: {}", e))
 }
 
 pub fn add_image_config_at(db_path: &Path, payload: ImageConfigDto) -> Result<ImageConfigDto, String> {
@@ -2284,7 +2284,7 @@ pub fn add_image_config_at(db_path: &Path, payload: ImageConfigDto) -> Result<Im
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![explicit_id, payload.note_id, payload.hash, cd, payload.width, payload.height],
         )
-        .map_err(|e| format!("写入图片配置失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("写入图片配置失败: {}", "寫入圖片設定失敗: {}", "Failed to write image config: {}", e))?;
         explicit_id
     } else {
         conn.execute(
@@ -2292,10 +2292,10 @@ pub fn add_image_config_at(db_path: &Path, payload: ImageConfigDto) -> Result<Im
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![payload.note_id, payload.hash, cd, payload.width, payload.height],
         )
-        .map_err(|e| format!("新增图片配置失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("新增图片配置失败: {}", "新增圖片設定失敗: {}", "Failed to create image config: {}", e))?;
         conn.last_insert_rowid()
     };
-    get_image_config_at(db_path, id)?.ok_or_else(|| "写入图片配置后回读失败".to_string())
+    get_image_config_at(db_path, id)?.ok_or_else(|| crate::tr!("写入图片配置后回读失败", "寫入圖片設定後回讀失敗", "Failed to read back saved image config").to_string())
 }
 
 pub fn update_image_config_at(
@@ -2305,7 +2305,7 @@ pub fn update_image_config_at(
 ) -> Result<ImageConfigDto, String> {
     let conn = open_store(db_path)?;
     let existing = get_image_config_at(db_path, id)?
-        .ok_or_else(|| format!("图片配置不存在: {}", id))?;
+        .ok_or_else(|| crate::tr_fmt!("图片配置不存在: {}", "圖片設定不存在: {}", "Image config does not exist: {}", id))?;
     conn.execute(
         "UPDATE note_image_config SET note_id=?1, hash=?2, create_date=?3, width=?4, height=?5 WHERE id=?6",
         params![
@@ -2317,14 +2317,14 @@ pub fn update_image_config_at(
             id
         ],
     )
-    .map_err(|e| format!("更新图片配置失败: {}", e))?;
-    get_image_config_at(db_path, id)?.ok_or_else(|| "更新图片配置后回读失败".to_string())
+    .map_err(|e| crate::tr_fmt!("更新图片配置失败: {}", "更新圖片設定失敗: {}", "Failed to update image config: {}", e))?;
+    get_image_config_at(db_path, id)?.ok_or_else(|| crate::tr!("更新图片配置后回读失败", "更新圖片設定後回讀失敗", "Failed to read back updated image config").to_string())
 }
 
 pub fn delete_image_config_at(db_path: &Path, id: i64) -> Result<bool, String> {
     let conn = open_store(db_path)?;
     conn.execute("DELETE FROM note_image_config WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除图片配置失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除图片配置失败: {}", "刪除圖片設定失敗: {}", "Failed to delete image config: {}", e))?;
     Ok(true)
 }
 
@@ -2334,7 +2334,7 @@ pub fn get_all_visits_at(db_path: &Path) -> Result<Vec<NoteVisitDto>, String> {
     let conn = open_store(db_path)?;
     let mut stmt = conn
         .prepare("SELECT id, node_hash, count, update_date FROM note_visits ORDER BY id ASC")
-        .map_err(|e| format!("查询访问记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("查询访问记录失败: {}", "查詢造訪紀錄失敗: {}", "Failed to query visit records: {}", e))?;
     let rows = stmt
         .query_map([], |r| {
             Ok(NoteVisitDto {
@@ -2344,10 +2344,10 @@ pub fn get_all_visits_at(db_path: &Path) -> Result<Vec<NoteVisitDto>, String> {
                 update_date: r.get(3)?,
             })
         })
-        .map_err(|e| format!("遍历访问记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历访问记录失败: {}", "遍歷造訪紀錄失敗: {}", "Failed to iterate visit records: {}", e))?;
     let mut out = Vec::new();
     for r in rows {
-        out.push(r.map_err(|e| format!("解析访问记录失败: {}", e))?);
+        out.push(r.map_err(|e| crate::tr_fmt!("解析访问记录失败: {}", "解析造訪紀錄失敗: {}", "Failed to parse visit record: {}", e))?);
     }
     Ok(out)
 }
@@ -2367,7 +2367,7 @@ pub fn get_visit_at(db_path: &Path, id: i64) -> Result<Option<NoteVisitDto>, Str
         },
     )
     .optional()
-    .map_err(|e| format!("查询单条访问记录失败: {}", e))
+    .map_err(|e| crate::tr_fmt!("查询单条访问记录失败: {}", "查詢單條造訪紀錄失敗: {}", "Failed to query visit record: {}", e))
 }
 
 pub fn add_visit_at(db_path: &Path, payload: NoteVisitDto) -> Result<NoteVisitDto, String> {
@@ -2378,17 +2378,17 @@ pub fn add_visit_at(db_path: &Path, payload: NoteVisitDto) -> Result<NoteVisitDt
             "INSERT OR REPLACE INTO note_visits (id, node_hash, count, update_date) VALUES (?1, ?2, ?3, ?4)",
             params![explicit_id, payload.node_hash.as_deref().unwrap_or(""), payload.count, upd],
         )
-        .map_err(|e| format!("写入访问记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("写入访问记录失败: {}", "寫入造訪紀錄失敗: {}", "Failed to write visit record: {}", e))?;
         explicit_id
     } else {
         conn.execute(
             "INSERT INTO note_visits (node_hash, count, update_date) VALUES (?1, ?2, ?3)",
             params![payload.node_hash.as_deref().unwrap_or(""), payload.count, upd],
         )
-        .map_err(|e| format!("新增访问记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("新增访问记录失败: {}", "新增造訪紀錄失敗: {}", "Failed to create visit record: {}", e))?;
         conn.last_insert_rowid()
     };
-    get_visit_at(db_path, id)?.ok_or_else(|| "写入访问记录后回读失败".to_string())
+    get_visit_at(db_path, id)?.ok_or_else(|| crate::tr!("写入访问记录后回读失败", "寫入造訪紀錄後回讀失敗", "Failed to read back saved visit record").to_string())
 }
 
 pub fn update_visit_at(
@@ -2398,7 +2398,7 @@ pub fn update_visit_at(
 ) -> Result<NoteVisitDto, String> {
     let conn = open_store(db_path)?;
     let existing = get_visit_at(db_path, id)?
-        .ok_or_else(|| format!("访问记录不存在: {}", id))?;
+        .ok_or_else(|| crate::tr_fmt!("访问记录不存在: {}", "造訪紀錄不存在: {}", "Visit record does not exist: {}", id))?;
     conn.execute(
         "UPDATE note_visits SET node_hash=?1, count=?2, update_date=?3 WHERE id=?4",
         params![
@@ -2408,14 +2408,14 @@ pub fn update_visit_at(
             id
         ],
     )
-    .map_err(|e| format!("更新访问记录失败: {}", e))?;
-    get_visit_at(db_path, id)?.ok_or_else(|| "更新访问记录后回读失败".to_string())
+    .map_err(|e| crate::tr_fmt!("更新访问记录失败: {}", "更新造訪紀錄失敗: {}", "Failed to update visit record: {}", e))?;
+    get_visit_at(db_path, id)?.ok_or_else(|| crate::tr!("更新访问记录后回读失败", "更新造訪紀錄後回讀失敗", "Failed to read back updated visit record").to_string())
 }
 
 pub fn delete_visit_at(db_path: &Path, id: i64) -> Result<bool, String> {
     let conn = open_store(db_path)?;
     conn.execute("DELETE FROM note_visits WHERE id = ?1", params![id])
-        .map_err(|e| format!("删除访问记录失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("删除访问记录失败: {}", "刪除造訪紀錄失敗: {}", "Failed to delete visit record: {}", e))?;
     Ok(true)
 }
 
@@ -2468,11 +2468,11 @@ pub fn migrate_begin_at(db_path: &Path, assets_dir: &Path) -> Result<(), String>
             |r| r.get::<_, String>(0),
         )
         .optional()
-        .map_err(|e| format!("检查迁移标志失败: {}", e))?
+        .map_err(|e| crate::tr_fmt!("检查迁移标志失败: {}", "檢查遷移標記失敗: {}", "Failed to check migration flag: {}", e))?
         .map(|v| v == "1")
         .unwrap_or(false);
     if already_migrated {
-        return Err("笔记数据已完成迁移，无需重复执行".to_string());
+        return Err(crate::tr!("笔记数据已完成迁移，无需重复执行", "筆記資料已完成遷移，無需重複執行", "Note data has already been migrated").to_string());
     }
 
     // Clear old mirror rows / any prior aborted migration attempt
@@ -2482,7 +2482,7 @@ pub fn migrate_begin_at(db_path: &Path, assets_dir: &Path) -> Result<(), String>
          DELETE FROM note_image_config;
          DELETE FROM note_visits;",
     )
-    .map_err(|e| format!("准备迁移表失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("准备迁移表失败: {}", "準備遷移資料表失敗: {}", "Failed to prepare migration tables: {}", e))?;
     let _ = fs::create_dir_all(assets_dir);
     invalidate_search_cache(db_path);
     Ok(())
@@ -2490,7 +2490,7 @@ pub fn migrate_begin_at(db_path: &Path, assets_dir: &Path) -> Result<(), String>
 
 pub fn migrate_notes_batch_at(db_path: &Path, notes: Vec<NoteDto>) -> Result<usize, String> {
     let mut conn = open_store(db_path)?;
-    let tx = conn.transaction().map_err(|e| format!("开启笔记迁移事务失败: {}", e))?;
+    let tx = conn.transaction().map_err(|e| crate::tr_fmt!("开启笔记迁移事务失败: {}", "開啟筆記遷移交易失敗: {}", "Failed to begin note migration transaction: {}", e))?;
     let count = notes.len();
     {
         let mut stmt = tx
@@ -2498,7 +2498,7 @@ pub fn migrate_notes_batch_at(db_path: &Path, notes: Vec<NoteDto>) -> Result<usi
                 "INSERT OR REPLACE INTO note (id, title, content, content_hash, desc, hash, thumb_url, thumb_hash, unread, is_delete, create_date, update_date, last_visit_date)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )
-            .map_err(|e| format!("预编译笔记迁移 SQL 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("预编译笔记迁移 SQL 失败: {}", "預編譯筆記遷移 SQL 失敗: {}", "Failed to prepare note migration SQL: {}", e))?;
         for n in notes {
             let is_del = if n.is_delete.unwrap_or(false) { 1i64 } else { 0i64 };
             stmt.execute(params![
@@ -2516,10 +2516,10 @@ pub fn migrate_notes_batch_at(db_path: &Path, notes: Vec<NoteDto>) -> Result<usi
                 n.update_date.unwrap_or(0),
                 n.last_visit_date.unwrap_or(0),
             ])
-            .map_err(|e| format!("批量迁移笔记失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("批量迁移笔记失败: {}", "批次遷移筆記失敗: {}", "Failed to batch-migrate notes: {}", e))?;
         }
     }
-    tx.commit().map_err(|e| format!("提交笔记迁移事务失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交笔记迁移事务失败: {}", "提交筆記遷移交易失敗: {}", "Failed to commit note migration transaction: {}", e))?;
     invalidate_search_cache(db_path);
     Ok(count)
 }
@@ -2534,7 +2534,7 @@ pub fn migrate_file_one_at(
             let clean = b64.split(',').last().unwrap_or(b64);
             let bytes = BASE64
                 .decode(clean)
-                .map_err(|e| format!("迁移文件 base64 解码失败: {}", e))?;
+                .map_err(|e| crate::tr_fmt!("迁移文件 base64 解码失败: {}", "遷移檔案 base64 解碼失敗: {}", "Failed to decode migrated file base64: {}", e))?;
             let mut hasher = Sha256::new();
             hasher.update(&bytes);
             hex::encode(hasher.finalize())
@@ -2552,7 +2552,7 @@ pub fn migrate_image_configs_batch_at(
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启图片配置迁移事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启图片配置迁移事务失败: {}", "開啟圖片設定遷移交易失敗: {}", "Failed to begin image config migration transaction: {}", e))?;
     let count = configs.len();
     {
         let mut stmt = tx
@@ -2560,7 +2560,7 @@ pub fn migrate_image_configs_batch_at(
                 "INSERT OR REPLACE INTO note_image_config (id, note_id, hash, create_date, width, height)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )
-            .map_err(|e| format!("预编译图片配置 SQL 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("预编译图片配置 SQL 失败: {}", "預編譯圖片設定 SQL 失敗: {}", "Failed to prepare image config SQL: {}", e))?;
         for c in configs {
             stmt.execute(params![
                 c.id,
@@ -2570,10 +2570,10 @@ pub fn migrate_image_configs_batch_at(
                 c.width,
                 c.height
             ])
-            .map_err(|e| format!("迁移图片配置失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("迁移图片配置失败: {}", "遷移圖片設定失敗: {}", "Failed to migrate image configs: {}", e))?;
         }
     }
-    tx.commit().map_err(|e| format!("提交图片配置迁移失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交图片配置迁移失败: {}", "提交圖片設定遷移失敗: {}", "Failed to commit image config migration: {}", e))?;
     Ok(count)
 }
 
@@ -2584,7 +2584,7 @@ pub fn migrate_visits_batch_at(
     let mut conn = open_store(db_path)?;
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启访问记录迁移事务失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("开启访问记录迁移事务失败: {}", "開啟造訪紀錄遷移交易失敗: {}", "Failed to begin visit migration transaction: {}", e))?;
     let count = visits.len();
     {
         let mut stmt = tx
@@ -2592,7 +2592,7 @@ pub fn migrate_visits_batch_at(
                 "INSERT OR REPLACE INTO note_visits (id, node_hash, count, update_date)
                  VALUES (?1, ?2, ?3, ?4)",
             )
-            .map_err(|e| format!("预编译访问记录 SQL 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("预编译访问记录 SQL 失败: {}", "預編譯造訪紀錄 SQL 失敗: {}", "Failed to prepare visit migration SQL: {}", e))?;
         for v in visits {
             stmt.execute(params![
                 v.id,
@@ -2600,10 +2600,10 @@ pub fn migrate_visits_batch_at(
                 v.count,
                 v.update_date.unwrap_or(0)
             ])
-            .map_err(|e| format!("迁移访问记录失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("迁移访问记录失败: {}", "遷移造訪紀錄失敗: {}", "Failed to migrate visit records: {}", e))?;
         }
     }
-    tx.commit().map_err(|e| format!("提交访问记录迁移失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交访问记录迁移失败: {}", "提交造訪紀錄遷移失敗: {}", "Failed to commit visit migration: {}", e))?;
     Ok(count)
 }
 
@@ -2618,24 +2618,26 @@ pub fn migrate_commit_at(
     let conn = open_store(db_path)?;
     let actual_notes: i64 = conn
         .query_row("SELECT COUNT(*) FROM note", [], |r| r.get(0))
-        .map_err(|e| format!("校验笔记数量失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("校验笔记数量失败: {}", "校驗筆記數量失敗: {}", "Failed to verify note count: {}", e))?;
     let actual_files: i64 = conn
         .query_row("SELECT COUNT(*) FROM note_file", [], |r| r.get(0))
-        .map_err(|e| format!("校验文件数量失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("校验文件数量失败: {}", "校驗檔案數量失敗: {}", "Failed to verify file count: {}", e))?;
     let actual_configs: i64 = conn
         .query_row("SELECT COUNT(*) FROM note_image_config", [], |r| r.get(0))
-        .map_err(|e| format!("校验图片配置数量失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("校验图片配置数量失败: {}", "校驗圖片設定數量失敗: {}", "Failed to verify image config count: {}", e))?;
     let actual_visits: i64 = conn
         .query_row("SELECT COUNT(*) FROM note_visits", [], |r| r.get(0))
-        .map_err(|e| format!("校验访问记录数量失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("校验访问记录数量失败: {}", "校驗造訪紀錄數量失敗: {}", "Failed to verify visit count: {}", e))?;
 
     if actual_notes != expected_notes
         || actual_files != expected_files
         || actual_configs != expected_configs
         || actual_visits != expected_visits
     {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "迁移校验数量不一致: note({}/{}), file({}/{}), image_config({}/{}), visits({}/{})",
+            "遷移校驗數量不一致: note({}/{}), file({}/{}), image_config({}/{}), visits({}/{})",
+            "Migration count mismatch: note({}/{}), file({}/{}), image_config({}/{}), visits({}/{})",
             actual_notes,
             expected_notes,
             actual_files,
@@ -2650,14 +2652,14 @@ pub fn migrate_commit_at(
     // Verify every non-empty asset file actually exists on disk
     let mut stmt = conn
         .prepare("SELECT asset_file FROM note_file WHERE asset_file != ''")
-        .map_err(|e| format!("校验附件文件失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("校验附件文件失败: {}", "校驗附件檔案失敗: {}", "Failed to verify attachment files: {}", e))?;
     let files = stmt
         .query_map([], |r| r.get::<_, String>(0))
-        .map_err(|e| format!("遍历附件校验失败: {}", e))?;
+        .map_err(|e| crate::tr_fmt!("遍历附件校验失败: {}", "遍歷附件校驗失敗: {}", "Failed to iterate attachment verification: {}", e))?;
     for f in files {
-        let name = f.map_err(|e| format!("读取附件名失败: {}", e))?;
+        let name = f.map_err(|e| crate::tr_fmt!("读取附件名失败: {}", "讀取附件名稱失敗: {}", "Failed to read attachment filename: {}", e))?;
         if !app_db::asset_exists(assets_dir, &name) {
-            return Err(format!("迁移校验失败：缺少附件文件 {}", name));
+            return Err(crate::tr_fmt!("迁移校验失败：缺少附件文件 {}", "遷移校驗失敗：缺少附件檔案 {}", "Migration verification failed: missing attachment file {}", name));
         }
     }
 
@@ -2665,7 +2667,7 @@ pub fn migrate_commit_at(
         "INSERT OR REPLACE INTO note_store_meta (key, value) VALUES ('idb_migrated', '1')",
         [],
     )
-    .map_err(|e| format!("写入迁移完成标志失败: {}", e))?;
+    .map_err(|e| crate::tr_fmt!("写入迁移完成标志失败: {}", "寫入遷移完成標記失敗: {}", "Failed to write migration complete flag: {}", e))?;
     let _ = conn.execute(
         "INSERT OR REPLACE INTO note_store_meta (key, value) VALUES ('idb_migrated_at', ?1)",
         params![now_ms().to_string()],

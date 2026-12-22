@@ -28,7 +28,7 @@ pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
 pub const NEWS_D1_DATABASE_NAME: &str = "racoon-news";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.44.0";
+pub const BUNDLED_CLOUD_VERSION: &str = "2.45.0";
 
 fn default_warn_pct() -> u8 {
     20
@@ -240,7 +240,14 @@ pub fn load_stored_config() -> CloudSyncStoredConfig {
 }
 
 pub fn save_stored_config(cfg: &CloudSyncStoredConfig) -> Result<(), String> {
-    let raw = serde_json::to_string(cfg).map_err(|e| format!("序列化云同步配置失败: {e}"))?;
+    let raw = serde_json::to_string(cfg).map_err(|e| {
+        crate::tr_fmt!(
+            "序列化云同步配置失败: {}",
+            "序列化雲端同步設定失敗: {}",
+            "Failed to serialize cloud sync configuration: {}",
+            e
+        )
+    })?;
     if config_model::exist_config_item_by_key(CONFIG_KEY_CLOUD_SYNC) {
         config_model::update_config(CONFIG_KEY_CLOUD_SYNC, &raw);
     } else {

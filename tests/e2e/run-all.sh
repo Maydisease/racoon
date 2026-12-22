@@ -46,6 +46,8 @@ echo "==> Sync & concurrency race-condition static invariants"
 node tests/e2e/test-sync-race-invariants.mjs
 echo "==> Sync & collab chaos / boundary / 100-op fuzz unit tests"
 node tests/e2e/test-sync-chaos-races.mjs
+echo "==> Desktop theme registry, boot and interaction tokens"
+node tests/e2e/test-theme-invariants.mjs
 echo "==> Note-switch & media pipeline anti-regression invariants"
 node tests/e2e/test-note-switch-invariants.mjs
 echo "==> Desktop whiteboard diff-based history & Yjs undo/redo unit tests"

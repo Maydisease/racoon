@@ -451,10 +451,31 @@ pub fn save_config_file(cfg: &QuickFillConfig) -> Result<(), String> {
         return Ok(());
     };
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            crate::tr_fmt!(
+                "创建配置目录失败: {}",
+                "建立設定目錄失敗: {}",
+                "Failed to create config directory: {}",
+                e
+            )
+        })?;
     }
-    let json = serde_json::to_string_pretty(cfg).map_err(|e| format!("序列化配置失败: {e}"))?;
-    fs::write(path, json).map_err(|e| format!("保存快捷填充配置失败: {e}"))
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| {
+        crate::tr_fmt!(
+            "序列化配置失败: {}",
+            "序列化設定失敗: {}",
+            "Failed to serialize config: {}",
+            e
+        )
+    })?;
+    fs::write(path, json).map_err(|e| {
+        crate::tr_fmt!(
+            "保存快捷填充配置失败: {}",
+            "儲存快速填入設定失敗: {}",
+            "Failed to save Quick Fill config: {}",
+            e
+        )
+    })
 }
 
 pub fn register_saved_shortcut(app: &AppHandle) {
@@ -503,7 +524,14 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
     let mut guard = state
         .active_shortcut
         .lock()
-        .map_err(|_| "快捷填充快捷键状态锁异常".to_string())?;
+        .map_err(|_| {
+            crate::tr!(
+                "快捷填充快捷键状态锁异常",
+                "快速填入快捷鍵狀態鎖異常",
+                "Quick Fill shortcut lock error"
+            )
+            .to_string()
+        })?;
 
     let mut gsm = app.global_shortcut_manager();
     if let Some(prev) = guard.take() {
@@ -513,7 +541,12 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
     if let Some(acc) = next {
         let trimmed = acc.trim();
         if trimmed.is_empty() {
-            return Err("快捷键不能为空".to_string());
+            return Err(crate::tr!(
+                "快捷键不能为空",
+                "快捷鍵不能為空",
+                "Shortcut cannot be empty"
+            )
+            .to_string());
         }
         let app_clone = app.clone();
         gsm.register(trimmed, move || {
@@ -522,7 +555,15 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
                 let _ = toggle_quick_fill_window(&handle);
             });
         })
-        .map_err(|e| format!("注册全局快捷键「{}」失败（可能已被其他应用占用）: {}", trimmed, e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "注册全局快捷键「{}」失败（可能已被其他应用占用）: {}",
+                "註冊全域快捷鍵「{}」失敗（可能已被其他應用程式佔用）: {}",
+                "Failed to register global shortcut \"{}\" (it may already be in use by another app): {}",
+                trimmed,
+                e
+            )
+        })?;
         *guard = Some(trimmed.to_string());
     }
 
@@ -1798,13 +1839,18 @@ pub fn set_window_warp_mode(app: &AppHandle, warping: bool, alpha: f64, activate
 
 pub async fn capture_window_snapshot(app: &AppHandle) -> Result<String, String> {
     let Some(win) = app.get_window(QUICK_FILL_WINDOW_LABEL) else {
-        return Err("窗口未创建".to_string());
+        return Err(crate::tr!("窗口未创建", "視窗尚未建立", "Window not created").to_string());
     };
     let rx = mac::capture_webview_snapshot(&win);
     match tokio::time::timeout(Duration::from_millis(260), rx).await {
         Ok(Ok(res)) => res,
-        Ok(Err(_)) => Err("快照通道已关闭".to_string()),
-        Err(_) => Err("快照超时".to_string()),
+        Ok(Err(_)) => Err(crate::tr!(
+            "快照通道已关闭",
+            "快照通道已關閉",
+            "Snapshot channel closed"
+        )
+        .to_string()),
+        Err(_) => Err(crate::tr!("快照超时", "快照逾時", "Snapshot timed out").to_string()),
     }
 }
 
@@ -2082,7 +2128,7 @@ fn ensure_or_create_window(app: &AppHandle, initial_w: f64, initial_h: f64) -> R
         QUICK_FILL_WINDOW_LABEL,
         WindowUrl::App("/index.html#/vault-quick-fill".into()),
     )
-    .title("Racoon 指纹快填")
+    .title(crate::tr!("Racoon 指纹快填", "Racoon 指紋快填", "Racoon Quick Fill"))
     .decorations(false)
     .transparent(true)
     .resizable(false)
@@ -2091,7 +2137,14 @@ fn ensure_or_create_window(app: &AppHandle, initial_w: f64, initial_h: f64) -> R
     .skip_taskbar(true)
     .visible(false)
     .build()
-    .map_err(|e| format!("创建指纹快填窗口失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "创建指纹快填窗口失败: {}",
+            "建立指紋快填視窗失敗: {}",
+            "Failed to create Quick Fill window: {}",
+            e
+        )
+    })?;
 
     let app_for_blur = app.clone();
     win.on_window_event(move |event| {
@@ -2394,10 +2447,20 @@ pub fn perform_auto_type(
     auto_submit: bool,
 ) -> Result<(), String> {
     if !mac::is_accessibility_trusted() {
-        return Err("尚未开启 macOS「辅助功能」权限，无法自动输入".to_string());
+        return Err(crate::tr!(
+            "尚未开启 macOS「辅助功能」权限，无法自动输入",
+            "尚未開啟 macOS「輔助使用」權限，無法自動輸入",
+            "macOS Accessibility permission is not enabled; cannot auto-type"
+        )
+        .to_string());
     }
     if target_pid <= 0 || target_pid == std::process::id() as i32 {
-        return Err("未检测到外部目标窗口，请先在浏览器或应用的登录框中按快捷键唤出快填".to_string());
+        return Err(crate::tr!(
+            "未检测到外部目标窗口，请先在浏览器或应用的登录框中按快捷键唤出快填",
+            "未偵測到外部目標視窗，請先在瀏覽器或應用程式的登入框中按快捷鍵喚出快填",
+            "No external target window detected. Focus a browser or app login field and invoke Quick Fill with the shortcut."
+        )
+        .to_string());
     }
 
     let state = app.state::<QuickFillState>();
@@ -2410,7 +2473,12 @@ pub fn perform_auto_type(
     let activated = mac::activate_pid(target_pid);
     if !activated {
         state.typing.store(false, Ordering::SeqCst);
-        return Err("无法切换回目标应用窗口".to_string());
+        return Err(crate::tr!(
+            "无法切换回目标应用窗口",
+            "無法切換回目標應用程式視窗",
+            "Failed to switch back to the target app window"
+        )
+        .to_string());
     }
 
     // Give macOS window server enough time to restore first-responder focus to the target input box

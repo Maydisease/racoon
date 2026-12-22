@@ -22,6 +22,7 @@ import {
   LightboxImageItem,
   LightboxSourceRect,
 } from './image-lightbox.service';
+import {I18nService} from '../../i18n';
 import {db} from '../../services/db.service';
 
 export {LightboxImageItem, LightboxSourceRect} from './image-lightbox.service';
@@ -62,7 +63,7 @@ const OCR_FONT_STACK = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helve
 export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxHost {
   @Input() globalHost = false;
   @Input() leftOffsetProvider?: () => number;
-  @Input() singleImageHint = '当前仅 1 张图片';
+  @Input() singleImageHint = '';
 
   @Output() openChange = new EventEmitter<boolean>();
 
@@ -138,6 +139,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
   constructor(
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
+    private i18n: I18nService,
     @Optional() private lightboxService?: ImageLightboxService,
   ) {}
 
@@ -152,22 +154,26 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
     return !!this.lightboxSrc;
   }
 
+  get effectiveSingleImageHint(): string {
+    return this.singleImageHint || this.i18n.t('common.lightbox.singleImageHint');
+  }
+
   get ocrButtonTitle(): string {
     if (this.ocrStatus === 'loading') {
-      return '正在通过 macOS 实况文本识别图片文字…';
+      return this.i18n.t('common.lightbox.ocrScanning');
     }
     if (this.ocrStatus === 'done') {
       if (!this.ocrBlocks.length) {
-        return '实况文本：未在当前图片中检测到文字';
+        return this.i18n.t('common.lightbox.ocrNone');
       }
       if (!this.ocrEnabled) {
-        return `实况文本已暂停（共 ${this.ocrBlocks.length} 段文字，点击重新开启选字）`;
+        return this.i18n.t('common.lightbox.ocrPaused', {count: this.ocrBlocks.length});
       }
       return this.ocrHighlightVisible
-        ? `实况文本：已高亮 ${this.ocrBlocks.length} 段文字（点击取消高亮，仍可直接划选）`
-        : `实况文本：已识别 ${this.ocrBlocks.length} 段文字（可直接划选，点击高亮全部文字区）`;
+        ? this.i18n.t('common.lightbox.ocrHighlighted', {count: this.ocrBlocks.length})
+        : this.i18n.t('common.lightbox.ocrDetected', {count: this.ocrBlocks.length});
     }
-    return 'macOS 实况文本识别（识别图中文字并支持划选复制）';
+    return this.i18n.t('common.lightbox.ocrTooltip');
   }
 
   ngOnDestroy(): void {
@@ -1076,7 +1082,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
           if (selectedText) {
             e.preventDefault();
             e.stopPropagation();
-            this.zone.run(() => void this.copyPlainTextWithToast(selectedText, '已复制选中文字'));
+            this.zone.run(() => void this.copyPlainTextWithToast(selectedText, this.i18n.t('common.lightbox.copiedSelectedText')));
             return;
           }
           e.preventDefault();
@@ -2081,27 +2087,27 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
 
     if (selectedText) {
       items.push({
-        label: '复制选中文字',
+        label: this.i18n.t('common.lightbox.copySelectedText'),
         action: 'copy-ocr-selected',
         iconName: 'copy',
         handle: () => {
-          void this.copyPlainTextWithToast(selectedText, '已复制选中文字');
+          void this.copyPlainTextWithToast(selectedText, this.i18n.t('common.lightbox.copiedSelectedText'));
         },
       });
     }
 
     if (this.ocrBlocks.length > 0) {
       items.push({
-        label: `复制图中全部文字 (${this.ocrBlocks.length} 段)`,
+        label: this.i18n.t('common.lightbox.copyAllText', {count: this.ocrBlocks.length}),
         action: 'copy-ocr-all',
         iconName: 'edit',
         handle: () => {
           const allText = this.ocrBlocks.map((b) => b.text).join('\n');
-          void this.copyPlainTextWithToast(allText, '已复制图中全部文字');
+          void this.copyPlainTextWithToast(allText, this.i18n.t('common.lightbox.copiedAllText'));
         },
       });
       items.push({
-        label: this.ocrEnabled ? '关闭图中选字（纯拖图模式）' : '开启图中选字（实况文本）',
+        label: this.i18n.t(this.ocrEnabled ? 'common.lightbox.disableOcr' : 'common.lightbox.enableOcr'),
         action: 'toggle-ocr-enable',
         iconName: 'search-content',
         handle: () => {
@@ -2116,7 +2122,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
     }
 
     items.push({
-      label: '复制图片',
+      label: this.i18n.t('common.lightbox.copyImage'),
       action: 'copy-image',
       iconName: 'copy',
       divider: items.length > 0,
@@ -2153,7 +2159,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
       return;
     }
     if (!this.ocrBlocks.length) {
-      this.showToast('当前图片未检测到文字');
+      this.showToast(this.i18n.t('common.lightbox.noTextDetected'));
       return;
     }
     if (!this.ocrEnabled) {
@@ -2383,7 +2389,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
         document.body.removeChild(ta);
         this.showToast(toastMsg);
       } catch {
-        this.showToast('复制文字失败');
+        this.showToast(this.i18n.t('common.lightbox.copyTextFailed'));
       }
     }
   }
@@ -2407,7 +2413,7 @@ export class ImageLightboxComponent implements OnInit, OnDestroy, ImageLightboxH
 
   private async copyImageWithToast(src: string, imgEl: HTMLImageElement | null): Promise<boolean> {
     const ok = await copyImageToNativeClipboard(src, imgEl);
-    this.showToast(ok ? '已复制图片到剪贴板' : '复制图片失败');
+    this.showToast(this.i18n.t(ok ? 'common.lightbox.copiedImage' : 'common.lightbox.copyImageFailed'));
     return ok;
   }
 

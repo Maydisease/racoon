@@ -2,6 +2,7 @@ import {Injectable, OnDestroy} from '@angular/core';
 import {NavigationStart, Router} from '@angular/router';
 import {BehaviorSubject, Observable, Subscription} from 'rxjs';
 import {filter} from 'rxjs/operators';
+import {i18nT} from '../../i18n';
 
 export interface LightboxImageItem {
   src: string;
@@ -49,7 +50,6 @@ export interface ImageLightboxHost {
   clearOptimizedCache(): void;
 }
 
-const DEFAULT_SINGLE_IMAGE_HINT = '当前仅 1 张图片';
 
 @Injectable({providedIn: 'root'})
 export class ImageLightboxService implements OnDestroy {
@@ -121,7 +121,7 @@ export class ImageLightboxService implements OnDestroy {
     this.activeOwner = options.owner ?? null;
     this.activeOnOpenChange = options.onOpenChange;
     this.host.leftOffsetProvider = options.leftOffsetProvider;
-    this.host.singleImageHint = options.singleImageHint || DEFAULT_SINGLE_IMAGE_HINT;
+    this.host.singleImageHint = options.singleImageHint || i18nT('common.lightbox.singleImageHint');
     this.host.open(valid, initialIndex, {
       sourceRect: options.sourceRect ?? null,
       getSourceRect: options.getSourceRect,

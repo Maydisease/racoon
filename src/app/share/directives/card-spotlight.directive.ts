@@ -162,10 +162,6 @@ export class CardSpotlightGroupDirective implements OnDestroy {
   };
 
   private illuminate(x: number, y: number): void {
-    if (document.documentElement.classList.contains('no-spotlight')) {
-      this.clearLitVisuals();
-      return;
-    }
     if (!this.rectsDirty && this.lastPointerX === x && this.lastPointerY === y) return;
     this.lastPointerX = x;
     this.lastPointerY = y;

@@ -6,15 +6,15 @@
   [class.is-readonly]="readonly"
 >
   <div #pageRef class="wysiwyg-page preview markdown-body" [class.is-wide]="wide">
-    <!-- 与阅读模式 1:1 像素一致的文档顶栏（标题 + 元信息行 + 复制全文） -->
+    <!-- Document header matching reading mode 1:1 -->
     <header class="doc-header" *ngIf="!sectionMode">
       <div
         class="content-title"
         *ngIf="!isEditingTitle"
         [class.editable]="!readonly"
-        [title]="readonly ? '' : '点击直接修改标题'"
+        [title]="readonly ? '' : ('note.doc.clickEditTitle' | t)"
         (click)="startInlineTitleEdit($event)"
-      >{{ editableTitle || '无标题笔记' }}</div>
+      >{{ editableTitle || ('note.untitled' | t) }}</div>
 
       <input
         #titleInputRef
@@ -22,31 +22,31 @@
         type="text"
         class="content-title-input"
         [(ngModel)]="editableTitle"
-        placeholder="输入笔记标题..."
+        [placeholder]="'note.doc.titlePlaceholder' | t"
         (blur)="commitTitleEdit()"
         (keydown)="onTitleKeydown($event)"
       />
 
       <div class="doc-meta-row" *ngIf="noteItem">
         <div class="doc-meta-items">
-          @if (theme.preferences().mode === 'snow') {
-            <span class="meta-item snow-updated"
-                  [title]="'创建于 ' + (noteItem.createDate | dateFormat: 'yyyy-MM-dd HH:mm') + (noteItem.hash ? ' · ID ' + noteItem.hash : '')">
+          @if (theme.active.chrome.noteCompactMeta) {
+            <span class="meta-item compact-updated"
+                  [title]="('note.doc.createdAt' | t: {date: (noteItem.createDate | dateFormat: 'yyyy-MM-dd HH:mm')}) + (noteItem.hash ? ' · ID ' + noteItem.hash : '')">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
                 <circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>
               </svg>
-              更新于 {{ noteItem.updateDate | dateFormat: 'yyyy年M月d日 HH:mm' }}
+              {{ 'note.doc.updatedAt' | t: {date: (noteItem.updateDate | dateFormat: ('note.doc.updatedDateFmt' | t))} }}
             </span>
           } @else {
-            <span class="meta-item"><i>Updated</i>{{ noteItem.updateDate | dateFormat: 'distance' }}</span>
+            <span class="meta-item"><i>{{ 'note.doc.metaUpdated' | t }}</i>{{ noteItem.updateDate | dateFormat: 'distance' }}</span>
             <span class="meta-dot"></span>
-            <span class="meta-item"><i>Created</i>{{ noteItem.createDate | dateFormat: 'localUTC' }}</span>
+            <span class="meta-item"><i>{{ 'note.doc.metaCreated' | t }}</i>{{ noteItem.createDate | dateFormat: 'localUTC' }}</span>
           }
           <ng-container *ngIf="readStats">
             <span class="meta-dot"></span>
-            <span class="meta-item">{{ readStats.countLabel }} · 约 {{ readStats.readMinutes }} 分钟</span>
+            <span class="meta-item">{{ formatReadStats(readStats) }}</span>
           </ng-container>
-          <ng-container *ngIf="noteItem.hash && theme.preferences().mode !== 'snow'">
+          <ng-container *ngIf="noteItem.hash && !theme.active.chrome.noteCompactMeta">
             <span class="meta-dot"></span>
             <span class="meta-item mono">{{ noteItem.hash }}</span>
           </ng-container>
@@ -57,7 +57,7 @@
             type="button"
             class="doc-action-btn copy-all-btn"
             [class.is-copied]="isFullCopied"
-            title="一键复制整篇 Markdown 原文"
+            [title]="'note.doc.copyAllHover' | t"
             (click)="copyFullMarkdown($event)"
           >
             <svg *ngIf="!isFullCopied" viewBox="0 0 16 16" aria-hidden="true">
@@ -67,7 +67,7 @@
             <svg *ngIf="isFullCopied" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.25 8.5 6.5 11.75l6.25-6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>{{ isFullCopied ? '已复制全文' : '复制全文' }}</span>
+            <span>{{ (isFullCopied ? 'note.doc.copiedAll' : 'note.doc.copyAll') | t }}</span>
           </button>
 
           <button
@@ -76,7 +76,7 @@
             *ngIf="!readonly"
             #imgGalleryTrigger="cdkOverlayOrigin"
             cdkOverlayOrigin
-            title="打开图片资源库（管理或插入已上传图片）"
+            [title]="'note.doc.galleryHover' | t"
             (click)="openImageGalleryFromHeader(imgGalleryTrigger, $event)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -84,7 +84,7 @@
               <circle cx="5.75" cy="6.1" r="1.05" fill="currentColor"/>
               <path d="m2.75 11.4 3.1-3.1 2.4 2.4 1.8-1.8 3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>图片库</span>
+            <span>{{ 'note.doc.gallery' | t }}</span>
           </button>
 
           <button
@@ -92,32 +92,32 @@
             class="doc-action-btn doc-diff-btn"
             #diffTrigger="cdkOverlayOrigin"
             cdkOverlayOrigin
-            title="与相似笔记做内容差异对比"
+            [title]="'note.doc.diffHover' | t"
             (click)="diffClick.emit(diffTrigger)"
           >
-            @if (theme.preferences().mode === 'snow') {
+            @if (theme.active.chrome.noteCompactMeta) {
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
                 <rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M8 2v12M3.5 6H6m4 4h2.5"/>
               </svg>
-              对比
-            } @else { Differences }
+              {{ 'note.doc.diffShort' | t }}
+            } @else { {{ 'note.doc.diffFull' | t }} }
           </button>
         </div>
       </div>
     </header>
 
-    <!-- TipTap / ProseMirror 挂载容器 -->
+    <!-- TipTap / ProseMirror mount container -->
     <div #editorHostRef class="wysiwyg-editor-host"></div>
 
-    <!-- 未聚焦时的底部轻提示（透明无底色、不可选中复制；点击即在末尾起新行，未输入则自动撤销） -->
+    <!-- Subtle trailing hint when unfocused -->
     <div
       class="rc-trailing-hint"
       *ngIf="showTrailingHint"
       (mousedown)="$event.preventDefault(); $event.stopPropagation()"
       (click)="onTrailingHintClick($event)"
-    >点击此处继续输入…</div>
+    >{{ 'note.doc.trailingHint' | t }}</div>
 
-    <!-- 按节点真实字号精确匹配高度的自定义光标（解决 WKWebView 原生光标被 line-height: 1.82 拉成 29px 的问题） -->
+    <!-- Custom caret matching node font height -->
     <div
       class="rc-pm-caret"
       *ngIf="customCaretVisible"
@@ -128,7 +128,7 @@
       aria-hidden="true"
     ></div>
 
-    <!-- 远程协作者激活块边框（按协作者专属配色高亮其光标所在块，不遮挡本地悬浮控制） -->
+    <!-- Remote collaborator active block outline -->
     <div
       class="rc-blk-peer-outline"
       *ngFor="let peer of peerBlockOutlines; trackBy: trackPeerOutline"
@@ -142,7 +142,7 @@
       aria-hidden="true"
     ></div>
 
-    <!-- Notion 风格零占位彩色悬浮结构框：普通文本块用托底抬高框+角标；表格/代码/图片/引用等自带外框的组件严丝合缝贴合原生圆角边框 -->
+    <!-- Notion-style zero-layout-shift hover block outline -->
     <div
       class="rc-blk-outline"
       *ngIf="hoveredBlock && !readonly && !isImageResizing"
@@ -158,7 +158,7 @@
       [style.transform]="isDraggingBlock ? 'translate3d(0, ' + dragSourceOffsetY + 'px, 0)' : null"
     ></div>
 
-    <!-- 左上角纯主题色直角角标（仅纯文本/标题/列表/分割线展示；表格/代码/图片/引用等视觉组件不展示） -->
+    <!-- Top-left block type badge -->
     <button
       type="button"
       class="rc-blk-badge"
@@ -169,14 +169,14 @@
       [style.top.px]="blockOutlineTop - 19"
       [style.left.px]="blockOutlineLeft"
       [style.transform]="isDraggingBlock ? 'translate3d(0, ' + dragSourceOffsetY + 'px, 0)' : null"
-      title="点击转换块类型或操作"
+      [title]="'note.block.badgeTitle' | t"
       (mouseenter)="onGutterMouseEnter()"
       (mouseleave)="onGutterMouseLeave()"
       (mousedown)="onBlockBadgeMouseDown($event)"
       (click)="toggleBlockMenuFromBadge($event)"
     >{{ hoveredBlock.badge }}</button>
 
-    <!-- 当前聚焦空行左侧常驻轻量化 + 入口（当鼠标未悬停该空行块手柄时显示，点击直接弹出块菜单） -->
+    <!-- Persistent subtle "+" trigger on focused empty line -->
     <button
       type="button"
       class="rc-empty-line-add"
@@ -184,7 +184,7 @@
       [class.is-active]="slashVisible && slashOpenedByButton"
       [style.top.px]="emptyLinePlusTop"
       [style.left.px]="emptyLinePlusLeft"
-      title="点击插入标题、表格、代码、图片…（也可直接输入 / 或 、）"
+      [title]="'note.block.emptyAddTitle' | t"
       (mousedown)="$event.preventDefault(); $event.stopPropagation()"
       (click)="onEmptyLineAddClick($event)"
     >
@@ -193,7 +193,7 @@
       </svg>
     </button>
 
-    <!-- 左侧留白区 Notion 风格 + / ⋮⋮ 拖拽手柄 + 下方快捷删除图标（带防闪退桥接热区） -->
+    <!-- Left gutter block handles (+ / drag / quick delete) -->
     <div
       class="rc-blk-gutter"
       *ngIf="hoveredBlock && !readonly && !isDraggingBlock && !isImageResizing"
@@ -209,7 +209,7 @@
           type="button"
           class="rc-blk-btn rc-blk-add"
           *ngIf="!blockGutterCompact"
-          title="在下方插入新块"
+          [title]="'note.block.addBelowTitle' | t"
           (mousedown)="$event.preventDefault(); $event.stopPropagation()"
           (click)="onQuickAddBlockBelow($event)"
         >
@@ -220,7 +220,7 @@
         <button
           type="button"
           class="rc-blk-btn rc-blk-drag"
-          title="拖拽调整排序 · 点击打开块菜单"
+          [title]="'note.block.dragTitle' | t"
           (mousedown)="onDragHandleMouseDown($event)"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -237,7 +237,7 @@
         type="button"
         class="rc-blk-btn rc-blk-del"
         [class.is-active]="blockDeleteConfirmOpen && blockDeleteConfirmTarget?.pos === hoveredBlock.pos"
-        title="删除当前块（空白块直接删除，含内容块弹出确认）"
+        [title]="'note.block.deleteTitle' | t"
         (mousedown)="$event.preventDefault(); $event.stopPropagation()"
         (click)="onQuickDeleteBlock($event)"
       >
@@ -249,7 +249,7 @@
       </button>
     </div>
 
-    <!-- 跨容器拖拽排序目标落点顺滑指示线（同容器拖拽时由兄弟块实时让位 + 虚线槽位滑行替代） -->
+    <!-- Cross-container block drag drop line -->
     <div
       class="rc-blk-drop-line"
       *ngIf="isDraggingBlock && activeDropTarget && !activeDropTarget.isNoOp && !dragLiveSameContainer"
@@ -258,9 +258,9 @@
       [style.transform]="'translate3d(' + activeDropTarget.left + 'px, ' + activeDropTarget.y + 'px, 0)'"
     ></div>
 
-    <!-- Notion 风格极简表格控件（仅保留行/列三点手柄、整行/整列高亮、拖拽落点线与菜单） -->
+    <!-- Minimal table controls -->
     <ng-container *ngIf="activeTableCtx && tableGeom && !readonly && !isDraggingBlock">
-      <!-- 悬停手柄 / 打开菜单 / 拖拽时的整行或整列高亮层 -->
+      <!-- Row or column highlight overlay -->
       <div
         class="rc-tbl-axis-hl"
         *ngIf="tableHighlightAxis === 'row'"
@@ -280,7 +280,7 @@
         [style.border-radius]="tableAxisHighlightRadius"
       ></div>
 
-      <!-- 行/列拖拽排序平滑落点指示线 -->
+      <!-- Row/column reorder drop indicator -->
       <div
         class="rc-tbl-drop-line is-row"
         *ngIf="tableDragAxis === 'row' && tableDragHasValidDrop"
@@ -296,7 +296,7 @@
         [style.transform]="'translate3d(' + tableDragLinePos + 'px, 0, 0)'"
       ></div>
 
-      <!-- 当前行左侧三点手柄（左/右键打开行菜单：前插/后插/移除 · 数据行按住上下拖拽换序） -->
+      <!-- Row handle -->
       <button
         type="button"
         class="rc-tbl-handle is-row"
@@ -304,7 +304,7 @@
         [class.is-header]="activeTableCtx.rowIndex === 0"
         [style.top.px]="tableGeom.rowHandleTop"
         [style.left.px]="tableGeom.rowHandleLeft"
-        [title]="activeTableCtx.rowIndex === 0 ? '点击或右键打开表头行菜单' : '点击或右键打开行菜单 · 拖拽调整行序'"
+        [title]="(activeTableCtx.rowIndex === 0 ? 'note.table.headerRowTitle' : 'note.table.rowHandleTitle') | t"
         (mouseenter)="onTableCtrlMouseEnter('row')"
         (mouseleave)="onTableCtrlMouseLeave('row')"
         (mousedown)="onTableAxisHandleMouseDown('row', $event)"
@@ -317,14 +317,14 @@
         </svg>
       </button>
 
-      <!-- 当前列顶部三点手柄（左/右键打开列菜单：前插/后插/对齐/移除 · 按住左右拖拽换序） -->
+      <!-- Column handle -->
       <button
         type="button"
         class="rc-tbl-handle is-col"
         [class.is-active]="tableMenuMode === 'col' || tableDragAxis === 'col'"
         [style.top.px]="tableGeom.colHandleTop"
         [style.left.px]="tableGeom.colHandleLeft"
-        title="点击或右键打开列菜单 · 拖拽调整列序"
+        [title]="'note.table.colHandleTitle' | t"
         (mouseenter)="onTableCtrlMouseEnter('col')"
         (mouseleave)="onTableCtrlMouseLeave('col')"
         (mousedown)="onTableAxisHandleMouseDown('col', $event)"
@@ -337,14 +337,14 @@
         </svg>
       </button>
 
-      <!-- 表格右上角网格尺寸快速调节按钮（点击弹出毛玻璃 10×10 可拖拽网格浮层） -->
+      <!-- Table dimension quick-resize button -->
       <button
         type="button"
         class="rc-tbl-grid-btn"
         [class.is-active]="tableGridOpen"
         [style.top.px]="tableGeom.gridBtnTop"
         [style.left.px]="tableGeom.gridBtnLeft"
-        title="调整表格行列维度（支持拖拽右下角快速扩缩）"
+        [title]="'note.table.gridBtnTitle' | t"
         (mouseenter)="onTableCtrlMouseEnter()"
         (mouseleave)="onTableCtrlMouseLeave()"
         (mousedown)="$event.preventDefault(); $event.stopPropagation()"
@@ -361,7 +361,7 @@
   </div>
 </div>
 
-<!-- 表格行列维度调节毛玻璃浮层（10×10 浅色底格 + 着重色覆盖框 + 可拖拽右下角 + 有内容区域自动冻结） -->
+<!-- Table dimension picker popover -->
 <div
   class="rc-tbl-grid-popover"
   *ngIf="tableGridOpen && !readonly"
@@ -376,14 +376,14 @@
       </span>
       <span class="rc-tg-delta" *ngIf="tableGridDeltaLabel">{{ tableGridDeltaLabel }}</span>
     </div>
-    <span class="rc-tg-lock" *ngIf="tableGridHasContent" [class.is-clamped]="tableGridClamped" title="含内容的单元格已自动冻结，拖拽回缩不会覆盖已有内容">
+    <span class="rc-tg-lock" *ngIf="tableGridHasContent" [class.is-clamped]="tableGridClamped" [title]="'note.table.frozenTitle' | t">
       <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="6.25" width="8" height="5.5" rx="1.4"/>
         <path d="M4.75 6.25V4.6a2.25 2.25 0 0 1 4.5 0v1.65"/>
       </svg>
       <span>≥ {{ tableGridMinRows }}×{{ tableGridMinCols }}</span>
     </span>
-    <span class="rc-tg-tip" *ngIf="!tableGridHasContent">拖右下角调整</span>
+    <span class="rc-tg-tip" *ngIf="!tableGridHasContent">{{ 'note.table.dragCornerTip' | t }}</span>
   </div>
 
   <div
@@ -393,7 +393,7 @@
     [style.width.px]="tableGridCols * 21 - 3"
     [style.height.px]="tableGridRows * 21 - 3"
   >
-    <!-- 10×10 底层浅色网格 -->
+    <!-- 10x10 base grid -->
     <div
       class="rc-tg-grid"
       [style.gridTemplateColumns]="'repeat(' + tableGridCols + ', 18px)'"
@@ -406,7 +406,7 @@
           [class.is-in-selection]="r <= tableGridDraftRows && c <= tableGridDraftCols"
           [class.is-frozen]="tableGridHasContent && r <= tableGridMinRows && c <= tableGridMinCols"
           [class.is-occupied]="isTableGridCellOccupied(r, c)"
-          [title]="(r < tableGridMinRows || c < tableGridMinCols) ? '冻结保护区：已含内容不可收缩到此以内' : ('调整为 ' + r + ' 行 × ' + c + ' 列')"
+          [title]="(r < tableGridMinRows || c < tableGridMinCols) ? ('note.table.cellFrozenTip' | t) : ('note.table.cellResizeTip' | t: {rows: r, cols: c})"
           (click)="onTableGridCellClick(r, c)"
         >
           <span class="rc-tg-dot" *ngIf="isTableGridCellOccupied(r, c)" aria-hidden="true"></span>
@@ -414,7 +414,7 @@
       </ng-container>
     </div>
 
-    <!-- 有内容冻结区虚线边界（清晰标示不可回退的最小安全范围） -->
+    <!-- Occupied cells frozen boundary -->
     <div
       class="rc-tg-frozen-box"
       *ngIf="tableGridHasContent"
@@ -424,7 +424,7 @@
       aria-hidden="true"
     ></div>
 
-    <!-- 覆盖在底格之上的着重色当前尺寸框 + 底部右下角可拖拽缩放手柄 -->
+    <!-- Selection overlay & drag knob -->
     <div
       class="rc-tg-selection-box"
       [class.is-dragging]="tableGridDragging"
@@ -434,7 +434,7 @@
     >
       <div
         class="rc-tg-knob"
-        title="按住拖拽调整表格行数与列数"
+        [title]="'note.table.knobTitle' | t"
         (mousedown)="onTableGridKnobMouseDown($event)"
       >
         <span class="rc-tg-knob-core"></span>
@@ -443,7 +443,7 @@
   </div>
 </div>
 
-<!-- 拖拽跟随轻浮标（GPU translate3d 实时跟手 + 轻盈拾起入场动效） -->
+<!-- Dragging ghost pill -->
 <div
   #dragGhostRef
   class="rc-blk-drag-ghost"
@@ -457,7 +457,7 @@
   </div>
 </div>
 
-<!-- 通用毛玻璃右键菜单（复用全局 context-menu，用于表格行/列/单元格菜单与块级快捷菜单） -->
+<!-- Shared glass context menu -->
 <span
   class="rc-glass-ctx-anchor"
   #glassCtxTrigger="cdkContextMenuTriggerFor"
@@ -469,7 +469,7 @@
   <context-menu [menuData]="glassMenuData" (menuPanelCloseEvent)="onGlassMenuClosed()"/>
 </ng-template>
 
-<!-- 选中文本悬浮格式条（Bubble Menu） -->
+<!-- Text selection floating bubble bar -->
 <div
   class="rc-bubble-bar"
   *ngIf="bubbleVisible && !readonly"
@@ -482,16 +482,16 @@
       type="button"
       class="rc-bb-btn"
       [class.active]="activeMarks.headingLevel > 0"
-      title="标题 H1~H3"
+      [title]="'note.bubble.headingTitle' | t"
       (click)="cycleBubbleHeading()"
     >{{ activeMarks.headingLevel > 0 ? 'H' + activeMarks.headingLevel : 'H' }}</button>
     <span class="rc-bb-sep"></span>
-    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.bold" title="粗体" (click)="toggleBold()"><b>B</b></button>
-    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.italic" title="斜体" (click)="toggleItalic()"><i>I</i></button>
-    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.strike" title="删除线" (click)="toggleStrike()"><s>S</s></button>
-    <button type="button" class="rc-bb-btn mono" [class.active]="activeMarks.code" title="行内代码" (click)="toggleCode()">&lt;/&gt;</button>
+    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.bold" [title]="'note.bubble.boldTitle' | t" (click)="toggleBold()"><b>B</b></button>
+    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.italic" [title]="'note.bubble.italicTitle' | t" (click)="toggleItalic()"><i>I</i></button>
+    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.strike" [title]="'note.bubble.strikeTitle' | t" (click)="toggleStrike()"><s>S</s></button>
+    <button type="button" class="rc-bb-btn mono" [class.active]="activeMarks.code" [title]="'note.bubble.codeTitle' | t" (click)="toggleCode()">&lt;/&gt;</button>
     <span class="rc-bb-sep"></span>
-    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.link" title="链接 ⌘L" (click)="openBubbleLinkEditor()">🔗</button>
+    <button type="button" class="rc-bb-btn" [class.active]="activeMarks.link" [title]="'note.bubble.linkTitle' | t" (click)="openBubbleLinkEditor()">🔗</button>
   </ng-container>
   <ng-template #linkInputTpl>
     <input
@@ -499,17 +499,17 @@
       type="text"
       class="rc-bb-link-input"
       [(ngModel)]="bubbleLinkValue"
-      placeholder="输入 https:// 链接地址…"
+      [placeholder]="'note.bubble.linkPlaceholder' | t"
       (mousedown)="$event.stopPropagation()"
       (keydown.enter)="applyBubbleLink()"
       (keydown.escape)="cancelBubbleLink()"
     />
-    <button type="button" class="rc-bb-btn is-confirm" (click)="applyBubbleLink()">确定</button>
-    <button type="button" class="rc-bb-btn" (click)="cancelBubbleLink()">取消</button>
+    <button type="button" class="rc-bb-btn is-confirm" (click)="applyBubbleLink()">{{ 'common.ok' | t }}</button>
+    <button type="button" class="rc-bb-btn" (click)="cancelBubbleLink()">{{ 'common.cancel' | t }}</button>
   </ng-template>
 </div>
 
-<!-- 隐藏图片选择器（供块插入菜单「插入图片」调用） -->
+<!-- Hidden image picker input for slash menu -->
 <input
   #imageFileInputRef
   type="file"
@@ -519,7 +519,7 @@
   (change)="onImageFileInputChange($event)"
 />
 
-<!-- "/" / "、" / "+" 块插入菜单（直接复用全局共享 macOS 毛玻璃 <context-menu> 组件） -->
+<!-- Slash / block insertion menu -->
 <div
   #slashMenuRef
   class="rc-slash-host rc-slash-menu"
@@ -534,7 +534,7 @@
   />
 </div>
 
-<!-- 公共毛玻璃轻二次确认气泡（含内容块删除确认，无遮罩 mask，带尖角指向点击元素边缘） -->
+<!-- Glass delete confirmation popover -->
 <glass-confirm-popover
   [open]="blockDeleteConfirmOpen && !readonly"
   [x]="blockDeleteConfirmX"
@@ -542,9 +542,9 @@
   [anchorRect]="blockDeleteConfirmAnchor"
   preferredPlacement="right"
   [title]="blockDeleteConfirmTitle"
-  message="删除后可通过 ⌘Z 撤销"
-  confirmText="删除"
-  cancelText="取消"
+  [message]="'note.block.deleteUndoHint' | t"
+  [confirmText]="'common.delete' | t"
+  [cancelText]="'common.cancel' | t"
   [danger]="true"
   (confirm)="confirmDeleteBlock()"
   (cancel)="closeBlockDeleteConfirm()"

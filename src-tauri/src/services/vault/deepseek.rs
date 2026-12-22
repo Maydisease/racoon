@@ -252,7 +252,13 @@ fn same_origin(a: &str, b: &str) -> bool {
 }
 
 fn parse_base_url(value: &str) -> VaultResult<Url> {
-    let url = Url::parse(value.trim()).map_err(|_| VaultError::invalid("请输入有效的 API 地址"))?;
+    let url = Url::parse(value.trim()).map_err(|_| {
+        VaultError::invalid(crate::tr!(
+            "请输入有效的 API 地址",
+            "請輸入有效的 API 位址",
+            "Please enter a valid API URL"
+        ))
+    })?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
         || !url.username().is_empty()
@@ -260,14 +266,18 @@ fn parse_base_url(value: &str) -> VaultResult<Url> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err(VaultError::invalid(
+        return Err(VaultError::invalid(crate::tr!(
             "API 地址须为不含认证信息、查询参数或片段的 HTTP(S) 地址",
-        ));
+            "API 位址須為不含驗證資訊、查詢參數或片段的 HTTP(S) 位址",
+            "API URL must be an HTTP(S) URL without credentials, query parameters, or fragments"
+        )));
     }
     if url.scheme() == "http" && !is_loopback_host(&url) {
-        return Err(VaultError::invalid(
+        return Err(VaultError::invalid(crate::tr!(
             "非本机 API 地址必须使用 https:// 加密连接，禁止明文 HTTP 传输凭据",
-        ));
+            "非本機 API 位址必須使用 https:// 加密連線，禁止明文 HTTP 傳輸憑證",
+            "Non-local API URLs must use https:// encryption; plaintext HTTP is not allowed"
+        )));
     }
     Ok(url)
 }
@@ -362,7 +372,7 @@ pub fn settings(conn: &Connection, session: &Session) -> VaultResult<Settings> {
         let provider = crate::model::note_audit::normalize_provider(&global.provider);
         let (base_url, model) = if provider == "codex" {
             let m = if global.codex_model.trim().is_empty() {
-                "Codex (默认模型)".to_string()
+                crate::tr!("Codex (默认模型)", "Codex (預設模型)", "Codex (Default Model)").to_string()
             } else {
                 global.codex_model.trim().to_string()
             };
@@ -435,14 +445,22 @@ pub fn save_settings(
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_./:".contains(&b))
             {
-                return Err(VaultError::invalid("请输入有效的模型名称"));
+                return Err(VaultError::invalid(crate::tr!(
+                    "请输入有效的模型名称",
+                    "請輸入有效的模型名稱",
+                    "Please enter a valid model name"
+                )));
             }
             global.model = trimmed_model.into();
         }
         if !api_key.trim().is_empty() {
             let trimmed = api_key.trim();
             if trimmed.len() > 512 || !trimmed.bytes().all(|b| b.is_ascii_graphic()) {
-                return Err(VaultError::invalid("请输入有效的 API Key"));
+                return Err(VaultError::invalid(crate::tr!(
+                    "请输入有效的 API Key",
+                    "請輸入有效的 API Key",
+                    "Please enter a valid API Key"
+                )));
             }
             global.api_key = trimmed.into();
         } else if !same_origin(&prev_base_url, &global.base_url) {
@@ -481,21 +499,36 @@ pub fn save_settings(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_./:".contains(&b))
     {
-        return Err(VaultError::invalid("请输入有效的 DeepSeek 模型名称"));
+        return Err(VaultError::invalid(crate::tr!(
+            "请输入有效的 DeepSeek 模型名称",
+            "請輸入有效的 DeepSeek 模型名稱",
+            "Please enter a valid DeepSeek model name"
+        )));
     }
     let mut saved = if api_key.trim().is_empty() {
-        let existing =
-            credentials(conn, session)?.ok_or_else(|| VaultError::invalid("请输入 DeepSeek API Key"))?;
+        let existing = credentials(conn, session)?.ok_or_else(|| {
+            VaultError::invalid(crate::tr!(
+                "请输入 DeepSeek API Key",
+                "請輸入 DeepSeek API Key",
+                "Please enter your DeepSeek API Key"
+            ))
+        })?;
         if !same_origin(&existing.base_url, &base_url) {
-            return Err(VaultError::invalid(
+            return Err(VaultError::invalid(crate::tr!(
                 "修改 API 地址主机后，请重新输入对应的 API Key",
-            ));
+                "修改 API 位址主機後，請重新輸入對應的 API Key",
+                "After changing the API URL host, please re-enter the matching API Key"
+            )));
         }
         existing
     } else {
         let trimmed = api_key.trim();
         if trimmed.len() > 512 || !trimmed.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err(VaultError::invalid("请输入有效的 DeepSeek API Key"));
+            return Err(VaultError::invalid(crate::tr!(
+                "请输入有效的 DeepSeek API Key",
+                "請輸入有效的 DeepSeek API Key",
+                "Please enter a valid DeepSeek API Key"
+            )));
         }
         Credentials {
             base_url: String::new(),
@@ -520,24 +553,52 @@ fn transport_error(error: reqwest::Error) -> VaultError {
     if error.is_timeout() {
         timeout_error()
     } else {
-        VaultError::invalid("网络连接失败，请检查网络或代理设置")
+        VaultError::invalid(crate::tr!(
+            "网络连接失败，请检查网络或代理设置",
+            "網路連線失敗，請檢查網路或代理設定",
+            "Network connection failed. Please check your network or proxy settings."
+        ))
     }
 }
 
 fn status_error(status: StatusCode) -> VaultError {
     match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            VaultError::invalid("API Key 无效或无权限，请检查配置")
-        }
-        StatusCode::PAYMENT_REQUIRED => VaultError::invalid("接口账户余额或配额不足"),
-        StatusCode::TOO_MANY_REQUESTS => VaultError::invalid("请求过于频繁，请稍后重试"),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => VaultError::invalid(crate::tr!(
+            "API Key 无效或无权限，请检查配置",
+            "API Key 無效或無權限，請檢查設定",
+            "Invalid or unauthorized API Key. Please check your configuration."
+        )),
+        StatusCode::PAYMENT_REQUIRED => VaultError::invalid(crate::tr!(
+            "接口账户余额或配额不足",
+            "介面帳戶餘額或配額不足",
+            "Insufficient API account balance or quota"
+        )),
+        StatusCode::TOO_MANY_REQUESTS => VaultError::invalid(crate::tr!(
+            "请求过于频繁，请稍后重试",
+            "請求過於頻繁，請稍後重試",
+            "Too many requests. Please try again later."
+        )),
         StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::UNPROCESSABLE_ENTITY => {
-            VaultError::invalid("请求被拒绝，请检查模型名称与接口地址")
+            VaultError::invalid(crate::tr!(
+                "请求被拒绝，请检查模型名称与接口地址",
+                "請求被拒絕，請檢查模型名稱與介面位址",
+                "Request rejected. Please check the model name and API URL."
+            ))
         }
         StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT => {
-            VaultError::invalid(format!("接口不可用或代理异常（HTTP {}）", status.as_u16()))
+            VaultError::invalid(crate::tr_fmt!(
+                "接口不可用或代理异常（HTTP {}）",
+                "介面無法使用或代理異常（HTTP {}）",
+                "API unavailable or proxy error (HTTP {})",
+                status.as_u16()
+            ))
         }
-        _ => VaultError::invalid(format!("接口服务异常（HTTP {}）", status.as_u16())),
+        _ => VaultError::invalid(crate::tr_fmt!(
+            "接口服务异常（HTTP {}）",
+            "介面服務異常（HTTP {}）",
+            "API service error (HTTP {})",
+            status.as_u16()
+        )),
     }
 }
 
@@ -616,7 +677,11 @@ pub(super) fn promote_network_fields(item: &mut ItemInput) {
 }
 
 fn html_endpoint_error() -> VaultError {
-    VaultError::invalid("接口地址返回了网页，请检查 API 地址配置")
+    VaultError::invalid(crate::tr!(
+        "接口地址返回了网页，请检查 API 地址配置",
+        "介面位址回傳了網頁，請檢查 API 位址設定",
+        "The endpoint returned an HTML page. Please check your API URL configuration."
+    ))
 }
 
 fn classify_error_payload(bytes: &[u8]) -> Option<VaultError> {
@@ -638,15 +703,35 @@ fn classify_error_payload(bytes: &[u8]) -> Option<VaultError> {
         .unwrap_or("")
         .to_ascii_lowercase();
     let mapped = if tag.contains("auth") || tag.contains("key") || tag.contains("token") || tag.contains("permission") {
-        VaultError::invalid("API Key 无效或无权限，请检查配置")
+        VaultError::invalid(crate::tr!(
+            "API Key 无效或无权限，请检查配置",
+            "API Key 無效或無權限，請檢查設定",
+            "Invalid or unauthorized API Key. Please check your configuration."
+        ))
     } else if tag.contains("quota") || tag.contains("balance") || tag.contains("insufficient") {
-        VaultError::invalid("接口账户余额或配额不足")
+        VaultError::invalid(crate::tr!(
+            "接口账户余额或配额不足",
+            "介面帳戶餘額或配額不足",
+            "Insufficient API account balance or quota"
+        ))
     } else if tag.contains("rate") || tag.contains("limit") {
-        VaultError::invalid("请求过于频繁，请稍后重试")
+        VaultError::invalid(crate::tr!(
+            "请求过于频繁，请稍后重试",
+            "請求過於頻繁，請稍後重試",
+            "Too many requests. Please try again later."
+        ))
     } else if tag.contains("model") {
-        VaultError::invalid("请求被拒绝，请检查模型名称与接口地址")
+        VaultError::invalid(crate::tr!(
+            "请求被拒绝，请检查模型名称与接口地址",
+            "請求被拒絕，請檢查模型名稱與介面位址",
+            "Request rejected. Please check the model name and API URL."
+        ))
     } else {
-        VaultError::invalid("接口返回错误，请检查 API 地址与模型配置")
+        VaultError::invalid(crate::tr!(
+            "接口返回错误，请检查 API 地址与模型配置",
+            "介面回傳錯誤，請檢查 API 位址與模型設定",
+            "API returned an error. Please check your API URL and model configuration."
+        ))
     };
     if let serde_json::Value::Object(ref mut map) = value {
         map.clear();
@@ -718,9 +803,11 @@ impl Provider {
             sync_legacy_to_global(conn, session);
             let global = crate::model::note_audit::load_llm_config().unwrap_or_default();
             if !global.enabled {
-                return Err(VaultError::invalid(
+                return Err(VaultError::invalid(crate::tr!(
                     "AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关并选择引擎",
-                ));
+                    "AI 功能尚未開啟，請先前往「設定 → AI 助手」開啟開關並選擇引擎",
+                    "AI features are not enabled. Please turn them on and choose a provider in Settings -> AI Assistant."
+                )));
             }
             let prompt = credentials(conn, session)?
                 .map(|c| c.system_prompt.clone())
@@ -729,9 +816,11 @@ impl Provider {
             match crate::model::note_audit::normalize_provider(&global.provider).as_str() {
                 "codex" => {
                     if crate::services::codex_harness::find_codex_binary().is_none() {
-                        return Err(VaultError::invalid(
+                        return Err(VaultError::invalid(crate::tr!(
                             "未检测到本机 Codex CLI，请前往「设置 → AI 助手」检查安装或切换自定义模型",
-                        ));
+                            "未偵測到本機 Codex CLI，請前往「設定 → AI 助手」檢查安裝或切換自訂模型",
+                            "Local Codex CLI not found. Check your installation or switch to a custom model in Settings -> AI Assistant."
+                        )));
                     }
                     return Ok(Self {
                         credentials: Credentials {
@@ -746,9 +835,11 @@ impl Provider {
                 }
                 "custom" => {
                     if !crate::model::note_audit::is_custom_llm_configured(&global) {
-                        return Err(VaultError::invalid(
+                        return Err(VaultError::invalid(crate::tr!(
                             "自定义模型尚未配置完整，请先前往「设置 → AI 助手」填写",
-                        ));
+                            "自訂模型尚未設定完整，請先前往「設定 → AI 助手」填寫",
+                            "Custom model configuration is incomplete. Please configure it in Settings -> AI Assistant."
+                        )));
                     }
                     let creds = Credentials {
                         base_url: global.base_url,
@@ -759,14 +850,20 @@ impl Provider {
                     return Self::new(creds, TIMEOUTS);
                 }
                 _ => {
-                    return Err(VaultError::invalid(
+                    return Err(VaultError::invalid(crate::tr!(
                         "当前所选 AI 引擎暂未支持，请前往「设置 → AI 助手」选择 Codex 或自定义模型",
-                    ));
+                        "目前所選 AI 引擎暫未支援，請前往「設定 → AI 助手」選擇 Codex 或自訂模型",
+                        "Selected AI engine is not supported. Please choose Codex or a custom model in Settings -> AI Assistant."
+                    )));
                 }
             }
         }
         let credentials = credentials(conn, session)?.ok_or_else(|| {
-            VaultError::invalid("尚未配置 API Key，请先前往设置填写")
+            VaultError::invalid(crate::tr!(
+                "尚未配置 API Key，请先前往设置填写",
+                "尚未設定 API Key，請先前往設定填寫",
+                "API Key not configured. Please enter it in Settings first."
+            ))
         })?;
         Self::new(credentials, TIMEOUTS)
     }
@@ -798,8 +895,10 @@ impl Provider {
         let expected = url.origin().ascii_serialization();
         match consented_origin.map(str::trim).filter(|s| !s.is_empty()) {
             Some(given) if same_origin(given, &expected) => Ok(()),
-            _ => Err(VaultError::invalid(format!(
+            _ => Err(VaultError::invalid(crate::tr_fmt!(
                 "向远程模型服务（{}）发送敏感文本需要明确授权；如刚切换模型地址，请重新确认",
+                "向遠端模型服務（{}）傳送敏感文字需要明確授權；如剛切換模型位址，請重新確認",
+                "Explicit consent is required before sending sensitive text to remote model service ({}). If you just changed the API URL, please confirm again.",
                 url.host_str().unwrap_or(&expected)
             ))),
         }
@@ -852,7 +951,13 @@ impl Provider {
                     Some(progress),
                 )
                 .await
-                .map_err(|_| VaultError::invalid("Codex 整理文本失败，请检查本机 Codex 登录状态后重试"))?,
+                .map_err(|_| {
+                    VaultError::invalid(crate::tr!(
+                        "Codex 整理文本失败，请检查本机 Codex 登录状态后重试",
+                        "Codex 整理文字失敗，請檢查本機 Codex 登入狀態後重試",
+                        "Codex failed to organize text. Check your local Codex login status and try again."
+                    ))
+                })?,
             );
             return match Extraction::parse(&raw) {
                 Some(extraction) => Ok(BatchResult::Output(extraction)),
@@ -931,7 +1036,11 @@ impl Provider {
 }
 
 fn timeout_error() -> VaultError {
-    VaultError::invalid("接口响应超时，请稍后重试")
+    VaultError::invalid(crate::tr!(
+        "接口响应超时，请稍后重试",
+        "介面回應逾時，請稍後重試",
+        "API request timed out. Please try again later."
+    ))
 }
 
 fn completion_request(
@@ -943,7 +1052,13 @@ fn completion_request(
     if !credentials.api_key.trim().is_empty() {
         let mut authorization =
             header::HeaderValue::from_str(&Zeroizing::new(format!("Bearer {}", credentials.api_key)))
-                .map_err(|_| VaultError::invalid("API Key 格式不正确，请检查配置"))?;
+                .map_err(|_| {
+                    VaultError::invalid(crate::tr!(
+                        "API Key 格式不正确，请检查配置",
+                        "API Key 格式不正確，請檢查設定",
+                        "Invalid API Key format. Please check your configuration."
+                    ))
+                })?;
         authorization.set_sensitive(true);
         req = req.header(header::AUTHORIZATION, authorization);
     }

@@ -3,18 +3,23 @@ import {NoteAuditService} from '../../note/audit/note-audit.service';
 import {AiProviderKind, NoteLlmConfigView} from '../../note/audit/note-audit.types';
 import {CodexHarnessStatus, CodexNewsApi} from '../../note/news/codex-panel/codex-news.api';
 import {AiGateService} from '../../../share/services/ai-gate.service';
+import {I18nService} from '../../../share/i18n';
 
 interface LlmProviderPreset {
-  label: string;
+  id: string;
+  label?: string;
+  labelKey?: string;
   baseUrl: string;
   model: string;
 }
 
 interface AiEngineOption {
   id: AiProviderKind;
-  name: string;
+  name?: string;
+  nameKey?: string;
   badge?: string;
-  desc: string;
+  badgeKey?: string;
+  descKey: string;
   available: boolean;
 }
 
@@ -28,10 +33,13 @@ export class LLMComponent implements OnInit {
   public aiEnabled = false;
   public selectedProvider: AiProviderKind = 'codex';
   public codexModel = '';
+  public initializing = true;
+  public switchingEngine: string | null = null;
   public switchBusy = false;
 
   // 本机 Codex CLI 实时检测状态
   public codexProbing = false;
+  public savingModel = false;
   public codexStatus: CodexHarnessStatus | null = null;
 
   // 自定义 OpenAI 兼容模型配置
@@ -49,48 +57,52 @@ export class LLMComponent implements OnInit {
     {
       id: 'codex',
       name: 'Codex',
-      badge: '推荐 · 本机',
-      desc: '接入本机已安装的 Codex CLI（隔离只读沙盒），统一驱动日报伴读、密码库文本导入与笔记 AI 清理。',
+      badgeKey: 'setting.llm.engine.codex.badge',
+      descKey: 'setting.llm.engine.codex.desc',
       available: true,
     },
     {
       id: 'claude',
       name: 'Claude',
-      badge: '即将支持',
-      desc: '接入本机 Claude Code CLI 引擎，敬请期待。',
+      badgeKey: 'setting.llm.engine.claude.badge',
+      descKey: 'setting.llm.engine.claude.desc',
       available: false,
     },
     {
       id: 'gemini',
       name: 'Gemini / Antigravity',
-      badge: '即将支持',
-      desc: '接入本机 Gemini / Antigravity 引擎，敬请期待。',
+      badgeKey: 'setting.llm.engine.gemini.badge',
+      descKey: 'setting.llm.engine.gemini.desc',
       available: false,
     },
     {
       id: 'custom',
-      name: '自定义模型（OpenAI 兼容接口）',
+      nameKey: 'setting.llm.engine.custom.name',
       badge: 'API Key',
-      desc: '使用 DeepSeek、OpenAI、硅基流动或本地 Ollama 的 OpenAI 兼容接口（本地地址自动跳过系统代理）。',
+      descKey: 'setting.llm.engine.custom.desc',
       available: true,
     },
   ];
 
   public readonly providerPresets: LlmProviderPreset[] = [
-    {label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat'},
-    {label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini'},
-    {label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct'},
-    {label: '本地 Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b'},
+    {id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat'},
+    {id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini'},
+    {id: 'siliconflow', labelKey: 'setting.llm.preset.siliconflow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct'},
+    {id: 'ollama', labelKey: 'setting.llm.preset.ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b'},
   ];
 
   constructor(
     private auditService: NoteAuditService,
     private aiGate: AiGateService,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   ngOnInit(): void {
-    void this.loadChatConfig();
+    void this.loadChatConfig().finally(() => {
+      this.initializing = false;
+      this.cdr.markForCheck();
+    });
   }
 
   get codexReady(): boolean {
@@ -99,22 +111,23 @@ export class LLMComponent implements OnInit {
 
   get statusPillText(): string {
     if (!this.aiEnabled) {
-      return '已关闭';
+      return this.i18n.t('setting.llm.stateOff');
     }
     if (this.selectedProvider === 'codex') {
-      if (this.codexProbing) return '已开启 · 检测 Codex 中…';
+      if (this.codexProbing) return this.i18n.t('setting.llm.pill.codexProbing');
       if (this.codexReady) {
-        return `已开启 · Codex (${this.codexStatus?.account_label || '已就绪'})`;
+        const label = this.codexStatus?.account_label || this.i18n.t('setting.llm.codex.ready');
+        return this.i18n.t('setting.llm.pill.codexReady', {label});
       }
-      if (this.codexStatus?.available) return '已开启 · Codex 待登录';
-      return '已开启 · 未检测到 Codex';
+      if (this.codexStatus?.available) return this.i18n.t('setting.llm.pill.codexNeedLogin');
+      return this.i18n.t('setting.llm.pill.codexMissing');
     }
     if (this.selectedProvider === 'custom') {
       return this.hasSavedApiKey || this.isLocalUrl(this.chatBaseUrl)
-        ? `已开启 · ${this.chatModel || '自定义模型'}`
-        : '已开启 · 待配置自定义模型';
+        ? this.i18n.t('setting.llm.pill.customReady', {model: this.chatModel || this.i18n.t('setting.llm.pill.customFallback')})
+        : this.i18n.t('setting.llm.pill.customUnconfigured');
     }
-    return '已开启';
+    return this.i18n.t('setting.llm.stateOn');
   }
 
   get statusPillReady(): boolean {
@@ -177,7 +190,7 @@ export class LLMComponent implements OnInit {
         void this.probeCodex();
       }
     } catch (e: any) {
-      this.chatMsg = String(e?.message || e || '保存开关状态失败');
+      this.chatMsg = String(e?.message || e || this.i18n.t('setting.llm.err.saveSwitch'));
       this.chatMsgError = true;
     } finally {
       this.switchBusy = false;
@@ -195,6 +208,7 @@ export class LLMComponent implements OnInit {
       }
       return;
     }
+    this.switchingEngine = engine.id;
     this.switchBusy = true;
     this.chatMsg = '';
     this.chatMsgError = false;
@@ -209,9 +223,10 @@ export class LLMComponent implements OnInit {
         void this.probeCodex();
       }
     } catch (e: any) {
-      this.chatMsg = String(e?.message || e || '切换引擎失败');
+      this.chatMsg = String(e?.message || e || this.i18n.t('setting.llm.err.switchEngine'));
       this.chatMsgError = true;
     } finally {
+      this.switchingEngine = null;
       this.switchBusy = false;
       this.cdr.markForCheck();
     }
@@ -237,7 +252,7 @@ export class LLMComponent implements OnInit {
         account_label: null,
         default_model: null,
         models: [],
-        error: String(err || '检测本机 Codex 失败'),
+        error: String(err || this.i18n.t('setting.llm.err.probeCodex')),
       };
     } finally {
       this.codexProbing = false;
@@ -246,6 +261,7 @@ export class LLMComponent implements OnInit {
   }
 
   async onCodexModelChange(nextModel: string): Promise<void> {
+    this.savingModel = true;
     this.codexModel = nextModel;
     try {
       const view = await this.auditService.saveLlmConfig({
@@ -254,12 +270,15 @@ export class LLMComponent implements OnInit {
         codexModel: nextModel,
       });
       this.applyView(view);
-      this.chatMsg = nextModel ? `已切换 Codex 默认模型为 ${nextModel}` : '已恢复使用 Codex 本机默认模型';
+      this.chatMsg = nextModel
+        ? this.i18n.t('setting.llm.msg.codexModelSet', {model: nextModel})
+        : this.i18n.t('setting.llm.msg.codexModelDefault');
       this.chatMsgError = false;
     } catch (e: any) {
-      this.chatMsg = String(e?.message || e || '保存 Codex 模型失败');
+      this.chatMsg = String(e?.message || e || this.i18n.t('setting.llm.err.saveCodexModel'));
       this.chatMsgError = true;
     } finally {
+      this.savingModel = false;
       this.cdr.markForCheck();
     }
   }
@@ -285,9 +304,9 @@ export class LLMComponent implements OnInit {
       });
       this.applyView(view);
       this.chatApiKeyInput = '';
-      this.chatMsg = '自定义模型配置已安全保存';
+      this.chatMsg = this.i18n.t('setting.llm.msg.customSaved');
     } catch (e: any) {
-      this.chatMsg = String(e?.message || e || '保存失败');
+      this.chatMsg = String(e?.message || e || this.i18n.t('setting.llm.err.saveFailed'));
       this.chatMsgError = true;
     } finally {
       this.chatSaving = false;
@@ -307,7 +326,7 @@ export class LLMComponent implements OnInit {
       });
       this.chatMsg = msg;
     } catch (e: any) {
-      this.chatMsg = String(e?.message || e || '连接测试失败');
+      this.chatMsg = String(e?.message || e || this.i18n.t('setting.llm.err.testFailed'));
       this.chatMsgError = true;
     } finally {
       this.chatTesting = false;

@@ -8,6 +8,7 @@ import {MenuDataItem} from "../../../../share/components/contextMenu/contextMenu
 import {NoteService} from "../../note.service";
 import {ListBarService} from "../listBar.service";
 import {markStartup} from "../../../../share/utils/startup-trace";
+import {I18nService} from "../../../../share/i18n";
 
 interface LastWeekNodeItem extends NoteItem {
   count?: number;
@@ -30,6 +31,7 @@ export class LastWeekComponent implements OnInit, OnDestroy {
     public route: Router,
     public noteService: NoteService,
     public listBarService: ListBarService,
+    private i18n: I18nService,
   ) {
   }
 
@@ -77,27 +79,29 @@ export class LastWeekComponent implements OnInit, OnDestroy {
     });
   }
 
-  public contextMenuConfig: MenuDataItem[] = [
-    {
-      label: "Find Note",
-      iconName: "reload",
-      action: "FIND_NOTE",
-      handle: async () => {
-        if (this.contextSelectedNoteItem) {
-          this.route.navigate(['/note', this.contextSelectedNoteItem.id], {
-            queryParams: {
-              isContentPreview: 1
-            }
-          }).then(() => {
-            if (!this.contextSelectedNoteItem) {
-              return;
-            }
-            this.listBarService.jumpNoteDetail(this.contextSelectedNoteItem.id!, true)
-          })
+  get contextMenuConfig(): MenuDataItem[] {
+    return [
+      {
+        label: this.i18n.t('note.menu.findNote'),
+        iconName: "reload",
+        action: "FIND_NOTE",
+        handle: async () => {
+          if (this.contextSelectedNoteItem) {
+            this.route.navigate(['/note', this.contextSelectedNoteItem.id], {
+              queryParams: {
+                isContentPreview: 1
+              }
+            }).then(() => {
+              if (!this.contextSelectedNoteItem) {
+                return;
+              }
+              this.listBarService.jumpNoteDetail(this.contextSelectedNoteItem.id!, true)
+            })
+          }
         }
-      }
-    },
-  ];
+      },
+    ];
+  }
 
   public routerEventSubRef?: Subscription;
   private lastNavUrl = '';

@@ -22,7 +22,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       <div
         class="wb-frame-header"
         [style.border-color]="data.border"
-        title="双击重命名分区，拖动移动整个分区"
+        [attr.title]="'whiteboard.frame.headerTip' | t"
       >
         <span class="wb-frame-dot" [style.background]="data.accent || '#94A3B8'"></span>
         @if (editing) {
@@ -30,7 +30,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             #titleInput
             class="wb-frame-input"
             [value]="data.title"
-            placeholder="分组名称"
+            [placeholder]="'whiteboard.frame.placeholder' | t"
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (input)="onTitleInput($event)"
@@ -39,7 +39,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             (keydown.escape)="editingChange.emit(false)"
           />
         } @else {
-          <span class="wb-frame-title">{{ data.title || '未命名分组' }}</span>
+          <span class="wb-frame-title">{{ data.title || ('whiteboard.untitledFrame' | t) }}</span>
         }
       </div>
     </div>

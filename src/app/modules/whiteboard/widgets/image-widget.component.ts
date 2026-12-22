@@ -12,6 +12,7 @@ import {
 import {Subscription} from 'rxjs';
 import {ImageNodeData, WhiteboardNode} from '../whiteboard.types';
 import {AssetSyncState, WhiteboardAssetService} from '../whiteboard-asset.service';
+import {I18nService} from '../../../share/i18n';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
 
 @Component({
@@ -112,15 +113,16 @@ export class ImageWidgetComponent implements WhiteboardWidgetComponent<ImageNode
   private stateSub: Subscription;
 
   get placeholderText(): string {
-    if (this.syncState === 'uploading') return '对端正在加密上传图片…';
-    if (this.syncState === 'downloading') return '正在解密下载图片…';
-    if (this.syncState === 'error') return '图片未同步到云端 R2';
-    return this.failed ? '正在同步云端图片…' : '加载图片中…';
+    if (this.syncState === 'uploading') return this.i18n.t('whiteboard.image.syncUploading');
+    if (this.syncState === 'downloading') return this.i18n.t('whiteboard.image.syncDownloading');
+    if (this.syncState === 'error') return this.i18n.t('whiteboard.image.syncError');
+    return this.i18n.t(this.failed ? 'whiteboard.image.syncPending' : 'whiteboard.image.loading');
   }
 
   constructor(
     private assets: WhiteboardAssetService,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {
     this.readySub = this.assets.assetReady$.subscribe((readyId) => {
       if (readyId && readyId === this.node?.data?.assetId) {

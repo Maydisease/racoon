@@ -3,15 +3,17 @@ import {NavigationEnd, Router} from '@angular/router';
 import {Subscription, filter} from 'rxjs';
 import {LiquidGlassScene} from '../../share/components/liquidGlass/liquid-glass.component';
 import {SidebarLayoutService} from '../../share/services/sidebar-layout.service';
+import {TranslationKey} from '../../share/i18n';
 
 export interface TransformNavItem {
-  label: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
   value: string;
   icon: 'icon' | 'image' | 'json' | 'diff' | 'base64' | 'url' | 'hash' | 'aes' | 'sm2' | 'sm3' | 'sm4' | 'totp';
 }
 
 export interface TransformNavGroup {
-  title: string;
+  titleKey: TranslationKey;
   items: TransformNavItem[];
 }
 
@@ -24,30 +26,30 @@ export interface TransformNavGroup {
 export class TransformComponent implements OnInit, OnDestroy {
   public readonly navGroups: TransformNavGroup[] = [
     {
-      title: '图像与格式',
+      titleKey: 'transform.group.imageAndFormat',
       items: [
-        {label: 'PNG To Icon', value: 'png2Icon', icon: 'icon'},
-        {label: 'Image To Base64', value: 'image2Base64', icon: 'image'},
-        {label: 'Format JSON', value: 'formatJson', icon: 'json'},
-        {label: 'Text Diff', value: 'textDiff', icon: 'diff'},
+        {labelKey: 'transform.tool.png2Icon.title', descKey: 'transform.tool.png2Icon.desc', value: 'png2Icon', icon: 'icon'},
+        {labelKey: 'transform.tool.image2Base64.title', descKey: 'transform.tool.image2Base64.desc', value: 'image2Base64', icon: 'image'},
+        {labelKey: 'transform.tool.formatJson.title', descKey: 'transform.tool.formatJson.desc', value: 'formatJson', icon: 'json'},
+        {labelKey: 'transform.tool.textDiff.title', descKey: 'transform.tool.textDiff.desc', value: 'textDiff', icon: 'diff'},
       ],
     },
     {
-      title: '文本编解码',
+      titleKey: 'transform.group.textCodec',
       items: [
-        {label: 'Text To Base64', value: 'text2Base64', icon: 'base64'},
-        {label: 'URL Encode', value: 'urlEncode', icon: 'url'},
-        {label: 'Text To MD5', value: 'text2Md5', icon: 'hash'},
+        {labelKey: 'transform.tool.text2Base64.title', descKey: 'transform.tool.text2Base64.desc', value: 'text2Base64', icon: 'base64'},
+        {labelKey: 'transform.tool.urlEncode.title', descKey: 'transform.tool.urlEncode.desc', value: 'urlEncode', icon: 'url'},
+        {labelKey: 'transform.tool.text2Md5.title', descKey: 'transform.tool.text2Md5.desc', value: 'text2Md5', icon: 'hash'},
       ],
     },
     {
-      title: '加解密与安全',
+      titleKey: 'transform.group.cryptoSecurity',
       items: [
-        {label: 'Text To AES', value: 'aes', icon: 'aes'},
-        {label: 'Text To SM2 (RSA)', value: 'sm2', icon: 'sm2'},
-        {label: 'Text To SM3 (Hash)', value: 'sm3', icon: 'sm3'},
-        {label: 'Text To SM4 (AES)', value: 'sm4', icon: 'sm4'},
-        {label: '2FA (TOTP)', value: 'totp', icon: 'totp'},
+        {labelKey: 'transform.tool.aes.title', descKey: 'transform.tool.aes.desc', value: 'aes', icon: 'aes'},
+        {labelKey: 'transform.tool.sm2.title', descKey: 'transform.tool.sm2.desc', value: 'sm2', icon: 'sm2'},
+        {labelKey: 'transform.tool.sm3.title', descKey: 'transform.tool.sm3.desc', value: 'sm3', icon: 'sm3'},
+        {labelKey: 'transform.tool.sm4.title', descKey: 'transform.tool.sm4.desc', value: 'sm4', icon: 'sm4'},
+        {labelKey: 'transform.tool.totp.title', descKey: 'transform.tool.totp.desc', value: 'totp', icon: 'totp'},
       ],
     },
   ];

@@ -1,8 +1,14 @@
+// 图标包尺寸契约：任何声明 iconPack="snow-comic" 的皮肤均可直接复用彩色图形尺寸。
+:host-context([data-icon-pack="snow-comic"]) .window > nav.module-bar .module-nav-items .item ::ng-deep .snow-glyph {
+  width: 28px;
+  height: 28px;
+  opacity: 1;
+}
+
 // 84px 与 macOS 窗口控制键共用中轴。主功能用彩色图形，底部操作用线稿。
 :host-context([data-theme="snow"]) .window > nav.module-bar {
   background: linear-gradient(165deg, #eff4f4, #e0ebec 48%, #d8e5e7);
-  border-color: #385d651f;
-  box-shadow: inset -1px 0 #ffffff80;
+  box-shadow: inset -1px 0 0 #385d651f, inset -2px 0 0 #ffffff80;
   padding-bottom: 6px;
 
   .module-nav-items {
@@ -12,7 +18,7 @@
       width: 46px;
       height: 46px;
     }
-    .item .snow-glyph {
+    .item ::ng-deep .snow-glyph {
       width: 28px;
       height: 28px;
       opacity: 1;
@@ -20,13 +26,21 @@
   }
 
   .item {
-    border-radius: var(--snow-key-radius);
+    border-radius: var(--rc-button-radius);
+    border: var(--rc-button-width) solid transparent;
+    background-image: none;
+    // 禁用 border/box-shadow 过渡，彻底杜绝模块切换重负载期间 WKWebView 出现残缺或半透明重影边框。
+    box-shadow: 0 1px 0 0 transparent;
+    transition: background-color .1s ease;
     &.active, &.is-nav-dragging {
-      background: #fffef8;
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-selected), 0 1px var(--snow-key-selected);
-      .rail-svg { filter: none; }
+      background-image: none;
+      background-color: #fffef8;
+      border-color: var(--rc-button-selected-border);
+      box-shadow: 0 1px 0 0 var(--rc-button-selected-border);
+      transition: none;
+      ::ng-deep .rail-svg { filter: none; }
     }
-    &:hover:not(.active):not(.is-nav-dragging) { background: #ffffff75; }
+    &:hover:not(.active):not(.is-nav-dragging) { background-color: #ffffff75; }
     &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
     &.active::before {
       content: '';
@@ -35,7 +49,7 @@
       width: 3px;
       height: 17px;
       border-radius: 3px;
-      background: var(--snow-pine);
+      background: var(--rc-accent);
     }
     &[data-label]::after {
       box-shadow: 0 1px 2px #25494d14, 0 4px 12px #25494d20, 0 0 0 .5px #25494d24;
@@ -49,10 +63,10 @@
     --c-fill: #f8ffff47;
     --c-fill-active: #d8eee9;
     .rail-svg { width: 22px; height: 22px; opacity: .9; }
-    &.active { --c-main: var(--snow-pine); --c-sub: var(--snow-pine); }
+    &.active { --c-main: var(--rc-accent); --c-sub: var(--rc-accent); }
     &.tone-cloud {
       &.is-offline { --c-main: #48606c; }
-      &.active { --c-main: var(--snow-pine); }
+      &.active { --c-main: var(--rc-accent); }
       .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #eaf2f3; }
       .cloud-status-dot { width: 6px; height: 6px; }
       &.is-local .cloud-status-dot { display: none; }

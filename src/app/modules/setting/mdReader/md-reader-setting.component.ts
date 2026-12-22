@@ -1,69 +1,75 @@
 import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
 import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-reader.service';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-md-reader-setting',
   template: `
+    @if (loading && !status) {
+      <racoon-loader mode="page" [label]="'setting.mdReader.loading' | t" />
+    } @else {
     <div class="mdr-card">
       <div class="mdr-head">
         <div>
-          <div class="mdr-title">Markdown 沉浸式阅读器</div>
+          <div class="mdr-title">{{ 'setting.mdReader.title' | t }}</div>
           <div class="mdr-sub">
-            支持将任意 .md / .markdown 文件拖入窗口或直接在 macOS 访达中双击打开；默认进入只读沉浸阅读，保存到笔记后即可编辑。
+            {{ 'setting.mdReader.sub' | t }}
           </div>
         </div>
         <span class="mdr-status-pill" [class.ok]="status?.is_default">
           <i class="dot"></i>
-          <span>{{ status?.is_default ? '已是系统默认打开方式' : '尚未设为默认' }}</span>
+          <span>{{ (status?.is_default ? 'setting.mdReader.isDefault' : 'setting.mdReader.notDefault') | t }}</span>
         </span>
       </div>
 
       <div class="mdr-meta-box" *ngIf="status">
         <div class="mdr-meta-row">
-          <span class="label">当前系统 .md 默认应用</span>
-          <span class="value mono">{{ status.current_handler || '未指定' }}</span>
+          <span class="label">{{ 'setting.mdReader.currentHandler' | t }}</span>
+          <span class="value mono">{{ status.current_handler || ('setting.mdReader.unspecified' | t) }}</span>
         </div>
         <div class="mdr-meta-row">
-          <span class="label">Racoon 应用标识</span>
+          <span class="label">{{ 'setting.mdReader.bundleId' | t }}</span>
           <span class="value mono">{{ status.bundle_id }}</span>
         </div>
         <div class="mdr-meta-row" *ngIf="!status.is_bundled_app">
-          <span class="label">当前运行环境</span>
-          <span class="value warn">开发模式（双击关联需使用打包安装后的 racoon.app）</span>
+          <span class="label">{{ 'setting.mdReader.runtimeEnv' | t }}</span>
+          <span class="value warn">{{ 'setting.mdReader.devModeWarn' | t }}</span>
         </div>
       </div>
 
       <div class="mdr-actions" cardSpotlightGroup>
-        <button
+        <button data-setting="setting.mdReader.setDefault"
           type="button"
           racoonGlass
           variant="button"
           tone="primary"
           [disabled]="busy"
+          [busy]="busy"
           (click)="setAsDefault()"
         >
-          {{ busy ? '设置中…' : (status?.is_default ? '重新写入默认关联' : '设为系统默认 .md 打开方式') }}
+          {{ (status?.is_default ? 'setting.mdReader.reapplyDefault' : 'setting.mdReader.setDefault') | t }}
         </button>
 
-        <button
+        <button data-setting="setting.mdReader.openLocal"
           type="button"
           racoonGlass
           variant="button"
           tone="default"
           (click)="openLocalMarkdown()"
         >
-          选择本地 .md 文件阅读
+          {{ 'setting.mdReader.openLocal' | t }}
         </button>
 
-        <button
+        <button data-setting="setting.mdReader.refreshStatus"
           type="button"
           racoonGlass
           variant="button"
           tone="subtle"
           [disabled]="loading"
+          [busy]="loading"
           (click)="refreshStatus()"
         >
-          {{ loading ? '检测中…' : '刷新状态' }}
+          {{ 'setting.mdReader.refreshStatus' | t }}
         </button>
       </div>
 
@@ -72,12 +78,13 @@ import {MdDefaultAppStatus, NoteReaderService} from '../../note/reader/note-read
       }
 
       <div class="mdr-tips">
-        <div class="tip-title">使用说明</div>
-        <div>· 拖放：将 .md 文件拖到窗口任意位置，即可直接进入沉浸式只读阅读器。</div>
-        <div>· 双击打开：使用 <code>yarn tauri-build</code> 打包并安装 <code>racoon.app</code> 后，点击上方按钮（或在访达右键「显示简介 → 打开方式 → 全部更改」选择 Racoon），即可双击任意 .md 默认打开。</div>
-        <div>· 保存解锁编辑：阅读模式下默认锁定只读；点击顶栏「保存到笔记」或按 <code>⌘ + S</code> 后，文档及其本地相对路径图片会自动存入笔记并立即解锁编辑能力。</div>
+        <div class="tip-title">{{ 'setting.mdReader.tipsTitle' | t }}</div>
+        <div>{{ 'setting.mdReader.tipDrag' | t }}</div>
+        <div>{{ 'setting.mdReader.tipDoubleClick1' | t }}<code>yarn tauri-build</code>{{ 'setting.mdReader.tipDoubleClick2' | t }}<code>racoon.app</code>{{ 'setting.mdReader.tipDoubleClick3' | t }}</div>
+        <div>{{ 'setting.mdReader.tipSave1' | t }}<code>⌘ + S</code>{{ 'setting.mdReader.tipSave2' | t }}</div>
       </div>
     </div>
+    }
   `,
   styles: [`
     .mdr-card {
@@ -243,6 +250,7 @@ export class MdReaderSettingComponent implements OnInit {
   constructor(
     private readerService: NoteReaderService,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   ngOnInit(): void {
@@ -275,12 +283,12 @@ export class MdReaderSettingComponent implements OnInit {
       this.status = next;
       this.feedback =
         next.message ||
-        (next.is_default
-          ? '已成功将 Racoon 设为 macOS 默认 Markdown 打开方式，现在双击 .md 即可直接进入沉浸式阅读。'
-          : '已提交系统关联请求，若访达尚未生效，请重新打包安装 racoon.app 后重试。');
+        this.i18n.t(
+          next.is_default ? 'setting.mdReader.setSuccess' : 'setting.mdReader.setSubmitted',
+        );
       this.isError = false;
     } catch (err: any) {
-      this.feedback = typeof err === 'string' ? err : '设置系统默认应用失败';
+      this.feedback = typeof err === 'string' ? err : this.i18n.t('setting.mdReader.setFailed');
       this.isError = true;
     } finally {
       this.busy = false;

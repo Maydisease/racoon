@@ -23,6 +23,7 @@ import {OverlayModule} from "@angular/cdk/overlay";
 import {ImagePanelMangeComponent} from "./imagePanelManage/imagePanelMange.component";
 import {CdkDrag, CdkDragHandle, DragDropModule} from "@angular/cdk/drag-drop";
 import {SearchPanelComponent} from "./searchPanel/searchPanel.component";
+import {NoteSelectionDirective} from './listBar/note-selection.directive';
 import {ListBarComponent} from "./listBar/listBar.component";
 import {RouteGuardService} from "../../share/services/routeGuard.service";
 import {EditorComponent} from "./content/editor/editor.component";
@@ -81,6 +82,7 @@ const routers: Routes = [
     NewsScrollbarComponent,
     NewsCodexPanelComponent,
     LiquidGlassComponent,
+    NoteSelectionDirective,
   ],
   exports: [
     NotePreviewSharedModule,

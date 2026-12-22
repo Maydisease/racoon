@@ -1,4 +1,5 @@
 import { Injectable, NgZone, OnDestroy } from '@angular/core';
+import { i18nT } from '../../i18n';
 import * as Y from 'yjs';
 import { invoke } from '@tauri-apps/api/tauri';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -209,7 +210,7 @@ export class CollabManagerService implements OnDestroy {
                   domain: q.domain,
                   rev: q.rev,
                   ts: q.ts,
-                  device: session?.deviceName || 'Mac 桌面端',
+                  device: session?.deviceName || i18nT('presence.macDesktop'),
                 });
               }
             }, 'local-sync-signal');
@@ -257,7 +258,7 @@ export class CollabManagerService implements OnDestroy {
             domain: d,
             rev: Number(rev || 0),
             ts: now,
-            device: this.syncSignalSession?.deviceName || 'Mac 桌面端',
+            device: this.syncSignalSession?.deviceName || i18nT('presence.macDesktop'),
           });
         }
       }, 'local-sync-signal');

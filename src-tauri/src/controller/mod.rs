@@ -20,3 +20,4 @@ pub mod updater;
 pub mod news;
 pub mod codex;
 pub mod appearance;
+pub mod locale;

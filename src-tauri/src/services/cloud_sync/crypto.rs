@@ -105,15 +105,34 @@ pub fn derive_collab_key(smk: &[u8; 32], salt: &[u8]) -> Zeroizing<[u8; 32]> {
 }
 
 fn aes_gcm_encrypt(key_bytes: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
-    let key = Key::<Aes256Gcm>::try_from(key_bytes.as_slice())
-        .map_err(|_| "初始化 AES-256-GCM 密钥失败".to_string())?;
+    let key = Key::<Aes256Gcm>::try_from(key_bytes.as_slice()).map_err(|_| {
+        crate::tr!(
+            "初始化 AES-256-GCM 密钥失败",
+            "初始化 AES-256-GCM 金鑰失敗",
+            "Failed to initialize AES-256-GCM key"
+        )
+        .to_string()
+    })?;
     let cipher = Aes256Gcm::new(&key);
     let nonce_bytes = random_nonce_12();
-    let nonce = Nonce::try_from(nonce_bytes.as_slice())
-        .map_err(|_| "初始化 GCM Nonce 失败".to_string())?;
+    let nonce = Nonce::try_from(nonce_bytes.as_slice()).map_err(|_| {
+        crate::tr!(
+            "初始化 GCM Nonce 失败",
+            "初始化 GCM Nonce 失敗",
+            "Failed to initialize GCM nonce"
+        )
+        .to_string()
+    })?;
     let ct = cipher
         .encrypt(&nonce, Payload { msg: plaintext, aad })
-        .map_err(|_| "AES-256-GCM 加密失败".to_string())?;
+        .map_err(|_| {
+            crate::tr!(
+                "AES-256-GCM 加密失败",
+                "AES-256-GCM 加密失敗",
+                "AES-256-GCM encryption failed"
+            )
+            .to_string()
+        })?;
     let mut out = Vec::with_capacity(12 + ct.len());
     out.extend_from_slice(&nonce_bytes);
     out.extend_from_slice(&ct);
@@ -126,15 +145,29 @@ fn aes_gcm_decrypt(
     blob: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, String> {
     if blob.len() < 12 + 16 {
-        return Err("密文长度不足".to_string());
+        return Err(crate::tr!("密文长度不足", "密文長度不足", "Ciphertext is too short").to_string());
     }
-    let key = Key::<Aes256Gcm>::try_from(key_bytes.as_slice())
-        .map_err(|_| "初始化 AES-256-GCM 密钥失败".to_string())?;
+    let key = Key::<Aes256Gcm>::try_from(key_bytes.as_slice()).map_err(|_| {
+        crate::tr!(
+            "初始化 AES-256-GCM 密钥失败",
+            "初始化 AES-256-GCM 金鑰失敗",
+            "Failed to initialize AES-256-GCM key"
+        )
+        .to_string()
+    })?;
     let cipher = Aes256Gcm::new(&key);
-    let nonce = Nonce::try_from(&blob[..12]).map_err(|_| "无效 Nonce".to_string())?;
+    let nonce = Nonce::try_from(&blob[..12])
+        .map_err(|_| crate::tr!("无效 Nonce", "無效的 Nonce", "Invalid nonce").to_string())?;
     let pt = cipher
         .decrypt(&nonce, Payload { msg: &blob[12..], aad })
-        .map_err(|_| "解密失败（密钥不匹配或密文被篡改）".to_string())?;
+        .map_err(|_| {
+            crate::tr!(
+                "解密失败（密钥不匹配或密文被篡改）",
+                "解密失敗（金鑰不符或密文遭竄改）",
+                "Decryption failed (key mismatch or tampered ciphertext)"
+            )
+            .to_string()
+        })?;
     Ok(Zeroizing::new(pt))
 }
 
@@ -144,13 +177,29 @@ pub fn wrap_smk(kek: &[u8; 32], smk: &[u8; 32]) -> Result<String, String> {
 }
 
 pub fn unwrap_smk(kek: &[u8; 32], wrapped_b64: &str) -> Result<Zeroizing<[u8; 32]>, String> {
-    let blob = BASE64
-        .decode(wrapped_b64.trim())
-        .map_err(|_| "云端密钥槽格式无效".to_string())?;
-    let pt = aes_gcm_decrypt(kek, KEYSLOT_AAD, &blob)
-        .map_err(|_| "云同步主密码不正确，无法解开云端密钥槽".to_string())?;
+    let blob = BASE64.decode(wrapped_b64.trim()).map_err(|_| {
+        crate::tr!(
+            "云端密钥槽格式无效",
+            "雲端金鑰槽格式無效",
+            "Invalid cloud keyslot format"
+        )
+        .to_string()
+    })?;
+    let pt = aes_gcm_decrypt(kek, KEYSLOT_AAD, &blob).map_err(|_| {
+        crate::tr!(
+            "云同步主密码不正确，无法解开云端密钥槽",
+            "雲端同步主密碼不正確，無法解開雲端金鑰槽",
+            "Incorrect cloud sync master password; unable to unlock cloud keyslot"
+        )
+        .to_string()
+    })?;
     if pt.len() != 32 {
-        return Err("云端密钥长度异常".to_string());
+        return Err(crate::tr!(
+            "云端密钥长度异常",
+            "雲端金鑰長度異常",
+            "Unexpected cloud key length"
+        )
+        .to_string());
     }
     let mut out = Zeroizing::new([0u8; 32]);
     out.copy_from_slice(&pt);
@@ -174,9 +223,14 @@ pub fn decrypt_record(
     entity_id: &str,
     ciphertext_b64: &str,
 ) -> Result<Zeroizing<Vec<u8>>, String> {
-    let blob = BASE64
-        .decode(ciphertext_b64.trim())
-        .map_err(|_| "同步记录密文 Base64 无效".to_string())?;
+    let blob = BASE64.decode(ciphertext_b64.trim()).map_err(|_| {
+        crate::tr!(
+            "同步记录密文 Base64 无效",
+            "同步記錄密文 Base64 無效",
+            "Invalid Base64 in sync record ciphertext"
+        )
+        .to_string()
+    })?;
     let aad = format!("racoon-e2ee:v1:{entity_type}:{entity_id}");
     aes_gcm_decrypt(record_key, aad.as_bytes(), &blob)
 }
@@ -192,7 +246,12 @@ pub fn encrypt_asset(asset_key: &[u8; 32], hash: &str, raw: &[u8]) -> Result<Vec
 
 pub fn decrypt_asset(asset_key: &[u8; 32], hash: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
     if blob.len() < 4 + 12 + 16 || &blob[..4] != ASSET_MAGIC {
-        return Err("加密附件头格式无效".to_string());
+        return Err(crate::tr!(
+            "加密附件头格式无效",
+            "加密附件檔頭格式無效",
+            "Invalid encrypted attachment header"
+        )
+        .to_string());
     }
     let aad = format!("racoon-asset:v1:{}", hash.to_ascii_lowercase());
     let pt = aes_gcm_decrypt(asset_key, aad.as_bytes(), &blob[4..])?;

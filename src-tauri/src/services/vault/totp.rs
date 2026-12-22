@@ -45,9 +45,19 @@ fn decode_secret(input: &str) -> VaultResult<Zeroizing<Vec<u8>>> {
     let secret = base32()
         .decode(cleaned.as_bytes())
         .map(Zeroizing::new)
-        .map_err(|_| VaultError::invalid("两步验证密钥不是有效的 Base32 字符串"))?;
+        .map_err(|_| {
+            VaultError::invalid(crate::tr!(
+                "两步验证密钥不是有效的 Base32 字符串",
+                "兩步驗證金鑰不是有效的 Base32 字串",
+                "2FA secret is not a valid Base32 string"
+            ))
+        })?;
     if secret.is_empty() {
-        return Err(VaultError::invalid("两步验证密钥不能为空"));
+        return Err(VaultError::invalid(crate::tr!(
+            "两步验证密钥不能为空",
+            "兩步驗證金鑰不能為空",
+            "2FA secret cannot be empty"
+        )));
     }
     Ok(secret)
 }
@@ -60,9 +70,19 @@ pub fn parse(input: &str) -> VaultResult<TotpConfig> {
         return Ok(config);
     }
 
-    let url = Url::parse(input).map_err(|_| VaultError::invalid("两步验证链接格式不正确"))?;
+    let url = Url::parse(input).map_err(|_| {
+        VaultError::invalid(crate::tr!(
+            "两步验证链接格式不正确",
+            "兩步驗證連結格式不正確",
+            "Invalid 2FA URI format"
+        ))
+    })?;
     if !url.host_str().is_some_and(|host| host.eq_ignore_ascii_case("totp")) {
-        return Err(VaultError::invalid("仅支持基于时间的两步验证（TOTP）"));
+        return Err(VaultError::invalid(crate::tr!(
+            "仅支持基于时间的两步验证（TOTP）",
+            "僅支援基於時間的兩步驗證（TOTP）",
+            "Only time-based 2FA (TOTP) is supported"
+        )));
     }
     for (key, value) in url.query_pairs() {
         match key.to_ascii_lowercase().as_str() {
@@ -72,20 +92,42 @@ pub fn parse(input: &str) -> VaultResult<TotpConfig> {
                     "SHA1" => TotpAlgorithm::Sha1,
                     "SHA256" => TotpAlgorithm::Sha256,
                     "SHA512" => TotpAlgorithm::Sha512,
-                    _ => return Err(VaultError::invalid("不支持的两步验证算法")),
+                    _ => {
+                        return Err(VaultError::invalid(crate::tr!(
+                            "不支持的两步验证算法",
+                            "不支援的兩步驗證演算法",
+                            "Unsupported 2FA algorithm"
+                        )))
+                    }
                 }
             }
             "digits" => {
-                config.digits = value.parse().ok().filter(|d| (6..=8).contains(d)).ok_or_else(|| VaultError::invalid("两步验证码位数需为 6 到 8"))?
+                config.digits = value.parse().ok().filter(|d| (6..=8).contains(d)).ok_or_else(|| {
+                    VaultError::invalid(crate::tr!(
+                        "两步验证码位数需为 6 到 8",
+                        "兩步驗證碼位數須為 6 到 8",
+                        "2FA code digits must be between 6 and 8"
+                    ))
+                })?
             }
             "period" => {
-                config.period = value.parse().ok().filter(|p| (5..=300).contains(p)).ok_or_else(|| VaultError::invalid("两步验证周期需为 5 到 300 秒"))?
+                config.period = value.parse().ok().filter(|p| (5..=300).contains(p)).ok_or_else(|| {
+                    VaultError::invalid(crate::tr!(
+                        "两步验证周期需为 5 到 300 秒",
+                        "兩步驗證週期須為 5 到 300 秒",
+                        "2FA period must be between 5 and 300 seconds"
+                    ))
+                })?
             }
             _ => {}
         }
     }
     if config.secret.is_empty() {
-        return Err(VaultError::invalid("两步验证链接缺少 secret 参数"));
+        return Err(VaultError::invalid(crate::tr!(
+            "两步验证链接缺少 secret 参数",
+            "兩步驗證連結缺少 secret 參數",
+            "2FA URI is missing the secret parameter"
+        )));
     }
     Ok(config)
 }

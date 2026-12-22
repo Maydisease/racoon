@@ -1,48 +1,40 @@
-import {updateMonacoTheme} from './monaco-theme';
 import {Injectable, OnDestroy, signal} from '@angular/core';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {BehaviorSubject} from 'rxjs';
 import {Invoke} from '../services/invokeInterface.service';
+import {i18nT} from '../i18n';
+import {updateMonacoTheme} from './monaco-theme';
+import {
+  Appearance,
+  AppearanceNativePayload,
+  ThemeManifest,
+} from './theme.manifest';
+import {themeAttributes, themeRegistry} from './theme.registry';
 
-export const themes = [
-  {id: 'obsidian', label: '深邃黑曜', scheme: 'dark'},
-  {id: 'snow', label: '松间雪', scheme: 'light'},
-] as const;
-
-type Theme = typeof themes[number];
-export interface Appearance {
-  mode: Theme['id'] | 'system';
-  glass: boolean;
-  spotlight: boolean;
-  reduceMotion: boolean;
-}
+export type {Appearance, ThemeManifest};
 
 const cacheKey = 'racoon.appearance.v1';
-// Previous releases stored "glacier" in the startup cache and the desktop preferences.
-type SavedAppearance = Partial<Omit<Appearance, 'mode'>> & {mode?: Appearance['mode'] | 'glacier'};
-function normalize(raw?: SavedAppearance | null): Appearance {
-  const mode = raw?.mode === 'glacier' ? 'snow' : raw?.mode;
-  return {
-    mode: mode === 'system' || mode === 'snow' ? mode : 'obsidian',
-    glass: raw?.glass !== false,
-    spotlight: raw?.spotlight !== false,
-    reduceMotion: raw?.reduceMotion === true,
-  };
-}
 
 function cached(): Appearance {
-  try { return normalize(JSON.parse(localStorage.getItem(cacheKey) || 'null')); }
-  catch { return normalize(); }
+  try {
+    const raw = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+    return {mode: themeRegistry.normalize(raw?.mode)};
+  } catch {
+    return {mode: themeRegistry.normalize()};
+  }
 }
 
 @Injectable({providedIn: 'root'})
 export class ThemeService implements OnDestroy {
+  readonly registry = themeRegistry;
   private readonly system = matchMedia('(prefers-color-scheme: dark)');
   private readonly native = !!(window as any).__TAURI_IPC__;
   private readonly prefs = signal(cached());
   readonly preferences = this.prefs.asReadonly();
   readonly error = signal('');
-  private readonly current = new BehaviorSubject(this.resolve());
+  private readonly current = new BehaviorSubject<ThemeManifest>(this.resolve(this.prefs()));
+  private readonly currentSignal = signal<ThemeManifest>(this.current.value);
+  readonly activeSignal = this.currentSignal.asReadonly();
   readonly theme$ = this.current.asObservable();
   private revision = 0;
   private unlisten?: UnlistenFn;
@@ -56,55 +48,65 @@ export class ThemeService implements OnDestroy {
     if (this.native) void this.restore();
   }
 
-  get active(): Theme { return this.current.value; }
+  get active(): ThemeManifest {
+    return this.current.value;
+  }
 
-  private resolve(): Theme {
-    const mode = this.prefs().mode;
-    const id = mode === 'system' ? (this.system.matches ? 'obsidian' : 'snow') : mode;
-    return themes.find(t => t.id === id)!;
+  private resolve(value: Appearance): ThemeManifest {
+    return this.registry.resolve(value.mode, this.system.matches);
+  }
+
+  private buildNativePayload(value: Appearance, theme: ThemeManifest): AppearanceNativePayload {
+    return {
+      ...value,
+      resolvedScheme: theme.scheme,
+      resolvedBgHex: theme.windowBg,
+    };
   }
 
   private async restore() {
     const start = this.revision;
-    if (location.hash.startsWith('#/vault-quick-fill')) {
+    if (location.hash.startsWith('#/vault-quick-fill') || location.hash.startsWith('#/quick-sticky')) {
       this.unlisten = await listen<Appearance>('RACOON_APPEARANCE', event => {
         this.revision++;
-        this.apply(normalize(event.payload));
+        this.apply({mode: this.registry.normalize(event.payload?.mode)});
       });
     }
     const [err, raw] = await Invoke.send<{}, Appearance>('appearance_get_ctrl', {});
-    if (!err && raw?.mode && this.revision === start) this.apply(normalize(raw));
+    if (!err && raw?.mode && this.revision === start) this.apply({mode: this.registry.normalize(raw.mode)});
   }
 
   async change(patch: Partial<Appearance>) {
-    const next = normalize({...this.prefs(), ...patch});
+    const next = {mode: this.registry.normalize(patch.mode ?? this.prefs().mode)};
     const revision = ++this.revision;
     this.error.set('');
-    this.apply(next);
+    const resolved = this.apply(next);
     if (this.native) {
-      const [err] = await Invoke.send('appearance_set_ctrl', next);
+      const payload = this.buildNativePayload(next, resolved);
+      const [err] = await Invoke.send('appearance_set_ctrl', payload);
       if (err && revision === this.revision) {
-        this.error.set('外观保存失败，已恢复上次设置。');
+        this.error.set(i18nT('setting.appearance.saveFailed'));
         await this.restore();
       }
     }
   }
 
-  private apply(value: Appearance) {
+  private apply(value: Appearance): ThemeManifest {
     this.prefs.set(value);
-    const theme = this.resolve();
+    const theme = this.resolve(value);
     const root = document.documentElement;
-    root.dataset['theme'] = theme.id;
-    root.dataset['scheme'] = theme.scheme;
-    root.classList.toggle('flat-controls', !value.glass);
-    root.classList.toggle('no-spotlight', !value.spotlight);
-    root.classList.toggle('reduce-motion', value.reduceMotion);
+    Object.assign(root.dataset, themeAttributes(theme));
+    root.style.backgroundColor = theme.windowBg;
     if (theme !== this.active) {
-      updateMonacoTheme(theme.scheme === 'light');
+      updateMonacoTheme(theme);
+      this.currentSignal.set(theme);
       this.current.next(theme);
     }
-    // SQLite is authoritative on desktop. This cache is also read before the first paint.
-    try { localStorage.setItem(cacheKey, JSON.stringify(value)); } catch {}
+    // SQLite is authoritative on desktop. The cached mode powers zero-flash first paint.
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(value));
+    } catch {}
+    return theme;
   }
 
   ngOnDestroy() {

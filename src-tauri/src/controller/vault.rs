@@ -173,28 +173,65 @@ fn touch_id_expired(path: &Path, vault_id: &str, message: &str) -> VaultError {
 pub async fn vault_unlock_touch_id<R: Runtime>(app: AppHandle<R>, state: State<'_, VaultState>) -> VaultResult<()> {
     let path = vault_path()?;
     if !vault::has_touch_id(&path)? {
-        return Err(VaultError::TouchIdUnavailable("尚未开启 Touch ID 解锁".into()));
+        return Err(VaultError::TouchIdUnavailable(
+            crate::tr!(
+                "尚未开启 Touch ID 解锁",
+                "尚未開啟 Touch ID 解鎖",
+                "Touch ID unlock is not enabled"
+            )
+            .into(),
+        ));
     }
     if let Some(qf) = app.try_state::<QuickFillState>() {
         qf.authenticating.store(true, Ordering::SeqCst);
     }
-    let auth_res = authenticate("解锁 Racoon 密码库").await;
+    let auth_res = authenticate(crate::tr!(
+        "解锁 Racoon 密码库",
+        "解鎖 Racoon 密碼庫",
+        "Unlock Racoon Vault"
+    ))
+    .await;
     if let Some(qf) = app.try_state::<QuickFillState>() {
         qf.authenticating.store(false, Ordering::SeqCst);
         qf.mark_auth_ended();
     }
     let domain_state = auth_res?;
     let vault_id = vault::vault_id(&path)?;
-    let secret = touch_id::load_secret(&vault_id)
-        .ok_or_else(|| touch_id_expired(&path, &vault_id, "Touch ID 解锁已失效，请用主密码解锁后在设置里重新开启"))?;
+    let secret = touch_id::load_secret(&vault_id).ok_or_else(|| {
+        touch_id_expired(
+            &path,
+            &vault_id,
+            crate::tr!(
+                "Touch ID 解锁已失效，请用主密码解锁后在设置里重新开启",
+                "Touch ID 解鎖已失效，請用主密碼解鎖後在設定裡重新開啟",
+                "Touch ID unlock has expired. Unlock with your master password and re-enable it in Settings."
+            ),
+        )
+    })?;
     let mut expired = false;
-    state.unlock_with(|| match vault::unlock_touch_id(&path, &secret, &domain_state)? {
-        Some(session) => Ok(session),
-        None => {
-            expired = true;
-            Err(VaultError::Locked)
-        }
-    }).map_err(|err| if expired { touch_id_expired(&path, &vault_id, "这台 Mac 的指纹有变动，请用主密码解锁后在设置里重新开启 Touch ID") } else { err })?;
+    state
+        .unlock_with(|| match vault::unlock_touch_id(&path, &secret, &domain_state)? {
+            Some(session) => Ok(session),
+            None => {
+                expired = true;
+                Err(VaultError::Locked)
+            }
+        })
+        .map_err(|err| {
+            if expired {
+                touch_id_expired(
+                    &path,
+                    &vault_id,
+                    crate::tr!(
+                        "这台 Mac 的指纹有变动，请用主密码解锁后在设置里重新开启 Touch ID",
+                        "這台 Mac 的指紋有變動，請用主密碼解鎖後在設定裡重新開啟 Touch ID",
+                        "Fingerprints on this Mac changed. Unlock with your master password and re-enable Touch ID in Settings."
+                    ),
+                )
+            } else {
+                err
+            }
+        })?;
     if let Some(qf) = app.try_state::<QuickFillState>() {
         qf.mark_touch_id_verified();
     }
@@ -212,7 +249,12 @@ pub async fn vault_unlock_touch_id<R: Runtime>(app: AppHandle<R>, state: State<'
 pub async fn vault_enable_touch_id(state: State<'_, VaultState>) -> VaultResult<()> {
     let path = vault_path()?;
     state.with_session(|_| Ok(()))?;
-    let domain_state = authenticate("开启 Touch ID 解锁密码库").await?;
+    let domain_state = authenticate(crate::tr!(
+        "开启 Touch ID 解锁密码库",
+        "開啟 Touch ID 解鎖密碼庫",
+        "Enable Touch ID to unlock Vault"
+    ))
+    .await?;
     let vault_id = vault::vault_id(&path)?;
     let secret = Zeroizing::new(crypto::random_bytes::<{ crypto::KEY_LEN }>());
     touch_id::store_secret(&vault_id, secret.as_slice())?;
@@ -464,7 +506,15 @@ pub async fn vault_empty_trash(state: State<'_, VaultState>) -> VaultResult<usiz
 }
 
 fn require_dev_build() -> VaultResult<()> {
-    if cfg!(debug_assertions) { Ok(()) } else { Err(VaultError::invalid("测试数据只能在开发构建中使用")) }
+    if cfg!(debug_assertions) {
+        Ok(())
+    } else {
+        Err(VaultError::invalid(crate::tr!(
+            "测试数据只能在开发构建中使用",
+            "測試資料只能在開發建置中使用",
+            "Test data is only available in development builds"
+        )))
+    }
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -728,14 +778,21 @@ pub async fn vault_quick_fill_execute(
     mode: String,
     auto_submit_override: Option<bool>,
 ) -> VaultResult<()> {
-    let fill_mode = FillMode::parse(&mode)
-        .ok_or_else(|| VaultError::invalid("无效的填充模式"))?;
+    let fill_mode = FillMode::parse(&mode).ok_or_else(|| {
+        VaultError::invalid(crate::tr!(
+            "无效的填充模式",
+            "無效的填入模式",
+            "Invalid fill mode"
+        ))
+    })?;
 
     let is_browser = qf.is_browser_mode();
     if !is_browser && !quick_fill::is_accessibility_trusted() {
-        return Err(VaultError::invalid(
+        return Err(VaultError::invalid(crate::tr!(
             "尚未开启 macOS「辅助功能」权限，请先点击授权后再自动填充",
-        ));
+            "尚未開啟 macOS「輔助使用」權限，請先點擊授權後再自動填入",
+            "macOS Accessibility permission is not enabled. Grant permission first to auto-fill."
+        )));
     }
 
     // Validate item & read title first (without leaking secrets outside Rust).
@@ -754,8 +811,14 @@ pub async fn vault_quick_fill_execute(
         let site = qf
             .get_target()
             .and_then(|t| t.page_host)
-            .unwrap_or_else(|| "当前应用".to_string());
-        let reason = format!("使用 Touch ID 为「{}」填入「{}」", site, item_title);
+            .unwrap_or_else(|| crate::tr!("当前应用", "目前應用程式", "Current App").to_string());
+        let reason = crate::tr_fmt!(
+            "使用 Touch ID 为「{}」填入「{}」",
+            "使用 Touch ID 為「{}」填入「{}」",
+            "Use Touch ID to fill \"{1}\" for \"{0}\"",
+            site,
+            item_title
+        );
         let auth_res = authenticate_owned(reason).await;
         qf.authenticating.store(false, Ordering::SeqCst);
         qf.mark_auth_ended();
@@ -796,7 +859,11 @@ pub async fn vault_quick_fill_execute(
     }
 
     let target = qf.get_target().ok_or_else(|| {
-        VaultError::invalid("未检测到目标应用窗口，请先切到浏览器或应用输入框再按快捷键唤出")
+        VaultError::invalid(crate::tr!(
+            "未检测到目标应用窗口，请先切到浏览器或应用输入框再按快捷键唤出",
+            "未偵測到目標應用程式視窗，請先切到瀏覽器或應用程式輸入框再按快捷鍵喚出",
+            "No target app window detected. Focus a browser or app input field first and invoke Quick Fill with the shortcut."
+        ))
     })?;
 
     let (username, secret) = with_vault(&state, |conn, session| {

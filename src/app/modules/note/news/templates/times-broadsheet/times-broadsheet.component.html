@@ -9,24 +9,24 @@
       <main
         class="newspaper"
         [style.zoom]="paperScale"
-        [attr.aria-label]="'浣熊日报 第 ' + (pageIdx + 1) + ' 版'"
+        [attr.aria-label]="'news.issue.broadsheetAria' | t: {page: pageIdx + 1}"
       >
-        <!-- ==================== 报头（155px，4px 朱红底线 + 1px 细线） ==================== -->
+        <!-- Masthead -->
         <header class="masthead">
           <div class="brand">
-            <h1 class="brand-title">浣熊日报</h1>
-            <span class="brand-seal" aria-hidden="true">浣熊</span>
+            <h1 class="brand-title">{{ 'news.title' | t }}</h1>
+            <span class="brand-seal" aria-hidden="true">{{ 'news.detail.brandSealShort' | t }}</span>
           </div>
           <div class="issue">
             <span>{{ ctx.dateLine }}</span>
             <span>{{ ctx.issueNumber }}</span>
-            <span class="demo">本期收录 {{ ctx.totalCount }} 篇</span>
-            <span>未读 {{ ctx.unreadCount }} 篇</span>
-            <span>第 {{ pageIdx + 1 }} 版 / 共 {{ pages.length }} 版</span>
+            <span class="demo">{{ 'news.issue.collected' | t: {count: ctx.totalCount} }}</span>
+            <span>{{ 'news.issue.unread' | t: {count: ctx.unreadCount} }}</span>
+            <span>{{ 'news.issue.pageOf' | t: {page: pageIdx + 1, total: pages.length} }}</span>
           </div>
         </header>
 
-        <!-- ==================== 动态计算栏间竖线与行间横线 ==================== -->
+        <!-- Dynamic vertical and horizontal rules -->
         <div
           class="vrule"
           *ngFor="let r of page.vrules"
@@ -44,7 +44,7 @@
           [style.height.px]="r.h"
         ></div>
 
-        <!-- ==================== 动态排版文章区块 ==================== -->
+        <!-- Dynamically typeset article blocks -->
         <article
           *ngFor="let plan of page.plans"
           class="article"
@@ -58,21 +58,21 @@
           [style.height.px]="plan.h"
           (click)="onOpenPlan(plan)"
         >
-          <!-- 悬停浮现操作条（静止态完全隐藏） -->
+          <!-- Hover action bar -->
           <div
             class="ts-hover-bar"
             *ngIf="getSourceItem(plan) as item"
             (click)="$event.stopPropagation()"
           >
             <button type="button" class="ts-hb-btn" (click)="onSaveClick(item, $event)">
-              {{ item.is_saved_note ? '已存笔记' : '存为笔记' }}
+              {{ (item.is_saved_note ? 'news.detail.savedNote' : 'news.detail.saveAsNote') | t }}
             </button>
             <div class="ts-hb-dislike">
               <button type="button" class="ts-hb-btn" (click)="onToggleDislikeClick(item, $event)">
-                不感兴趣
+                {{ 'news.detail.notInterested' | t }}
               </button>
               <div class="ts-hb-pop" *ngIf="ctx.dislikeMenuId === item.id">
-                <div class="ts-hb-pop-head">告诉 AI 减少此类内容</div>
+                <div class="ts-hb-pop-head">{{ 'news.detail.dislikeCardHead' | t }}</div>
                 <button
                   type="button"
                   class="ts-hb-opt"
@@ -85,7 +85,7 @@
             </div>
           </div>
 
-          <!-- 栏目标签（非头版或续篇） -->
+          <!-- Section label -->
           <div
             class="category"
             *ngIf="plan.hd.catH > 0"
@@ -96,7 +96,7 @@
             <span [style.fontSize.px]="plan.hd.catFontSize">{{ plan.hd.category }}</span>
           </div>
 
-          <!-- 主标题 -->
+          <!-- Headline -->
           <h2
             class="headline"
             [style.left.px]="plan.hd.headX || 0"
@@ -113,7 +113,7 @@
             >{{ tl.text }}</span>
           </h2>
 
-          <!-- 副标题 / 来源信息 -->
+          <!-- Subtitle / source info -->
           <p
             class="subtitle"
             *ngIf="plan.hd.subtitleLines.length > 0"
@@ -129,7 +129,7 @@
             >{{ sl.text }}</span>
           </p>
 
-          <!-- 动态配图与图注 -->
+          <!-- Dynamic photo & caption -->
           <figure
             class="article-photo"
             *ngIf="plan.photo as ph"
@@ -143,7 +143,7 @@
             </figcaption>
           </figure>
 
-          <!-- Pretext 精准定位正文行 -->
+          <!-- Pretext positioned body lines -->
           <ng-container *ngFor="let l of plan.lines">
             <span
               *ngIf="l.brief && l.first"
@@ -171,10 +171,10 @@
           </ng-container>
         </article>
 
-        <!-- ==================== 页脚 ==================== -->
+        <!-- Footer -->
         <footer class="footer">
-          <span>浣熊日报</span>
-          <span>第 {{ formatPageNo(pageIdx) }} 版</span>
+          <span>{{ 'news.title' | t }}</span>
+          <span>{{ 'news.issue.pageNo' | t: {page: formatPageNo(pageIdx)} }}</span>
         </footer>
       </main>
     </section>

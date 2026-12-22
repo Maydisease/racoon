@@ -143,14 +143,14 @@ pub fn replace_all_batch(notes: Vec<NoteItem>) -> Result<(), String> {
     ensure_note_table(&conn);
 
     let _ = conn.execute_batch("PRAGMA synchronous = NORMAL;");
-    let tx = conn.transaction().map_err(|e| format!("开启事务失败: {}", e))?;
-    tx.execute("DELETE FROM note", []).map_err(|e| format!("清空 note 表失败: {}", e))?;
+    let tx = conn.transaction().map_err(|e| crate::tr_fmt!("开启事务失败: {}", "開啟交易失敗: {}", "Failed to begin transaction: {}", e))?;
+    tx.execute("DELETE FROM note", []).map_err(|e| crate::tr_fmt!("清空 note 表失败: {}", "清空 note 表失敗: {}", "Failed to clear note table: {}", e))?;
     {
         let mut stmt = tx
             .prepare(
                 "INSERT INTO note (title, content, content_hash, desc, hash, thumb_url, thumb_hash, is_delete, create_date, update_date, last_visit_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )
-            .map_err(|e| format!("预编译 SQL 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("预编译 SQL 失败: {}", "預編譯 SQL 失敗: {}", "Failed to prepare SQL: {}", e))?;
 
         for note in notes {
             stmt.execute(params![
@@ -166,10 +166,10 @@ pub fn replace_all_batch(notes: Vec<NoteItem>) -> Result<(), String> {
                 note.update_date.map(|v| v as i64),
                 note.last_visit_date.map(|v| v as i64),
             ])
-            .map_err(|e| format!("批量写入 note 失败: {}", e))?;
+            .map_err(|e| crate::tr_fmt!("批量写入 note 失败: {}", "批次寫入 note 失敗: {}", "Failed to batch-write notes: {}", e))?;
         }
     }
-    tx.commit().map_err(|e| format!("提交事务失败: {}", e))?;
+    tx.commit().map_err(|e| crate::tr_fmt!("提交事务失败: {}", "提交交易失敗: {}", "Failed to commit transaction: {}", e))?;
     Ok(())
 }
 

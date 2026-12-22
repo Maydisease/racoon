@@ -1,6 +1,7 @@
 // Racoon Cloud Zero-Knowledge WebCrypto, Ciphertext-Only IndexedDB Cache & TOTP Module
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
 
   // ==================== CIPHERTEXT-ONLY INDEXEDDB CACHE (ZERO PLAINTEXT / ZERO KEYS) ====================
   function createIdbCache(isCacheEnabledFn) {
@@ -339,17 +340,17 @@
 
   function evaluatePasswordStrength(pw) {
     const s = String(pw || '');
-    if (!s) return { pct: 0, label: '未填写', color: '#64748B' };
+    if (!s) return { pct: 0, label: _t('vault.strengthEmpty'), color: '#64748B' };
     let pool = 0;
     if (/[a-z]/.test(s)) pool += 26;
     if (/[A-Z]/.test(s)) pool += 26;
     if (/[0-9]/.test(s)) pool += 10;
     if (/[^A-Za-z0-9]/.test(s)) pool += 32;
     const entropy = s.length * Math.log2(Math.max(2, pool));
-    if (entropy < 36) return { pct: 25, label: '弱', color: '#F87171' };
-    if (entropy < 56) return { pct: 52, label: '中', color: '#FBBF24' };
-    if (entropy < 80) return { pct: 78, label: '强', color: '#34D399' };
-    return { pct: 100, label: '极强', color: '#38BDF8' };
+    if (entropy < 36) return { pct: 25, label: _t('vault.strengthWeak'), color: '#F87171' };
+    if (entropy < 56) return { pct: 52, label: _t('vault.strengthMedium'), color: '#FBBF24' };
+    if (entropy < 80) return { pct: 78, label: _t('vault.strengthStrong'), color: '#34D399' };
+    return { pct: 100, label: _t('vault.strengthVeryStrong'), color: '#38BDF8' };
   }
 
   function generateStrongPassword(opts) {

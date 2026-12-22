@@ -39,7 +39,7 @@ const DEFAULT_HEADING_FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "STHeiti
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ptf-stage" [style.height.px]="renderedHeight">
-      <!-- 障碍物：精确坐标配图与图注（文字由 Pretext 几何绕排） -->
+      <!-- Obstacle: positioned photo and caption (text flows around via Pretext) -->
       <figure
         *ngIf="placedPhoto as ph"
         class="ptf-photo"
@@ -49,7 +49,7 @@ const DEFAULT_HEADING_FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "STHeiti
       >
         <img
           [src]="ph.src"
-          [alt]="ph.caption || '配图'"
+          [alt]="ph.caption || ('news.flow.photoAlt' | t)"
           [style.height.px]="ph.imgHeight"
           decoding="async"
           loading="lazy"
@@ -60,7 +60,7 @@ const DEFAULT_HEADING_FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "STHeiti
         </figcaption>
       </figure>
 
-      <!-- Pretext 计算出的逐行印刷文字（零 transform、原生可选中、像素级对齐） -->
+      <!-- Pretext-computed editorial text lines (zero transform, selectable, pixel-aligned) -->
       <span
         *ngFor="let ln of renderedLines"
         class="ptf-line"

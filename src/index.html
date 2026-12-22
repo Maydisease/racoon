@@ -9,13 +9,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <script>
-    // Before Angular and its stylesheet load, paint the last known window background.
+    // Before Angular and its stylesheet load, paint the last known window background dynamically.
     try {
-      const prefs = JSON.parse(localStorage.getItem('racoon.appearance.v1') || '{}');
-      const light = prefs.mode === 'snow' || prefs.mode === 'glacier' ||
-        (prefs.mode === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.dataset.theme = light ? 'snow' : 'obsidian';
-      document.documentElement.dataset.scheme = light ? 'light' : 'dark';
+      const root = document.documentElement;
+      const catalog = /* RACOON_THEMES */ null;
+      let mode = '';
+      try {
+        const saved = JSON.parse(localStorage.getItem('racoon.appearance.v1') || 'null');
+        if (typeof saved?.mode === 'string') mode = saved.mode.trim().toLowerCase();
+      } catch {}
+      if (mode === 'system') {
+        mode = matchMedia('(prefers-color-scheme: dark)').matches ? catalog.dark : catalog.light;
+      }
+      const boot = catalog.themes.find(t => t.attrs.theme === mode || t.aliases.includes(mode))
+        || catalog.themes.find(t => t.attrs.theme === catalog.dark);
+      Object.assign(root.dataset, boot.attrs);
+      root.style.backgroundColor = boot.bg;
+      const locRaw = JSON.parse(localStorage.getItem('racoon.locale.v1') || '{}');
+      const locMode = typeof locRaw === 'string' ? locRaw : (locRaw && locRaw.mode) || 'system';
+      const navLang = (navigator.language || '').toLowerCase();
+      const resolvedLoc = locMode === 'zh-CN' || locMode === 'zh-TW' || locMode === 'en'
+        ? locMode
+        : (navLang.startsWith('zh') ? (/(hant|[-_](tw|hk|mo))/.test(navLang) ? 'zh-TW' : 'zh-CN') : 'en');
+      root.lang = resolvedLoc;
+      root.dataset.locale = resolvedLoc;
+      window.__racoonReaderMaskCopy = resolvedLoc === 'en'
+        ? { opening: 'Opening document…', openingPrefix: 'Opening __NAME__…', subtitle: 'Immersive Markdown Reader' }
+        : resolvedLoc === 'zh-TW'
+          ? { opening: '正在開啟文件…', openingPrefix: '正在開啟 __NAME__…', subtitle: 'Markdown 沉浸式閱讀' }
+          : { opening: '正在打开文档…', openingPrefix: '正在打开 __NAME__…', subtitle: 'Markdown 沉浸式阅读' };
     } catch {}
   </script>
   <style>
@@ -23,8 +45,6 @@
       font-size: 100px;
       background: #1E1F22;
     }
-
-    html[data-theme="snow"] { background: #e7eeef; }
     #racoon-reader-boot-mask {
       position: fixed;
       inset: 0;
@@ -365,13 +385,18 @@
       if (!el) return;
       clearTimeout(hideTimer);
       clearTimeout(watchdogTimer);
+      var copy = window.__racoonReaderMaskCopy || {
+        opening: '正在打开文档…',
+        openingPrefix: '正在打开 __NAME__…',
+        subtitle: 'Markdown 沉浸式阅读'
+      };
       var label = document.getElementById('racoon-reader-boot-mask-label');
       if (label) {
-        label.textContent = fileName ? ('正在打开 ' + fileName + '…') : '正在打开文档…';
+        label.textContent = fileName ? copy.openingPrefix.replace('__NAME__', fileName) : copy.opening;
       }
       var sub = document.getElementById('racoon-reader-boot-mask-sub');
       if (sub) {
-        sub.textContent = subtitle || 'Markdown 沉浸式阅读';
+        sub.textContent = subtitle || copy.subtitle;
       }
       if (!el.classList.contains('is-visible')) {
         shownAt = performance.now();

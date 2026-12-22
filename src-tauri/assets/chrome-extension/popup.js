@@ -1,31 +1,95 @@
 const $ = (id) => document.getElementById(id);
+const i18n = globalThis.RacoonExtI18n;
+const t = (key, params) => i18n.t(key, params);
 
 let activeTabId = null;
 let activeTabUrl = '';
 let activeTabTitle = '';
+let resolvedHostText = '';
+let hostFallbackKey = 'popup.detectingTab';
+let currentBadgeKey = 'popup.badgeChecking';
+let currentBadgeCls = '';
+let currentBanner = null; // { key?, params?, raw?, isError }
+let currentViewId = '';
 let allItems = [];
 let showAllInPopup = false;
 let busy = false;
 
-function showBanner(msg, isError = false) {
+function renderBanner() {
   const el = $('banner');
+  if (!currentBanner) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  const msg = currentBanner.key ? t(currentBanner.key, currentBanner.params) : currentBanner.raw || '';
   if (!msg) {
     el.classList.add('hidden');
     el.textContent = '';
     return;
   }
   el.textContent = msg;
-  el.classList.toggle('error', isError);
+  el.classList.toggle('error', !!currentBanner.isError);
   el.classList.remove('hidden');
 }
 
-function setBadge(text, cls) {
+function showBanner(msg, isError = false) {
+  currentBanner = msg ? {raw: msg, isError} : null;
+  renderBanner();
+}
+
+function showBannerKey(key, isError = false, params = null) {
+  currentBanner = key ? {key, params, isError} : null;
+  renderBanner();
+}
+
+function setBadge(key, cls) {
+  currentBadgeKey = key;
+  currentBadgeCls = cls || '';
   const b = $('statusBadge');
-  b.textContent = text;
-  b.className = `badge ${cls || ''}`;
+  b.textContent = t(key);
+  b.className = `badge ${currentBadgeCls}`;
+}
+
+function renderHostLine() {
+  $('hostLine').textContent = resolvedHostText || t(hostFallbackKey);
+}
+
+function renderLangSwitch() {
+  const wrap = $('langSwitch');
+  if (!wrap) return;
+  const activeMode = i18n.getMode();
+  wrap.innerHTML = '';
+  for (const opt of i18n.LOCALE_OPTIONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `lang-btn${opt.mode === activeMode ? ' is-active' : ''}`;
+    btn.dataset.mode = opt.mode;
+    btn.setAttribute('aria-pressed', opt.mode === activeMode ? 'true' : 'false');
+    btn.textContent = opt.labelKey ? t(opt.labelKey) : opt.label;
+    btn.addEventListener('click', () => {
+      if (i18n.getMode() === opt.mode) return;
+      i18n.setMode(opt.mode);
+      refreshLocalizedUi();
+      void sendBg({type: 'RACOON_SET_LOCALE_MODE', mode: opt.mode});
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+function refreshLocalizedUi() {
+  i18n.applyDom();
+  renderLangSwitch();
+  setBadge(currentBadgeKey, currentBadgeCls);
+  renderHostLine();
+  renderBanner();
+  if (currentViewId === 'viewUnlocked') {
+    renderItems($('searchInput').value);
+  }
 }
 
 function showView(id) {
+  currentViewId = id;
   for (const vid of ['viewOffline', 'viewLocked', 'viewUnlocked', 'viewSave']) {
     $(vid).classList.toggle('hidden', vid !== id);
   }
@@ -34,7 +98,7 @@ function showView(id) {
 function sendBg(payload) {
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(payload, (resp) => {
-      resolve(resp || {ok: false, code: 'no_response', message: '扩展后台无响应'});
+      resolve(resp || {ok: false, code: 'no_response', message: t('popup.bgNoResponse')});
     });
   });
 }
@@ -49,14 +113,20 @@ async function detectActiveTab() {
       activeTabTitle = tab.title || '';
       try {
         const u = new URL(activeTabUrl);
-        $('hostLine').textContent = u.host || activeTabUrl;
+        resolvedHostText = u.host || activeTabUrl;
       } catch {
-        $('hostLine').textContent = '当前页面';
+        resolvedHostText = '';
+        hostFallbackKey = 'popup.currentPage';
       }
+    } else {
+      resolvedHostText = '';
+      hostFallbackKey = 'popup.currentPage';
     }
   } catch {
-    $('hostLine').textContent = '当前页面';
+    resolvedHostText = '';
+    hostFallbackKey = 'popup.currentPage';
   }
+  renderHostLine();
 }
 
 function renderItems(query = '') {
@@ -66,27 +136,29 @@ function renderItems(query = '') {
   const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
   const matchedOnly = allItems.filter((it) => it.match_score > 0);
   const source = q || showAllInPopup ? allItems : matchedOnly;
-  const filtered = source.filter((it) => {
-    if (!tokens.length) return true;
-    const hay = `${it.title} ${it.username} ${it.host} ${(it.tags || []).join(' ')}`.toLowerCase();
-    return tokens.every((t) => hay.includes(t));
-  }).slice(0, 40);
+  const filtered = source
+    .filter((it) => {
+      if (!tokens.length) return true;
+      const hay = `${it.title} ${it.username} ${it.host} ${(it.tags || []).join(' ')}`.toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    })
+    .slice(0, 40);
 
   if (!filtered.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
     if (q) {
-      empty.textContent = `未找到「${query}」相关账号`;
+      empty.textContent = t('popup.emptySearch', {query});
     } else {
       const msg = document.createElement('div');
-      msg.textContent = '当前站点暂无匹配账号，可在上方搜索全部账号';
+      msg.textContent = t('popup.emptySite');
       empty.appendChild(msg);
       if (allItems.length > 0) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn';
         btn.style.marginTop = '10px';
-        btn.textContent = `显示全部账号 (${allItems.length})`;
+        btn.textContent = t('popup.showAllCount', {count: allItems.length});
         btn.addEventListener('click', () => {
           showAllInPopup = true;
           renderItems($('searchInput').value);
@@ -112,18 +184,18 @@ function renderItems(query = '') {
     const titleLine = document.createElement('div');
     titleLine.className = 'row-title';
     const tSpan = document.createElement('span');
-    tSpan.textContent = item.title || '未命名账号';
+    tSpan.textContent = item.title || t('popup.untitledAccount');
     titleLine.appendChild(tSpan);
     if (item.match_score > 0) {
       const tag = document.createElement('span');
       tag.className = 'match-tag';
-      tag.textContent = item.match_reason === 'exact' ? '当前站点' : '匹配';
+      tag.textContent = item.match_reason === 'exact' ? t('popup.matchExact') : t('popup.matchRelated');
       titleLine.appendChild(tag);
     }
 
     const sub = document.createElement('div');
     sub.className = 'row-sub';
-    sub.textContent = [item.username, item.host].filter(Boolean).join(' · ') || '（无用户名）';
+    sub.textContent = [item.username, item.host].filter(Boolean).join(' · ') || t('popup.noUsername');
 
     meta.appendChild(titleLine);
     meta.appendChild(sub);
@@ -133,7 +205,7 @@ function renderItems(query = '') {
 
     const fillBtn = document.createElement('button');
     fillBtn.className = 'chip primary';
-    fillBtn.textContent = '填入';
+    fillBtn.textContent = t('popup.btnFill');
     fillBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       void triggerFill(item, 'user_pass');
@@ -143,7 +215,7 @@ function renderItems(query = '') {
     if (item.has_totp) {
       const totpBtn = document.createElement('button');
       totpBtn.className = 'chip';
-      totpBtn.textContent = '2FA';
+      totpBtn.textContent = t('popup.btnTotp');
       totpBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         void triggerFill(item, 'totp');
@@ -162,7 +234,7 @@ function renderItems(query = '') {
 async function triggerFill(item, mode) {
   if (busy) return;
   busy = true;
-  showBanner('等待 Touch ID 指纹确认…', false);
+  showBannerKey('popup.waitTouchIdConfirm', false);
   try {
     const resp = await sendBg({
       type: 'RACOON_FILL',
@@ -172,7 +244,11 @@ async function triggerFill(item, mode) {
     });
     if (!resp.ok) {
       if (resp.code !== 'touch_id_cancelled') {
-        showBanner(resp.message || '填充失败', true);
+        if (resp.message) {
+          showBanner(resp.message, true);
+        } else {
+          showBannerKey('popup.fillFailed', true);
+        }
       } else {
         showBanner('');
       }
@@ -191,7 +267,7 @@ async function triggerFill(item, mode) {
         () => {
           const err = chrome.runtime.lastError;
           if (err) {
-            showBanner('当前页面不支持自动写入（如 chrome:// 系统页）', true);
+            showBannerKey('popup.pageUnsupported', true);
           } else {
             window.close();
           }
@@ -207,24 +283,28 @@ async function loadState() {
   showBanner('');
   const ping = await sendBg({type: 'RACOON_PING'});
   if (!ping.ok) {
-    setBadge('未连接', 'err');
+    setBadge('popup.badgeOffline', 'err');
     showView('viewOffline');
     return;
   }
 
   const info = ping.data;
   if (!info.unlocked) {
-    setBadge('已锁定', 'warn');
+    setBadge('popup.badgeLocked', 'warn');
     showView('viewLocked');
     const canTouch = !!(info.touch_id_available && info.touch_id_enabled);
     $('btnTouchId').classList.toggle('hidden', !canTouch);
     return;
   }
 
-  setBadge('已连接', 'ok');
+  setBadge('popup.badgeConnected', 'ok');
   const match = await sendBg({type: 'RACOON_MATCH', url: activeTabUrl, query: ''});
   if (!match.ok) {
-    showBanner(match.message || '读取密码库失败', true);
+    if (match.message) {
+      showBanner(match.message, true);
+    } else {
+      showBannerKey('popup.loadVaultFailed', true);
+    }
     showView('viewOffline');
     return;
   }
@@ -237,11 +317,15 @@ async function loadState() {
 $('btnRetry').addEventListener('click', () => void loadState());
 
 $('btnTouchId').addEventListener('click', async () => {
-  showBanner('等待 Touch ID 解锁…', false);
+  showBannerKey('popup.waitTouchIdUnlock', false);
   const res = await sendBg({type: 'RACOON_UNLOCK_TOUCH_ID'});
   if (!res.ok) {
     if (res.code !== 'touch_id_cancelled') {
-      showBanner(res.message || 'Touch ID 解锁失败', true);
+      if (res.message) {
+        showBanner(res.message, true);
+      } else {
+        showBannerKey('popup.touchIdUnlockFailed', true);
+      }
     } else {
       showBanner('');
     }
@@ -254,11 +338,15 @@ $('pwForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const pw = $('pwInput').value;
   if (!pw.trim()) return;
-  showBanner('正在解锁…', false);
+  showBannerKey('popup.unlocking', false);
   const res = await sendBg({type: 'RACOON_UNLOCK_PASSWORD', master_password: pw});
   $('pwInput').value = '';
   if (!res.ok) {
-    showBanner(res.message || '主密码错误', true);
+    if (res.message) {
+      showBanner(res.message, true);
+    } else {
+      showBannerKey('popup.wrongMasterPassword', true);
+    }
     return;
   }
   await loadState();
@@ -307,12 +395,19 @@ $('saveForm').addEventListener('submit', async (e) => {
   });
   $('savePass').value = '';
   if (!res.ok) {
-    showBanner(res.message || '保存失败', true);
+    if (res.message) {
+      showBanner(res.message, true);
+    } else {
+      showBannerKey('popup.saveFailed', true);
+    }
     return;
   }
-  showBanner('已加密保存到 Racoon 密码库', false);
+  showBannerKey('popup.savedSuccess', false);
   await loadState();
 });
+
+refreshLocalizedUi();
+void sendBg({type: 'RACOON_SET_LOCALE_MODE', mode: i18n.getMode()});
 
 (async () => {
   await detectActiveTab();

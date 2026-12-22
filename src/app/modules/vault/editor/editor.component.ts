@@ -2,6 +2,7 @@ import {AfterViewInit, Component, ElementRef, Input, OnDestroy, OnInit, ViewChil
 import {ItemInput, toVaultError} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {avatarHue, avatarInitial, StrengthProbe} from "../vault.util";
+import {I18nService} from "../../../share/i18n";
 
 @Component({
   selector: 'vault-editor',
@@ -19,7 +20,7 @@ export class VaultEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   public tagDraft = '';
   public strength = new StrengthProbe();
 
-  constructor(public vault: VaultService) {
+  constructor(public vault: VaultService, private i18n: I18nService) {
   }
 
   ngOnInit() {
@@ -107,7 +108,7 @@ export class VaultEditorComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (!this.item.title.trim()) {
-      this.error = '请填写标题';
+      this.error = this.i18n.t('vault.editor.titleRequired');
       return;
     }
     this.commitTags();

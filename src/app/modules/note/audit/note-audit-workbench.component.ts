@@ -21,6 +21,7 @@ import {NoteReaderService} from '../reader/note-reader.service';
 import {DocLoadingMaskComponent} from '../shared/doc-loading-mask/doc-loading-mask.component';
 import {NoteAuditService} from './note-audit.service';
 import {AiGateService} from '../../../share/services/ai-gate.service';
+import {I18nService} from '../../../share/i18n';
 import {
   AUDIT_DIMENSIONS,
   CATEGORY_META,
@@ -48,13 +49,13 @@ interface UndoToastState {
   selector: 'note-audit-workbench',
   template: `
     <div class="wb-shell">
-      <!-- 极简单行顶栏 -->
+      <!-- Minimal single-row header -->
       <header class="wb-header">
         <div class="wb-h-left">
-          <h1 class="wb-title">AI 清理</h1>
+          <h1 class="wb-title">{{ 'note.audit.title' | t }}</h1>
           @if (!llmConfigured) {
             <button type="button" class="wb-warn-link" (click)="goToSetting('llm')">
-              AI 未开启或引擎未就绪 · 去设置 ↗
+              {{ 'note.audit.aiNotReady' | t }}
             </button>
           }
         </div>
@@ -64,33 +65,33 @@ interface UndoToastState {
             class="wb-select"
             [(ngModel)]="scanScope"
             [disabled]="scanning"
-            aria-label="扫描范围"
+            [attr.aria-label]="'note.audit.scopeAria' | t"
           >
-            <option value="all">全部 ({{ scopeCounts.all }})</option>
-            <option value="stale_30d">30 天未改 ({{ scopeCounts.stale30d }})</option>
-            <option value="short_200">短于 200 字 ({{ scopeCounts.short200 }})</option>
+            <option value="all">{{ 'note.audit.scopeAll' | t: {count: scopeCounts.all} }}</option>
+            <option value="stale_30d">{{ 'note.audit.scopeStale30d' | t: {count: scopeCounts.stale30d} }}</option>
+            <option value="short_200">{{ 'note.audit.scopeShort200' | t: {count: scopeCounts.short200} }}</option>
           </select>
 
           @if (!scanning) {
             @if (failedHashes.length > 0) {
               <button type="button" class="wb-btn ghost" (click)="retryFailed()">
-                重试失败 ({{ failedHashes.length }})
+                {{ 'note.audit.retryFailedCount' | t: {count: failedHashes.length} }}
               </button>
             }
             <button type="button" class="wb-btn primary" (click)="startScan(true)">
-              开始扫描
+              {{ 'note.audit.startScan' | t }}
             </button>
           } @else {
             <button type="button" class="wb-btn danger" (click)="cancelScan()">
-              停止
+              {{ 'note.auditDock.stop' | t }}
             </button>
           }
 
           <button
             type="button"
             class="wb-icon-btn"
-            title="清理规则与偏好设置"
-            aria-label="清理规则设置"
+            [title]="'note.audit.settingsTitle' | t"
+            [attr.aria-label]="'note.audit.settingsAria' | t"
             (click)="goToSetting('note_audit')"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -101,7 +102,7 @@ interface UndoToastState {
         </div>
       </header>
 
-      <!-- 极简扫描进度细条（仅扫描中或刚结束时显示） -->
+      <!-- Minimal scan progress strip -->
       @if (showProgressStrip) {
         <div class="wb-progress" [class.has-err]="!!lastScanError && !scanning">
           <div class="p-row">
@@ -109,7 +110,7 @@ interface UndoToastState {
               @if (scanning) {
                 <span class="p-dot"></span>
                 <span class="p-msg">
-                  正在评估 {{ progress?.done || 0 }}/{{ progress?.total || 0 }}
+                  {{ 'note.audit.evaluating' | t: {done: progress?.done || 0, total: progress?.total || 0} }}
                   @if (progress?.currentTitle) {
                     <span class="p-title">· {{ progress?.currentTitle }}</span>
                   }
@@ -117,13 +118,13 @@ interface UndoToastState {
               } @else if (lastScanError) {
                 <span class="p-err">{{ lastScanError }}</span>
               } @else if (progress?.cancelled) {
-                <span class="p-msg">已停止（已完成 {{ progress?.done || 0 }}/{{ progress?.total || 0 }}）</span>
+                <span class="p-msg">{{ 'note.audit.stopped' | t: {done: progress?.done || 0, total: progress?.total || 0} }}</span>
               } @else if (progress?.finished) {
                 <span class="p-msg">
                   @if ((progress?.total || 0) === 0) {
-                    全部笔记已是最新评估结果
+                    {{ 'note.audit.allUpToDate' | t }}
                   } @else {
-                    扫描完成，共评估 {{ progress?.done || 0 }} 篇
+                    {{ 'note.audit.scanComplete' | t: {done: progress?.done || 0} }}
                   }
                 </span>
               }
@@ -137,10 +138,10 @@ interface UndoToastState {
                 <span class="p-pct">{{ progressPercent }}%</span>
               }
               @if (!scanning && failedHashes.length > 0) {
-                <button type="button" class="p-link" (click)="retryFailed()">重试失败</button>
+                <button type="button" class="p-link" (click)="retryFailed()">{{ 'note.audit.retryFailed' | t }}</button>
               }
               @if (!scanning) {
-                <button type="button" class="p-dismiss" (click)="progressDismissed = true" aria-label="关闭">×</button>
+                <button type="button" class="p-dismiss" (click)="progressDismissed = true" [attr.aria-label]="'common.close' | t">×</button>
               }
             </div>
           </div>
@@ -153,37 +154,37 @@ interface UndoToastState {
         </div>
       }
 
-      <!-- 主体双栏工作区 -->
+      <!-- Two-pane workspace -->
       <div class="wb-split">
-        <!-- 左栏：极简分档列表 -->
+        <!-- Left pane: tier tabs & list -->
         <aside class="wb-left">
-          <nav class="wl-tabs" aria-label="清理分档">
+          <nav class="wl-tabs" [attr.aria-label]="'note.audit.tiersAria' | t">
             <button type="button" class="wl-tab" [class.active]="filter === 'cleanup'" (click)="setFilter('cleanup')">
-              <span>清理</span>
+              <span>{{ 'note.audit.tier.cleanupShort' | t }}</span>
               @if (counts.cleanup > 0) {
                 <i class="cnt rose">{{ counts.cleanup }}</i>
               }
             </button>
             <button type="button" class="wl-tab" [class.active]="filter === 'review'" (click)="setFilter('review')">
-              <span>待整理</span>
+              <span>{{ 'note.audit.tier.reviewShort' | t }}</span>
               @if (counts.review > 0) {
                 <i class="cnt">{{ counts.review }}</i>
               }
             </button>
             <button type="button" class="wl-tab" [class.active]="filter === 'keep'" (click)="setFilter('keep')">
-              <span>保留</span>
+              <span>{{ 'note.audit.tier.keepShort' | t }}</span>
               @if (counts.keep > 0) {
                 <i class="cnt">{{ counts.keep }}</i>
               }
             </button>
             <button type="button" class="wl-tab" [class.active]="filter === 'protected'" (click)="setFilter('protected')">
-              <span>保护</span>
+              <span>{{ 'note.audit.tier.protectedShort' | t }}</span>
               @if (counts.protected > 0) {
                 <i class="cnt">{{ counts.protected }}</i>
               }
             </button>
             <button type="button" class="wl-tab" [class.active]="filter === 'all'" (click)="setFilter('all')">
-              <span>全部</span>
+              <span>{{ 'common.all' | t }}</span>
               <i class="cnt">{{ counts.all }}</i>
             </button>
           </nav>
@@ -193,13 +194,13 @@ interface UndoToastState {
               type="text"
               class="wl-search"
               [(ngModel)]="searchKeyword"
-              placeholder="搜索笔记…"
+              [placeholder]="'note.audit.searchPlaceholder' | t"
             />
-            <select class="wb-select mini" [(ngModel)]="sortMode" aria-label="排序方式">
-              <option value="score_asc">低分</option>
-              <option value="recent_scan">新扫</option>
-              <option value="score_desc">高分</option>
-              <option value="updated_desc">最近</option>
+            <select class="wb-select mini" [(ngModel)]="sortMode" [attr.aria-label]="'note.audit.sortAria' | t">
+              <option value="score_asc">{{ 'note.audit.sort.scoreAsc' | t }}</option>
+              <option value="recent_scan">{{ 'note.audit.sort.recentScan' | t }}</option>
+              <option value="score_desc">{{ 'note.audit.sort.scoreDesc' | t }}</option>
+              <option value="updated_desc">{{ 'note.audit.sort.updatedDesc' | t }}</option>
             </select>
             @if (selectableVisibleCount > 1) {
               <button
@@ -208,7 +209,7 @@ interface UndoToastState {
                 [class.active]="allVisibleSelected"
                 (click)="toggleSelectAllVisible()"
               >
-                {{ allVisibleSelected ? '取消' : '全选' }}
+                {{ (allVisibleSelected ? 'common.cancel' : 'common.selectAll') | t }}
               </button>
             }
           </div>
@@ -217,18 +218,18 @@ interface UndoToastState {
             @if (!filteredEntries.length) {
               <div class="wl-empty">
                 @if (entries.length === 0) {
-                  <div class="e-title">暂无笔记</div>
+                  <div class="e-title">{{ 'note.audit.empty.noNotes' | t }}</div>
                 } @else if (scanning && filter === 'cleanup') {
-                  <div class="e-title">扫描中…</div>
-                  <div class="e-sub">低分笔记会实时出现在这里</div>
+                  <div class="e-title">{{ 'note.audit.empty.scanning' | t }}</div>
+                  <div class="e-sub">{{ 'note.audit.empty.scanningSub' | t }}</div>
                 } @else if (counts.unscanned === entries.length && filter !== 'all') {
-                  <div class="e-title">尚未扫描</div>
-                  <div class="e-sub">点击右上角「开始扫描」</div>
+                  <div class="e-title">{{ 'note.audit.empty.unscanned' | t }}</div>
+                  <div class="e-sub">{{ 'note.audit.empty.unscannedSub' | t }}</div>
                 } @else if (filter === 'cleanup') {
-                  <div class="e-title clean-ok">暂无建议清理的笔记</div>
-                  <div class="e-sub">笔记库很干净</div>
+                  <div class="e-title clean-ok">{{ 'note.audit.empty.cleanOk' | t }}</div>
+                  <div class="e-sub">{{ 'note.audit.empty.cleanOkSub' | t }}</div>
                 } @else {
-                  <div class="e-title">当前分组暂无笔记</div>
+                  <div class="e-title">{{ 'note.audit.empty.groupEmpty' | t }}</div>
                 }
               </div>
             } @else {
@@ -242,7 +243,7 @@ interface UndoToastState {
                 >
                   <div class="wi-check" (click)="$event.stopPropagation()">
                     @if (item.tier === 'protected') {
-                      <span class="lock-ic" title="受保护">
+                      <span class="lock-ic" [title]="'note.audit.tier.protected' | t">
                         <audit-icon name="lock" [size]="12"></audit-icon>
                       </span>
                     } @else {
@@ -267,7 +268,7 @@ interface UndoToastState {
                       } @else if (item.result?.verdict) {
                         {{ item.result?.verdict }}
                       } @else {
-                        未检测 · {{ formatCharCount(item.charCount) }}
+                        {{ 'note.audit.unscannedMeta' | t: {chars: formatCharCount(item.charCount)} }}
                       }
                     </div>
                   </div>
@@ -278,47 +279,47 @@ interface UndoToastState {
 
           @if (selectedHashes.size > 0) {
             <div class="wl-bulk">
-              <span class="bulk-cnt">已选 <strong>{{ selectedHashes.size }}</strong> 篇</span>
+              <span class="bulk-cnt">{{ 'note.audit.selectedSummary' | t: {count: selectedHashes.size} }}</span>
               <div class="bulk-btns">
-                <button type="button" class="wb-btn sm ghost" (click)="selectedHashes.clear()">取消</button>
+                <button type="button" class="wb-btn sm ghost" (click)="selectedHashes.clear()">{{ 'common.cancel' | t }}</button>
                 <button type="button" class="wb-btn sm danger-solid" (click)="moveSelectedToTrash()">
-                  移入回收站
+                  {{ 'note.menu.moveToTrash' | t }}
                 </button>
               </div>
             </div>
           }
         </aside>
 
-        <!-- 右栏：专注正文审阅与决策 -->
+        <!-- Right pane: focused content review & decisions -->
         <section class="wb-right">
           @if (!activeEntry) {
             <div class="wr-empty">
               @if (counts.unscanned === entries.length && entries.length > 0) {
-                <h3>开始清理笔记</h3>
-                <p>扫描完成后，低价值或重复的笔记会汇总到左侧供你逐篇确认。</p>
+                <h3>{{ 'note.audit.hero.startTitle' | t }}</h3>
+                <p>{{ 'note.audit.hero.startDesc' | t }}</p>
                 <button type="button" class="wb-btn primary" [disabled]="scanning" (click)="startScan(true)">
-                  {{ scanning ? '扫描中…' : '开始扫描' }}
+                  {{ (scanning ? 'note.audit.empty.scanning' : 'note.audit.startScan') | t }}
                 </button>
               } @else if (filter === 'cleanup' && counts.cleanup === 0) {
-                <h3>没有需要清理的笔记</h3>
-                <p>可以切到「待整理」或「全部」继续查看。</p>
+                <h3>{{ 'note.audit.hero.cleanTitle' | t }}</h3>
+                <p>{{ 'note.audit.hero.cleanDesc' | t }}</p>
                 <div class="wr-empty-btns">
                   @if (counts.review > 0) {
                     <button type="button" class="wb-btn ghost" (click)="setFilter('review')">
-                      查看待整理 ({{ counts.review }})
+                      {{ 'note.audit.hero.viewReview' | t: {count: counts.review} }}
                     </button>
                   }
                   <button type="button" class="wb-btn ghost" (click)="setFilter('all')">
-                    查看全部 ({{ counts.all }})
+                    {{ 'note.audit.hero.viewAll' | t: {count: counts.all} }}
                   </button>
                 </div>
               } @else {
-                <h3>从左侧选择一篇笔记</h3>
-                <p>查看正文内容后，按 D 移入回收站或按 P 保留。</p>
+                <h3>{{ 'note.audit.hero.pickTitle' | t }}</h3>
+                <p>{{ 'note.audit.hero.pickDesc' | t }}</p>
               }
             </div>
           } @else {
-            <!-- 精简审阅头（仅标题行 + 结论行，详细指标按需展开） -->
+            <!-- Compact review header -->
             <div class="wr-head">
               <div class="wr-title-row">
                 <h2 class="wr-title" [title]="activeEntry.title">{{ activeEntry.title }}</h2>
@@ -330,7 +331,7 @@ interface UndoToastState {
                       [class.active]="previewMode === 'rendered'"
                       (click)="setPreviewMode('rendered')"
                     >
-                      预览
+                      {{ 'common.preview' | t }}
                     </button>
                     <button
                       type="button"
@@ -338,11 +339,11 @@ interface UndoToastState {
                       [class.active]="previewMode === 'raw'"
                       (click)="setPreviewMode('raw')"
                     >
-                      源码
+                      {{ 'note.audit.sourceMode' | t }}
                     </button>
                   </div>
                   <button type="button" class="wb-link-act" (click)="copyActiveContent()">
-                    {{ copiedFeedback ? '已复制' : '复制' }}
+                    {{ (copiedFeedback ? 'common.copied' : 'common.copy') | t }}
                   </button>
                   <button
                     type="button"
@@ -350,10 +351,10 @@ interface UndoToastState {
                     [disabled]="scanning"
                     (click)="rescanSingle(activeEntry)"
                   >
-                    重测
+                    {{ 'note.audit.rescan' | t }}
                   </button>
                   <button type="button" class="wb-link-act" (click)="openInEditor(activeEntry)">
-                    打开 ↗
+                    {{ 'note.audit.openExternal' | t }}
                   </button>
                 </div>
               </div>
@@ -361,9 +362,9 @@ interface UndoToastState {
               <div class="wr-verdict-row">
                 <span class="wr-score-tag" [class]="activeEntry.tier">
                   @if (activeEntry.tier === 'unscanned') {
-                    未检测
+                    {{ 'note.audit.tier.unscanned' | t }}
                   } @else {
-                    {{ activeEntry.finalScore }} 分 · {{ tierLabel(activeEntry.tier) }}
+                    {{ 'note.audit.scoreTag' | t: {score: activeEntry.finalScore, tier: tierLabel(activeEntry.tier)} }}
                   }
                 </span>
 
@@ -373,7 +374,7 @@ interface UndoToastState {
                   } @else if (activeEntry.result?.verdict) {
                     {{ activeEntry.result?.verdict }}
                   } @else {
-                    尚未评估，可直接浏览正文后决定删留。
+                    {{ 'note.audit.notEvaluatedYet' | t }}
                   }
                 </span>
 
@@ -381,10 +382,10 @@ interface UndoToastState {
                   <button
                     type="button"
                     class="wr-dup-link"
-                    title="点击跳转到相似笔记"
+                    [title]="'note.audit.dupLinkTitle' | t"
                     (click)="jumpToDuplicate(activeEntry)"
                   >
-                    与「{{ activeEntry.duplicateOfTitle }}」相似 ↗
+                    {{ 'note.audit.dupSimilarTo' | t: {title: activeEntry.duplicateOfTitle} }}
                   </button>
                 }
 
@@ -395,7 +396,7 @@ interface UndoToastState {
                     [attr.aria-expanded]="detailsOpen"
                     (click)="detailsOpen = !detailsOpen"
                   >
-                    <span>{{ detailsOpen ? '收起' : '详情' }}</span>
+                    <span>{{ (detailsOpen ? 'common.collapse' : 'note.audit.details') | t }}</span>
                     <svg class="dt-chev" [class.open]="detailsOpen" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M3 4.5 6 7.5 9 4.5"/>
                     </svg>
@@ -403,50 +404,50 @@ interface UndoToastState {
                 }
               </div>
 
-              <!-- 可选展开的评估详情（默认收起，保持主界面零噪音） -->
+              <!-- Optional expandable evaluation details -->
               @if (detailsOpen && activeEntry.result; as res) {
                 <div class="wr-details-drawer">
                   <div class="wrd-meta">
                     <span>{{ formatCharCount(activeEntry.charCount) }}</span>
                     <span>·</span>
-                    <span>浏览 {{ activeEntry.visitCount }} 次</span>
+                    <span>{{ 'note.audit.visitCount' | t: {count: activeEntry.visitCount} }}</span>
                     <span>·</span>
                     <span>{{ formatAge(activeEntry) }}</span>
                     <span>·</span>
                     <span>{{ catLabel(res.category) }}</span>
                     @if (activeEntry.stale) {
                       <span>·</span>
-                      <span class="wrd-stale">正文已修改</span>
+                      <span class="wrd-stale">{{ 'note.audit.contentModified' | t }}</span>
                     }
                   </div>
                   <div class="wrd-dims">
                     <div class="d-cell">
-                      <span>不可替代</span>
+                      <span>{{ 'note.audit.dimShort.irreplaceability' | t }}</span>
                       <i><b [style.width.%]="res.irreplaceability"></b></i>
                       <em>{{ res.irreplaceability }}</em>
                     </div>
                     <div class="d-cell">
-                      <span>实操复用</span>
+                      <span>{{ 'note.audit.dimShort.reusability' | t }}</span>
                       <i><b [style.width.%]="res.reusability"></b></i>
                       <em>{{ res.reusability }}</em>
                     </div>
                     <div class="d-cell">
-                      <span>信息有效</span>
+                      <span>{{ 'note.audit.dimShort.signal' | t }}</span>
                       <i><b [style.width.%]="res.signal"></b></i>
                       <em>{{ res.signal }}</em>
                     </div>
                     <div class="d-cell">
-                      <span>长期保鲜</span>
+                      <span>{{ 'note.audit.dimShort.longevity' | t }}</span>
                       <i><b [style.width.%]="res.longevity"></b></i>
                       <em>{{ res.longevity }}</em>
                     </div>
                     <div class="d-cell">
-                      <span>唯一性</span>
+                      <span>{{ 'note.audit.dimShort.redundancy' | t }}</span>
                       <i><b [style.width.%]="activeEntry.redundancyScore"></b></i>
                       <em>{{ activeEntry.redundancyScore }}</em>
                     </div>
                     <div class="d-cell">
-                      <span>翻看热度</span>
+                      <span>{{ 'note.audit.dimShort.activity' | t }}</span>
                       <i><b [style.width.%]="activeEntry.activityScore"></b></i>
                       <em>{{ activeEntry.activityScore }}</em>
                     </div>
@@ -455,13 +456,13 @@ interface UndoToastState {
               }
             </div>
 
-            <!-- 正文审阅区 -->
+            <!-- Content review area -->
             <div class="wr-content-stage">
               <div class="wr-content preview-container" #wrContentRef>
                 @if (activeEntry.charCount === 0) {
                   <div class="wr-blank-note">
-                    <div class="bn-title">空白笔记</div>
-                    <div class="bn-sub">仅包含标题，可直接移入回收站。</div>
+                    <div class="bn-title">{{ 'note.audit.blankTitle' | t }}</div>
+                    <div class="bn-sub">{{ 'note.audit.blankSub' | t }}</div>
                   </div>
                 } @else if (previewMode === 'rendered') {
                   @if (deferredMdHash !== activeEntry.noteHash) {
@@ -479,11 +480,11 @@ interface UndoToastState {
                   @if (isRawTruncated(activeEntry)) {
                     <div class="wb-raw-large-bar">
                       <span>
-                        大文档（{{ formatSize(activeEntry.content.length) }}），当前显示前 {{ rawVisibleChars.toLocaleString() }} 字
+                        {{ 'note.audit.rawLargeBar' | t: {size: formatSize(activeEntry.content.length), chars: rawVisibleChars.toLocaleString()} }}
                       </span>
                       <div class="wrl-actions">
-                        <button type="button" class="wb-btn sm ghost" (click)="loadMoreRaw()">继续加载</button>
-                        <button type="button" class="wb-btn sm" (click)="openInEditor(activeEntry)">在编辑器打开</button>
+                        <button type="button" class="wb-btn sm ghost" (click)="loadMoreRaw()">{{ 'note.audit.loadMore' | t }}</button>
+                        <button type="button" class="wb-btn sm" (click)="openInEditor(activeEntry)">{{ 'note.audit.openInEditor' | t }}</button>
                       </div>
                     </div>
                   }
@@ -493,7 +494,7 @@ interface UndoToastState {
               <doc-loading-mask #auditDocMaskRef></doc-loading-mask>
             </div>
 
-            <!-- 极简底部决策栏 -->
+            <!-- Minimal bottom decision bar -->
             <footer class="wr-decision">
               <div class="wd-left">
                 @if (activeEntry.tier !== 'protected') {
@@ -502,16 +503,16 @@ interface UndoToastState {
                     class="wb-btn danger-solid"
                     (click)="trashActiveEntry()"
                   >
-                    移入回收站
+                    {{ 'note.menu.moveToTrash' | t }}
                   </button>
                 } @else {
                   <span class="wd-lock-hint">
                     <audit-icon name="lock" [size]="12"></audit-icon>
-                    <span>{{ activeEntry.result?.protectedByUser ? '已保护' : '自动保护中' }}</span>
+                    <span>{{ (activeEntry.result?.protectedByUser ? 'note.audit.protectedManual' : 'note.audit.protectedAuto') | t }}</span>
                   </span>
                   @if (!activeEntry.result?.protectedByUser) {
                     <button type="button" class="wb-btn ghost" (click)="dismissProtectionActive()">
-                      解除保护
+                      {{ 'note.audit.dismissProtect' | t }}
                     </button>
                   }
                 }
@@ -522,30 +523,30 @@ interface UndoToastState {
                   [class.protect-active]="activeEntry.result?.protectedByUser"
                   (click)="toggleProtectActive()"
                 >
-                  {{ activeEntry.result?.protectedByUser ? '取消保护' : '保留' }}
+                  {{ (activeEntry.result?.protectedByUser ? 'note.audit.unprotect' : 'note.audit.tier.keep') | t }}
                 </button>
 
                 <button type="button" class="wb-btn ghost" (click)="stepSelection(1)">
-                  下一篇
+                  {{ 'note.audit.nextNote' | t }}
                 </button>
               </div>
 
               <div class="wd-keys">
-                <span>↑↓ 切换</span>
-                <span>D 清理</span>
-                <span>P 保留</span>
+                <span>{{ 'note.audit.keyNav' | t }}</span>
+                <span>{{ 'note.audit.keyTrash' | t }}</span>
+                <span>{{ 'note.audit.keyKeep' | t }}</span>
               </div>
             </footer>
           }
         </section>
       </div>
 
-      <!-- 移入回收站撤销条 -->
+      <!-- Undo trash bar -->
       @if (undoToast) {
         <div class="wb-undo-toast">
           <span>{{ undoToast.label }}</span>
-          <button type="button" class="undo-btn" (click)="undoLastTrash()">撤销</button>
-          <button type="button" class="undo-close" (click)="dismissUndo()" aria-label="关闭">×</button>
+          <button type="button" class="undo-btn" (click)="undoLastTrash()">{{ 'note.audit.undo' | t }}</button>
+          <button type="button" class="undo-close" (click)="dismissUndo()" [attr.aria-label]="'common.close' | t">×</button>
         </div>
       }
     </div>
@@ -1580,7 +1581,8 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
     private markdownService: MarkdownService,
-    private readerService: NoteReaderService
+    private readerService: NoteReaderService,
+    private i18n: I18nService,
   ) {}
 
   ngOnInit(): void {
@@ -1720,7 +1722,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     if (llmDone >= 2 && remaining > 0) {
       const rate = elapsedSec / llmDone;
       const eta = Math.max(1, Math.round(rate * remaining));
-      return `约剩 ${eta}s`;
+      return this.i18n.t('note.audit.etaSeconds', {seconds: eta});
     }
     return `${elapsedSec}s`;
   }
@@ -1872,7 +1874,10 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     this.deferredMdHash = entry.noteHash;
     this.activeMaskOwned = true;
     this.cdr.detectChanges();
-    this.auditDocMaskRef?.show(entry.title || '笔记', '正在加载大文档');
+    this.auditDocMaskRef?.show(
+      entry.title || this.i18n.t('note.singleNote'),
+      this.i18n.t('note.mask.loadingLarge'),
+    );
 
     void this.readerService.waitForMaskPaint().then(() => {
       if (seq !== this.selectSeq || this.activeHash !== entry.noteHash) {
@@ -1940,12 +1945,15 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   formatSize(charLen: number): string {
     if (charLen >= 1_048_576) return `${(charLen / 1_048_576).toFixed(1)} MB`;
     if (charLen >= 1024) return `${(charLen / 1024).toFixed(1)} KB`;
-    return `${charLen} 字`;
+    return this.i18n.t('note.audit.charsShort', {count: charLen});
   }
 
   formatCharCount(charLen: number): string {
-    if (charLen >= 100_000) return `${(charLen / 10_000).toFixed(1)} 万字`;
-    return `${charLen} 字`;
+    if (this.i18n.current === 'en') {
+      return this.i18n.t('note.audit.charsShort', {count: charLen.toLocaleString('en-US')});
+    }
+    if (charLen >= 100_000) return this.i18n.t('note.audit.charsWan', {count: (charLen / 10_000).toFixed(1)});
+    return this.i18n.t('note.audit.charsShort', {count: charLen});
   }
 
   jumpToDuplicate(entry: NoteAuditScoredEntry): void {
@@ -1976,7 +1984,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   }
 
   async startScan(force: boolean): Promise<void> {
-    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    const ok = await this.aiGate.ensureEnabled(this.i18n.t('note.auditDock.gateFeature'));
     if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force, scope: this.scanScope});
@@ -1984,7 +1992,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
 
   async retryFailed(): Promise<void> {
     if (!this.failedHashes.length) return;
-    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    const ok = await this.aiGate.ensureEnabled(this.i18n.t('note.auditDock.gateFeature'));
     if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force: true, onlyNoteHashes: [...this.failedHashes]});
@@ -1995,7 +2003,7 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
   }
 
   async rescanSingle(entry: NoteAuditScoredEntry): Promise<void> {
-    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    const ok = await this.aiGate.ensureEnabled(this.i18n.t('note.auditDock.gateFeature'));
     if (!ok) return;
     this.progressDismissed = false;
     void this.auditService.startScan({force: true, onlyNoteHashes: [entry.noteHash]});
@@ -2068,8 +2076,8 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
     );
     if (!targets.length) return;
     const ok = await dialog.confirm(
-      `确定将选中的 ${targets.length} 篇笔记移入回收站吗？移入后可在回收站随时恢复。`,
-      '移入回收站'
+      this.i18n.t('note.audit.confirmBatchTrash', {count: targets.length}),
+      this.i18n.t('note.menu.moveToTrash'),
     );
     if (!ok) return;
     await this.trashEntries(targets, null);
@@ -2112,7 +2120,9 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
 
     this.showUndoToast(
       removedIds,
-      targets.length === 1 ? `已移入回收站：「${targets[0].title}」` : `已移入回收站：${targets.length} 篇`
+      targets.length === 1
+        ? this.i18n.t('note.audit.trashedOne', {title: targets[0].title})
+        : this.i18n.t('note.audit.trashedMany', {count: targets.length}),
     );
   }
 
@@ -2144,21 +2154,21 @@ export class NoteAuditWorkbenchComponent implements OnInit, OnDestroy {
 
   formatAge(entry: NoteAuditScoredEntry): string {
     const ts = Math.max(entry.updateDate || 0, entry.createDate || 0);
-    if (!ts) return '时间未知';
+    if (!ts) return this.i18n.t('note.audit.ageUnknown');
     const days = Math.max(0, Math.floor((Date.now() - ts) / 86_400_000));
-    if (days === 0) return '今天更新';
-    if (days < 30) return `${days} 天前更新`;
-    if (days < 365) return `${Math.floor(days / 30)} 个月前更新`;
-    return `${(days / 365).toFixed(1)} 年前更新`;
+    if (days === 0) return this.i18n.t('note.audit.ageToday');
+    if (days < 30) return this.i18n.t('note.audit.ageDays', {days});
+    if (days < 365) return this.i18n.t('note.audit.ageMonths', {months: Math.floor(days / 30)});
+    return this.i18n.t('note.audit.ageYears', {years: (days / 365).toFixed(1)});
   }
 
   tierLabel(tier: NoteAuditTier): string {
     switch (tier) {
-      case 'cleanup': return '建议清理';
-      case 'review': return '待整理';
-      case 'keep': return '保留';
-      case 'protected': return '受保护';
-      default: return '未检测';
+      case 'cleanup': return this.i18n.t('note.audit.tier.cleanup');
+      case 'review': return this.i18n.t('note.audit.tier.review');
+      case 'keep': return this.i18n.t('note.audit.tier.keep');
+      case 'protected': return this.i18n.t('note.audit.tier.protected');
+      default: return this.i18n.t('note.audit.tier.unscanned');
     }
   }
 

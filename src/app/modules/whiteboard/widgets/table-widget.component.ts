@@ -13,27 +13,29 @@ import {
   WhiteboardNode,
 } from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+import {getIntlLocale, I18nService} from '../../../share/i18n';
 
 interface TagPreset {
-  label: string;
+  labelKey: string;
+  aliases: string[];
   bg: string;
   color: string;
 }
 
 const TAG_PRESETS: TagPreset[] = [
-  {label: '待开始', bg: 'rgba(148, 163, 184, 0.18)', color: '#CBD5E1'},
-  {label: '进行中', bg: 'rgba(59, 130, 246, 0.22)', color: '#93C5FD'},
-  {label: '已完成', bg: 'rgba(16, 185, 129, 0.22)', color: '#6EE7B7'},
-  {label: '高优', bg: 'rgba(245, 158, 11, 0.22)', color: '#FCD34D'},
-  {label: '阻塞', bg: 'rgba(244, 63, 94, 0.22)', color: '#FDA4AF'},
+  {labelKey: 'whiteboard.table.tag.todo', aliases: ['待开始', '待開始', 'To Do'], bg: 'rgba(148, 163, 184, 0.18)', color: '#CBD5E1'},
+  {labelKey: 'whiteboard.table.tag.doing', aliases: ['进行中', '進行中', 'In Progress'], bg: 'rgba(59, 130, 246, 0.22)', color: '#93C5FD'},
+  {labelKey: 'whiteboard.table.tag.done', aliases: ['已完成', 'Done'], bg: 'rgba(16, 185, 129, 0.22)', color: '#6EE7B7'},
+  {labelKey: 'whiteboard.table.tag.high', aliases: ['高优', '高優', 'High'], bg: 'rgba(245, 158, 11, 0.22)', color: '#FCD34D'},
+  {labelKey: 'whiteboard.table.tag.blocked', aliases: ['阻塞', 'Blocked'], bg: 'rgba(244, 63, 94, 0.22)', color: '#FDA4AF'},
 ];
 
 const COL_TYPE_ORDER: TableColumnType[] = ['text', 'number', 'tag', 'check'];
-const COL_TYPE_LABELS: Record<TableColumnType, string> = {
-  text: '文',
-  number: '数',
-  tag: '标',
-  check: '选',
+const COL_TYPE_KEYS: Record<TableColumnType, string> = {
+  text: 'whiteboard.table.colType.text',
+  number: 'whiteboard.table.colType.number',
+  tag: 'whiteboard.table.colType.tag',
+  check: 'whiteboard.table.colType.check',
 };
 
 function makeId(prefix: string): string {
@@ -54,24 +56,24 @@ function makeId(prefix: string): string {
         <button
           type="button"
           class="wb-tbl-fbtn"
-          title="新增一列"
+          [title]="'whiteboard.table.addColTip' | t"
           (click)="addColumn($event)"
         >
-          <span>+ 列</span>
+          <span>{{ 'whiteboard.table.addCol' | t }}</span>
         </button>
         <button
           type="button"
           class="wb-tbl-fbtn"
-          title="新增一行"
+          [title]="'whiteboard.table.addRowTip' | t"
           (click)="addRow($event)"
         >
-          <span>+ 行</span>
+          <span>{{ 'whiteboard.table.addRow' | t }}</span>
         </button>
         <button
           type="button"
           class="wb-tbl-fbtn"
           [class.active]="data.showSummary !== false"
-          title="切换底部合计行"
+          [title]="'whiteboard.table.toggleSummaryTip' | t"
           (click)="toggleSummary($event)"
         >
           <span>Σ</span>
@@ -82,7 +84,7 @@ function makeId(prefix: string): string {
           [class.active]="editing"
           (click)="toggleEdit($event)"
         >
-          {{ editing ? '完成' : '编辑' }}
+          {{ (editing ? 'common.done' : 'common.edit') | t }}
         </button>
       </div>
 
@@ -94,7 +96,7 @@ function makeId(prefix: string): string {
               type="text"
               class="wb-tbl-title-input"
               [value]="data.title || ''"
-              placeholder="输入表格标题（可留空）…"
+              [placeholder]="'whiteboard.table.titlePlaceholder' | t"
               (pointerdown)="$event.stopPropagation()"
               (mousedown)="$event.stopPropagation()"
               (input)="onTitleInput($event)"
@@ -122,7 +124,7 @@ function makeId(prefix: string): string {
                         type="text"
                         class="wb-tbl-th-input"
                         [value]="col.name"
-                        placeholder="列名"
+                        [placeholder]="'whiteboard.table.colNamePlaceholder' | t"
                         (pointerdown)="$event.stopPropagation()"
                         (mousedown)="$event.stopPropagation()"
                         (input)="renameColumn(col.id, $any($event.target).value)"
@@ -131,7 +133,7 @@ function makeId(prefix: string): string {
                       <button
                         type="button"
                         class="wb-tbl-type-chip"
-                        [title]="'切换列类型（当前：' + typeLabel(col.type) + '）'"
+                        [title]="'whiteboard.table.switchColTypeTip' | t:{type: typeLabel(col.type)}"
                         (pointerdown)="$event.stopPropagation()"
                         (mousedown)="$event.stopPropagation()"
                         (click)="cycleColumnType(col.id, $event)"
@@ -142,14 +144,14 @@ function makeId(prefix: string): string {
                         <button
                           type="button"
                           class="wb-tbl-col-del"
-                          title="删除此列"
+                          [title]="'whiteboard.table.deleteColTip' | t"
                           (pointerdown)="$event.stopPropagation()"
                           (mousedown)="$event.stopPropagation()"
                           (click)="deleteColumn(col.id, $event)"
                         >×</button>
                       }
                     } @else {
-                      <span class="wb-tbl-th-label">{{ col.name || ('列 ' + (ci + 1)) }}</span>
+                      <span class="wb-tbl-th-label">{{ col.name || ('whiteboard.table.colIndexed' | t:{index: ci + 1}) }}</span>
                     }
                   </div>
                 </th>
@@ -195,12 +197,12 @@ function makeId(prefix: string): string {
                           class="wb-tbl-tag"
                           [style.background]="tagStyle(row.cells[col.id]).bg"
                           [style.color]="tagStyle(row.cells[col.id]).color"
-                          title="点击切换状态标签"
+                          [title]="'whiteboard.table.cycleTagTip' | t"
                           (pointerdown)="$event.stopPropagation()"
                           (mousedown)="$event.stopPropagation()"
                           (click)="cycleTagCell(row.id, col.id, $event)"
                         >
-                          {{ row.cells[col.id] || '待开始' }}
+                          {{ row.cells[col.id] || ('whiteboard.table.tag.todo' | t) }}
                         </button>
                       }
 
@@ -233,7 +235,7 @@ function makeId(prefix: string): string {
                     <button
                       type="button"
                       class="wb-tbl-row-del"
-                      title="删除此行"
+                      [title]="'whiteboard.table.deleteRowTip' | t"
                       (pointerdown)="$event.stopPropagation()"
                       (mousedown)="$event.stopPropagation()"
                       (click)="deleteRow(row.id, $event)"
@@ -254,7 +256,7 @@ function makeId(prefix: string): string {
                     } @else if (col.type === 'check') {
                       <span class="wb-tbl-sum-muted">{{ countColumnChecked(col.id) }}/{{ rows.length }}</span>
                     } @else if (ci === 0) {
-                      <span class="wb-tbl-sum-muted">共 {{ rows.length }} 项</span>
+                      <span class="wb-tbl-sum-muted">{{ 'whiteboard.table.totalRows' | t:{count: rows.length} }}</span>
                     }
                   </td>
                 }
@@ -638,6 +640,8 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
   @Output() dataChange = new EventEmitter<Partial<TableNodeData>>();
   @Output() editingChange = new EventEmitter<boolean>();
 
+  constructor(private i18n: I18nService) {}
+
   get data(): TableNodeData {
     return this.node?.data || ({} as TableNodeData);
   }
@@ -655,12 +659,12 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
   }
 
   typeLabel(t: TableColumnType): string {
-    return COL_TYPE_LABELS[t] || '文';
+    return this.i18n.t(COL_TYPE_KEYS[t] || 'whiteboard.table.colType.text');
   }
 
   tagStyle(val?: string): TagPreset {
     const clean = (val || '').trim();
-    const found = TAG_PRESETS.find((p) => p.label === clean);
+    const found = TAG_PRESETS.find((p) => p.aliases.includes(clean));
     if (found) return found;
     if (!clean) return TAG_PRESETS[0];
     let hash = 0;
@@ -681,7 +685,7 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
       if (Number.isFinite(num)) sum += num;
     }
     const rounded = Math.round(sum * 100) / 100;
-    return rounded.toLocaleString('zh-CN');
+    return rounded.toLocaleString(getIntlLocale());
   }
 
   countColumnChecked(colId: string): number {
@@ -716,7 +720,7 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
     event.stopPropagation();
     const col: TableColumnDef = {
       id: makeId('col'),
-      name: `列 ${this.columns.length + 1}`,
+      name: this.i18n.t('whiteboard.table.colIndexed', {index: this.columns.length + 1}),
       type: 'text',
     };
     this.dataChange.emit({columns: [...this.columns, col]});
@@ -756,7 +760,7 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
     event.stopPropagation();
     const cells: Record<string, string> = {};
     for (const c of this.columns) {
-      cells[c.id] = c.type === 'tag' ? TAG_PRESETS[0].label : '';
+      cells[c.id] = c.type === 'tag' ? this.i18n.t(TAG_PRESETS[0].labelKey) : '';
     }
     this.dataChange.emit({
       rows: [...this.rows, {id: makeId('row'), cells}],
@@ -788,9 +792,9 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
     const row = this.rows.find((r) => r.id === rowId);
     if (!row) return;
     const cur = (row.cells?.[colId] || '').trim();
-    const idx = TAG_PRESETS.findIndex((p) => p.label === cur);
+    const idx = TAG_PRESETS.findIndex((p) => p.aliases.includes(cur));
     const next = TAG_PRESETS[(idx + 1) % TAG_PRESETS.length];
-    this.updateCell(rowId, colId, next.label);
+    this.updateCell(rowId, colId, this.i18n.t(next.labelKey));
   }
 
   /** Supports pasting multi-row/column TSV directly from Excel, Numbers, Feishu or Notion */
@@ -815,7 +819,7 @@ export class TableWidgetComponent implements WhiteboardWidgetComponent<TableNode
     while (nextCols.length < maxColsNeeded) {
       nextCols.push({
         id: makeId('col'),
-        name: `列 ${nextCols.length + 1}`,
+        name: this.i18n.t('whiteboard.table.colIndexed', {index: nextCols.length + 1}),
         type: 'text',
       });
     }

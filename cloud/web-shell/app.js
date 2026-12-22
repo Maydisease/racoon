@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
 
   // ==================== PURE IN-MEMORY STATE (ZERO IndexedDB / localStorage) ====================
   const state = {
@@ -10,7 +11,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.44.0',
+    serverVersion: '2.45.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -192,9 +193,9 @@
     return ok;
   }
 
-  async function copyText(str, tip = '已复制') {
+  async function copyText(str, tip = _t('common.copied')) {
     const text = str == null ? '' : String(str);
-    if (!text) { showToast('该字段内容为空'); return false; }
+    if (!text) { showToast(_t('common.copyEmpty')); return false; }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
       try {
         await navigator.clipboard.writeText(text);
@@ -206,7 +207,7 @@
       showToast(tip);
       return true;
     }
-    showToast('复制失败，请手动选择');
+    showToast(_t('common.copyFailed'));
     return false;
   }
   window.copyText = copyText;
@@ -235,7 +236,7 @@
       }
       if (shouldClear) {
         await navigator.clipboard.writeText('');
-        showToast('已自动清理剪贴板中的密码');
+        showToast(_t('vault.clipboardCleared'));
       }
       lastCopiedSecret = '';
       secretClipboardDueAt = 0;
@@ -256,7 +257,7 @@
   });
 
   window.copySecret = async function copySecret(str) {
-    const ok = await copyText(str, '已复制密码（30 秒后自动清理，切到后台受浏览器限制）');
+    const ok = await copyText(str, _t('vault.copiedSecret30s'));
     if (ok) {
       lastCopiedSecret = str == null ? '' : String(str);
       secretClipboardDueAt = Date.now() + SECRET_CLIPBOARD_TTL_MS;
@@ -319,11 +320,11 @@
 
   async function deriveFromPassphrase(passphrase, saltBytes, iterations) {
     if (!saltBytes || saltBytes.length < 16 || saltBytes.length > 64) {
-      throw new Error('云端密钥槽盐值长度异常，已拒绝派生');
+      throw new Error(_t('lock.errSaltLen'));
     }
     const iters = Number(iterations);
     if (!Number.isInteger(iters) || iters < MIN_PBKDF2_ITERS || iters > MAX_PBKDF2_ITERS) {
-      throw new Error(`云端 KDF 迭代参数异常（${iterations}），疑似被降级或篡改`);
+      throw new Error(_t('lock.errKdfIter', { iter: iterations }));
     }
     const pwKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveBits']);
     const pwSecret = new Uint8Array(
@@ -390,8 +391,8 @@
       return {
         ...obj,
         hash: obj.hash || entityId,
-        title: obj.title || (entityType === 'whiteboard' ? '大白板' : `超长笔记 (${((obj.__orig_bytes || 0) / 1024 / 1024).toFixed(1)} MB)`),
-        desc: obj.desc || '点击按需从 R2 加密桶加载完整内容…',
+        title: obj.title || (entityType === 'whiteboard' ? _t('asset.largeBoard') : _t('asset.largeNote', { mb: ((obj.__orig_bytes || 0) / 1024 / 1024).toFixed(1) })),
+        desc: obj.desc || _t('asset.r2ClickLoad'),
         content: obj.content || '',
         is_delete: Boolean(obj.is_delete),
         create_date: obj.create_date || obj.created_at || 0,
@@ -413,7 +414,7 @@
     let buf = await idbCache.getBlob(h);
     if (!buf) {
       const resp = await fetch(`/api/assets/${h}`, { headers: { Authorization: `Bearer ${state.authProof}` }, cache: 'no-store' });
-      if (!resp.ok) throw new Error(`从 R2 加载笔记正文失败 (HTTP ${resp.status})`);
+      if (!resp.ok) throw new Error(_t('asset.r2NoteFailed', { status: resp.status }));
       buf = await resp.arrayBuffer();
       void idbCache.putBlob(h, buf);
     }
@@ -471,12 +472,12 @@
 
   async function loadEncryptedAssetUrl(hash, altName = '', bypassCache = false) {
     const h = String(hash || '').trim().toLowerCase();
-    if (!h) throw new Error('无效图片哈希');
+    if (!h) throw new Error(_t('asset.invalidHash'));
     if (assetUrlCache.has(h)) return assetUrlCache.get(h);
     if (assetInflight.has(h)) return assetInflight.get(h);
 
     const job = (async () => {
-      if (!state.assetKey) throw new Error('未解锁加密密钥');
+      if (!state.assetKey) throw new Error(_t('asset.keyLocked'));
       // 1) Local IndexedDB encrypted ciphertext cache first -> ZERO network traffic!
       let buf = await idbCache.getBlob(h);
       let fromNetwork = false;
@@ -485,9 +486,9 @@
           headers: { Authorization: `Bearer ${state.authProof}` },
           cache: 'no-store',
         });
-        if (resp.status === 404) throw new Error('图片尚未同步到云端 R2');
-        if (resp.status === 429) throw new Error('已触发额度止损，暂停加载图片');
-        if (!resp.ok) throw new Error(`图片加载失败 (HTTP ${resp.status})`);
+        if (resp.status === 404) throw new Error(_t('asset.notOnR2'));
+        if (resp.status === 429) throw new Error(_t('asset.quotaPauseImgLoad'));
+        if (!resp.ok) throw new Error(_t('asset.imgLoadHttp', { status: resp.status }));
         buf = await resp.arrayBuffer();
         fromNetwork = true;
       }
@@ -509,11 +510,11 @@
   }
 
   async function uploadEncryptedWbAsset(file, presetAssetId = null) {
-    if (!file) throw new Error('未选择图片文件');
-    if (!state.assetKey || !state.authProof) throw new Error('云端密钥尚未解锁');
+    if (!file) throw new Error(_t('asset.noImgSelected'));
+    if (!state.assetKey || !state.authProof) throw new Error(_t('asset.cloudKeyLocked'));
     const raw = new Uint8Array(await file.arrayBuffer());
     if (raw.byteLength === 0 || raw.byteLength > 24 * 1024 * 1024) {
-      throw new Error('图片大小须在 1B – 24MB 之间');
+      throw new Error(_t('asset.imgSizeRange'));
     }
     const digest = await crypto.subtle.digest('SHA-256', raw);
     const sha256 = bytesToHex(new Uint8Array(digest));
@@ -526,9 +527,9 @@
       },
       body: encBytes,
     });
-    if (resp.status === 501) throw new Error('当前云端未开启 R2 附件桶，无法上传图片');
-    if (resp.status === 429) throw new Error('已触发额度止损，暂停上传图片');
-    if (!resp.ok) throw new Error(`上传图片失败 (HTTP ${resp.status})`);
+    if (resp.status === 501) throw new Error(_t('asset.noR2Img'));
+    if (resp.status === 429) throw new Error(_t('asset.quotaPauseImgUp'));
+    if (!resp.ok) throw new Error(_t('asset.imgUpHttp', { status: resp.status }));
 
     void idbCache.putBlob(sha256, encBytes.buffer.slice(0));
     const mime = file.type || detectImageMime(raw, file.name);
@@ -570,14 +571,14 @@
     const isDone = task.status === 'done';
     const isErr = task.status === 'error';
     const cls = `img-up-ring${compact ? ' is-compact' : ''}${isDone ? ' is-done' : ''}${isErr ? ' is-error' : ''}`;
-    const labelNoun = task.kind === 'voice' ? '语音' : task.kind === 'file' ? '文件' : '图片';
+    const labelNoun = task.kind === 'voice' ? _t('asset.nounVoice') : task.kind === 'file' ? _t('asset.nounFile') : _t('asset.nounImage');
     const title = isDone
-      ? `已端到端加密上传${labelNoun}到云端`
+      ? _t('asset.uploadedNoun', { noun: labelNoun })
       : isErr
-        ? `${task.error || '上传失败'} · 点击重试`
+        ? _t('asset.failedRetry', { err: task.error || _t('asset.upFailed') })
         : task.status === 'encrypting'
-          ? `正在加密${labelNoun}…`
-          : `正在静默上传 ${pct}%`;
+          ? _t('asset.encryptingNoun', { noun: labelNoun })
+          : _t('asset.silentUploading', { pct });
     const centerSvg = isDone
       ? `<svg class="iur-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.4 3 3 6-6.2"/></svg>`
       : isErr
@@ -613,7 +614,7 @@
     if (existing && existing.dataset.state === task.status && (task.status === 'uploading' || task.status === 'encrypting')) {
       const pct = Math.max(0, Math.min(100, Math.round(task.pct || 0)));
       const dashOffset = (RING_CIRC * (1 - pct / 100)).toFixed(2);
-      const title = task.status === 'encrypting' ? '正在加密图片…' : `正在静默上传 ${pct}%`;
+      const title = task.status === 'encrypting' ? _t('asset.encryptingImg') : _t('asset.silentUploading', { pct });
       const arc = existing.querySelector('.iur-arc');
       if (arc) arc.setAttribute('stroke-dashoffset', dashOffset);
       const pctEl = existing.querySelector('.iur-pct');
@@ -649,10 +650,10 @@
     const errorCnt = tasks.filter((t) => t.status === 'error').length;
     const avgPct = Math.round(tasks.reduce((s, t) => s + (t.pct || 0), 0) / tasks.length);
     const headText = errorCnt > 0
-      ? (errorCnt > 1 ? `${errorCnt} 失败` : '重试')
+      ? (errorCnt > 1 ? _t('asset.nFailed', { n: errorCnt }) : _t('common.retry'))
       : uploadingCnt > 0
         ? (tasks.length > 1 ? `${uploadingCnt}/${tasks.length}` : `${avgPct}%`)
-        : '已同步';
+        : _t('asset.synced');
     const keySig = tasks.map((t) => `${t.sha256}:${t.status}`).join('|');
 
     // Fast in-place progress update when task list & statuses haven't changed (smooth SVG stroke transition, zero flicker)
@@ -713,7 +714,7 @@
 
   function putAssetBlobWithProgress(sha256, mime, encBytes, onProgress, ownerTask = null) {
     return new Promise((resolve, reject) => {
-      if (!state.authProof) return reject(new Error('云端密钥尚未解锁'));
+      if (!state.authProof) return reject(new Error(_t('asset.cloudKeyLocked')));
       const xhr = new XMLHttpRequest();
       const task = ownerTask || noteImgUploads.get(sha256);
       if (task) task.xhr = xhr;
@@ -728,18 +729,18 @@
       };
       xhr.onload = () => {
         if (task && task.xhr === xhr) task.xhr = null;
-        if (xhr.status === 501) return reject(new Error('当前云端未开启 R2 附件桶，无法上传文件'));
-        if (xhr.status === 429) return reject(new Error('已触发额度止损，暂停上传文件'));
-        if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(`上传失败 (HTTP ${xhr.status})`));
+        if (xhr.status === 501) return reject(new Error(_t('asset.noR2File')));
+        if (xhr.status === 429) return reject(new Error(_t('asset.quotaPauseFileUp')));
+        if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(_t('asset.upHttp', { status: xhr.status })));
         resolve();
       };
       xhr.onerror = () => {
         if (task && task.xhr === xhr) task.xhr = null;
-        reject(new Error('网络中断，上传失败'));
+        reject(new Error(_t('asset.netBroken')));
       };
       xhr.onabort = () => {
         if (task && task.xhr === xhr) task.xhr = null;
-        reject(new Error('已取消上传'));
+        reject(new Error(_t('asset.upCancelled')));
       };
       xhr.send(encBytes);
     });
@@ -748,7 +749,7 @@
   async function runNoteImageBackgroundUpload(task, rawBytes) {
     if (!task) return;
     try {
-      if (!state.assetKey || !state.authProof) throw new Error('云端密钥尚未解锁');
+      if (!state.assetKey || !state.authProof) throw new Error(_t('asset.cloudKeyLocked'));
       if (!task.encBytes) {
         task.status = 'encrypting';
         task.pct = 6;
@@ -759,7 +760,7 @@
           void idbCache.putBlob(task.sha256, task.encBytes.buffer.slice(0));
         } else {
           const cachedEnc = await idbCache.getBlob(task.sha256);
-          if (!cachedEnc) throw new Error('本地加密缓存已失效，请重新插入图片');
+          if (!cachedEnc) throw new Error(_t('asset.cacheExpiredImg'));
           task.encBytes = new Uint8Array(cachedEnc);
         }
       }
@@ -803,9 +804,9 @@
     } catch (err) {
       if (!noteImgUploads.has(task.sha256)) return;
       task.status = 'error';
-      task.error = err?.message || '上传失败';
+      task.error = err?.message || _t('asset.upFailed');
       syncNoteImgUploadUi(task.sha256);
-      showToast(`${task.name} 上传失败，可点击图片右上角重试`);
+      showToast(_t('asset.imgUpRetryToast', { name: task.name }));
     }
   }
 
@@ -857,7 +858,7 @@
   async function runWbAssetBackgroundUpload(task, rawBytes) {
     if (!task) return;
     try {
-      if (!state.assetKey || !state.authProof) throw new Error('云端密钥尚未解锁');
+      if (!state.assetKey || !state.authProof) throw new Error(_t('asset.cloudKeyLocked'));
       if (!task.encBytes) {
         task.status = 'encrypting';
         task.pct = 6;
@@ -868,7 +869,7 @@
           void idbCache.putBlob(task.sha256, task.encBytes.buffer.slice(0));
         } else {
           const cachedEnc = await idbCache.getBlob(task.sha256);
-          if (!cachedEnc) throw new Error('本地加密缓存已失效，请重新上传');
+          if (!cachedEnc) throw new Error(_t('asset.cacheExpiredReup'));
           task.encBytes = new Uint8Array(cachedEnc);
         }
       }
@@ -915,11 +916,11 @@
     } catch (err) {
       if (!wbAssetUploads.has(task.assetId)) return;
       task.status = 'error';
-      task.error = err?.message || '上传失败';
+      task.error = err?.message || _t('asset.upFailed');
       try { task.callbacks?.onError?.(task, err); } catch {}
       notifyWbUploadChange(task);
-      const hint = task.kind === 'voice' ? '可点击语音条重试' : '可点击右上角红环重试';
-      showToast(`${task.name} 上传失败，${hint}`);
+      const hint = task.kind === 'voice' ? _t('asset.voiceRetryHint') : _t('asset.ringRetryHint');
+      showToast(_t('asset.namedUpFailed', { name: task.name, hint }));
     }
   }
 
@@ -945,16 +946,16 @@
         count: list.length,
         status: errCnt > 0 ? 'error' : active.length > 0 ? 'uploading' : 'done',
         pct: active.length > 0 ? Math.min(99, avgPct) : 100,
-        error: errCnt > 0 ? `${errCnt} 项上传失败` : '',
+        error: errCnt > 0 ? _t('asset.nItemsFailed', { n: errCnt }) : '',
         kind: 'file',
       };
     },
     async prepare(file, opts = {}) {
-      if (!file) throw new Error('未选择文件');
-      if (!state.assetKey || !state.authProof) throw new Error('云端密钥尚未解锁');
+      if (!file) throw new Error(_t('asset.noFileSelected'));
+      if (!state.assetKey || !state.authProof) throw new Error(_t('asset.cloudKeyLocked'));
       const raw = new Uint8Array(await file.arrayBuffer());
       if (raw.byteLength === 0 || raw.byteLength > 24 * 1024 * 1024) {
-        throw new Error('文件大小须在 1B – 24MB 之间');
+        throw new Error(_t('asset.fileSizeRange'));
       }
       const digest = await crypto.subtle.digest('SHA-256', raw);
       const sha256 = bytesToHex(new Uint8Array(digest));
@@ -1031,11 +1032,11 @@
   };
 
   async function prepareOptimisticNoteImage(file, noteHash) {
-    if (!file) throw new Error('未选择图片文件');
-    if (!state.assetKey || !state.authProof) throw new Error('云端密钥尚未解锁');
+    if (!file) throw new Error(_t('asset.noImgSelected'));
+    if (!state.assetKey || !state.authProof) throw new Error(_t('asset.cloudKeyLocked'));
     const raw = new Uint8Array(await file.arrayBuffer());
     if (raw.byteLength === 0 || raw.byteLength > 24 * 1024 * 1024) {
-      throw new Error('图片大小须在 1B – 24MB 之间');
+      throw new Error(_t('asset.imgSizeRange'));
     }
     const digest = await crypto.subtle.digest('SHA-256', raw);
     const sha256 = bytesToHex(new Uint8Array(digest));
@@ -1121,7 +1122,7 @@
   }
 
   window.triggerNoteImageUpload = function triggerNoteImageUpload() {
-    if (!state.activeNoteHash) return showToast('请先打开或新建一篇笔记');
+    if (!state.activeNoteHash) return showToast(_t('note.openOrNewFirst'));
     const picker = $('noteImagePicker');
     if (!picker) return;
     picker.value = '';
@@ -1145,7 +1146,7 @@
         insertMarkdownAtNoteCursor(`\n![${item.task.name}](${item.task.sha256})\n`);
         prepared.push(item);
       } catch (err) {
-        showToast(err?.message || '图片处理失败');
+        showToast(err?.message || _t('asset.imgProcessFailed'));
       }
     }
     if (prepared.length > 0) {
@@ -1202,14 +1203,14 @@
 
     if (phEl) {
       phEl.classList.remove('error');
-      phEl.innerHTML = `<span class="scroll-spin"></span><span>${hash ? '解密加载图片…' : '加载图片…'}</span>`;
+      phEl.innerHTML = `<span class="scroll-spin"></span><span>${escHtml(hash ? _t('asset.imgDecryptLoading') : _t('asset.imgLoading'))}</span>`;
     }
     try {
       const finalUrl = hash ? await loadEncryptedAssetUrl(hash, altName) : extSrc;
       if (!wrap.isConnected) return;
       await new Promise((resolve, reject) => {
         imgEl.onload = () => resolve();
-        imgEl.onerror = () => reject(new Error('图片解码失败'));
+        imgEl.onerror = () => reject(new Error(_t('asset.imgDecodeFailed')));
         imgEl.src = finalUrl;
       });
       if (!wrap.isConnected) return;
@@ -1221,7 +1222,7 @@
       wrap.setAttribute('data-img-state', 'error');
       if (phEl) {
         phEl.classList.add('error');
-        phEl.innerHTML = `<span>${escHtml(err?.message || '图片加载失败')} · 点击重试</span>`;
+        phEl.innerHTML = `<span>${escHtml(_t('asset.failedRetry', { err: err?.message || _t('asset.imgLoadFailed') }))}</span>`;
       }
     }
   }
@@ -1297,7 +1298,7 @@
     const data = await resp.json().catch(() => ({}));
     if (resp.status === 429 && data.error === 'quota_stop_loss') {
       if (data.quota) { state.quota = data.quota; updateStopLossBanner(); }
-      throw new Error(data.message || '已触发 Cloudflare 免费额度止损熔断，已暂停同步');
+      throw new Error(data.message || _t('sync.quotaStopLoss'));
     }
     if (!resp.ok) throw new Error(data.message || data.error || `HTTP ${resp.status}`);
     return data;
@@ -1384,7 +1385,7 @@
   }
   window.retryOfflineOutboxNow = async function retryOfflineOutboxNow() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showToast('当前仍处于离线状态，恢复网络后将自动补发');
+      showToast(_t('sync.stillOffline'));
       return 0;
     }
     const n = await flushOfflineOutbox(false);
@@ -1398,7 +1399,7 @@
     const pill = $('pwaUpdatePill');
     const txt = $('pwaUpdateText');
     if (!pill || !txt) return;
-    txt.textContent = newVer ? `发现云端新版本 v${newVer}` : '发现云端新版本';
+    txt.textContent = newVer ? _t('pwa.newVersionVer', { ver: newVer }) : _t('pwa.newVersion');
     pill.classList.remove('hidden');
   }
   window.dismissPwaUpdatePill = function dismissPwaUpdatePill() {
@@ -1407,7 +1408,7 @@
   };
   window.applyPwaUpdateNow = async function applyPwaUpdateNow() {
     $('pwaUpdatePill')?.classList.add('hidden');
-    showToast('正在更新到最新版本…');
+    showToast(_t('pwa.updating'));
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration('/');
@@ -1444,7 +1445,7 @@
         try { localStorage.removeItem('racoon_boot_meta_v1'); } catch {}
         state.keyslot = null;
         if ($('lockErr')) {
-          $('lockErr').textContent = '云端已开启 mTLS 严格门禁：当前设备未携带受信任的客户端证书';
+          $('lockErr').textContent = _t('lock.mtlsDenied');
           $('lockErr').classList.remove('hidden');
         }
       }
@@ -1462,13 +1463,13 @@
     deferredInstallPrompt = null;
     updatePwaInstallButtons();
     if (state.activeTab === 'quota' && state.quota) renderQuota();
-    showToast('已添加到桌面，可在主屏幕直接打开');
+    showToast(_t('pwa.installedToast'));
   });
   updatePwaInstallButtons();
 
   window.openPwaInstallGuide = async function openPwaInstallGuide() {
     if (isStandalonePwa()) {
-      showToast('当前已作为主屏幕独立 App 运行');
+      showToast(_t('pwa.alreadyStandalone'));
       return;
     }
     // Android Chrome / Desktop Chrome / Edge: trigger native 1-click install prompt directly
@@ -1477,7 +1478,7 @@
         deferredInstallPrompt.prompt();
         const choice = await deferredInstallPrompt.userChoice;
         deferredInstallPrompt = null;
-        if (choice?.outcome === 'accepted') showToast('正在安装到桌面…');
+        if (choice?.outcome === 'accepted') showToast(_t('pwa.installingToast'));
         return;
       } catch {}
     }
@@ -1495,22 +1496,22 @@
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${shareIco}</div>
           <div>
-            <div class="pwa-step-txt">1. 轻点 Safari 底部的 <strong>分享</strong> 按钮</div>
-            <div class="pwa-step-sub">地址栏右侧或底部的「向上箭头方框」图标</div>
+            <div class="pwa-step-txt">${_t('pwa.iosSafariStep1')}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.iosSafariStep1Sub'))}</div>
           </div>
         </div>
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${addSqIco}</div>
           <div>
-            <div class="pwa-step-txt">2. 向上滑动菜单，轻点 <strong>添加到主屏幕</strong></div>
-            <div class="pwa-step-sub">如菜单折叠，可点「更多」展开后找到该选项</div>
+            <div class="pwa-step-txt">${_t('pwa.iosSafariStep2')}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.iosSafariStep2Sub'))}</div>
           </div>
         </div>
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${checkIco}</div>
           <div>
-            <div class="pwa-step-txt">3. 轻点右上角 <strong>添加</strong> 完成安装</div>
-            <div class="pwa-step-sub">从桌面图标启动即可隐藏地址栏，全屏 + Face ID 秒开</div>
+            <div class="pwa-step-txt">${_t('pwa.iosSafariStep3')}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.iosSafariStep3Sub'))}</div>
           </div>
         </div>`;
     } else if (isIosChrome) {
@@ -1518,15 +1519,15 @@
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${shareIco}</div>
           <div>
-            <div class="pwa-step-txt">1. 轻点地址栏右侧的 <strong>分享</strong> 图标</div>
-            <div class="pwa-step-sub">建议优先在 Safari 中添加到主屏幕，体验最佳</div>
+            <div class="pwa-step-txt">${_t('pwa.iosOtherStep1')}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.iosOtherStep1Sub'))}</div>
           </div>
         </div>
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${addSqIco}</div>
           <div>
-            <div class="pwa-step-txt">2. 选择 <strong>添加到主屏幕</strong> → 确认添加</div>
-            <div class="pwa-step-sub">桌面生成独立 Racoon 图标，全屏沉浸运行</div>
+            <div class="pwa-step-txt">${_t('pwa.iosOtherStep2')}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.iosOtherStep2Sub'))}</div>
           </div>
         </div>`;
     } else {
@@ -1534,22 +1535,22 @@
         <div class="pwa-step-row">
           <div class="pwa-step-ico">${addSqIco}</div>
           <div>
-            <div class="pwa-step-txt">点击浏览器菜单（⋮ 或地址栏右侧安装图标）</div>
-            <div class="pwa-step-sub">选择「安装应用」或「添加到主屏幕」即可独立窗口运行</div>
+            <div class="pwa-step-txt">${escHtml(_t('pwa.otherStep1'))}</div>
+            <div class="pwa-step-sub">${escHtml(_t('pwa.otherStep1Sub'))}</div>
           </div>
         </div>`;
     }
 
     openModal(`
       <div class="vd-nav">
-        <span style="font-size:15px;font-weight:600;color:#FFFFFF;">添加到手机桌面</span>
-        <button type="button" class="vd-nav-btn" onclick="closeModal()">完成</button>
+        <span style="font-size:15px;font-weight:600;color:#FFFFFF;">${escHtml(_t('pwa.guideTitle'))}</span>
+        <button type="button" class="vd-nav-btn" onclick="closeModal()">${escHtml(_t('common.done'))}</button>
       </div>
       <div class="pwa-guide-hero">
         <img class="pwa-guide-ico" src="/apple-touch-icon.png" alt="Racoon" />
         <div class="vd-hero-info">
           <div class="vd-hero-title">Racoon</div>
-          <div class="vd-hero-sub">隐藏浏览器地址栏 · 独立全屏 App 体验</div>
+          <div class="vd-hero-sub">${escHtml(_t('pwa.guideSub'))}</div>
         </div>
       </div>
       <div class="vd-group">${stepsHtml}</div>
@@ -1562,17 +1563,17 @@
     if (state.passkeyEnabled) {
       modes.push({
         id: 'faceid',
-        title: ios ? 'Face ID 解锁' : 'Touch ID / 生物识别解锁',
-        btnText: ios ? 'Face ID' : '生物识别',
-        sub: ios ? 'iOS 系统人脸识别 · 硬件密钥零知识秒解' : '硬件通行密钥 · 生物识别零知识秒解',
+        title: ios ? _t('lock.authFaceIdTitle') : _t('lock.authBioTitle'),
+        btnText: ios ? _t('lock.authFaceIdBtn') : _t('lock.authBioBtn'),
+        sub: ios ? _t('lock.authFaceIdSub') : _t('lock.authBioSub'),
         ico: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 9.5v1.5M15 9.5v1.5M12 9.5v3.2a.8.8 0 0 1-.8.8h-.5M9.2 15.6c.8.8 1.8 1.2 2.8 1.2s2-.4 2.8-1.2"/></svg>`,
       });
     }
     modes.push({
       id: 'password',
-      title: '云同步主密码',
-      btnText: '解锁',
-      sub: '输入端到端加密主密码在内存中派生密钥',
+      title: _t('lock.authPassTitle'),
+      btnText: _t('lock.unlock'),
+      sub: _t('lock.authPassSub'),
       ico: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 7.4-7.4M16 7l2 2M18.5 4.5l2 2"/></svg>`,
     });
     return modes;
@@ -1672,10 +1673,10 @@
 
   function formatPasskeyDisplayTitle(label) {
     const raw = String(label || '').trim();
-    if (!raw) return '生物识别设备';
+    if (!raw) return _t('auth.bioDevice');
     // Strip verbose mTLS prefix like "电脑web端 · Mac Chrome" since device type is shown as an icon
     const parts = raw.split(/\s*·\s*/);
-    if (parts.length === 2 && /^(Mac|iPhone|iPad|Windows|Android|Linux|桌面端|浏览器设备)\b/i.test(parts[1])) {
+    if (parts.length === 2 && /^(Mac|iPhone|iPad|Windows|Android|Linux|桌面端|浏览器设备|Browser|Desktop)\b/i.test(parts[1])) {
       return parts[1];
     }
     return raw;
@@ -1689,19 +1690,19 @@
       : '';
     const navPlat = navigator.platform || '';
 
-    let os = '浏览器设备';
+    let os = _t('common.browserDevice');
     if (blink) {
       if (/mac/i.test(uadPlat) || /Mac/i.test(navPlat) || /Macintosh|Mac OS/.test(ua)) os = 'Mac';
       else if (/win/i.test(uadPlat) || /Win/i.test(navPlat) || /Windows/.test(ua)) os = 'Windows';
       else if (/android/i.test(uadPlat) || /Android/.test(ua)) os = 'Android';
       else if (/linux/i.test(uadPlat) || /Linux/i.test(navPlat)) os = 'Linux';
-      else os = '桌面端';
+      else os = _t('common.desktopClient');
     } else {
       os = /iPhone/.test(ua) ? 'iPhone'
         : /iPad/.test(ua) ? 'iPad'
         : /Macintosh|Mac OS/.test(ua) ? 'Mac'
         : /Android/.test(ua) ? 'Android'
-        : /Windows/.test(ua) ? 'Windows' : '浏览器设备';
+        : /Windows/.test(ua) ? 'Windows' : _t('common.browserDevice');
     }
 
     let br = 'Web';
@@ -1847,7 +1848,7 @@
   async function refreshCacheStats() {
     state.cacheStats = await idbCache.getStats();
     if ($('lockCacheChip')) {
-      $('lockCacheChip').textContent = state.cacheEnabled ? '纯密文本地缓存' : '纯内存无缓存';
+      $('lockCacheChip').textContent = state.cacheEnabled ? _t('lock.chipCache') : _t('lock.chipMemOnly');
     }
     if (state.activeTab === 'quota' && state.quota) renderQuota();
   }
@@ -1888,7 +1889,7 @@
 
     // Show unified sync/load progress immediately before IDB hydration & delta pull so no tab flashes empty
     state.syncProgress = {
-      active: true, initialLoad: true, pct: 6, text: '正在加载并解密云端数据…',
+      active: true, initialLoad: true, pct: 6, text: _t('lock.loadingCloud'),
       rev: state.latestRev, targetRev: state.latestRev, remoteDevice: '',
     };
     refreshActiveSyncPlaceholder();
@@ -1919,7 +1920,7 @@
       renderTab(state.activeTab);
       updateMobileHeader();
       void refreshCacheStats();
-      showToast('已离线解锁 · 正在使用本地加密缓存');
+      showToast(_t('lock.offlineUnlocked'));
     } else if (hydrated > 0) {
       // Warm start: connect live index rooms right away while running silent delta pull + outbox drain
       state.syncProgress.initialLoad = false;
@@ -2078,7 +2079,7 @@
       state.cacheEnabled = cacheEnabled;
       state.platformBiometricAvailable = platformBio;
       if ($('lockCacheChip')) {
-        $('lockCacheChip').textContent = state.cacheEnabled ? '纯密文本地缓存' : '纯内存无缓存';
+        $('lockCacheChip').textContent = state.cacheEnabled ? _t('lock.chipCache') : _t('lock.chipMemOnly');
       }
       const health = await healthResp.json().catch(() => ({}));
       const bootInfo = await bootResp.json().catch(() => ({}));
@@ -2086,14 +2087,14 @@
         saveCachedBootMeta(null);
         state.keyslot = null;
         $('healthDot').className = 'h-dot err';
-        const reason = bootInfo.error || health.error || '云端已开启 mTLS 严格门禁：当前设备未携带受信任的客户端证书';
+        const reason = bootInfo.error || health.error || _t('lock.mtlsDenied');
         $('healthText').textContent = reason;
         $('lockErr').textContent = reason;
         $('lockErr').classList.remove('hidden');
         return;
       }
       $('healthDot').className = 'h-dot ok';
-      $('healthText').textContent = health.ok ? '私有节点在线 · 隐身与防爆破保护已启用' : '云端节点异常';
+      $('healthText').textContent = health.ok ? _t('lock.nodeOnline') : _t('lock.nodeError');
       if (bootInfo.initialized && bootInfo.keyslot) {
         saveCachedBootMeta(bootInfo);
         state.serverPasskeyEnabled = Boolean(bootInfo.passkey_enabled);
@@ -2111,13 +2112,13 @@
     } catch (e) {
       $('healthDot').className = 'h-dot err';
       if (cachedBoot) {
-        $('healthText').textContent = '离线模式 · 可输入主密码解锁本地加密缓存';
+        $('healthText').textContent = _t('lock.offlineUnlockHint');
         // Face ID requires online server verification; seamlessly fall back to password mode when offline!
         renderAuthMode('password');
       } else {
-        $('healthText').textContent = '无法连接云端健康接口: ' + (e.message || e);
+        $('healthText').textContent = _t('lock.healthErr', { err: e.message || e });
         if (isMobileView()) {
-          $('lockErr').textContent = '无法连接云端节点，请检查网络后刷新';
+          $('lockErr').textContent = _t('lock.networkErr');
           $('lockErr').classList.remove('hidden');
         }
       }
@@ -2131,11 +2132,11 @@
     $('lockErr').classList.add('hidden');
     $('lockEmblem').classList.add('busy');
     $('unlockBtn').disabled = true;
-    $('unlockBtnTxt').textContent = '验证中…';
+    $('unlockBtnTxt').textContent = _t('lock.verifying');
     try {
       const kdfAlg = String(state.keyslot.kdf || 'pbkdf2-sha256');
       if (kdfAlg !== 'pbkdf2-sha256') {
-        throw new Error(`不支持的云端 KDF 算法（${kdfAlg}）`);
+        throw new Error(_t('lock.errKdfAlg', { alg: kdfAlg }));
       }
       const salt = b64ToBytes(state.keyslot.salt_b64);
       const iters = state.keyslot.kdf_params?.iterations ?? MIN_PBKDF2_ITERS;
@@ -2156,7 +2157,7 @@
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
-              throw new Error(data.message || data.error || `验证失败 (HTTP ${resp.status})`);
+              throw new Error(data.message || data.error || _t('lock.errVerifyHttp', { status: resp.status }));
             }
             wrappedB64 = data.wrapped_dek_b64;
             unlockMeta = data;
@@ -2167,12 +2168,12 @@
             else throw err;
           }
         } else {
-          networkErr = new Error('当前处于离线状态');
+          networkErr = new Error(_t('lock.errOffline'));
         }
         if (!wrappedB64 && networkErr) {
           const cachedWrapped = await idbCache.loadOfflineWrappedDek(state.keyslot.salt_b64);
           if (!cachedWrapped) {
-            throw new Error('当前离线且本机尚未缓存离线解锁凭据，请联网解锁一次后再离线使用');
+            throw new Error(_t('lock.errNoOfflineCred'));
           }
           wrappedB64 = cachedWrapped;
           unlockMeta = { offline: true };
@@ -2183,10 +2184,10 @@
       await finishUnlockWithSmk(smk, state.keyslot.salt_b64, authProof, unlockMeta);
       smk.fill(0);
     } catch (err) {
-      shakeLockPanel(err.message || '解锁失败：主密码不正确或网络异常');
+      shakeLockPanel(err.message || _t('lock.errUnlockFailed'));
     } finally {
       $('unlockBtn').disabled = false;
-      $('unlockBtnTxt').textContent = '解锁';
+      $('unlockBtnTxt').textContent = _t('lock.unlock');
     }
   });
 
@@ -2204,7 +2205,7 @@
   async function fetchPasskeyAuthOptionsDirect() {
     const optResp = await fetch('/api/passkey/auth/options', { method: 'POST', cache: 'no-store' });
     const opts = await optResp.json().catch(() => ({}));
-    if (!optResp.ok) throw new Error(opts.message || opts.error || '无法发起生物识别验证');
+    if (!optResp.ok) throw new Error(opts.message || opts.error || _t('auth.cannotStartBio'));
     return opts;
   }
 
@@ -2234,7 +2235,7 @@
 
   window.unlockWithPasskey = async function unlockWithPasskey() {
     if (!window.PublicKeyCredential) {
-      return shakeLockPanel('当前浏览器不支持 WebAuthn 生物识别，请使用主密码登录');
+      return shakeLockPanel(_t('auth.noWebAuthnUnlock'));
     }
     $('lockErr').classList.add('hidden');
     $('lockEmblem').classList.add('busy');
@@ -2243,7 +2244,7 @@
       faceBtn.disabled = true;
       faceBtn.classList.add('is-scanning');
     }
-    $('faceIdBtnTxt').textContent = '验证中…';
+    $('faceIdBtnTxt').textContent = _t('lock.verifying');
     try {
       // FAST PATH (0ms): consume pre-fetched challenge SYNCHRONOUSLY inside user gesture before any await!
       let opts = null;
@@ -2279,12 +2280,12 @@
           extensions: { prf: { eval: { first: prfSaltBytes } } },
         },
       });
-      if (!cred) throw new Error('已取消生物识别验证');
+      if (!cred) throw new Error(_t('auth.bioCancelled'));
 
       const ext = cred.getClientExtensionResults?.() || {};
       const prfFirst = ext.prf?.results?.first;
       if (!prfFirst || prfFirst.byteLength < 16) {
-        throw new Error('当前浏览器未返回硬件 PRF 解密密钥（iPhone 请使用 Safari 或 Apple「密码」钥匙串，或改用主密码登录）');
+        throw new Error(_t('auth.noPrfUnlock'));
       }
 
       const prfBytes = new Uint8Array(prfFirst);
@@ -2302,7 +2303,7 @@
       const vdata = await verifyResp.json().catch(() => ({}));
       if (!verifyResp.ok) {
         prfBytes.fill(0);
-        throw new Error(vdata.message || vdata.error || '服务端验签失败');
+        throw new Error(vdata.message || vdata.error || _t('auth.serverVerifyFailed'));
       }
 
       const wrapKey = await derivePasskeyWrapKey(prfBytes, b64ToBytes(vdata.prf_salt_b64));
@@ -2321,9 +2322,9 @@
       smk.fill(0);
     } catch (err) {
       if (err?.name === 'NotAllowedError') {
-        shakeLockPanel('已取消验证，可点击重试');
+        shakeLockPanel(_t('auth.cancelledRetry'));
       } else {
-        const detail = err?.message || (err?.name ? `生物识别解锁失败 (${err.name})` : '生物识别解锁失败');
+        const detail = err?.message || (err?.name ? _t('auth.bioFailedCode', { name: err.name }) : _t('auth.bioFailed'));
         shakeLockPanel(detail);
       }
     } finally {
@@ -2332,7 +2333,7 @@
         faceBtn.classList.remove('is-scanning');
       }
       const ios = isIosDevice();
-      $('faceIdBtnTxt').textContent = ios ? 'Face ID' : '生物识别';
+      $('faceIdBtnTxt').textContent = ios ? _t('lock.authFaceIdBtn') : _t('lock.authBioBtn');
       if (isLockScreenVisible() && state.passkeyEnabled) {
         prefetchPasskeyAuthOptions(true);
       }
@@ -2357,13 +2358,13 @@
 
   window.enrollPasskey = async function enrollPasskey() {
     if (!window.PublicKeyCredential) {
-      return showToast('当前浏览器不支持 WebAuthn 通行密钥');
+      return showToast(_t('auth.noWebAuthnEnroll'));
     }
     if (!state.smkRaw || !state.authProof || !state.saltB64) {
-      return showToast('请重新用主密码解锁后再绑定 Face ID');
+      return showToast(_t('auth.needPassToEnroll'));
     }
     const btn = $('enrollPkBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '正在唤起系统 Face ID / Touch ID…'; }
+    if (btn) { btn.disabled = true; btn.textContent = _t('auth.promptingBio'); }
     try {
       const opts = await apiFetch('/api/passkey/register/options', { method: 'POST' });
       const prfSaltBytes = b64ToBytes(opts.prf_salt_b64);
@@ -2391,17 +2392,17 @@
           timeout: 60000,
         },
       });
-      if (!cred) throw new Error('已取消绑定');
+      if (!cred) throw new Error(_t('auth.bindCancelled'));
 
       const spkiBuf = cred.response.getPublicKey?.();
       if (!spkiBuf) {
-        throw new Error('当前浏览器不支持导出 P-256 公钥（请升级至 Safari 18+ 或 Chrome 132+）');
+        throw new Error(_t('auth.noPubKey'));
       }
 
       let prfFirst = cred.getClientExtensionResults?.()?.prf?.results?.first;
       // Some Safari/Chrome builds return prf.enabled=true on create() and require one get() to derive PRF output
       if (!prfFirst || prfFirst.byteLength < 16) {
-        if (btn) btn.textContent = '请再次确认 Face ID 以派生加密密钥…';
+        if (btn) btn.textContent = _t('auth.confirmBioAgain');
         const ch2 = new Uint8Array(32);
         crypto.getRandomValues(ch2);
         const assertCred = await navigator.credentials.get({
@@ -2418,7 +2419,7 @@
       }
 
       if (!prfFirst || prfFirst.byteLength < 16) {
-        throw new Error('当前浏览器或密码插件未返回 WebAuthn PRF 密钥；iPhone 建议用 Safari 并存入 Apple「密码」钥匙串');
+        throw new Error(_t('auth.noPrfEnroll'));
       }
 
       const prfBytes = new Uint8Array(prfFirst);
@@ -2443,7 +2444,7 @@
 
       const authDataBuf = cred.response.getAuthenticatorData?.();
       if (!authDataBuf || !cred.response.clientDataJSON) {
-        throw new Error('当前浏览器不支持导出 WebAuthn 认证数据（请升级至 Safari 18+ 或 Chrome 132+）');
+        throw new Error(_t('auth.noAuthData'));
       }
       await apiFetch('/api/passkey/register/verify', {
         method: 'POST',
@@ -2460,42 +2461,42 @@
       });
       addLocalPasskeyId(cred.id);
       await refreshPasskeys();
-      showToast(`已成功绑定 ${label} 生物识别解锁`);
+      showToast(_t('auth.bindSuccess', { label }));
     } catch (err) {
       if (err?.name === 'NotAllowedError') {
-        showToast(isAppleSafariFamily() ? '已取消绑定 Face ID / Touch ID' : '已取消绑定（若在无痕窗口中，请改用普通浏览器窗口绑定 Touch ID）');
+        showToast(isAppleSafariFamily() ? _t('auth.bindCancelledSafari') : _t('auth.bindCancelledOther'));
       } else {
-        showToast(err.message || '绑定失败');
+        showToast(err.message || _t('auth.bindFailed'));
       }
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = isMobileView() ? '绑定本设备 Face ID / Touch ID' : '+ 绑定本设备 Face ID / Touch ID'; }
+      if (btn) { btn.disabled = false; btn.textContent = isMobileView() ? _t('auth.enrollBtnMobile') : _t('auth.enrollBtnDesktop'); }
     }
   };
 
   window.revokePasskey = async function revokePasskey(credId, label) {
     if (isMobileView()) {
       openActionSheet(
-        `撤销「${label}」？`,
-        '撤销后该设备将无法通过 Face ID 直接解锁，需重新输入主密码',
-        [{ label: '撤销通行密钥', danger: true, onclick: `confirmRevokePasskey('${escJsAttr(credId)}')` }]
+        _t('auth.revokeTitleMobile', { label }),
+        _t('auth.revokeSubMobile'),
+        [{ label: _t('auth.revokeAction'), danger: true, onclick: `confirmRevokePasskey('${escJsAttr(credId)}')` }]
       );
       return;
     }
     openModal(`
-      <div class="modal-title">撤销这枚生物识别通行密钥？</div>
+      <div class="modal-title">${escHtml(_t('auth.revokeTitleDesktop'))}</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.6;">
-        撤销「<strong style="color:#F1F5F9;">${escHtml(label)}</strong>」后，该设备将无法再通过 Face ID / Touch ID 直接解锁，需重新输入主密码。
+        ${escHtml(_t('auth.revokeBodyPrefix'))}<strong style="color:#F1F5F9;">${escHtml(label)}</strong>${escHtml(_t('auth.revokeBodySuffix'))}
       </div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn danger" onclick="confirmRevokePasskey('${escJsAttr(credId)}')">确认撤销</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn danger" onclick="confirmRevokePasskey('${escJsAttr(credId)}')">${escHtml(_t('auth.confirmRevoke'))}</button>
       </div>
     `);
   };
 
   window.revokePasskeyById = function revokePasskeyById(credId) {
     const pk = (state.passkeys || []).find((p) => p.cred_id === credId);
-    return window.revokePasskey(credId, pk?.label || '生物识别设备');
+    return window.revokePasskey(credId, pk?.label || _t('auth.bioDevice'));
   };
 
   window.confirmRevokePasskey = async function confirmRevokePasskey(credId) {
@@ -2504,8 +2505,8 @@
       await apiFetch(`/api/passkeys/${encodeURIComponent(credId)}`, { method: 'DELETE' });
       removeLocalPasskeyId(credId);
       await refreshPasskeys();
-      showToast('已撤销该生物识别通行密钥');
-    } catch (err) { showToast(err.message || '撤销失败'); }
+      showToast(_t('auth.revokedToast'));
+    } catch (err) { showToast(err.message || _t('common.revokeFailed')); }
   };
 
   function setCloudOnlineState(status) {
@@ -2518,10 +2519,10 @@
       const brand = dot.parentElement;
       if (brand) {
         brand.title = next === 'offline'
-          ? '网络离线 · 等待重新连接'
+          ? _t('nav.railOffline')
           : next === 'syncing'
-            ? '云端同步中…'
-            : `云端在线 · #${state.latestRev} · 纯内存零知识模式`;
+            ? _t('nav.railSyncing')
+            : _t('nav.railOnline', { rev: state.latestRev });
       }
     }
     const mDot = $('mobileOnlineDot');
@@ -2538,10 +2539,10 @@
     if (sVal) {
       const cnt = state.onlineClients.length;
       sVal.textContent = next === 'offline'
-        ? '离线'
+        ? _t('nav.offline')
         : next === 'syncing'
-          ? '同步中…'
-          : cnt > 0 ? `在线 · ${cnt} 台设备` : `在线 · #${state.latestRev}`;
+          ? _t('nav.syncing')
+          : cnt > 0 ? _t('nav.onlineDevices', { n: cnt }) : _t('nav.onlineRev', { rev: state.latestRev });
     }
     const rCnt = $('railOnlineCnt');
     if (rCnt) {
@@ -2571,14 +2572,14 @@
   function detectWebClientLabel() {
     const ua = navigator.userAgent || '';
     const pwa = isStandalonePwa();
-    let os = '浏览器';
+    let os = _t('common.browser');
     if (/iPhone/i.test(ua)) os = 'iPhone';
     else if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) os = 'iPad';
     else if (/Android/i.test(ua)) os = 'Android';
     else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
     else if (/Windows/i.test(ua)) os = 'Windows';
     else if (/Linux/i.test(ua)) os = 'Linux';
-    if (pwa) return `${os} · 主屏幕 App`;
+    if (pwa) return _t('clients.homeApp', { os });
     let browser = 'Web';
     if (/Edg\//i.test(ua)) browser = 'Edge';
     else if (/Chrome\//i.test(ua)) browser = 'Chrome';
@@ -2597,11 +2598,11 @@
   }
 
   function fmtRelativeSeen(ts, refNow) {
-    if (!ts) return '刚刚';
+    if (!ts) return _t('common.justNow');
     const diffSec = Math.max(0, Math.floor(((refNow || Date.now()) - Number(ts)) / 1000));
-    if (diffSec < 15) return '刚刚活跃';
-    if (diffSec < 60) return `${diffSec} 秒前`;
-    return `${Math.floor(diffSec / 60)} 分钟前`;
+    if (diffSec < 15) return _t('clients.activeNow');
+    if (diffSec < 60) return _t('clients.secAgo', { n: diffSec });
+    return _t('clients.minAgo', { n: Math.floor(diffSec / 60) });
   }
 
   const expandedOnlineClientIds = new Set();
@@ -2629,7 +2630,7 @@
     if (!list.length) {
       return `
         <div class="oc-card" style="padding:22px 16px;text-align:center;color:#8E8E93;font-size:13px;">
-          ${state.cloudOnline === 'offline' ? '当前网络离线，无法获取在线客户端列表' : '正在获取在线客户端信息…'}
+          ${escHtml(state.cloudOnline === 'offline' ? _t('clients.offlineEmpty') : _t('clients.loading'))}
         </div>`;
     }
     const desktopIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>`;
@@ -2638,22 +2639,22 @@
     const certOkIco = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5.5v5.8c0 5 3.4 9.6 8 10.7 4.6-1.1 8-5.7 8-10.7V5.5L12 2Zm-1.1 13.4-3-3 1.3-1.3 1.7 1.7 4-4 1.3 1.3-5.3 5.3Z"/></svg>`;
     const certNoneIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/></svg>`;
     const chevIco = `<svg class="oc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
-    const kindLabels = { desktop: '桌面端', pwa: 'PWA', web: 'Web' };
+    const kindLabels = { desktop: _t('common.desktopClient'), pwa: 'PWA', web: 'Web' };
     const nowRef = state.presenceServerTime || Date.now();
 
     return list.map((c, idx) => {
       const ico = c.kind === 'desktop' ? desktopIco : c.kind === 'pwa' ? phoneIco : webIco;
       const icoCls = c.kind === 'pwa' ? 'pwa' : c.kind === 'web' ? 'web' : '';
-      const netMeta = [c.location, c.isp, c.colo ? `节点 ${c.colo}` : ''].filter(Boolean).join(' · ');
+      const netMeta = [c.location, c.isp, c.colo ? _t('clients.coloNode', { colo: c.colo }) : ''].filter(Boolean).join(' · ');
       const isOpen = expandedOnlineClientIds.has(c.id || String(idx));
       return `
         <div class="oc-card ${isOpen ? 'is-open' : ''}" data-oc-idx="${idx}">
           <button type="button" class="oc-head" onclick="toggleOnlineClientCard(${idx})">
-            <div class="oc-ico ${icoCls}">${ico}<span class="oc-cert-badge ${c.mtls_verified ? 'has-cert' : ''}" title="${c.mtls_verified ? '已通过 mTLS 客户端证书验证' : '未携带客户端证书'}">${c.mtls_verified ? certOkIco : certNoneIco}</span></div>
+            <div class="oc-ico ${icoCls}">${ico}<span class="oc-cert-badge ${c.mtls_verified ? 'has-cert' : ''}" title="${escHtml(c.mtls_verified ? _t('clients.mtlsOk') : _t('clients.mtlsNone'))}">${c.mtls_verified ? certOkIco : certNoneIco}</span></div>
             <div class="oc-title-wrap">
               <div class="oc-name-row">
-                <span class="oc-name">${escHtml(c.name || '未知客户端')}</span>
-                ${c.is_self ? `<span class="oc-pill self">本机</span>` : ''}
+                <span class="oc-name">${escHtml(c.name || _t('clients.unknownClient'))}</span>
+                ${c.is_self ? `<span class="oc-pill self">${escHtml(_t('clients.thisDevice'))}</span>` : ''}
                 ${c.mtls_verified ? `<span class="oc-pill mtls">mTLS</span>` : ''}
                 <span class="oc-pill">${escHtml(kindLabels[c.kind] || c.kind || 'Web')}</span>
               </div>
@@ -2667,26 +2668,26 @@
           <div class="oc-details">
             ${c.mtls_verified && c.cert_serial ? `
               <div class="oc-kv" onclick="event.stopPropagation();copyOnlineClientField(${idx}, 'cert')">
-                <span class="oc-kv-l">mTLS 证书指纹</span>
+                <span class="oc-kv-l">${escHtml(_t('clients.mtlsFingerprint'))}</span>
                 <span class="oc-kv-v mono" style="color:#34D399;">${escHtml(c.cert_serial.length > 16 ? `${c.cert_serial.slice(0, 8)}…${c.cert_serial.slice(-8)}` : c.cert_serial)}</span>
               </div>` : ''}
             <div class="oc-kv" onclick="event.stopPropagation();copyOnlineClientField(${idx}, 'ip')">
-              <span class="oc-kv-l">IP 地址</span>
-              <span class="oc-kv-v mono">${escHtml(c.ip || '未知')}</span>
+              <span class="oc-kv-l">${escHtml(_t('clients.ipAddr'))}</span>
+              <span class="oc-kv-v mono">${escHtml(c.ip || _t('common.unknown'))}</span>
             </div>
             ${netMeta ? `
               <div class="oc-kv" onclick="event.stopPropagation();copyOnlineClientField(${idx}, 'net')">
-                <span class="oc-kv-l">位置 / 网络</span>
+                <span class="oc-kv-l">${escHtml(_t('clients.locationNet'))}</span>
                 <span class="oc-kv-v">${escHtml(netMeta)}</span>
               </div>` : ''}
             ${c.version ? `
               <div class="oc-kv">
-                <span class="oc-kv-l">客户端版本</span>
+                <span class="oc-kv-l">${escHtml(_t('clients.clientVersion'))}</span>
                 <span class="oc-kv-v mono">v${escHtml(c.version)}</span>
               </div>` : ''}
             <div class="oc-ua-box" onclick="event.stopPropagation();copyOnlineClientField(${idx}, 'ua')">
-              <div class="oc-ua-top"><span>User-Agent</span><span>轻点复制</span></div>
-              <div class="oc-ua-txt mono">${escHtml(c.ua || '未上报')}</div>
+              <div class="oc-ua-top"><span>User-Agent</span><span>${escHtml(_t('clients.tapCopy'))}</span></div>
+              <div class="oc-ua-txt mono">${escHtml(c.ua || _t('common.notReported'))}</div>
             </div>
           </div>
         </div>`;
@@ -2696,12 +2697,12 @@
   window.copyOnlineClientField = function copyOnlineClientField(idx, kind) {
     const c = (state.onlineClients || [])[idx];
     if (!c) return;
-    if (kind === 'cert') return void copyText(c.cert_serial || '', '已复制 mTLS 证书序列号');
-    if (kind === 'ip') return void copyText(c.ip || '', '已复制客户端 IP');
-    if (kind === 'ua') return void copyText(c.ua || '', '已复制 User-Agent');
+    if (kind === 'cert') return void copyText(c.cert_serial || '', _t('clients.copiedCert'));
+    if (kind === 'ip') return void copyText(c.ip || '', _t('clients.copiedIp'));
+    if (kind === 'ua') return void copyText(c.ua || '', _t('clients.copiedUa'));
     if (kind === 'net') {
-      const netMeta = [c.location, c.isp, c.colo ? `节点 ${c.colo}` : ''].filter(Boolean).join(' · ');
-      return void copyText(netMeta, '已复制网络位置');
+      const netMeta = [c.location, c.isp, c.colo ? _t('clients.coloNode', { colo: c.colo }) : ''].filter(Boolean).join(' · ');
+      return void copyText(netMeta, _t('clients.copiedNet'));
     }
   };
 
@@ -2710,7 +2711,7 @@
     const el = $('ocSheetList');
     if (el) el.innerHTML = renderOnlineClientsListHtml();
     const sub = $('ocSheetCount');
-    if (sub) sub.textContent = `${state.onlineClients.length} 台设备在线 · 游标 #${state.latestRev}`;
+    if (sub) sub.textContent = _t('clients.countCursor', { n: state.onlineClients.length, rev: state.latestRev });
   };
 
   window.openOnlineClientsSheet = function openOnlineClientsSheet() {
@@ -2718,8 +2719,8 @@
     if (isMobileView()) {
       openModal(`
         <div class="vd-nav">
-          <button type="button" class="vd-nav-btn muted" onclick="closeModal()">完成</button>
-          <button type="button" class="vd-nav-btn" onclick="refreshOnlineClients()">刷新</button>
+          <button type="button" class="vd-nav-btn muted" onclick="closeModal()">${escHtml(_t('common.done'))}</button>
+          <button type="button" class="vd-nav-btn" onclick="refreshOnlineClients()">${escHtml(_t('common.refresh'))}</button>
         </div>
         <div class="vd-scroll">
           <div class="vd-hero" style="padding-bottom:2px;">
@@ -2727,12 +2728,12 @@
               <span class="online-dot ${state.cloudOnline === 'syncing' ? 'syncing' : state.cloudOnline === 'offline' ? 'offline' : ''}" style="width:12px;height:12px;"></span>
             </div>
             <div class="vd-hero-info">
-              <div class="vd-hero-title">在线客户端</div>
-              <div id="ocSheetCount" class="vd-hero-sub">${cnt > 0 ? `${cnt} 台设备在线 · 游标 #${state.latestRev}` : `云端游标 #${state.latestRev}`}</div>
+              <div class="vd-hero-title">${escHtml(_t('clients.title'))}</div>
+              <div id="ocSheetCount" class="vd-hero-sub">${escHtml(cnt > 0 ? _t('clients.countCursor', { n: cnt, rev: state.latestRev }) : _t('clients.cloudCursor', { rev: state.latestRev }))}</div>
             </div>
           </div>
           <div id="ocSheetList" class="oc-list">${renderOnlineClientsListHtml()}</div>
-          <div class="vd-tap-hint">轻点设备卡片展开 IP / 网络 / UA 详情 · 活跃窗口 2.5 分钟</div>
+          <div class="vd-tap-hint">${escHtml(_t('clients.hintMobile'))}</div>
         </div>
       `, 'detail');
     } else {
@@ -2741,15 +2742,15 @@
           <div>
             <div class="modal-title" style="display:flex;align-items:center;gap:8px;">
               <span class="online-dot ${state.cloudOnline === 'syncing' ? 'syncing' : state.cloudOnline === 'offline' ? 'offline' : ''}"></span>
-              <span>在线客户端</span>
+              <span>${escHtml(_t('clients.title'))}</span>
             </div>
-            <div id="ocSheetCount" style="font-size:12px;color:var(--muted);margin-top:3px;">${cnt > 0 ? `${cnt} 台设备在线 · 游标 #${state.latestRev}` : `云端游标 #${state.latestRev}`}</div>
+            <div id="ocSheetCount" style="font-size:12px;color:var(--muted);margin-top:3px;">${escHtml(cnt > 0 ? _t('clients.countCursor', { n: cnt, rev: state.latestRev }) : _t('clients.cloudCursor', { rev: state.latestRev }))}</div>
           </div>
-          <button class="r-btn sm" onclick="refreshOnlineClients()">刷新</button>
+          <button class="r-btn sm" onclick="refreshOnlineClients()">${escHtml(_t('common.refresh'))}</button>
         </div>
         <div id="ocSheetList" class="oc-list" style="max-height:56vh;overflow-y:auto;">${renderOnlineClientsListHtml()}</div>
-        <div style="font-size:11.5px;color:var(--muted);text-align:center;">点击设备卡片展开详情，轻点 IP 或 User-Agent 可复制</div>
-        <div class="modal-foot"><button class="r-btn primary" onclick="closeModal()">关闭</button></div>
+        <div style="font-size:11.5px;color:var(--muted);text-align:center;">${escHtml(_t('clients.hintDesktop'))}</div>
+        <div class="modal-foot"><button class="r-btn primary" onclick="closeModal()">${escHtml(_t('common.close'))}</button></div>
       `);
     }
     void refreshOnlineClients();
@@ -2759,8 +2760,8 @@
     const sp = state.syncProgress;
     const rawPct = opts && typeof opts.pct === 'number' ? opts.pct : (sp.pct || 8);
     const pct = Math.max(4, Math.min(100, Math.round(rawPct)));
-    const title = (opts && opts.title) ? opts.title : `正在同步${moduleLabel}…`;
-    const desc = (opts && opts.text) ? opts.text : (sp.text || `正在从云端拉取并解密${moduleLabel}…`);
+    const title = (opts && opts.title) ? opts.title : _t('common.syncingTitle', { module: moduleLabel });
+    const desc = (opts && opts.text) ? opts.text : (sp.text || _t('common.syncingDesc', { module: moduleLabel }));
     return `
       <div class="sync-stage-box">
         <div class="sync-stage-ico" aria-hidden="true">
@@ -2824,7 +2825,7 @@
     totpInterval = setInterval(() => { if (state.activeTab === 'vault') updateLiveTotps(); }, 1000);
     idleInterval = setInterval(() => {
       if (Date.now() - state.lastActivity > IDLE_LOCK_MS) {
-        lockAndWipe('超过 15 分钟无操作，已自动锁定并清空内存');
+        lockAndWipe(_t('sync.idleLocked'));
       }
     }, 15000);
     scheduleStatusPoll(500);
@@ -2856,7 +2857,7 @@
       const job = res.active_job;
       const isRunning = job && job.state === 'running';
       if (isRunning) {
-        const label = `${job.device || '桌面端'}正在同步：${job.label || '增量加密传输中…'}`;
+        const label = _t('sync.remoteSyncing', { device: job.device || _t('common.desktopClient'), label: job.label || _t('sync.remoteDefaultLabel') });
         const pct = Math.max(4, Number(job.pct || 0));
         $('liveSyncText').textContent = label;
         $('liveSyncPct').textContent = `${pct}%`;
@@ -2867,7 +2868,7 @@
           state.syncProgress = {
             active: true, pct, text: label,
             rev: state.latestRev, targetRev: Number(res.latest_rev || state.latestRev),
-            remoteDevice: job.device || '桌面端',
+            remoteDevice: job.device || _t('common.desktopClient'),
           };
           setCloudOnlineState('syncing');
           if (!wasActive) refreshActiveSyncPlaceholder();
@@ -2890,7 +2891,7 @@
       if (ocListEl) {
         ocListEl.innerHTML = renderOnlineClientsListHtml();
         const ocCnt = $('ocSheetCount');
-        if (ocCnt) ocCnt.textContent = `${state.onlineClients.length} 台设备在线 · 游标 #${state.latestRev}`;
+        if (ocCnt) ocCnt.textContent = _t('clients.countCursor', { n: state.onlineClients.length, rev: state.latestRev });
       }
       if (Number(res.latest_rev || 0) > state.latestRev && !pullingNow) {
         await syncFromCloud(true);
@@ -2921,11 +2922,11 @@
   function handleAppForegroundResume() {
     const appVisible = !$('appView')?.classList.contains('hidden');
     if (appVisible && !state.authProof) {
-      lockAndWipe('会话已过期，请重新解锁');
+      lockAndWipe(_t('sync.sessionExpired'));
       return;
     }
     if (state.authProof && Date.now() - state.lastActivity > IDLE_LOCK_MS) {
-      lockAndWipe('超过 15 分钟无操作，已自动锁定并清空内存');
+      lockAndWipe(_t('sync.idleLocked'));
       return;
     }
     recoverViewportAfterResume(true);
@@ -3044,7 +3045,7 @@
     $('syncBtn').classList.add('is-spinning');
     if ($('mobileSyncBtn')) { $('mobileSyncBtn').disabled = true; $('mobileSyncBtn').classList.add('is-spinning'); }
     state.syncProgress = {
-      active: true, initialLoad: isFullLoad, pct: 8, text: '正在连接云端并校验增量…',
+      active: true, initialLoad: isFullLoad, pct: 8, text: _t('sync.connectingDelta'),
       rev: state.latestRev, targetRev: state.latestRev, remoteDevice: '',
     };
     setCloudOnlineState('syncing');
@@ -3110,8 +3111,8 @@
           initialLoad: isFullLoad,
           pct,
           text: serverLatest > 0
-            ? `已解密同步 #${state.latestRev} / #${serverLatest}${pulled ? ` · ${pulled} 条` : ''}`
-            : `正在解密同步云端数据…`,
+            ? _t('sync.decryptingRev', { rev: state.latestRev, target: serverLatest, pulled: pulled ? _t('sync.pulledSuffix', { n: pulled }) : '' })
+            : _t('sync.decryptingCloud'),
           rev: state.latestRev,
           targetRev: serverLatest,
           remoteDevice: '',
@@ -3127,11 +3128,11 @@
         cursor = res.next_cursor;
       }
       void refreshCacheStats();
-      if (pulled > 0) showToast(silent ? `已自动拉取 ${pulled} 条云端增量` : `已同步 ${pulled} 条加密数据`);
-      else if (!silent) showToast('云端已是最新（0 条增量）');
+      if (pulled > 0) showToast(silent ? _t('sync.pulledSilent', { n: pulled }) : _t('sync.pulledManual', { n: pulled }));
+      else if (!silent) showToast(_t('sync.upToDate'));
     } catch (err) {
       syncFailed = true;
-      if (!silent) showToast(err.message || '同步失败');
+      if (!silent) showToast(err.message || _t('sync.failed'));
     } finally {
       pullingNow = false;
       state.syncProgress.active = false;
@@ -3150,10 +3151,10 @@
     state.cacheEnabled = !state.cacheEnabled;
     await idbCache.setEnabled(state.cacheEnabled);
     if (state.cacheEnabled) {
-      showToast('已开启本机纯密文缓存，正在后台建立索引…');
+      showToast(_t('sync.cacheEnabled'));
       await syncFromCloud(true, true);
     } else {
-      showToast('已关闭缓存并清空本机所有 IndexedDB 密文');
+      showToast(_t('sync.cacheDisabled'));
     }
     await refreshCacheStats();
   };
@@ -3161,7 +3162,7 @@
   window.clearCipherCacheNow = async function clearCipherCacheNow() {
     await idbCache.clearData();
     await refreshCacheStats();
-    showToast('已清空本机 IndexedDB 密文缓存');
+    showToast(_t('sync.cacheCleared'));
   };
 
   window.rebuildCipherCacheNow = async function rebuildCipherCacheNow() {
@@ -3169,7 +3170,7 @@
       state.cacheEnabled = true;
       await idbCache.setEnabled(true);
     }
-    showToast('正在从云端重建本机密文缓存…');
+    showToast(_t('sync.cacheRebuilding'));
     await syncFromCloud(false, true);
     await refreshCacheStats();
   };
@@ -3183,7 +3184,7 @@
   }
 
   function updateMobileHeader() {
-    const titles = { notes: '全部笔记', whiteboards: '全部白板', bookmarks: '全部书签', vault: '密码库', quota: '设置' };
+    const titles = { notes: _t('nav.allNotes'), whiteboards: _t('nav.allBoards'), bookmarks: _t('nav.allBookmarks'), vault: _t('nav.vault'), quota: _t('nav.settings') };
     if ($('mobileTabTitle')) $('mobileTabTitle').textContent = titles[state.activeTab] || 'Racoon';
 
     const srcInp = currentMobileSearchInput();
@@ -3194,41 +3195,41 @@
     let clickable = false;
 
     const onlineCnt = state.onlineClients.length;
-    const outboxBadge = state.outboxCount > 0 ? `待发 ${state.outboxCount} 条 · ` : '';
+    const outboxBadge = state.outboxCount > 0 ? _t('nav.outboxPrefix', { n: state.outboxCount }) : '';
     const statusPrefix = state.cloudOnline === 'offline'
-      ? `离线 · ${outboxBadge}`
+      ? _t('nav.offlinePrefix', { outbox: outboxBadge })
       : state.cloudOnline === 'syncing'
-        ? `同步中 ${Math.max(0, Math.round(state.syncProgress.pct || 0))}% · `
+        ? _t('nav.syncingPrefix', { pct: Math.max(0, Math.round(state.syncProgress.pct || 0)) })
         : outboxBadge
           ? outboxBadge
           : onlineCnt > 1
-            ? `${onlineCnt} 台在线 · `
+            ? _t('nav.onlineCountPrefix', { n: onlineCnt })
             : '';
 
     if (qVal) {
-      subStr = `搜索「${qVal.slice(0, 12)}${qVal.length > 12 ? '…' : ''}」 · 轻点清除`;
+      subStr = _t('nav.searchClearHint', { q: qVal.slice(0, 12) + (qVal.length > 12 ? '…' : '') });
       clickable = true;
     } else if (state.activeTab === 'vault' && state.vaultFilter !== 'all') {
-      subStr = state.vaultFilter === 'fav' ? '仅看收藏 ★ · 轻点清除' : '仅看两步验证 2FA · 轻点清除';
+      subStr = state.vaultFilter === 'fav' ? _t('nav.favOnlyHint') : _t('nav.totpOnlyHint');
       clickable = true;
     } else if (state.activeTab === 'bookmarks' && state.bmSpaceFilter !== 'all') {
       const sp = state.bmSpaces.get(state.bmSpaceFilter);
-      subStr = `${sp?.name || '筛选空间'} · 轻点显示全部`;
+      subStr = _t('nav.spaceFilterHint', { name: sp?.name || _t('nav.filterSpace') });
       clickable = true;
     } else if (state.activeTab === 'whiteboards' && window.RacoonWb?.getCategory?.() && window.RacoonWb.getCategory() !== 'all') {
       const cat = window.RacoonWb.getCategory();
-      subStr = cat === 'favorites' ? '仅看收藏 ♥ · 轻点显示全部' : '最近使用 · 轻点显示全部';
+      subStr = cat === 'favorites' ? _t('nav.wbFavHint') : _t('nav.wbRecentHint');
       clickable = true;
     } else if (state.activeTab === 'notes') {
-      subStr = `${statusPrefix}${state.notes.size} 条备忘录 · #${state.latestRev}`;
+      subStr = _t('nav.notesSub', { prefix: statusPrefix, n: state.notes.size, rev: state.latestRev });
     } else if (state.activeTab === 'whiteboards') {
-      subStr = `${statusPrefix}${state.whiteboards.size} 块白板 · #${state.latestRev}`;
+      subStr = _t('nav.boardsSub', { prefix: statusPrefix, n: state.whiteboards.size, rev: state.latestRev });
     } else if (state.activeTab === 'bookmarks') {
-      subStr = `${statusPrefix}${state.bmItems.size} 个书签 · #${state.latestRev}`;
+      subStr = _t('nav.bookmarksSub', { prefix: statusPrefix, n: state.bmItems.size, rev: state.latestRev });
     } else if (state.activeTab === 'vault') {
-      subStr = `${statusPrefix}${state.vaultItems.size} 条加密凭据 · #${state.latestRev}`;
+      subStr = _t('nav.vaultSub', { prefix: statusPrefix, n: state.vaultItems.size, rev: state.latestRev });
     } else {
-      subStr = `${state.cloudOnline === 'offline' ? '离线' : state.cloudOnline === 'syncing' ? '云端同步中' : '在线'} · #${state.latestRev}`;
+      subStr = _t('nav.quotaSub', { status: state.cloudOnline === 'offline' ? _t('nav.offline') : state.cloudOnline === 'syncing' ? _t('nav.syncingCloud') : _t('nav.online'), rev: state.latestRev });
     }
     if (subTxt) subTxt.textContent = subStr;
     if (subBtn) subBtn.classList.toggle('clickable', clickable);
@@ -3241,17 +3242,17 @@
     const settingsOrb = $('mobileSettingsOrb');
     if (settingsOrb) {
       settingsOrb.classList.toggle('is-active', state.activeTab === 'quota');
-      settingsOrb.title = state.activeTab === 'quota' ? '返回上级模块' : '设置与云端额度';
+      settingsOrb.title = state.activeTab === 'quota' ? _t('nav.backToPrev') : _t('nav.settingsAndQuota');
     }
 
     const leftOrb = $('mobileLeftOrb');
     if (leftOrb) {
       if (state.activeTab === 'quota') {
-        leftOrb.title = '刷新增量同步';
+        leftOrb.title = _t('nav.refreshSync');
         leftOrb.classList.remove('is-active');
         leftOrb.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>`;
       } else {
-        leftOrb.title = '搜索';
+        leftOrb.title = _t('common.search');
         leftOrb.classList.toggle('is-active', Boolean(qVal));
         leftOrb.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
       }
@@ -3265,8 +3266,8 @@
     }
     const scrollAddBtn = $('mobileScrollAddBtn');
     if (scrollAddBtn) {
-      const addTitles = { notes: '新建笔记', whiteboards: '新建白板', bookmarks: '添加书签', vault: '添加密码' };
-      scrollAddBtn.title = addTitles[state.activeTab] || '新建';
+      const addTitles = { notes: _t('note.new'), whiteboards: _t('wb.newBoard'), bookmarks: _t('bm.add'), vault: _t('vault.addPassword') };
+      scrollAddBtn.title = addTitles[state.activeTab] || _t('common.new');
     }
     syncMobileScrollRevealAdd();
   }
@@ -3346,10 +3347,10 @@
     const srcInp = currentMobileSearchInput();
     if (!srcInp) return;
     state.mobileSearchOpen = true;
-    const placeholders = { notes: '搜索笔记标题或正文…', whiteboards: '搜索看板标题或卡片文字…', bookmarks: '搜索书签标题或网址…', vault: '搜索账号、网址或标签…' };
+    const placeholders = { notes: _t('note.searchPlaceholder'), whiteboards: _t('wb.searchPlaceholder'), bookmarks: _t('bm.searchPlaceholder'), vault: _t('vault.searchPlaceholder') };
     const qInp = $('mobileQuickSearch');
     if (qInp) {
-      qInp.placeholder = placeholders[state.activeTab] || '搜索…';
+      qInp.placeholder = placeholders[state.activeTab] || _t('common.searchEllipsis');
       qInp.value = srcInp.value || '';
       $('mobileSearchClear')?.classList.toggle('hidden', !qInp.value);
     }
@@ -3422,87 +3423,108 @@
     renderNotes();
   };
 
+  window.openLanguagePickerSheet = function openLanguagePickerSheet() {
+    const cur = window.RacoonI18n ? window.RacoonI18n.getMode() : 'system';
+    const mark = (m, lbl) => (cur === m ? `${lbl} ✓` : lbl);
+    openActionSheet(_t('lang.title'), _t('lang.desc'), [
+      { label: mark('system', _t('lang.system')), onclick: `closeModal();setPwaLanguage('system')` },
+      { label: mark('zh-CN', _t('lang.zhCN')), onclick: `closeModal();setPwaLanguage('zh-CN')` },
+      { label: mark('zh-TW', _t('lang.zhTW')), onclick: `closeModal();setPwaLanguage('zh-TW')` },
+      { label: mark('en', _t('lang.en')), onclick: `closeModal();setPwaLanguage('en')` },
+    ]);
+  };
+
+  window.setPwaLanguage = function setPwaLanguage(mode) {
+    if (!window.RacoonI18n) return;
+    window.RacoonI18n.setMode(mode);
+    showToast(_t('lang.switched'));
+  };
+
   window.openMobileMoreSheet = function openMobileMoreSheet() {
     const actions = [
-      { label: '全局快速检索 (笔记/白板/书签/密码库)', onclick: `closeModal();openGlobalSpotlight()` },
+      { label: _t('sheet.globalSearch'), onclick: `closeModal();openGlobalSpotlight()` },
     ];
     if (state.activeTab === 'notes') {
       const nextMode = state.mobileNotesView === 'gallery' ? 'list' : 'gallery';
       actions.push({
-        label: nextMode === 'list' ? '切换为列表视图' : '切换为多列画廊视图',
+        label: nextMode === 'list' ? _t('sheet.switchList') : _t('sheet.switchGallery'),
         onclick: `setMobileNotesView('${nextMode}')`,
       });
       if (state.noteFilter !== 'all') {
-        actions.push({ label: '查看全部笔记', onclick: `closeModal();setNoteFilter('all')` });
+        actions.push({ label: _t('sheet.viewAllNotes'), onclick: `closeModal();setNoteFilter('all')` });
       }
       actions.push({
-        label: `回收站 (${state.trashedNotes.size})`,
+        label: _t('sheet.trashCount', { n: state.trashedNotes.size }),
         onclick: `closeModal();setNoteFilter('trash')`,
       });
     } else if (state.activeTab === 'whiteboards') {
       const wbLayout = window.RacoonWb?.getLayout?.() || 'grid';
       const wbCat = window.RacoonWb?.getCategory?.() || 'all';
       actions.push({
-        label: wbLayout === 'grid' ? '切换为列表视图' : '切换为网格画廊视图',
+        label: wbLayout === 'grid' ? _t('sheet.switchList') : _t('sheet.switchGrid'),
         onclick: `closeModal();RacoonWb.setLayout('${wbLayout === 'grid' ? 'list' : 'grid'}')`,
       });
-      actions.push({ label: '从模板新建白板', onclick: `closeModal();RacoonWb.openTemplatesModal?.()` });
-      actions.push({ label: '打开「随手便签」白板', onclick: `closeModal();RacoonWb.openQuickStickyBoard()` });
-      actions.push({ label: '批量整理 / 删除看板', onclick: `closeModal();RacoonWb.toggleBatchMode()` });
+      actions.push({ label: _t('sheet.newFromTemplate'), onclick: `closeModal();RacoonWb.openTemplatesModal?.()` });
+      actions.push({ label: _t('sheet.openQuickSticky'), onclick: `closeModal();RacoonWb.openQuickStickyBoard()` });
+      actions.push({ label: _t('sheet.batchBoards'), onclick: `closeModal();RacoonWb.toggleBatchMode()` });
       const conflictCnt = window.RacoonWb?.getConflictCount?.() || 0;
       if (conflictCnt > 0) {
-        actions.push({ label: `一键清理 ${conflictCnt} 个冲突副本`, danger: true, onclick: `closeModal();RacoonWb.cleanupConflictCopies()` });
+        actions.push({ label: _t('sheet.cleanConflicts', { n: conflictCnt }), danger: true, onclick: `closeModal();RacoonWb.cleanupConflictCopies()` });
       }
-      if (wbCat !== 'all') actions.push({ label: '显示全部看板', onclick: `closeModal();RacoonWb.setCategory('all')` });
-      if (wbCat !== 'recent') actions.push({ label: '仅看最近使用', onclick: `closeModal();RacoonWb.setCategory('recent')` });
-      if (wbCat !== 'favorites') actions.push({ label: '仅看个人收藏 ♥', onclick: `closeModal();RacoonWb.setCategory('favorites')` });
+      if (wbCat !== 'all') actions.push({ label: _t('sheet.showAllBoards'), onclick: `closeModal();RacoonWb.setCategory('all')` });
+      if (wbCat !== 'recent') actions.push({ label: _t('sheet.recentOnly'), onclick: `closeModal();RacoonWb.setCategory('recent')` });
+      if (wbCat !== 'favorites') actions.push({ label: _t('sheet.favBoardsOnly'), onclick: `closeModal();RacoonWb.setCategory('favorites')` });
     } else if (state.activeTab === 'vault') {
-      if (state.vaultFilter !== 'all') actions.push({ label: '显示全部密码', onclick: `closeModal();setVaultFilter('all')` });
-      if (state.vaultFilter !== 'fav') actions.push({ label: '仅看收藏 ★', onclick: `closeModal();setVaultFilter('fav')` });
-      if (state.vaultFilter !== 'totp') actions.push({ label: '仅看两步验证 2FA', onclick: `closeModal();setVaultFilter('totp')` });
-      if (state.vaultFilter !== 'audit') actions.push({ label: '密码安全体检（弱口令/复用）', onclick: `closeModal();setVaultFilter('audit')` });
-      actions.push({ label: `密码回收站 (${state.trashedVaultItems.size})`, onclick: `closeModal();setVaultFilter('trash')` });
+      if (state.vaultFilter !== 'all') actions.push({ label: _t('sheet.showAllVault'), onclick: `closeModal();setVaultFilter('all')` });
+      if (state.vaultFilter !== 'fav') actions.push({ label: _t('sheet.favVaultOnly'), onclick: `closeModal();setVaultFilter('fav')` });
+      if (state.vaultFilter !== 'totp') actions.push({ label: _t('sheet.totpOnly'), onclick: `closeModal();setVaultFilter('totp')` });
+      if (state.vaultFilter !== 'audit') actions.push({ label: _t('sheet.vaultAudit'), onclick: `closeModal();setVaultFilter('audit')` });
+      actions.push({ label: _t('sheet.vaultTrashCount', { n: state.trashedVaultItems.size }), onclick: `closeModal();setVaultFilter('trash')` });
     } else if (state.activeTab === 'bookmarks') {
       const spaces = Array.from(state.bmSpaces.values()).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
       if (spaces.length > 1) {
-        if (state.bmSpaceFilter !== 'all') actions.push({ label: '显示全部空间', onclick: `closeModal();setBmSpace('all')` });
+        if (state.bmSpaceFilter !== 'all') actions.push({ label: _t('sheet.showAllSpaces'), onclick: `closeModal();setBmSpace('all')` });
         spaces.slice(0, 4).forEach((s) => {
           if (state.bmSpaceFilter !== s.id) {
-            actions.push({ label: `仅看空间：${s.name}`, onclick: `closeModal();setBmSpace('${escJsAttr(s.id)}')` });
+            actions.push({ label: _t('sheet.onlySpace', { name: s.name }), onclick: `closeModal();setBmSpace('${escJsAttr(s.id)}')` });
           }
         });
       }
     } else if (state.activeTab === 'quota') {
-      actions.push({ label: '刷新 Cloudflare 实时用量', onclick: `closeModal();refreshQuota()` });
+      actions.push({ label: _t('sheet.refreshQuota'), onclick: `closeModal();refreshQuota()` });
     }
     if (state.activeTab !== 'quota') {
-      actions.push({ label: '系统设置与云端额度', onclick: `closeModal();switchTab('quota')` });
+      actions.push({ label: _t('sheet.openSettings'), onclick: `closeModal();switchTab('quota')` });
     }
+    actions.push({
+      label: _t('sheet.language', { cur: window.RacoonI18n ? window.RacoonI18n.getModeLabel() : 'System' }),
+      onclick: `closeModal();openLanguagePickerSheet()`,
+    });
     if (!isStandalonePwa()) {
-      actions.push({ label: '添加到手机桌面', onclick: `closeModal();openPwaInstallGuide()` });
+      actions.push({ label: _t('pwa.guideTitle'), onclick: `closeModal();openPwaInstallGuide()` });
     }
-    actions.push({ label: '立即增量同步', onclick: `closeModal();syncFromCloud()` });
-    actions.push({ label: '立即锁定并清零内存', danger: true, onclick: `closeModal();lockAndWipe()` });
+    actions.push({ label: _t('sheet.syncNow'), onclick: `closeModal();syncFromCloud()` });
+    actions.push({ label: _t('nav.lockAndWipe'), danger: true, onclick: `closeModal();lockAndWipe()` });
 
-    const titles = { notes: '全部笔记', whiteboards: '全部白板', bookmarks: '全部书签', vault: '密码库', quota: '设置' };
-    openActionSheet(titles[state.activeTab] || 'Racoon Cloud', `云端游标 #${state.latestRev} · v${state.serverVersion}`, actions);
+    const titles = { notes: _t('nav.allNotes'), whiteboards: _t('nav.allBoards'), bookmarks: _t('nav.allBookmarks'), vault: _t('nav.vault'), quota: _t('nav.settings') };
+    openActionSheet(titles[state.activeTab] || 'Racoon Cloud', _t('sheet.cursorVer', { rev: state.latestRev, ver: state.serverVersion }), actions);
   };
 
   window.confirmLogoutMobile = function confirmLogoutMobile() {
     openActionSheet(
-      '退出登录并锁定？',
-      '将立即销毁内存中的解密密钥并返回锁屏页，本地密文缓存不受影响',
-      [{ label: '退出登录', danger: true, onclick: 'closeModal();lockAndWipe()' }]
+      _t('quota.logoutTitle'),
+      _t('quota.logoutSub'),
+      [{ label: _t('quota.logout'), danger: true, onclick: 'closeModal();lockAndWipe()' }]
     );
   };
 
   window.mobileQuickAdd = function mobileQuickAdd() {
     if (state.activeTab === 'notes') createNewNote();
     else if (state.activeTab === 'whiteboards') {
-      openActionSheet('新建白板内容', '数据将端到端加密并实时同步到桌面端', [
-        { label: '新建空白看板', onclick: 'closeModal();RacoonWb.createNewBoard()' },
-        { label: '从模板新建看板', onclick: 'closeModal();RacoonWb.openTemplatesModal?.()' },
-        { label: '新增随手便签', onclick: 'closeModal();RacoonWb.openQuickStickyComposer()' },
+      openActionSheet(_t('sheet.newBoardSheet'), _t('sheet.newBoardSheetSub'), [
+        { label: _t('sheet.newBlankBoard'), onclick: 'closeModal();RacoonWb.createNewBoard()' },
+        { label: _t('sheet.newTemplateBoard'), onclick: 'closeModal();RacoonWb.openTemplatesModal?.()' },
+        { label: _t('sheet.newQuickSticky'), onclick: 'closeModal();RacoonWb.openQuickStickyComposer()' },
       ]);
     }
     else if (state.activeTab === 'bookmarks') openBookmarkModal();
@@ -3676,27 +3698,27 @@
   const WHEEL_OUTER_REENTER_PAD = 20;
   const WHEEL_META = {
     notes: {
-      label: '笔记', tone: 'tone-note', color: '#F39A56',
+      labelKey: 'nav.notes', tone: 'tone-note', color: '#F39A56',
       beam: 'rgba(243, 154, 86, .28)', edge: 'rgba(253, 216, 184, .82)', core: 'rgba(243, 154, 86, .46)',
       localAngle: -54,
     },
     whiteboards: {
-      label: '白板', tone: 'tone-wb', color: '#A78BFA',
+      labelKey: 'nav.whiteboards', tone: 'tone-wb', color: '#A78BFA',
       beam: 'rgba(167, 139, 250, .28)', edge: 'rgba(221, 214, 254, .82)', core: 'rgba(167, 139, 250, .46)',
       localAngle: -18,
     },
     bookmarks: {
-      label: '书签', tone: 'tone-bookmark', color: '#38BDF8',
+      labelKey: 'nav.bookmarks', tone: 'tone-bookmark', color: '#38BDF8',
       beam: 'rgba(56, 189, 248, .28)', edge: 'rgba(186, 230, 253, .82)', core: 'rgba(56, 189, 248, .46)',
       localAngle: 18,
     },
     vault: {
-      label: '密码库', tone: 'tone-vault', color: '#34D399',
+      labelKey: 'nav.vault', tone: 'tone-vault', color: '#34D399',
       beam: 'rgba(52, 211, 153, .28)', edge: 'rgba(167, 243, 208, .82)', core: 'rgba(52, 211, 153, .46)',
       localAngle: 54,
     },
     quota: {
-      label: '设置', tone: 'tone-quota', color: '#CBD5E1',
+      labelKey: 'nav.settings', tone: 'tone-quota', color: '#CBD5E1',
       beam: 'rgba(203, 213, 225, .20)', edge: 'rgba(241, 245, 249, .58)', core: 'rgba(203, 213, 225, .32)',
       localAngle: 0,
     },
@@ -3816,7 +3838,7 @@
     try { localStorage.setItem('racoon_mobile_nav_style', mobileWheelState.style); } catch {}
     applyMobileNavStyle();
     if (state.activeTab === 'quota') renderQuota();
-    showToast(mobileWheelState.style === 'wheel' ? '已切换为液态玻璃轮盘导航' : '已切换为经典底部胶囊导航');
+    showToast(mobileWheelState.style === 'wheel' ? _t('nav.switchedToWheel') : _t('nav.switchedToCapsule'));
   };
 
   function syncMobileWheelActiveTab(tab, animatePop = false) {
@@ -3860,7 +3882,7 @@
       wrap.classList.toggle('wheel-out', cancelReason === 'outside');
       wrap.classList.remove('wheel-has-target');
       if (readoutTxt) {
-        readoutTxt.textContent = cancelReason === 'outside' ? '移出轮盘 · 松手取消' : '左右旋转选择';
+        readoutTxt.textContent = cancelReason === 'outside' ? _t('nav.wheelCancel') : _t('nav.wheelPrompt');
       }
       if (beam) {
         beam.style.setProperty('--beam-tint', WHEEL_NEUTRAL_BEAM.beam);
@@ -3878,7 +3900,7 @@
     const meta = WHEEL_META[tab] || WHEEL_META.notes;
     wrap.classList.remove('wheel-cancel', 'wheel-out');
     wrap.classList.add('wheel-has-target');
-    if (readoutTxt) readoutTxt.textContent = meta.label;
+    if (readoutTxt) readoutTxt.textContent = _t(meta.labelKey);
     if (crown) crown.style.setProperty('--readout-dot', meta.color);
     if (readout) readout.style.setProperty('--readout-dot', meta.color);
     if (beam) {
@@ -4367,16 +4389,16 @@
   let codeBlockStore = [];
   window.copyCodeBlock = function copyCodeBlock(idx, btn) {
     const raw = codeBlockStore[idx] || '';
-    void copyText(raw, '代码已复制');
+    void copyText(raw, _t('note.codeCopied'));
     if (btn) {
       const lbl = btn.querySelector('span');
       if (lbl) {
-        lbl.textContent = 'Copied';
+        lbl.textContent = _t('common.copied');
         btn.classList.add('is-copied');
-        setTimeout(() => { lbl.textContent = 'Copy'; btn.classList.remove('is-copied'); }, 1600);
+        setTimeout(() => { lbl.textContent = _t('common.copy'); btn.classList.remove('is-copied'); }, 1600);
       } else {
-        btn.textContent = '已复制 ✓';
-        setTimeout(() => { btn.textContent = '复制'; }, 1600);
+        btn.textContent = _t('common.copiedCheck');
+        setTimeout(() => { btn.textContent = _t('common.copy'); }, 1600);
       }
     }
   };
@@ -4385,12 +4407,12 @@
     codeBlockStore = [];
     const raw = md || '';
     const truncNotice = raw.length > WEB_MONACO_MOBILE_MAX_CHARS && isMobileView()
-      ? `\n\n> 超长文档（${fmtByteHint(raw.length)}），移动端已开启前 120 KB 安全预览；完整编辑请使用桌面端 Racoon。`
-      : `\n\n> 正文超过 120 KB（共 ${fmtByteHint(raw.length)}），阅读模式已截断预览；切换「源码」模式可查看完整内容。`;
+      ? _t('note.truncMobile', { size: fmtByteHint(raw.length) })
+      : _t('note.truncDesktop', { size: fmtByteHint(raw.length) });
     const src = raw.length > 120000
       ? raw.slice(0, 120000) + truncNotice
       : raw;
-    if (!src.trim()) return `<div style="color:#6F7C91;padding:12px 0;">空白笔记，点击右上角「编辑」开始书写…</div>`;
+    if (!src.trim()) return `<div style="color:#6F7C91;padding:12px 0;">${escHtml(_t('note.emptyBodyHint'))}</div>`;
 
     // Single source of truth: reuse the exact CommonMark/GFM remark AST + lowlight highlighter as WYSIWYG
     if (window.RacoonMdAst && typeof window.RacoonMdAst.renderMarkdownHtml === 'function') {
@@ -4435,12 +4457,12 @@
     if (!pop) return;
     pop.innerHTML = `
       <div class="ntoc-head">
-        <span>文档大纲 (${items.length})</span>
+        <span>${escHtml(_t('note.tocHead', { n: items.length }))}</span>
         <button type="button" class="r-btn sm" style="padding:2px 7px;" onclick="toggleNoteToc(false)">×</button>
       </div>
       ${items.length
         ? items.map((it) => `<button type="button" class="ntoc-item lv${it.level}" onclick="scrollToNoteHeading('${escJsAttr(it.id)}')">${escHtml(it.text)}</button>`).join('')
-        : `<div style="padding:12px 8px;color:#8FA3BE;font-size:12px;">当前笔记暂无标题层级</div>`}`;
+        : `<div style="padding:12px 8px;color:#8FA3BE;font-size:12px;">${escHtml(_t('note.tocEmpty'))}</div>`}`;
   }
 
   window.toggleNoteToc = function toggleNoteToc(forceOpen) {
@@ -4580,7 +4602,7 @@
         // otherwise saveActiveNote(true) compares content === old.content and silently skips pushing!
         if (curNote.__syncedContent === undefined) {
           curNote.__syncedContent = curNote.content || '';
-          curNote.__syncedTitle = curNote.title || '无标题笔记';
+          curNote.__syncedTitle = curNote.title || _t('common.untitledNote');
         }
         curNote.content = val;
       }
@@ -4615,7 +4637,7 @@
     if (!state.activeNoteHash || webWysiwyg.loadedHash !== state.activeNoteHash) return;
     const val = String(nextMd ?? '');
     setActiveNoteDraftContent(val);
-    $('noteMetaLen').textContent = `${fmtCount(val.length)} 字`;
+    $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(val.length) });
     if (webCollab.applyingRemote) return;
     scheduleWebAutoSave();
     if (webCollab.ready && webCollab.yContent && webCollab.session) {
@@ -4646,7 +4668,7 @@
     webWysiwyg.ctrl.setCollabPeers(
       views.map((v) => ({
         peerId: v.peerId,
-        deviceName: v.deviceName || '协作者',
+        deviceName: v.deviceName || _t('common.collaborator'),
         color: v.color || '#34D399',
         status: v.status || 'viewing',
         isRecent: Boolean(v.isRecent),
@@ -4689,7 +4711,7 @@
       if (!tip) {
         tip = document.createElement('div');
         tip.className = 'monaco-loading-tip is-wysiwyg';
-        tip.innerHTML = buildEditorLoadingTipHtml('正在加载所见即所得编辑器…', 'wysiwyg');
+        tip.innerHTML = buildEditorLoadingTipHtml(_t('note.loadingWysiwyg'), 'wysiwyg');
         host.appendChild(tip);
       }
 
@@ -4698,7 +4720,7 @@
           const s = document.createElement('script');
           s.src = '/wysiwyg-md.bundle.js?v=2.40.0';
           s.onload = () => resolve();
-          s.onerror = () => reject(new Error('加载所见即所得编辑器失败'));
+          s.onerror = () => reject(new Error(_t('note.wysiwygLoadErr')));
           document.head.appendChild(s);
         });
       }
@@ -4709,7 +4731,7 @@
       const initSafeMd = initContent.length <= WEB_WYSIWYG_MAX_CHARS ? initContent : '';
       const ctrl = window.RacoonWysiwyg.create(host, {
         markdown: initSafeMd,
-        placeholder: '开始输入内容…',
+        placeholder: _t('note.wysiwygPlaceholder'),
         resolveImageUrlSync: (src) => {
           const raw = String(src || '').trim();
           if (!raw) return null;
@@ -4803,7 +4825,7 @@
       return await webWysiwyg.loadingPromise;
     } catch (err) {
       webWysiwyg.loadingPromise = null;
-      showToast(err?.message || '所见即所得编辑器加载失败');
+      showToast(err?.message || _t('note.wysiwygLoadErr'));
       return null;
     }
   }
@@ -4899,7 +4921,7 @@
       if (!tip) {
         tip = document.createElement('div');
         tip.className = 'monaco-loading-tip is-monaco';
-        tip.innerHTML = buildEditorLoadingTipHtml('正在加载 Monaco 编辑器…', 'monaco');
+        tip.innerHTML = buildEditorLoadingTipHtml(_t('note.loadingMonaco'), 'monaco');
         host.appendChild(tip);
       }
 
@@ -4925,7 +4947,7 @@
           const s = document.createElement('script');
           s.src = '/monaco-md.bundle.js?v=2.40.0';
           s.onload = () => resolve();
-          s.onerror = () => reject(new Error('加载 Monaco 编辑器失败'));
+          s.onerror = () => reject(new Error(_t('note.monacoLoadErr')));
           document.head.appendChild(s);
         });
       }
@@ -5000,11 +5022,11 @@
             const curNote = state.notes.get(state.activeNoteHash);
             if (curNote) curNote.content = curVal;
           }
-          $('noteMetaLen').textContent = `${fmtCount(curVal.length)} 字`;
+          $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(curVal.length) });
           return;
         }
         setActiveNoteDraftContent(curVal);
-        $('noteMetaLen').textContent = `${fmtCount(curVal.length)} 字`;
+        $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(curVal.length) });
         scheduleWebAutoSave();
         if (webCollab.ready && webCollab.yContent && webCollab.session) {
           webCollab.localDirty = true;
@@ -5045,7 +5067,7 @@
       return await webMonaco.loadingPromise;
     } catch (err) {
       webMonaco.loadingPromise = null;
-      showToast(err?.message || '编辑器加载失败');
+      showToast(err?.message || _t('note.editorLoadErr'));
       return null;
     }
   }
@@ -5061,10 +5083,10 @@
     // Large-document anti-freeze guards (matching Desktop 150KB WYSIWYG cap & protecting iOS Safari RAM)
     const activeSize = getActiveNoteEstimatedSize();
     if (targetMode === 'wysiwyg' && activeSize > WEB_WYSIWYG_MAX_CHARS) {
-      showToast(`文档较大（${fmtByteHint(activeSize)}），所见即所得已保护防卡顿；已切换为流畅预览`);
+      showToast(_t('note.largeWysiwygGuard', { size: fmtByteHint(activeSize) }));
       targetMode = 'read';
     } else if (targetMode === 'monaco' && activeSize > WEB_MONACO_MOBILE_MAX_CHARS && isMobileView()) {
-      showToast(`超大文档（${fmtByteHint(activeSize)}）在手机端已保护防闪退，请使用阅读预览或桌面端编辑`);
+      showToast(_t('note.largeMobileGuard', { size: fmtByteHint(activeSize) }));
       targetMode = 'read';
     }
 
@@ -5180,16 +5202,16 @@
 
   function noteYearLabel(n) {
     const dt = new Date(Number(n.update_date || n.create_date) || Date.now());
-    return Number.isNaN(dt.getTime()) ? '最近' : `${dt.getFullYear()}年`;
+    return Number.isNaN(dt.getTime()) ? _t('note.recentGroup') : _t('note.yearGroup', { year: dt.getFullYear() });
   }
 
   function renderNoteGalleryCard(n) {
-    const title = n.title || '无标题笔记';
+    const title = n.title || _t('common.untitledNote');
     const hasImg = n.thumb_url && /^https?:\/\//i.test(n.thumb_url);
     const rawBody = (n.content || n.desc || '').slice(0, 600).replace(/^#+\s*/gm, '').trim().slice(0, 180);
     const thumbInner = hasImg
       ? `<img src="${escHtml(n.thumb_url)}" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-img');this.remove();" />`
-      : `<div class="ng-mini-t">${escHtml(title)}</div><div class="ng-mini-b">${escHtml(rawBody || '空白备忘录')}</div>`;
+      : `<div class="ng-mini-t">${escHtml(title)}</div><div class="ng-mini-b">${escHtml(rawBody || _t('note.emptyMemo'))}</div>`;
     return `
       <button type="button" class="ng-card" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escJsAttr(n.hash)}')">
         <div class="ng-thumb ${hasImg ? 'has-img' : ''}">
@@ -5205,12 +5227,12 @@
 
   function normalizeConflictTitleKey(title) {
     const s = String(title || '').trim().toLowerCase();
-    if (!s || s === '无标题笔记' || s === '未命名笔记') return '__untitled__';
+    if (!s || s === '无标题笔记' || s === '未命名笔记' || s === '無標題筆記' || s === 'untitled note' || s === _t('common.untitledNote').toLowerCase()) return '__untitled__';
     return s;
   }
 
   function isConflictNoteTitle(title) {
-    return /[（(]冲突副本/.test(String(title || ''));
+    return /[（(](?:冲突副本|衝突副本|conflict copy)/i.test(String(title || ''));
   }
 
   function stripConflictNoteSuffix(title) {
@@ -5218,7 +5240,7 @@
     let prev = '';
     while (s !== prev) {
       prev = s;
-      s = s.replace(/\s*[（(]冲突副本[^）)]*[）)]\s*$/g, '').trim();
+      s = s.replace(/\s*[（(](?:冲突副本|衝突副本|conflict copy)[^）)]*[）)]\s*$/gi, '').trim();
     }
     return s;
   }
@@ -5392,7 +5414,7 @@
     const changeHunks = st.diff.hunks.filter((h) => h.kind !== 'equal');
     const unresolved = changeHunks.filter((h) => (st.resolutions.get(h.id) || 'pending') === 'pending').length;
     const mergedText = buildPwaMergedText();
-    const promotedTitle = stripConflictNoteSuffix(copyNote.title) || '未命名笔记';
+    const promotedTitle = stripConflictNoteSuffix(copyNote.title) || _t('common.untitledNote');
 
     const baseNorm = normalizeConflictTitleKey(stripConflictNoteSuffix(copyNote.title));
     const origCandidates = Array.from(state.notes.values())
@@ -5406,15 +5428,15 @@
       .slice(0, 60);
 
     const origOptionsHtml = [
-      `<option value="">— 未选定原件 —</option>`,
-      ...origCandidates.map((n) => `<option value="${escHtml(n.hash)}" ${n.hash === st.origHash ? 'selected' : ''}>${escHtml((n.title || '无标题笔记').slice(0, 36))}（${fmtDate(n.update_date)}）</option>`),
+      `<option value="">${escHtml(_t('merge.unselectedOrig'))}</option>`,
+      ...origCandidates.map((n) => `<option value="${escHtml(n.hash)}" ${n.hash === st.origHash ? 'selected' : ''}>${escHtml((n.title || _t('common.untitledNote')).slice(0, 36))} (${fmtDate(n.update_date)})</option>`),
     ].join('');
 
     const badgeText = st.diff.totalChanges === 0
-      ? '无正文差异'
+      ? _t('merge.noDiff')
       : unresolved > 0
-        ? `未决策 ${unresolved}/${st.diff.totalChanges}`
-        : `✓ 全部 ${st.diff.totalChanges} 处已解决`;
+        ? _t('merge.unresolved', { u: unresolved, total: st.diff.totalChanges })
+        : _t('merge.allResolved', { total: st.diff.totalChanges });
 
     const leftRows = [];
     const centerRows = [];
@@ -5443,7 +5465,7 @@
         lBody = `<div class="wsm-pwa-anchor"></div>`;
       }
       const lBtn = isChange
-        ? `<div class="wsm-pwa-hunk-head"><span>#${h.changeIndex + 1} 原件</span><button type="button" class="wsm-pwa-act is-left" onclick="pwaMergeAccept(${h.id},'left')" title="采纳左侧原件（已选右侧时则追加保留两侧）">» 采纳原件</button></div>`
+        ? `<div class="wsm-pwa-hunk-head"><span>${escHtml(_t('merge.hunkOrig', { n: h.changeIndex + 1 }))}</span><button type="button" class="wsm-pwa-act is-left" onclick="pwaMergeAccept(${h.id},'left')" title="${escHtml(_t('merge.acceptOrigTitle'))}">${escHtml(_t('merge.acceptOrigBtn'))}</button></div>`
         : '';
       leftRows.push(`<div class="${hCls}">${lBtn}${lBody}</div>`);
 
@@ -5463,70 +5485,70 @@
         rBody = `<div class="wsm-pwa-anchor"></div>`;
       }
       const rBtn = isChange
-        ? `<div class="wsm-pwa-hunk-head"><span>#${h.changeIndex + 1} 副本</span><button type="button" class="wsm-pwa-act is-right" onclick="pwaMergeAccept(${h.id},'right')" title="采纳右侧副本（已选左侧时则追加保留两侧）">« 采纳副本</button></div>`
+        ? `<div class="wsm-pwa-hunk-head"><span>${escHtml(_t('merge.hunkCopy', { n: h.changeIndex + 1 }))}</span><button type="button" class="wsm-pwa-act is-right" onclick="pwaMergeAccept(${h.id},'right')" title="${escHtml(_t('merge.acceptCopyTitle'))}">${escHtml(_t('merge.acceptCopyBtn'))}</button></div>`
         : '';
       rightRows.push(`<div class="${hCls}">${rBtn}${rBody}</div>`);
 
       // Center result block
       const cLines = resolvePwaHunkLines(h, res);
-      const resLabel = res === 'left' ? '已选原件' : res === 'right' ? '已选副本' : res === 'both_lr' ? '原件+副本' : res === 'both_rl' ? '副本+原件' : res === 'ignored' ? '已忽略' : '待决策';
+      const resLabel = res === 'left' ? _t('merge.resLeft') : res === 'right' ? _t('merge.resRight') : res === 'both_lr' ? _t('merge.resBothLR') : res === 'both_rl' ? _t('merge.resBothRL') : res === 'ignored' ? _t('merge.resIgnored') : _t('merge.resPending');
       const cHead = isChange
         ? `<div class="wsm-pwa-hunk-head is-center">
-            <span class="wsm-pwa-badge ${res === 'pending' ? 'is-pending' : 'is-done'}">#${h.changeIndex + 1} · ${resLabel}</span>
+            <span class="wsm-pwa-badge ${res === 'pending' ? 'is-pending' : 'is-done'}">#${h.changeIndex + 1} · ${escHtml(resLabel)}</span>
             <span class="wsm-pwa-mini-acts">
-              <button type="button" onclick="pwaMergeAccept(${h.id},'left')">原件</button>
-              <button type="button" onclick="pwaMergeAccept(${h.id},'right')">副本</button>
-              <button type="button" onclick="pwaMergeIgnore(${h.id})">忽略</button>
+              <button type="button" onclick="pwaMergeAccept(${h.id},'left')">${escHtml(_t('merge.origShort'))}</button>
+              <button type="button" onclick="pwaMergeAccept(${h.id},'right')">${escHtml(_t('merge.copyShort'))}</button>
+              <button type="button" onclick="pwaMergeIgnore(${h.id})">${escHtml(_t('merge.ignore'))}</button>
               ${res !== 'pending' ? `<button type="button" onclick="pwaMergeReset(${h.id})">↺</button>` : ''}
             </span>
           </div>`
         : '';
       const cBody = cLines.length
         ? cLines.map((ln) => `<div class="wsm-pwa-ln"><span class="wsm-pwa-no">${centerLineNo++}</span><span class="wsm-pwa-tx">${escHtml(ln) || '&nbsp;'}</span></div>`).join('')
-        : (isChange ? `<div class="wsm-pwa-empty-hint">（此块为空，点左右 » / « 采纳）</div>` : '');
+        : (isChange ? `<div class="wsm-pwa-empty-hint">${escHtml(_t('merge.emptyHunk'))}</div>` : '');
       centerRows.push(`<div class="wsm-pwa-hunk is-result ${isChange ? (res === 'pending' ? 'is-pending' : 'is-resolved') : 'is-equal'}">${cHead}${cBody}</div>`);
     }
 
     const centerContentHtml = st.freeEdit
       ? `<textarea class="wsm-pwa-free-ta" oninput="pwaMergeFreeInput(this.value)">${escHtml(st.freeText)}</textarea>`
-      : `<div class="wsm-pwa-scroll">${centerRows.join('') || '<div class="wsm-pwa-empty-hint">（空白内容）</div>'}</div>`;
+      : `<div class="wsm-pwa-scroll">${centerRows.join('') || `<div class="wsm-pwa-empty-hint">${escHtml(_t('merge.emptyText'))}</div>`}</div>`;
 
     const bodyHtml = `
       <div class="wsm-pwa-root">
         <div class="wsm-pwa-topbar">
           <div class="wsm-pwa-title-wrap">
-            <div class="modal-title" style="margin:0;">冲突对比与三栏合并</div>
-            <span class="wsm-pwa-status ${unresolved === 0 ? 'is-done' : ''}">${badgeText}</span>
+            <div class="modal-title" style="margin:0;">${escHtml(_t('merge.modalTitle'))}</div>
+            <span class="wsm-pwa-status ${unresolved === 0 ? 'is-done' : ''}">${escHtml(badgeText)}</span>
           </div>
           <div class="wsm-pwa-tools">
-            <select class="wsm-pwa-select" onchange="pwaMergeSwitchOrig(this.value)" title="切换对比原件">${origOptionsHtml}</select>
-            <button type="button" class="wsm-pwa-tbtn is-magic" onclick="pwaMergeMagic()">✦ 智能合并</button>
-            <button type="button" class="wsm-pwa-tbtn" onclick="pwaMergeAll('left')">» 全原件</button>
-            <button type="button" class="wsm-pwa-tbtn" onclick="pwaMergeAll('right')">« 全副本</button>
-            <button type="button" class="wsm-pwa-tbtn ${st.freeEdit ? 'is-active' : ''}" onclick="pwaMergeToggleFree()">${st.freeEdit ? '返回分块' : '自由手改'}</button>
+            <select class="wsm-pwa-select" onchange="pwaMergeSwitchOrig(this.value)" title="${escHtml(_t('merge.switchOrigTitle'))}">${origOptionsHtml}</select>
+            <button type="button" class="wsm-pwa-tbtn is-magic" onclick="pwaMergeMagic()">${escHtml(_t('merge.magic'))}</button>
+            <button type="button" class="wsm-pwa-tbtn" onclick="pwaMergeAll('left')">${escHtml(_t('merge.allOrig'))}</button>
+            <button type="button" class="wsm-pwa-tbtn" onclick="pwaMergeAll('right')">${escHtml(_t('merge.allCopy'))}</button>
+            <button type="button" class="wsm-pwa-tbtn ${st.freeEdit ? 'is-active' : ''}" onclick="pwaMergeToggleFree()">${escHtml(st.freeEdit ? _t('merge.backToHunks') : _t('merge.freeEdit'))}</button>
           </div>
         </div>
-        ${!origNote ? `<div class="wsm-pwa-banner is-warn">未自动匹配到同名原件，可在上方下拉框切换对比原件，或直接将副本转正为独立笔记。</div>` : ''}
-        ${origNote && st.diff.totalChanges === 0 ? `<div class="wsm-pwa-banner is-ok">两份笔记正文完全一致，可直接安全删除此冲突副本。</div>` : ''}
+        ${!origNote ? `<div class="wsm-pwa-banner is-warn">${escHtml(_t('merge.noOrigWarn'))}</div>` : ''}
+        ${origNote && st.diff.totalChanges === 0 ? `<div class="wsm-pwa-banner is-ok">${escHtml(_t('merge.identicalOk'))}</div>` : ''}
         <div class="wsm-pwa-grid">
           <div class="wsm-pwa-col">
-            <div class="wsm-pwa-col-head is-orig">原件 · ${escHtml(origNote ? (origNote.title || '无标题笔记') : '未选定')}</div>
-            <div class="wsm-pwa-scroll">${leftRows.join('') || '<div class="wsm-pwa-empty-hint">（空白）</div>'}</div>
+            <div class="wsm-pwa-col-head is-orig">${escHtml(_t('merge.colOrig', { title: origNote ? (origNote.title || _t('common.untitledNote')) : _t('merge.notSelected') }))}</div>
+            <div class="wsm-pwa-scroll">${leftRows.join('') || `<div class="wsm-pwa-empty-hint">${escHtml(_t('merge.emptyShort'))}</div>`}</div>
           </div>
           <div class="wsm-pwa-col is-center">
-            <div class="wsm-pwa-col-head is-res">合并结果（${mergedText.length} 字）</div>
+            <div class="wsm-pwa-col-head is-res">${escHtml(_t('merge.colResult', { n: mergedText.length }))}</div>
             ${centerContentHtml}
           </div>
           <div class="wsm-pwa-col">
-            <div class="wsm-pwa-col-head is-copy">冲突副本 · +${st.diff.added} / -${st.diff.removed}</div>
-            <div class="wsm-pwa-scroll">${rightRows.join('') || '<div class="wsm-pwa-empty-hint">（空白）</div>'}</div>
+            <div class="wsm-pwa-col-head is-copy">${escHtml(_t('merge.colCopy', { added: st.diff.added, removed: st.diff.removed }))}</div>
+            <div class="wsm-pwa-scroll">${rightRows.join('') || `<div class="wsm-pwa-empty-hint">${escHtml(_t('merge.emptyShort'))}</div>`}</div>
           </div>
         </div>
         <div class="modal-foot wsm-pwa-foot">
-          <button type="button" class="r-btn" onclick="closeModal()">取消</button>
-          <button type="button" class="r-btn danger" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'keep_orig', '${escJsAttr(st.origHash || '')}')">删除副本（保留原件）</button>
-          <button type="button" class="r-btn" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'promote_copy', '${escJsAttr(st.origHash || '')}')" title="保留两份：转为独立笔记《${escHtml(promotedTitle)}》">保留两份（转正）</button>
-          ${origNote ? `<button type="button" class="r-btn primary" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'apply_merge', '${escJsAttr(origNote.hash)}')">应用合并结果并删除副本</button>` : ''}
+          <button type="button" class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+          <button type="button" class="r-btn danger" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'keep_orig', '${escJsAttr(st.origHash || '')}')">${escHtml(_t('merge.deleteCopyBtn'))}</button>
+          <button type="button" class="r-btn" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'promote_copy', '${escJsAttr(st.origHash || '')}')" title="${escHtml(_t('merge.keepBothTitle', { title: promotedTitle }))}">${escHtml(_t('merge.keepBothBtn'))}</button>
+          ${origNote ? `<button type="button" class="r-btn primary" onclick="resolveNoteConflict('${escJsAttr(copyNote.hash)}', 'apply_merge', '${escJsAttr(origNote.hash)}')">${escHtml(_t('merge.applyMergeBtn'))}</button>` : ''}
         </div>
       </div>
     `;
@@ -5659,7 +5681,7 @@
     const now = Date.now();
     try {
       if (mode === 'promote_copy') {
-        const cleanTitle = stripConflictNoteSuffix(copyNote.title) || '未命名笔记';
+        const cleanTitle = stripConflictNoteSuffix(copyNote.title) || _t('common.untitledNote');
         const nextCopy = { ...copyNote, title: cleanTitle, update_date: now };
         await pushMutation('note', conflictHash, nextCopy, false);
         state.notes.set(conflictHash, nextCopy);
@@ -5672,7 +5694,7 @@
         updateCounts();
         renderNotes();
         if (state.activeNoteHash === conflictHash) void loadActiveNoteIntoEditor();
-        showToast(`已将副本转为独立笔记《${cleanTitle}》`);
+        showToast(_t('merge.promotedToast', { title: cleanTitle }));
         return;
       }
 
@@ -5710,13 +5732,13 @@
       if (state.activeNoteHash) void loadActiveNoteIntoEditor();
       showToast(
         mode === 'apply_merge'
-          ? '已应用合并结果到原笔记并删除冲突副本'
+          ? _t('merge.appliedToast')
           : mode === 'use_copy'
-            ? '已用副本覆盖原笔记并删除冲突副本'
-            : '已保留原笔记并删除冲突副本'
+            ? _t('merge.overwrittenToast')
+            : _t('merge.keptOrigToast')
       );
     } catch (err) {
-      showToast(err?.message || '冲突处理失败');
+      showToast(err?.message || _t('merge.resolveFailed'));
     }
   };
 
@@ -5727,24 +5749,24 @@
     const isCf = isConflictNoteTitle(n.title);
     return `
       <div class="note-card ${n.hash === state.activeNoteHash ? 'active' : ''}" data-note-hash="${escHtml(n.hash)}" onclick="selectNote('${escJsAttr(n.hash)}')">
-        <div class="note-card-t ${n.unread === 1 ? 'unread' : ''}">${escHtml(n.title || '无标题笔记')}</div>
+        <div class="note-card-t ${n.unread === 1 ? 'unread' : ''}">${escHtml(n.title || _t('common.untitledNote'))}</div>
         <div class="note-card-desc-row">
           ${thumb}
-          <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 110) || '空白内容')}</div>
+          <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 110) || _t('common.emptyContent'))}</div>
         </div>
         <div class="note-card-m">
           <span class="mono">${fmtDate(n.update_date)}</span>
-          ${isCf ? `<button type="button" class="diff-chip-btn" onclick="event.stopPropagation();openNoteConflictDiffModal('${escJsAttr(n.hash)}')">对比差异</button>` : ''}
-          ${n.__overflowPending ? `<span class="r2-chip">R2 按需解密</span>` : ''}
+          ${isCf ? `<button type="button" class="diff-chip-btn" onclick="event.stopPropagation();openNoteConflictDiffModal('${escJsAttr(n.hash)}')">${escHtml(_t('note.diffBtn'))}</button>` : ''}
+          ${n.__overflowPending ? `<span class="r2-chip">${escHtml(_t('note.r2OnDemand'))}</span>` : ''}
         </div>
       </div>`;
   }
 
   function sentinelHtml(id, hasMore, total, unitLabel) {
     if (hasMore) {
-      return `<div id="${id}" class="scroll-sentinel" data-more="1"><span class="scroll-spin"></span><span>上拉加载更多…</span></div>`;
+      return `<div id="${id}" class="scroll-sentinel" data-more="1"><span class="scroll-spin"></span><span>${escHtml(_t('common.loadMore'))}</span></div>`;
     }
-    return total > 0 ? `<div id="${id}" class="scroll-sentinel done" data-more="0">共 ${total} ${unitLabel}</div>` : '';
+    return total > 0 ? `<div id="${id}" class="scroll-sentinel done" data-more="0">${escHtml(_t('common.totalItems', { total, unit: unitLabel }))}</div>` : '';
   }
 
   function appendMoreNotes() {
@@ -5782,7 +5804,7 @@
     }
 
     if (sentinel) {
-      sentinel.outerHTML = sentinelHtml('notesSentinel', hasMore, total, '篇备忘录');
+      sentinel.outerHTML = sentinelHtml('notesSentinel', hasMore, total, _t('common.unitNotes'));
       if (hasMore) observeInfiniteScroll('notes');
     }
     return true;
@@ -5844,7 +5866,7 @@
       if (!state.notes.has(nh)) continue;
       for (const t of tags) counts.set(t, (counts.get(t) || 0) + 1);
     }
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'));
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], window.RacoonI18n ? window.RacoonI18n.getIntlLocale() : 'en-US'));
   }
 
   function renderNotesFilterBar() {
@@ -5856,11 +5878,11 @@
       state.noteFilter = 'all';
     }
     const pills = [
-      `<button type="button" class="nf-pill${state.noteFilter === 'all' ? ' active' : ''}" onclick="setNoteFilter('all')">全部 (${state.notes.size})</button>`,
+      `<button type="button" class="nf-pill${state.noteFilter === 'all' ? ' active' : ''}" onclick="setNoteFilter('all')">${escHtml(_t('note.filterAll', { n: state.notes.size }))}</button>`,
       ...allTags.slice(0, 12).map(([t, c]) =>
         `<button type="button" class="nf-pill${state.noteFilter === `tag:${t}` ? ' active' : ''}" onclick="setNoteFilter('tag:${escJsAttr(t)}')">#${escHtml(t)} (${c})</button>`
       ),
-      `<button type="button" class="nf-pill trash${state.noteFilter === 'trash' ? ' active' : ''}" onclick="setNoteFilter('trash')">回收站 (${trashCnt})</button>`,
+      `<button type="button" class="nf-pill trash${state.noteFilter === 'trash' ? ' active' : ''}" onclick="setNoteFilter('trash')">${escHtml(_t('note.filterTrash', { n: trashCnt }))}</button>`,
     ];
     el.innerHTML = pills.join('');
   }
@@ -5872,19 +5894,19 @@
     if (!hash || !state.notes.has(hash)) { strip.innerHTML = ''; return; }
     const tags = state.noteTags.get(hash) || [];
     strip.innerHTML = tags.map((t) =>
-      `<span class="nt-chip">#${escHtml(t)}<button type="button" title="移除标签" onclick="removeNoteTag('${escJsAttr(hash)}','${escJsAttr(t)}')">&times;</button></span>`
-    ).join('') + `<button type="button" class="nt-add-btn" onclick="promptAddNoteTag()">+ 标签</button>`;
+      `<span class="nt-chip">#${escHtml(t)}<button type="button" title="${escHtml(_t('note.removeTag'))}" onclick="removeNoteTag('${escJsAttr(hash)}','${escJsAttr(t)}')">&times;</button></span>`
+    ).join('') + `<button type="button" class="nt-add-btn" onclick="promptAddNoteTag()">${escHtml(_t('note.addTagBtn'))}</button>`;
   }
 
   window.promptAddNoteTag = function promptAddNoteTag() {
     const hash = state.activeNoteHash;
     if (!hash || !state.notes.has(hash)) return;
     openModal(`
-      <div class="modal-title">添加笔记标签</div>
-      <div class="field"><label>标签名（支持逗号分隔多个）</label><input id="noteTagInp" class="r-inp" enterkeyhint="done" placeholder="例如 工作, 灵感" onkeydown="if(event.key==='Enter')commitAddNoteTag()" /></div>
+      <div class="modal-title">${escHtml(_t('note.addTagTitle'))}</div>
+      <div class="field"><label>${escHtml(_t('note.addTagLabel'))}</label><input id="noteTagInp" class="r-inp" enterkeyhint="done" placeholder="${escHtml(_t('note.addTagPlaceholder'))}" onkeydown="if(event.key==='Enter')commitAddNoteTag()" /></div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn primary" onclick="commitAddNoteTag()">保存标签</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn primary" onclick="commitAddNoteTag()">${escHtml(_t('note.saveTagBtn'))}</button>
       </div>
     `);
     setTimeout(() => $('noteTagInp')?.focus(), 40);
@@ -5897,7 +5919,7 @@
     if (!raw) return closeModal();
     const added = raw.split(/[,，\s]+/).map((s) => s.replace(/^#+/, '').trim()).filter(Boolean);
     const cur = state.noteTags.get(hash) || [];
-    const next = Array.from(new Set([...cur, ...added])).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+    const next = Array.from(new Set([...cur, ...added])).sort((a, b) => a.localeCompare(b, window.RacoonI18n ? window.RacoonI18n.getIntlLocale() : 'en-US'));
     closeModal();
     await persistNoteTags(hash, next);
   };
@@ -5922,8 +5944,8 @@
       renderActiveNoteTags();
       renderNotesFilterBar();
       renderNotes();
-      showToast('笔记标签已加密同步');
-    } catch (err) { showToast(err?.message || '保存标签失败'); }
+      showToast(_t('note.tagSynced'));
+    } catch (err) { showToast(err?.message || _t('note.tagSaveFailed')); }
   }
 
   window.restoreTrashedNote = async function restoreTrashedNote(hash) {
@@ -5941,14 +5963,14 @@
       });
       updateCounts();
       renderNotes();
-      showToast('已还原笔记并实时同步');
-    } catch (err) { showToast(err?.message || '还原失败'); }
+      showToast(_t('note.restoredToast'));
+    } catch (err) { showToast(err?.message || _t('common.restoreFailed')); }
   };
 
   window.purgeTrashedNote = async function purgeTrashedNote(hash) {
     const n = state.trashedNotes.get(hash);
     if (!n) return;
-    if (!window.confirm(`确定彻底粉碎「${n.title || '无标题笔记'}」吗？此操作不可恢复。`)) return;
+    if (!window.confirm(_t('note.purgeConfirm', { title: n.title || _t('common.untitledNote') }))) return;
     const now = Date.now();
     try {
       await pushMutation('note', hash, null, true);
@@ -5956,8 +5978,8 @@
       publishWebNoteIndex({ hash, op: 'purge', is_delete: true, update_date: now, ts: now });
       updateCounts();
       renderNotes();
-      showToast('已彻底粉碎该笔记');
-    } catch (err) { showToast(err?.message || '粉碎失败'); }
+      showToast(_t('note.purgedToast'));
+    } catch (err) { showToast(err?.message || _t('common.purgeFailed')); }
   };
 
   window.renderNotes = function renderNotes() {
@@ -5976,19 +5998,19 @@
       if ($('notesCatCnt')) $('notesCatCnt').textContent = `(${trashed.length})`;
       if (!trashed.length) {
         container.classList.add('is-empty');
-        container.innerHTML = `<div class="empty-board"><div>回收站为空</div></div>`;
+        container.innerHTML = `<div class="empty-board"><div>${escHtml(_t('note.trashEmpty'))}</div></div>`;
         return;
       }
       container.classList.remove('is-empty');
-      container.innerHTML = `<div class="trash-banner"><span>回收站共 ${trashed.length} 篇笔记，可随时还原</span><button type="button" class="r-btn sm" onclick="setNoteFilter('all')">返回全部</button></div>`
+      container.innerHTML = `<div class="trash-banner"><span>${escHtml(_t('note.trashBanner', { n: trashed.length }))}</span><button type="button" class="r-btn sm" onclick="setNoteFilter('all')">${escHtml(_t('note.backToAll'))}</button></div>`
         + trashed.map((n) => `
           <div class="note-card" data-trash-note="${escHtml(n.hash)}">
-            <div class="note-card-t">${escHtml(n.title || '无标题笔记')}</div>
-            <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 100) || '空白内容')}</div>
+            <div class="note-card-t">${escHtml(n.title || _t('common.untitledNote'))}</div>
+            <div class="note-card-d">${escHtml((n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 100) || _t('common.emptyContent'))}</div>
             <div class="note-card-m"><span class="mono">${fmtDate(n.update_date)}</span></div>
             <div class="trash-row-acts">
-              <button type="button" class="r-btn primary sm" onclick="restoreTrashedNote('${escJsAttr(n.hash)}')">一键还原</button>
-              <button type="button" class="r-btn danger sm" onclick="purgeTrashedNote('${escJsAttr(n.hash)}')">彻底粉碎</button>
+              <button type="button" class="r-btn primary sm" onclick="restoreTrashedNote('${escJsAttr(n.hash)}')">${escHtml(_t('note.restoreOneClick'))}</button>
+              <button type="button" class="r-btn danger sm" onclick="purgeTrashedNote('${escJsAttr(n.hash)}')">${escHtml(_t('note.purgeForever'))}</button>
             </div>
           </div>`).join('');
       return;
@@ -6011,10 +6033,10 @@
       .sort((a, b) => (b.update_date || 0) - (a.update_date || 0));
 
     const mobileCreateRowHtml = (isMobileView() && !q)
-      ? `<button type="button" class="m-inline-create is-note" data-inline-create="note" onclick="createNewNote()"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">新建笔记</span></button>`
+      ? `<button type="button" class="m-inline-create is-note" data-inline-create="note" onclick="createNewNote()"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">${escHtml(_t('note.new'))}</span></button>`
       : '';
     const mobileCreateGalleryCardHtml = (isMobileView() && !q)
-      ? `<button type="button" class="ng-card ng-create-card" data-inline-create="note" onclick="createNewNote()"><div class="ng-thumb ng-create-thumb"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></div><div class="ng-meta"><div class="ng-title ng-create-title">新建笔记</div></div></button>`
+      ? `<button type="button" class="ng-card ng-create-card" data-inline-create="note" onclick="createNewNote()"><div class="ng-thumb ng-create-thumb"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></div><div class="ng-meta"><div class="ng-title ng-create-title">${escHtml(_t('note.new'))}</div></div></button>`
       : '';
 
     pagedList.notes = list;
@@ -6024,10 +6046,10 @@
       container.classList.remove('is-gallery');
       container.classList.toggle('is-empty', showSyncStage || !mobileCreateRowHtml);
       container.innerHTML = showSyncStage
-        ? renderSyncingStageHtml('笔记')
+        ? renderSyncingStageHtml(_t('nav.notes'))
         : (mobileCreateRowHtml
-          ? `${mobileCreateRowHtml}<div class="empty-board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="3.5" width="14" height="17" rx="2.8"/><path d="M8.5 12h7M8.5 15.5h4.5" stroke-linecap="round"/></svg><div>还没有笔记，点击上方「新建笔记」开始记录</div></div>`
-          : `<div class="empty-board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="3.5" width="14" height="17" rx="2.8"/><path d="M8.5 12h7M8.5 15.5h4.5" stroke-linecap="round"/></svg><div>暂无匹配笔记</div></div>`);
+          ? `${mobileCreateRowHtml}<div class="empty-board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="3.5" width="14" height="17" rx="2.8"/><path d="M8.5 12h7M8.5 15.5h4.5" stroke-linecap="round"/></svg><div>${escHtml(_t('note.emptyListMobile'))}</div></div>`
+          : `<div class="empty-board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="3.5" width="14" height="17" rx="2.8"/><path d="M8.5 12h7M8.5 15.5h4.5" stroke-linecap="round"/></svg><div>${escHtml(_t('note.emptyListDesktop'))}</div></div>`);
       $('noteArticleInner').classList.add('hidden');
       $('noteEmptyState').classList.remove('hidden');
       return;
@@ -6062,7 +6084,7 @@
         html += `<section class="ng-section" data-year="${escHtml(yr)}"><div class="ng-year">${escHtml(yr)}</div><div class="ng-grid">${createSlot}${items.map(renderNoteGalleryCard).join('')}</div></section>`;
       }
       html += `</div>`;
-      html += sentinelHtml('notesSentinel', hasMore, list.length, '篇备忘录');
+      html += sentinelHtml('notesSentinel', hasMore, list.length, _t('common.unitNotes'));
       container.innerHTML = html;
       if (hasMore) observeInfiniteScroll('notes');
       return;
@@ -6070,7 +6092,7 @@
 
     container.classList.remove('is-gallery');
     let html = mobileCreateRowHtml + slice.map(renderNoteListCard).join('');
-    html += sentinelHtml('notesSentinel', hasMore, list.length, '篇备忘录');
+    html += sentinelHtml('notesSentinel', hasMore, list.length, _t('common.unitNotes'));
     container.innerHTML = html;
     if (hasMore) observeInfiniteScroll('notes');
   };
@@ -6109,7 +6131,7 @@
         const trashedExisting = state.trashedNotes.get(hash);
         const refUpd = Math.max(localUpd, Number(trashedExisting?.update_date || 0));
         if ((existing || trashedExisting) && (!isInitialReplay || evTs >= refUpd)) {
-          const oldTitle = existing?.title || trashedExisting?.title || ev.title || '无标题笔记';
+          const oldTitle = existing?.title || trashedExisting?.title || ev.title || _t('common.untitledNote');
           state.notes.delete(hash);
           state.trashedNotes.delete(hash);
           changed = true;
@@ -6120,12 +6142,12 @@
             $('appView')?.classList.remove('in-note-detail');
             $('noteArticleInner')?.classList.add('hidden');
             $('noteEmptyState')?.classList.remove('hidden');
-            showToast(`「${oldTitle}」已在其他设备永久删除`);
+            showToast(_t('note.remotePurged', { title: oldTitle }));
           }
         }
       } else if (ev.op === 'trash' || ev.is_delete) {
         if (existing && (!isInitialReplay || evTs >= localUpd)) {
-          const oldTitle = existing.title || ev.title || '无标题笔记';
+          const oldTitle = existing.title || ev.title || _t('common.untitledNote');
           state.notes.delete(hash);
           state.trashedNotes.set(hash, { ...existing, is_delete: true, update_date: evTs });
           changed = true;
@@ -6136,7 +6158,7 @@
             $('appView')?.classList.remove('in-note-detail');
             $('noteArticleInner')?.classList.add('hidden');
             $('noteEmptyState')?.classList.remove('hidden');
-            showToast(`「${oldTitle}」已在其他设备移入回收站`);
+            showToast(_t('note.remoteTrashed', { title: oldTitle }));
           }
         }
       } else if (ev.op === 'upsert' || ev.op === 'restore') {
@@ -6145,7 +6167,7 @@
             state.activeNoteHash === hash &&
             (webAutoSaveDirty || noteSaveInFlightHash === hash || webCollab.localDirty);
           if (evTs > localUpd && !isEditingThisNote) {
-            const nextTitle = (ev.title || '').trim() || existing.title || '无标题笔记';
+            const nextTitle = (ev.title || '').trim() || existing.title || _t('common.untitledNote');
             const nextDesc = typeof ev.desc === 'string' && ev.desc.length > 0 ? ev.desc : existing.desc;
             const nextContent = typeof ev.content === 'string' && (!existing.content || ev.op === 'restore')
               ? ev.content
@@ -6168,7 +6190,7 @@
           const content = typeof ev.content === 'string' ? ev.content : '';
           const added = {
             hash,
-            title: (ev.title || '').trim() || '无标题笔记',
+            title: (ev.title || '').trim() || _t('common.untitledNote'),
             content,
             desc: typeof ev.desc === 'string' ? ev.desc : content.replace(/\s+/g, ' ').slice(0, 120),
             thumb_url: null,
@@ -6314,7 +6336,7 @@
         if (!existing) {
           state.whiteboards.set(id, {
             id,
-            title: ev.title || '未命名',
+            title: ev.title || _t('common.untitled'),
             kind: ev.kind || (id === '__quick_sticky_board__' ? 'quick_sticky' : 'board'),
             pinned: Boolean(ev.pinned),
             node_count: Number(ev.node_count || 0),
@@ -6541,7 +6563,7 @@
     if (/iPhone/i.test(ua)) return 'iPhone · Web';
     if (/iPad/i.test(ua)) return 'iPad · Web';
     if (/Mac/i.test(ua)) return 'Mac · Web';
-    return 'Web 端';
+    return _t('common.webClient');
   }
 
   function resolveWebPeers() {
@@ -6712,12 +6734,12 @@
         node.style.setProperty('--rc-peer-color', v.color || '#34D399');
         const nameSpan = document.createElement('span');
         nameSpan.className = 'rc-ct-name';
-        nameSpan.textContent = v.deviceName || '协作者';
+        nameSpan.textContent = v.deviceName || _t('common.collaborator');
         node.appendChild(nameSpan);
         if (v.status === 'typing') {
           const stateSpan = document.createElement('span');
           stateSpan.className = 'rc-ct-state';
-          stateSpan.textContent = '输入中';
+          stateSpan.textContent = _t('note.collabTyping');
           node.appendChild(stateSpan);
         }
         const widget = {
@@ -6762,9 +6784,9 @@
       const col = escHtml(p.color || '#34D399');
       return `<button type="button" class="ncb-pill${isTyping ? ' is-typing' : ''}" style="--rc-peer-color:${col}" onclick="jumpWebCollabLine(${p.line}, ${Number(p.offset || 0)})">` +
         `<span class="ncb-sq" style="background:${col}"></span>` +
-        `<span class="ncb-name">${escHtml(p.deviceName || '协作者')}</span>` +
+        `<span class="ncb-name">${escHtml(p.deviceName || _t('common.collaborator'))}</span>` +
         `<span class="ncb-line">L${p.line}</span>` +
-        `<span class="ncb-meta">${isTyping ? '输入中' : '查看中'}</span>` +
+        `<span class="ncb-meta">${escHtml(isTyping ? _t('note.collabTyping') : _t('note.collabViewing'))}</span>` +
       `</button>`;
     }).join('');
     const flashHtml = webCollab.flashText
@@ -6779,7 +6801,7 @@
   function showWebCollabFlash(line) {
     clearTimeout(webCollab.flashFadeTimer);
     clearTimeout(webCollab.flashClearTimer);
-    webCollab.flashText = `刚更新 L${Math.max(1, line)}`;
+    webCollab.flashText = _t('note.collabFlashLine', { line: Math.max(1, line) });
     renderWebCollabBar();
     webCollab.flashFadeTimer = setTimeout(() => {
       const el = $('ncbFlashBadge');
@@ -6857,9 +6879,9 @@
           if (curNote) {
             if (curNote.__syncedTitle === undefined) {
               curNote.__syncedContent = curNote.content || '';
-              curNote.__syncedTitle = curNote.title || '无标题笔记';
+              curNote.__syncedTitle = curNote.title || _t('common.untitledNote');
             }
-            curNote.title = ti.value.trim() || '无标题笔记';
+            curNote.title = ti.value.trim() || _t('common.untitledNote');
           }
         }
         scheduleWebAutoSave();
@@ -7043,8 +7065,8 @@
             }
           }
 
-          $('noteMetaLen').textContent = `${fmtCount(nextText.length)} 字`;
-          $('noteMetaDate').textContent = '刚刚';
+          $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(nextText.length) });
+          $('noteMetaDate').textContent = _t('common.justNow');
           if (state.noteReadMode) {
             $('notePreviewBox').innerHTML = renderMarkdown(nextText);
             hydrateNoteImages($('notePreviewBox'));
@@ -7103,7 +7125,7 @@
             const curNote = state.notes.get(hash);
             if (curNote) curNote.content = remoteContent;
             setActiveNoteContent(remoteContent, true);
-            $('noteMetaLen').textContent = `${fmtCount(remoteContent.length)} 字`;
+            $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(remoteContent.length) });
             if (state.noteReadMode) {
               $('notePreviewBox').innerHTML = renderMarkdown(remoteContent);
               hydrateNoteImages($('notePreviewBox'));
@@ -7157,7 +7179,7 @@
     $('noteDetailModePill')?.style.setProperty('--nd-mode-pos', state.noteReadMode ? '0' : isWebWysiwygActive() ? '1' : '2');
     $('noteTitleInp').value = n.title || '';
     $('noteDiffBtn')?.classList.toggle('hidden', !isConflictNoteTitle(n.title));
-    $('noteMetaDate').textContent = fmtDate(n.update_date) || '刚刚';
+    $('noteMetaDate').textContent = fmtDate(n.update_date) || _t('common.justNow');
     $('noteScroll').scrollTop = 0;
     $('noteReadProgress').style.transform = 'scaleX(0)';
 
@@ -7167,9 +7189,9 @@
         // Switch to fast Preview mode BEFORE downloading overflow blob from R2 so WYSIWYG/Monaco never freeze the main thread
         setNoteMode('read');
       }
-      const sizeLabel = estBytes > 0 ? `（${fmtByteHint(estBytes)}）` : '';
-      $('noteMetaLen').textContent = 'R2 解密中…';
-      $('notePreviewBox').innerHTML = `<div class="r-alert warn">正在从 Cloudflare R2 加密桶按需解密超长笔记${sizeLabel}…</div>`;
+      const sizeLabel = estBytes > 0 ? ` (${fmtByteHint(estBytes)})` : '';
+      $('noteMetaLen').textContent = _t('note.r2Decrypting');
+      $('notePreviewBox').innerHTML = `<div class="r-alert warn">${escHtml(_t('note.r2DecryptingBanner', { size: sizeLabel }))}</div>`;
       stopWebNoteCollab();
       setWebMonacoReadOnly(true);
       try {
@@ -7177,7 +7199,7 @@
         if (state.activeNoteHash !== hash) return;
       } catch (err) {
         if (state.activeNoteHash !== hash) return;
-        $('notePreviewBox').innerHTML = `<div class="r-alert err">${escHtml(err.message || '加载失败')}</div>`;
+        $('notePreviewBox').innerHTML = `<div class="r-alert err">${escHtml(err.message || _t('common.loadFailed'))}</div>`;
         setWebMonacoReadOnly(false);
         return;
       }
@@ -7195,7 +7217,7 @@
     renderNoteUploadStrip();
     refreshNoteTocUi(content);
     setActiveNoteContent(content, false);
-    $('noteMetaLen').textContent = `${fmtCount(content.length)} 字`;
+    $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(content.length) });
     if (state.noteReadMode) {
       $('notePreviewBox').innerHTML = renderMarkdown(content);
       hydrateNoteImages($('notePreviewBox'));
@@ -7234,7 +7256,7 @@
     if (!draft || !draft.__draftUnsynced) return false;
     const rawTitle = String(draft.title || '').trim();
     const rawContent = String(draft.content || '').trim();
-    if ((!rawTitle || rawTitle === '无标题笔记' || rawTitle === '未命名笔记') && !rawContent) {
+    if ((!rawTitle || rawTitle === '无标题笔记' || rawTitle === '未命名笔记' || rawTitle === '無標題筆記' || rawTitle === 'Untitled Note' || rawTitle === _t('common.untitledNote')) && !rawContent) {
       state.notes.delete(targetHash);
       if (state.activeNoteHash === targetHash) {
         state.activeNoteHash = null;
@@ -7332,10 +7354,10 @@
     const hash = crypto.randomUUID();
     const now = Date.now();
     const note = {
-      hash, title: '无标题笔记', content: '', desc: '',
+      hash, title: _t('common.untitledNote'), content: '', desc: '',
       thumb_url: null, thumb_hash: null, unread: 0, is_delete: false,
       create_date: now, update_date: now, last_visit_date: now,
-      __syncedContent: '', __syncedTitle: '无标题笔记', __draftUnsynced: true,
+      __syncedContent: '', __syncedTitle: _t('common.untitledNote'), __draftUnsynced: true,
     };
     state.notes.set(hash, note);
     state.activeNoteHash = hash;
@@ -7366,13 +7388,14 @@
     webAutoSaveDirty = false;
     const startGen = activeNoteEditGen;
     const now = Date.now();
-    const title = $('noteTitleInp').value.trim() || '无标题笔记';
+    const untitled = _t('common.untitledNote');
+    const title = $('noteTitleInp').value.trim() || untitled;
     const content = getActiveNoteContent();
     const wasUnsyncedDraft = Boolean(old.__draftUnsynced);
-    if (wasUnsyncedDraft && silent && title === '无标题笔记' && !content.trim()) {
+    if (wasUnsyncedDraft && silent && title === untitled && !content.trim()) {
       return;
     }
-    const prevSyncedTitle = old.__syncedTitle !== undefined ? old.__syncedTitle : (old.title || '无标题笔记');
+    const prevSyncedTitle = old.__syncedTitle !== undefined ? old.__syncedTitle : (old.title || untitled);
     const prevSyncedContent = old.__syncedContent !== undefined ? old.__syncedContent : (old.content || '');
     if (!wasUnsyncedDraft && silent && title === prevSyncedTitle && content === prevSyncedContent) {
       return;
@@ -7435,7 +7458,7 @@
       if (state.activeNoteHash === targetHash) {
         $('noteMetaDate').textContent = fmtDate(updated.update_date);
         if (!userEditedDuringFlight) {
-          $('noteMetaLen').textContent = `${fmtCount(updated.content.length)} 字`;
+          $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(updated.content.length) });
           if (state.noteReadMode) {
             $('notePreviewBox').innerHTML = renderMarkdown(updated.content);
             hydrateNoteImages($('notePreviewBox'));
@@ -7443,9 +7466,9 @@
         }
       }
       renderNotes();
-      if (!silent) showToast('笔记已端到端加密并同步');
+      if (!silent) showToast(_t('note.savedToast'));
     } catch (err) {
-      if (!silent) showToast(err.message || '保存失败');
+      if (!silent) showToast(err.message || _t('common.saveFailed'));
     } finally {
       if (noteSaveInFlightHash === targetHash) noteSaveInFlightHash = null;
       if ($('noteSaveBtn')) $('noteSaveBtn').disabled = false;
@@ -7463,20 +7486,20 @@
     const n = state.notes.get(state.activeNoteHash);
     if (isMobileView()) {
       openActionSheet(
-        '移入回收站？',
-        `将把「${n?.title || '无标题笔记'}」移入回收站并实时同步到所有设备（可在桌面端回收站恢复）`,
-        [{ label: '移入回收站', danger: true, onclick: 'deleteActiveNote()' }]
+        _t('note.trashConfirmTitle'),
+        _t('note.trashConfirmMobile', { title: n?.title || _t('common.untitledNote') }),
+        [{ label: _t('note.moveToTrash'), danger: true, onclick: 'deleteActiveNote()' }]
       );
       return;
     }
     openModal(`
-      <div class="modal-title">移入回收站？</div>
+      <div class="modal-title">${escHtml(_t('note.trashConfirmTitle'))}</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.6;">
-        确定将「<strong style="color:#F1F5F9;">${escHtml(n?.title || '无标题笔记')}</strong>」移入回收站吗？将实时同步到桌面端回收站，可随时恢复。
+        ${escHtml(_t('note.trashConfirmDesktopPrefix'))}<strong style="color:#F1F5F9;">${escHtml(n?.title || _t('common.untitledNote'))}</strong>${escHtml(_t('note.trashConfirmDesktopSuffix'))}
       </div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn danger" onclick="deleteActiveNote()">移入回收站</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn danger" onclick="deleteActiveNote()">${escHtml(_t('note.moveToTrash'))}</button>
       </div>
     `);
   };
@@ -7498,11 +7521,11 @@
         $('noteEmptyState')?.classList.remove('hidden');
         updateCounts();
         renderNotes();
-        showToast('已丢弃空白草稿');
+        showToast(_t('note.discardedDraft'));
         return;
       }
       const { __syncedContent: _ds1, __syncedTitle: _ds2, __draftUnsynced: _ds3, ...cleanTrashOld } =
-        old || { hash: h, title: '无标题笔记', content: '', desc: '', create_date: now };
+        old || { hash: h, title: _t('common.untitledNote'), content: '', desc: '', create_date: now };
       const trashed = {
         ...cleanTrashOld,
         is_delete: true,
@@ -7522,8 +7545,8 @@
       $('noteEmptyState')?.classList.remove('hidden');
       updateCounts();
       renderNotes();
-      showToast('已移入回收站并实时同步');
-    } catch (err) { showToast(err.message || '删除失败'); }
+      showToast(_t('note.trashedToast'));
+    } catch (err) { showToast(err.message || _t('common.deleteFailed')); }
   };
 
   const vaultRevealTimers = new Map();
@@ -7564,16 +7587,26 @@
       if (isMobileView() || isOfflinePushError(err)) {
         renderQuota();
       } else {
-        $('quotaScroll').innerHTML = `<div class="quota-inner"><div class="r-alert err">${escHtml(err.message || '获取额度失败')}</div></div>`;
+        $('quotaScroll').innerHTML = `<div class="quota-inner"><div class="r-alert err">${escHtml(err.message || _t('quota.fetchFailed'))}</div></div>`;
       }
     }
   };
+
+  function quotaMetricLabel(m) {
+    if (!m) return '';
+    if (m.key) {
+      const k = `quota.metric.${m.key}`;
+      const tr = _t(k);
+      if (tr !== k) return tr;
+    }
+    return m.label || '';
+  }
 
   function updateStopLossBanner() {
     const q = state.quota;
     if (q && q.stop_loss_active) {
       const top = q.tripped_metrics?.[0];
-      $('stopBannerText').textContent = `已触发免费额度止损熔断（${top ? `${top.label} ${top.pct}%` : ''} ≥ ${q.policy.stop_pct}%），同步已自动暂停以防产生费用`;
+      $('stopBannerText').textContent = _t('quota.stopBanner', { top: top ? `${quotaMetricLabel(top)} ${top.pct}%` : '', stop: q.policy.stop_pct });
       $('stopBanner').classList.remove('hidden');
       $('railLiveDot').classList.add('stopped');
     } else {
@@ -7588,20 +7621,21 @@
       stop_loss_active: false,
       warn_active: false,
       metrics: [],
-      day_utc: '离线',
+      day_utc: _t('nav.offline'),
       record_count: state.cacheStats.count || 0,
       asset_count: state.cacheStats.blobs || 0,
       policy: { warn_pct: 20, stop_pct: 60 },
     };
     if (q.offlineFallback && !isMobileView()) return;
     const d = state.quotaDraft;
-    const periodMap = { daily: '每日', monthly: '每月', total: '总计' };
+    const curLangMode = window.RacoonI18n ? window.RacoonI18n.getMode() : 'system';
+    const periodMap = { daily: _t('quota.periodDaily'), monthly: _t('quota.periodMonthly'), total: _t('quota.periodTotal') };
     const statusCls = q.stop_loss_active ? 'stopped' : q.warn_active ? 'warn' : 'ok';
-    const statusTxt = q.offlineFallback ? '离线模式 · 联网后自动刷新额度' : (q.stop_loss_active ? '已硬熔断止损' : q.warn_active ? '接近预警线' : '安全 · 0 费用');
+    const statusTxt = q.offlineFallback ? _t('quota.statusOffline') : (q.stop_loss_active ? _t('quota.statusStop') : q.warn_active ? _t('quota.statusWarn') : _t('quota.statusOk'));
     const faceIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 9.5v1.5M15 9.5v1.5M12 9.5v3.2a.8.8 0 0 1-.8.8h-.5M9.2 15.6c.8.8 1.8 1.2 2.8 1.2s2-.4 2.8-1.2"/></svg>`;
 
     const localPkSet = new Set(getLocalPasskeyIds());
-    const currentDeviceIconHtml = `<span class="pk-cur-ico" title="当前浏览器" aria-label="当前浏览器"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>`;
+    const currentDeviceIconHtml = `<span class="pk-cur-ico" title="${escHtml(_t('quota.currentBrowser'))}" aria-label="${escHtml(_t('quota.currentBrowser'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>`;
 
     // Pure C-side Native iOS Settings Inset Grouped Layout on Mobile (<= 780px)
     if (isMobileView()) {
@@ -7616,14 +7650,14 @@
           <div class="ios-row-main ios-pk-main">
             <div class="ios-row-title ios-pk-head"><span class="ios-pk-name">${escHtml(titleTxt)}</span>${isCurrent ? currentDeviceIconHtml : ''}</div>
             <div class="ios-pk-id mono">ID ${escHtml(shortCredId(pk.cred_id))}</div>
-            <div class="ios-pk-time mono">最近使用 ${fmtDate(pk.last_used_at)}</div>
+            <div class="ios-pk-time mono">${escHtml(_t('quota.lastUsed', { date: fmtDate(pk.last_used_at) }))}</div>
           </div>
-          <button type="button" class="ios-text-danger" style="flex-shrink:0;white-space:nowrap;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">撤销</button>
+          <button type="button" class="ios-text-danger" style="flex-shrink:0;white-space:nowrap;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">${escHtml(_t('common.revoke'))}</button>
         </div>`;
       }).join('');
 
       const metricRowsMobile = q.offlineFallback
-        ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:#8E8E93;font-size:13.5px;">当前离线，恢复网络后自动刷新 Cloudflare 免费额度</div></div></div>`
+        ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:#8E8E93;font-size:13.5px;">${escHtml(_t('quota.offlineQuotaRow'))}</div></div></div>`
         : (q.metrics || []).map((m) => {
         const usedStr = m.unit === 'bytes' ? fmtBytes(m.used) : fmtCount(m.used);
         const limStr = m.unit === 'bytes' ? fmtBytes(m.limit) : fmtCount(m.limit);
@@ -7631,7 +7665,7 @@
         return `
           <div class="ios-quota-row">
             <div class="ios-qr-top">
-              <div><span class="ios-qr-name">${escHtml(m.label)}</span><span class="ios-qr-period">${periodMap[m.period] || ''}</span></div>
+              <div><span class="ios-qr-name">${escHtml(quotaMetricLabel(m))}</span><span class="ios-qr-period">${escHtml(periodMap[m.period] || '')}</span></div>
               <div class="ios-qr-nums mono"><span>${usedStr} / ${limStr}</span><span class="ios-qr-pct ${m.status}">${m.pct}%</span></div>
             </div>
             <div class="ios-qr-track"><div class="ios-qr-fill ${m.status}" style="width:${pctW}%"></div></div>
@@ -7640,88 +7674,101 @@
 
       $('quotaScroll').innerHTML = `
         <div class="ios-settings">
-          <div class="ios-sec-head"><span>桌面应用（PWA）与连接</span></div>
+          <div class="ios-sec-head"><span>${escHtml(_t('lang.section'))}</span></div>
+          <div class="ios-group">
+            <div class="ios-seg-wrap">
+              <div class="ios-seg is-4col">
+                <button type="button" class="ios-seg-btn ${curLangMode === 'system' ? 'active' : ''}" onclick="setPwaLanguage('system')">${escHtml(_t('lang.systemShort'))}</button>
+                <button type="button" class="ios-seg-btn ${curLangMode === 'zh-CN' ? 'active' : ''}" onclick="setPwaLanguage('zh-CN')">${escHtml(_t('lang.zhCNShort'))}</button>
+                <button type="button" class="ios-seg-btn ${curLangMode === 'zh-TW' ? 'active' : ''}" onclick="setPwaLanguage('zh-TW')">${escHtml(_t('lang.zhTWShort'))}</button>
+                <button type="button" class="ios-seg-btn ${curLangMode === 'en' ? 'active' : ''}" onclick="setPwaLanguage('en')">${escHtml(_t('lang.enShort'))}</button>
+              </div>
+            </div>
+          </div>
+          <div class="ios-sec-foot">${escHtml(_t('lang.desc'))}</div>
+
+          <div class="ios-sec-head"><span>${escHtml(_t('quota.secPwaConn'))}</span></div>
           <div class="ios-group">
             <button type="button" class="ios-row" onclick="openOnlineClientsSheet()">
-              <div class="ios-row-main"><div class="ios-row-title">云端连接与在线设备</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowOnline'))}</div></div>
               <div class="ios-row-val" style="display:inline-flex;align-items:center;gap:7px;">
                 <span id="settingsOnlineDot" class="online-dot ${state.cloudOnline === 'syncing' ? 'syncing' : state.cloudOnline === 'offline' ? 'offline' : ''}" aria-hidden="true"></span>
-                <span id="settingsOnlineVal" class="mono">${state.cloudOnline === 'offline' ? '离线' : state.cloudOnline === 'syncing' ? '同步中…' : state.onlineClients.length > 0 ? `在线 · ${state.onlineClients.length} 台设备` : `在线 · #${state.latestRev}`}</span>
+                <span id="settingsOnlineVal" class="mono">${escHtml(state.cloudOnline === 'offline' ? _t('nav.offline') : state.cloudOnline === 'syncing' ? _t('nav.syncing') : state.onlineClients.length > 0 ? _t('nav.onlineDevices', { n: state.onlineClients.length }) : _t('nav.onlineRev', { rev: state.latestRev }))}</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;color:#48484A;"><path d="m9 6 6 6-6 6"/></svg>
               </div>
             </button>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">设备双向证书 (mTLS)</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowMtls'))}</div></div>
               <div class="ios-row-val" style="color:${state.selfClient?.mtls_verified ? '#30D158' : '#8E8E93'};">
-                ${state.selfClient?.mtls_verified ? `已认证 ✓ (${escHtml(state.selfClient.cert_cn || state.selfClient.name)})` : '未携带证书'}
+                ${state.selfClient?.mtls_verified ? escHtml(_t('quota.mtlsVerified', { name: state.selfClient.cert_cn || state.selfClient.name })) : escHtml(_t('quota.mtlsUnverified'))}
               </div>
             </div>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">底部导航样式</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowNavStyle'))}</div></div>
               <div class="ios-seg is-2col">
-                <button type="button" class="ios-seg-btn ${mobileWheelState.style !== 'capsule' ? 'active' : ''}" onclick="setMobileNavStyle('wheel')">玻璃轮盘</button>
-                <button type="button" class="ios-seg-btn ${mobileWheelState.style === 'capsule' ? 'active' : ''}" onclick="setMobileNavStyle('capsule')">经典胶囊</button>
+                <button type="button" class="ios-seg-btn ${mobileWheelState.style !== 'capsule' ? 'active' : ''}" onclick="setMobileNavStyle('wheel')">${escHtml(_t('quota.navWheel'))}</button>
+                <button type="button" class="ios-seg-btn ${mobileWheelState.style === 'capsule' ? 'active' : ''}" onclick="setMobileNavStyle('capsule')">${escHtml(_t('quota.navCapsule'))}</button>
               </div>
             </div>
             ${isStandalonePwa()
-              ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title">主屏幕独立模式</div></div><div class="ios-row-val" style="color:#30D158;">已启用 ✓</div></div>`
-              : `<button type="button" class="ios-act-row" onclick="openPwaInstallGuide()">添加到手机桌面（全屏 App 模式）</button>`}
+              ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowStandalone'))}</div></div><div class="ios-row-val" style="color:#30D158;">${escHtml(_t('quota.enabledCheck'))}</div></div>`
+              : `<button type="button" class="ios-act-row" onclick="openPwaInstallGuide()">${escHtml(_t('quota.addToHomeBtn'))}</button>`}
           </div>
-          <div class="ios-sec-foot">${isStandalonePwa() ? '当前正以全屏独立 PWA 模式运行，支持 Face ID 秒开与本地密文缓存。' : '添加到主屏幕后可隐藏浏览器底部地址栏，获得完整原生全屏沉浸体验。'}</div>
+          <div class="ios-sec-foot">${escHtml(isStandalonePwa() ? _t('quota.footStandalone') : _t('quota.footBrowser'))}</div>
 
-          <div class="ios-sec-head"><span>FACE ID 与通行密钥</span></div>
+          <div class="ios-sec-head"><span>${escHtml(_t('quota.secPasskey'))}</span></div>
           <div class="ios-group">
             ${pkRowsMobile}
             ${state.platformBiometricAvailable === false
-              ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:var(--ios-muted);">当前设备无可用生物识别硬件</div></div></div>`
-              : `<button id="enrollPkBtn" type="button" class="ios-act-row" onclick="enrollPasskey()">绑定本设备 Face ID / Touch ID</button>`}
+              ? `<div class="ios-row"><div class="ios-row-main"><div class="ios-row-title" style="color:var(--ios-muted);">${escHtml(_t('quota.noBioHw'))}</div></div></div>`
+              : `<button id="enrollPkBtn" type="button" class="ios-act-row" onclick="enrollPasskey()">${escHtml(_t('auth.enrollBtnMobile'))}</button>`}
           </div>
-          <div class="ios-sec-foot">v${escHtml(state.serverVersion)} · 仅管理 Web/PWA 通行密钥（桌面端指纹在应用内本地管理）</div>
+          <div class="ios-sec-foot">${escHtml(_t('quota.footPasskey', { ver: state.serverVersion }))}</div>
 
-          <div class="ios-sec-head"><span>本机密文缓存</span></div>
+          <div class="ios-sec-head"><span>${escHtml(_t('quota.secCache'))}</span></div>
           <div class="ios-group">
             <button type="button" class="ios-row" onclick="toggleCipherCache()">
-              <div class="ios-row-main"><div class="ios-row-title">纯密文离线缓存</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowCacheToggle'))}</div></div>
               <span class="pill-switch ${state.cacheEnabled ? 'on' : ''}"><span class="pill-knob"></span></span>
             </button>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">当前缓存</div></div>
-              <div class="ios-row-val mono">${fmtCount(state.cacheStats.count)} 条 · ${fmtBytes(state.cacheStats.bytes)}</div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowCacheCur'))}</div></div>
+              <div class="ios-row-val mono">${escHtml(_t('quota.cacheVal', { cnt: fmtCount(state.cacheStats.count), bytes: fmtBytes(state.cacheStats.bytes) }))}</div>
             </div>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">同步游标</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowCursor'))}</div></div>
               <div class="ios-row-val mono">#${state.cacheStats.rev}</div>
             </div>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">离线待发队列</div></div>
-              <div class="ios-row-val mono" style="${state.outboxCount > 0 ? 'color:#FBBF24;font-weight:600;' : ''}">${state.outboxCount > 0 ? `${state.outboxCount} 条待同步` : '已全部同步'}</div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.rowOutbox'))}</div></div>
+              <div class="ios-row-val mono" style="${state.outboxCount > 0 ? 'color:#FBBF24;font-weight:600;' : ''}">${escHtml(state.outboxCount > 0 ? _t('quota.outboxPending', { n: state.outboxCount }) : _t('quota.outboxSynced'))}</div>
             </div>
-            ${state.outboxCount > 0 ? `<button type="button" class="ios-act-row" onclick="retryOfflineOutboxNow()">立即补发离线修改（${state.outboxCount} 条）</button>` : ''}
-            <button type="button" class="ios-act-row" onclick="rebuildCipherCacheNow()">重建本地缓存</button>
-            <button type="button" class="ios-act-row danger" onclick="clearCipherCacheNow()">清空本机缓存</button>
+            ${state.outboxCount > 0 ? `<button type="button" class="ios-act-row" onclick="retryOfflineOutboxNow()">${escHtml(_t('quota.retryOutboxBtn', { n: state.outboxCount }))}</button>` : ''}
+            <button type="button" class="ios-act-row" onclick="rebuildCipherCacheNow()">${escHtml(_t('quota.rebuildCache'))}</button>
+            <button type="button" class="ios-act-row danger" onclick="clearCipherCacheNow()">${escHtml(_t('quota.clearCache'))}</button>
           </div>
-          <div class="ios-sec-foot">仅在 IndexedDB 保存 AES-256-GCM 原始密文，零明文、零密钥，解锁后秒开并只拉取增量。</div>
+          <div class="ios-sec-foot">${escHtml(_t('quota.footCache'))}</div>
 
           <div class="ios-sec-head">
-            <span>CLOUDFLARE 免费额度</span>
-            <button type="button" class="ios-sec-link" onclick="refreshQuota()">刷新</button>
+            <span>${escHtml(_t('quota.secCfFree'))}</span>
+            <button type="button" class="ios-sec-link" onclick="refreshQuota()">${escHtml(_t('common.refresh'))}</button>
           </div>
           <div class="ios-group">
             ${metricRowsMobile}
           </div>
-          <div class="ios-sec-foot">${statusTxt} · UTC ${escHtml(q.day_utc)} · ${q.record_count} 条密文 / ${q.asset_count} 个附件</div>
+          <div class="ios-sec-foot">${escHtml(_t('quota.footCf', { status: statusTxt, day: q.day_utc, records: q.record_count, assets: q.asset_count }))}</div>
 
-          <div class="ios-sec-head"><span>止损熔断策略</span></div>
+          <div class="ios-sec-head"><span>${escHtml(_t('quota.secStopLoss'))}</span></div>
           <div class="ios-group">
             <div class="ios-seg-wrap">
               <div class="ios-seg">
-                <button type="button" class="ios-seg-btn ${d.warn === 10 && d.stop === 20 ? 'active' : ''}" onclick="applyQuotaPreset(10, 20)">严格</button>
-                <button type="button" class="ios-seg-btn ${d.warn === 20 && d.stop === 60 ? 'active' : ''}" onclick="applyQuotaPreset(20, 60)">稳健</button>
-                <button type="button" class="ios-seg-btn ${d.warn === 50 && d.stop === 80 ? 'active' : ''}" onclick="applyQuotaPreset(50, 80)">宽松</button>
+                <button type="button" class="ios-seg-btn ${d.warn === 10 && d.stop === 20 ? 'active' : ''}" onclick="applyQuotaPreset(10, 20)">${escHtml(_t('quota.presetStrict'))}</button>
+                <button type="button" class="ios-seg-btn ${d.warn === 20 && d.stop === 60 ? 'active' : ''}" onclick="applyQuotaPreset(20, 60)">${escHtml(_t('quota.presetBalanced'))}</button>
+                <button type="button" class="ios-seg-btn ${d.warn === 50 && d.stop === 80 ? 'active' : ''}" onclick="applyQuotaPreset(50, 80)">${escHtml(_t('quota.presetRelaxed'))}</button>
               </div>
             </div>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">预警线</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.warnLine'))}</div></div>
               <div class="ios-step-pair">
                 <button type="button" class="ios-step-btn" onclick="nudgeQuota('warn', -5)">−</button>
                 <span id="stepWarnVal" class="ios-step-val mono warn">${d.warn}%</span>
@@ -7729,7 +7776,7 @@
               </div>
             </div>
             <div class="ios-row">
-              <div class="ios-row-main"><div class="ios-row-title">止损熔断线</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.stopLine'))}</div></div>
               <div class="ios-step-pair">
                 <button type="button" class="ios-step-btn" onclick="nudgeQuota('stop', -5)">−</button>
                 <span id="stepStopVal" class="ios-step-val mono stop">${d.stop}%</span>
@@ -7737,23 +7784,23 @@
               </div>
             </div>
             <button type="button" class="ios-row" onclick="toggleHardStopWeb()">
-              <div class="ios-row-main"><div class="ios-row-title">边缘硬熔断</div></div>
+              <div class="ios-row-main"><div class="ios-row-title">${escHtml(_t('quota.hardStop'))}</div></div>
               <span id="hardStopSwitch" class="pill-switch ${d.hard ? 'on' : ''}"><span class="pill-knob"></span></span>
             </button>
-            <button id="saveQuotaBtn" type="button" class="ios-act-row center" onclick="saveQuotaPolicyWeb()">保存止损策略</button>
+            <button id="saveQuotaBtn" type="button" class="ios-act-row center" onclick="saveQuotaPolicyWeb()">${escHtml(_t('quota.savePolicy'))}</button>
           </div>
-          <div class="ios-sec-foot">任意指标达到止损线时，Worker 边缘自动返回 HTTP 429 暂停同步，严防超额计费。</div>
+          <div class="ios-sec-foot">${escHtml(_t('quota.footStopLoss'))}</div>
 
-          <div class="ios-sec-head"><span>账户与会话</span></div>
+          <div class="ios-sec-head"><span>${escHtml(_t('quota.secAccount'))}</span></div>
           <div class="ios-group">
-            <button type="button" class="ios-act-row center danger" onclick="confirmLogoutMobile()">退出登录</button>
+            <button type="button" class="ios-act-row center danger" onclick="confirmLogoutMobile()">${escHtml(_t('quota.logout'))}</button>
           </div>
-          <div class="ios-sec-foot">立即锁定工作台并清零内存密钥，下次打开需重新验证 Face ID 或主密码。</div>
+          <div class="ios-sec-foot">${escHtml(_t('quota.footLogout'))}</div>
         </div>`;
       return;
     }
 
-    const desktopPeriodMap = { daily: '每日清零', monthly: '每月清零', total: '总容量' };
+    const desktopPeriodMap = { daily: _t('quota.periodDailyReset'), monthly: _t('quota.periodMonthlyReset'), total: _t('quota.periodTotalCap') };
     const pkRows = (state.passkeys || []).length
       ? `<div class="pk-list">${state.passkeys.map((pk) => {
           const isCurrent = localPkSet.has(pk.cred_id);
@@ -7767,35 +7814,50 @@
               <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
                 <div class="pk-name" style="display:flex;align-items:center;gap:6px;min-width:0;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(titleTxt)}</span>${isCurrent ? currentDeviceIconHtml : ''}</div>
                 <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ID ${escHtml(shortCredId(pk.cred_id))}</div>
-                <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82;">最近使用 ${fmtDate(pk.last_used_at)} · 绑定于 ${fmtDate(pk.created_at)}</div>
+                <div class="pk-meta mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.82;">${escHtml(_t('quota.lastUsedBound', { last: fmtDate(pk.last_used_at), created: fmtDate(pk.created_at) }))}</div>
               </div>
             </div>
-            <button class="r-btn sm danger" style="flex-shrink:0;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">撤销</button>
+            <button class="r-btn sm danger" style="flex-shrink:0;" onclick="revokePasskeyById('${escJsAttr(pk.cred_id)}')">${escHtml(_t('common.revoke'))}</button>
           </div>`;
         }).join('')}</div>`
-      : `<div style="font-size:12.2px;color:rgba(148,163,184,.72);padding:4px 0;">${state.platformBiometricAvailable === false ? '当前设备不支持本地生物识别硬件，将使用主密码解锁。' : '尚未绑定生物识别设备。在支持 Face ID / Touch ID 的 Safari（含主屏幕 PWA）或常规 Chrome 中点击右上角按钮即可开启零知识生物识别解锁。'}</div>`;
+      : `<div style="font-size:12.2px;color:rgba(148,163,184,.72);padding:4px 0;">${escHtml(state.platformBiometricAvailable === false ? _t('quota.desktopNoBioDesc') : _t('quota.desktopNoPkDesc'))}</div>`;
 
     $('quotaScroll').innerHTML = `
       <div class="quota-inner">
         <div class="q-panel">
+          <div class="q-panel-head" style="align-items:center;">
+            <div>
+              <div class="q-panel-title"><span>${escHtml(_t('lang.title'))}</span></div>
+              <div class="q-panel-sub">${escHtml(_t('lang.desc'))}</div>
+            </div>
+            <div class="q-lang-seg" role="group" aria-label="${escHtml(_t('lang.aria'))}">
+              <button type="button" class="q-lang-btn ${curLangMode === 'system' ? 'active' : ''}" onclick="setPwaLanguage('system')">${escHtml(_t('lang.system'))}</button>
+              <button type="button" class="q-lang-btn ${curLangMode === 'zh-CN' ? 'active' : ''}" onclick="setPwaLanguage('zh-CN')">${escHtml(_t('lang.zhCN'))}</button>
+              <button type="button" class="q-lang-btn ${curLangMode === 'zh-TW' ? 'active' : ''}" onclick="setPwaLanguage('zh-TW')">${escHtml(_t('lang.zhTW'))}</button>
+              <button type="button" class="q-lang-btn ${curLangMode === 'en' ? 'active' : ''}" onclick="setPwaLanguage('en')">${escHtml(_t('lang.en'))}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="q-panel">
           <div class="q-panel-head">
             <div>
               <div class="q-panel-title">
-                <span>Face ID / 生物识别与云端安全防护</span>
-                <span class="status-pill-tag ok">v${escHtml(state.serverVersion)} · 已加固</span>
+                <span>${escHtml(_t('quota.desktopBioTitle'))}</span>
+                <span class="status-pill-tag ok">${escHtml(_t('quota.desktopHardened', { ver: state.serverVersion }))}</span>
               </div>
-              <div class="q-panel-sub">基于 WebAuthn Passkey + 硬件 PRF 扩展：本地零明文留痕，云端仅存 P-256 公钥与 PRF 密文槽，可随时一键撤销。</div>
+              <div class="q-panel-sub">${escHtml(_t('quota.desktopBioSub'))}</div>
             </div>
             ${state.platformBiometricAvailable === false
-              ? `<span class="status-pill-tag" style="color:rgba(148,163,184,.85);border-color:rgba(148,163,184,.22);background:rgba(148,163,184,.08);">当前设备无生物识别硬件</span>`
-              : `<button id="enrollPkBtn" class="r-btn primary sm" onclick="enrollPasskey()">+ 绑定本设备 Face ID / Touch ID</button>`}
+              ? `<span class="status-pill-tag" style="color:rgba(148,163,184,.85);border-color:rgba(148,163,184,.22);background:rgba(148,163,184,.08);">${escHtml(_t('quota.desktopNoBioTag'))}</span>`
+              : `<button id="enrollPkBtn" class="r-btn primary sm" onclick="enrollPasskey()">${escHtml(_t('auth.enrollBtnDesktop'))}</button>`}
           </div>
 
           <div class="sec-badges">
-            <span class="sec-badge">✓ 隐身 /api/health</span>
-            <span class="sec-badge">✓ 鉴权后下发密钥槽</span>
-            <span class="sec-badge">✓ 5 次错误锁定 15 分钟</span>
-            <span class="sec-badge">✓ 严格 CSP 禁止外传</span>
+            <span class="sec-badge">${escHtml(_t('quota.badgeStealth'))}</span>
+            <span class="sec-badge">${escHtml(_t('quota.badgeKeyslot'))}</span>
+            <span class="sec-badge">${escHtml(_t('quota.badgeLockout'))}</span>
+            <span class="sec-badge">${escHtml(_t('quota.badgeCsp'))}</span>
           </div>
 
           ${pkRows}
@@ -7805,23 +7867,23 @@
               <button type="button" class="switch-row" style="min-width:0;" onclick="toggleCipherCache()">
                 <span class="pill-switch ${state.cacheEnabled ? 'on' : ''}"><span class="pill-knob"></span></span>
                 <span class="switch-text">
-                  <strong style="color:#F1F5F9;">本机纯密文缓存（IndexedDB）</strong><br/>
-                  <span style="font-size:11.3px;color:rgba(148,163,184,.76);">仅保存 AES-256-GCM 原始密文与游标（零明文、零密钥），解锁 0.1 秒秒开且仅拉取增量</span>
+                  <strong style="color:#F1F5F9;">${escHtml(_t('quota.desktopCacheTitle'))}</strong><br/>
+                  <span style="font-size:11.3px;color:rgba(148,163,184,.76);">${escHtml(_t('quota.desktopCacheSub'))}</span>
                 </span>
               </button>
               <div class="cache-acts">
-                <button class="r-btn sm" onclick="rebuildCipherCacheNow()">重建缓存</button>
-                <button class="r-btn sm danger" onclick="clearCipherCacheNow()">清空缓存</button>
+                <button class="r-btn sm" onclick="rebuildCipherCacheNow()">${escHtml(_t('quota.rebuildCacheShort'))}</button>
+                <button class="r-btn sm danger" onclick="clearCipherCacheNow()">${escHtml(_t('quota.clearCacheShort'))}</button>
               </div>
             </div>
             <div class="cache-stats mono">
-              <span>状态：${state.cacheEnabled ? '已启用' : '已关闭（纯内存）'}</span>
+              <span>${escHtml(_t('quota.cacheState', { state: state.cacheEnabled ? _t('quota.cacheStateOn') : _t('quota.cacheStateOff') }))}</span>
               <span>·</span>
-              <span>已缓存 ${fmtCount(state.cacheStats.count)} 条密文</span>
+              <span>${escHtml(_t('quota.cacheCount', { cnt: fmtCount(state.cacheStats.count) }))}</span>
               <span>·</span>
               <span>${fmtBytes(state.cacheStats.bytes)}</span>
               <span>·</span>
-              <span>本地游标 #${state.cacheStats.rev}</span>
+              <span>${escHtml(_t('quota.localCursor', { rev: state.cacheStats.rev }))}</span>
             </div>
           </div>
         </div>
@@ -7830,12 +7892,12 @@
           <div class="q-panel-head">
             <div>
               <div class="q-panel-title">
-                <span>Cloudflare 免费额度护盾与止损熔断</span>
-                <span class="status-pill-tag ${statusCls}">${statusTxt}</span>
+                <span>${escHtml(_t('quota.desktopCfTitle'))}</span>
+                <span class="status-pill-tag ${statusCls}">${escHtml(statusTxt)}</span>
               </div>
-              <div class="q-panel-sub">所有 Cloudflare 免费额度超限后会按量计费。开启止损熔断后，任意指标达到设定百分比，Worker 边缘会直接拦截写入与同步（HTTP 429）。</div>
+              <div class="q-panel-sub">${escHtml(_t('quota.desktopCfSub'))}</div>
             </div>
-            <button class="r-btn sm" onclick="refreshQuota()">刷新实时用量</button>
+            <button class="r-btn sm" onclick="refreshQuota()">${escHtml(_t('quota.refreshUsage'))}</button>
           </div>
 
           <div class="quota-bars-box">
@@ -7847,8 +7909,8 @@
                 <div class="q-row">
                   <div class="q-head">
                     <div class="q-label-wrap">
-                      <span class="q-label">${escHtml(m.label)}</span>
-                      <span class="q-period-pill">${desktopPeriodMap[m.period] || ''}</span>
+                      <span class="q-label">${escHtml(quotaMetricLabel(m))}</span>
+                      <span class="q-period-pill">${escHtml(desktopPeriodMap[m.period] || '')}</span>
                     </div>
                     <div class="q-nums mono">
                       <span class="q-used">${usedStr}</span><span class="q-sep">/</span><span class="q-lim">${limStr}</span>
@@ -7867,29 +7929,29 @@
 
           <div class="quota-legend">
             <div class="ql-items">
-              <span><i class="leg-dot ok"></i>安全区</span>
-              <span><i class="leg-dot warn"></i>预警线（<span id="legWarn">${d.warn}</span>%）</span>
-              <span><i class="leg-dot stop"></i>止损熔断线（<span id="legStop">${d.stop}</span>%）</span>
+              <span><i class="leg-dot ok"></i>${escHtml(_t('quota.legendSafe'))}</span>
+              <span><i class="leg-dot warn"></i>${escHtml(_t('quota.legendWarn'))}<span id="legWarn">${d.warn}</span>${escHtml(_t('quota.legendClose'))}</span>
+              <span><i class="leg-dot stop"></i>${escHtml(_t('quota.legendStop'))}<span id="legStop">${d.stop}</span>${escHtml(_t('quota.legendClose'))}</span>
             </div>
-            <span class="mono">UTC ${escHtml(q.day_utc)} · ${q.record_count} 条密文 / ${q.asset_count} 个附件</span>
+            <span class="mono">${escHtml(_t('quota.desktopMetaFoot', { day: q.day_utc, records: q.record_count, assets: q.asset_count }))}</span>
           </div>
         </div>
 
         <div class="q-panel">
-          <div class="q-panel-title">预警与硬熔断止损策略</div>
+          <div class="q-panel-title">${escHtml(_t('quota.desktopPolicyTitle'))}</div>
 
           <div class="qp-preset-grid">
             <button class="qp-preset-card ${d.warn === 10 && d.stop === 20 ? 'active' : ''}" onclick="applyQuotaPreset(10, 20)">
-              <span class="qpc-title">严格止损</span>
-              <span class="qpc-sub mono">预警 10% / 止损 20%</span>
+              <span class="qpc-title">${escHtml(_t('quota.presetStrictFull'))}</span>
+              <span class="qpc-sub mono">${escHtml(_t('quota.presetStrictSub'))}</span>
             </button>
             <button class="qp-preset-card ${d.warn === 20 && d.stop === 60 ? 'active' : ''}" onclick="applyQuotaPreset(20, 60)">
-              <span class="qpc-title">稳健默认</span>
-              <span class="qpc-sub mono">预警 20% / 止损 60%</span>
+              <span class="qpc-title">${escHtml(_t('quota.presetBalancedFull'))}</span>
+              <span class="qpc-sub mono">${escHtml(_t('quota.presetBalancedSub'))}</span>
             </button>
             <button class="qp-preset-card ${d.warn === 50 && d.stop === 80 ? 'active' : ''}" onclick="applyQuotaPreset(50, 80)">
-              <span class="qpc-title">宽松模式</span>
-              <span class="qpc-sub mono">预警 50% / 止损 80%</span>
+              <span class="qpc-title">${escHtml(_t('quota.presetRelaxedFull'))}</span>
+              <span class="qpc-sub mono">${escHtml(_t('quota.presetRelaxedSub'))}</span>
             </button>
           </div>
 
@@ -7897,7 +7959,7 @@
             <div class="ruler-header">
               <div class="rh-item">
                 <span class="rh-dot warn"></span>
-                <span>预警线</span>
+                <span>${escHtml(_t('quota.warnLine'))}</span>
                 <div class="stepper-ctrl">
                   <button class="st-btn" onclick="nudgeQuota('warn', -5)">−</button>
                   <span id="stepWarnVal" class="st-val mono amber-txt">${d.warn}%</span>
@@ -7906,7 +7968,7 @@
               </div>
               <div class="rh-item">
                 <span class="rh-dot stop"></span>
-                <span>止损熔断线</span>
+                <span>${escHtml(_t('quota.stopLine'))}</span>
                 <div class="stepper-ctrl">
                   <button class="st-btn" onclick="nudgeQuota('stop', -5)">−</button>
                   <span id="stepStopVal" class="st-val mono red-txt">${d.stop}%</span>
@@ -7934,9 +7996,9 @@
           <div class="qp-bottom">
             <button type="button" class="switch-row" onclick="toggleHardStopWeb()">
               <span id="hardStopSwitch" class="pill-switch ${d.hard ? 'on' : ''}"><span class="pill-knob"></span></span>
-              <span class="switch-text">达到止损线时在 Cloudflare Worker 边缘硬熔断（直接返回 429 暂停同步，严防超额计费）</span>
+              <span class="switch-text">${escHtml(_t('quota.desktopHardStopDesc'))}</span>
             </button>
-            <button id="saveQuotaBtn" class="r-btn primary" onclick="saveQuotaPolicyWeb()">保存止损策略</button>
+            <button id="saveQuotaBtn" class="r-btn primary" onclick="saveQuotaPolicyWeb()">${escHtml(_t('quota.savePolicy'))}</button>
           </div>
         </div>
       </div>`;
@@ -8034,9 +8096,9 @@
       });
       updateStopLossBanner();
       renderQuota();
-      showToast(`已保存：预警 ${d.warn}% / 止损 ${d.stop}%`);
+      showToast(_t('quota.savedToast', { warn: d.warn, stop: d.stop }));
     } catch (err) {
-      showToast(err.message || '保存失败');
+      showToast(err.message || _t('common.saveFailed'));
     } finally {
       if ($('saveQuotaBtn')) $('saveQuotaBtn').disabled = false;
     }
@@ -8070,41 +8132,44 @@
     if (action.icon) return action.icon;
     const label = String(action.label || '');
     const base = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-    if (/锁定|退出/.test(label)) {
+    if (/锁定|退出|鎖定|登出|Lock|Sign Out/i.test(label)) {
       return `<svg ${base}><rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>`;
     }
-    if (action.danger || /删除|回收站/.test(label)) {
+    if (action.danger || /删除|回收站|刪除|資源回收筒|Delete|Trash|Purge|Clean Up/i.test(label)) {
       return `<svg ${base}><path d="M4.5 7.5h15M9 7.5V5.3A1.3 1.3 0 0 1 10.3 4h3.4A1.3 1.3 0 0 1 15 5.3v2.2M6.4 7.5l.9 11.4a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.9-11.4"/><path d="M10.2 11.2v5.2M13.8 11.2v5.2"/></svg>`;
     }
-    if (/同步|刷新/.test(label)) {
+    if (/同步|刷新|重新整理|Sync|Refresh/i.test(label)) {
       return `<svg ${base}><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 12a8 8 0 0 1 13.7-5.6L20 8.7"/><path d="M4 19.5v-4.2h4.2M20 4.5v4.2h-4.2"/></svg>`;
     }
-    if (/画廊|多列/.test(label)) {
+    if (/画廊|多列|畫廊|多欄|網格|Gallery|Grid/i.test(label)) {
       return `<svg ${base}><rect x="3.5" y="4" width="7" height="7" rx="1.8"/><rect x="13.5" y="4" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="1.8"/></svg>`;
     }
-    if (/列表|全部/.test(label)) {
+    if (/列表|全部|清單|List|All/i.test(label)) {
       return `<svg ${base}><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4.5" cy="6.5" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="17.5" r="1" fill="currentColor" stroke="none"/></svg>`;
     }
-    if (/收藏/.test(label)) {
+    if (/收藏|Favorite/i.test(label)) {
       return `<svg ${base}><path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9L12 3.6Z"/></svg>`;
     }
-    if (/两步验证|2FA/.test(label)) {
+    if (/两步验证|兩步驗證|2FA/i.test(label)) {
       return `<svg ${base}><path d="M12 3.5 5 6.5v5.3c0 4.5 3 8.2 7 9.4 4-1.2 7-4.9 7-9.4V6.5l-7-3Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg>`;
     }
-    if (/桌面|安装/.test(label)) {
+    if (/桌面|安装|主畫面|安裝|Home Screen|Install/i.test(label)) {
       return `<svg ${base}><rect x="5" y="3.5" width="14" height="17" rx="2.6"/><path d="M12 8.5v5.5M9.5 11.5 12 14l2.5-2.5"/></svg>`;
     }
-    if (/复制|拷贝/.test(label)) {
+    if (/复制|拷贝|複製|Copy|Duplicate/i.test(label)) {
       return `<svg ${base}><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>`;
     }
-    if (/编辑|修改/.test(label)) {
+    if (/编辑|修改|編輯|重命名|重新命名|Edit|Rename/i.test(label)) {
       return `<svg ${base}><path d="M16.2 3.8a2.3 2.3 0 0 1 3.3 3.3L9.2 17.4 4.8 18.7l1.3-4.4L16.2 3.8Z"/></svg>`;
     }
-    if (/打开|访问/.test(label) || action.href) {
+    if (/打开|访问|開啟|Open/i.test(label) || action.href) {
       return `<svg ${base}><path d="M14 4.5h5.5V10M10.5 13.5 19.5 4.5"/><path d="M18 13.5v4.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5"/></svg>`;
     }
-    if (/空间|分类/.test(label)) {
+    if (/空间|分类|空間|分類|Space|Category/i.test(label)) {
       return `<svg ${base}><path d="M3.5 7.2A2.2 2.2 0 0 1 5.7 5h4.1l2 2h6.5a2.2 2.2 0 0 1 2.2 2.2v7.6A2.2 2.2 0 0 1 18.3 19H5.7a2.2 2.2 0 0 1-2.2-2.2V7.2Z"/></svg>`;
+    }
+    if (/语言|語言|Language/i.test(label)) {
+      return `<svg ${base}><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`;
     }
     return `<svg ${base}><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>`;
   }
@@ -8119,7 +8184,7 @@
       if (a.href) {
         const safeHref = sanitizeHttpUrl(a.href);
         if (!safeHref) {
-          return `<div class="${cls}" style="opacity:.45;pointer-events:none;">${ico}<span>${escHtml(a.label)}（无效链接协议）</span></div>`;
+          return `<div class="${cls}" style="opacity:.45;pointer-events:none;">${ico}<span>${escHtml(a.label)} (${escHtml(_t('common.invalidProtocol'))})</span></div>`;
         }
         return `<a class="${cls}" href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">${ico}<span>${escHtml(a.label)}</span></a>`;
       }
@@ -8135,7 +8200,7 @@
           ${rows}
         </div>
       </div>
-      <button type="button" class="ios-sheet-cancel" onclick="closeModal()">取消</button>
+      <button type="button" class="ios-sheet-cancel" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
     `, 'action');
   }
 
@@ -8216,7 +8281,7 @@
         let finalYjsB64 = mergedYjsB64;
         if (userTypedMore) {
           const liveContent = getActiveNoteContent();
-          const liveTitle = $('noteTitleInp')?.value?.trim() || '无标题笔记';
+          const liveTitle = $('noteTitleInp')?.value?.trim() || _t('common.untitledNote');
           if (remoteYjsB64 && localSnapYjsB64 && window.RacoonCollab?.advanceOfflineNoteYjsState && window.RacoonCollab?.mergeOfflineNoteYjsStates) {
             const liveLocalYjs = window.RacoonCollab.advanceOfflineNoteYjsState(
               localSnapYjsB64, localSnapTitle, localSnapContent, liveTitle, liveContent
@@ -8225,7 +8290,7 @@
               ? window.RacoonCollab.mergeOfflineNoteYjsStates(liveLocalYjs, remoteYjsB64)
               : null;
             if (reMerged) {
-              finalTitle = (reMerged.title || liveTitle || title || '无标题笔记').trim();
+              finalTitle = (reMerged.title || liveTitle || title || _t('common.untitledNote')).trim();
               finalContent = reMerged.content;
               finalYjsB64 = reMerged.yjs_state_b64 || finalYjsB64;
             } else {
@@ -8239,7 +8304,7 @@
           }
         }
         const liveContentNow = getActiveNoteContent();
-        const liveTitleNow = $('noteTitleInp')?.value?.trim() || '无标题笔记';
+        const liveTitleNow = $('noteTitleInp')?.value?.trim() || _t('common.untitledNote');
         const changedLive = finalContent !== liveContentNow || finalTitle !== liveTitleNow;
         if (curNote) {
           curNote.title = finalTitle;
@@ -8253,7 +8318,7 @@
             try { $('noteTitleInp').value = finalTitle; } finally { webCollab.applyingRemote = false; }
           }
           setActiveNoteContent(finalContent, true);
-          $('noteMetaLen').textContent = `${fmtCount(finalContent.length)} 字`;
+          $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(finalContent.length) });
           if (state.noteReadMode) {
             $('notePreviewBox').innerHTML = renderMarkdown(finalContent);
             hydrateNoteImages($('notePreviewBox'));
@@ -8318,7 +8383,7 @@
       getSearchInputEl: () => $('wbSearch'),
       openNoteByHash: (hash) => {
         if (!hash || !state.notes.has(hash)) {
-          showToast('未在当前云端笔记库中找到该关联笔记');
+          showToast(_t('note.refNotFound'));
           return;
         }
         switchTab('notes');
@@ -8347,7 +8412,7 @@
     if (cat === 'all' || cat === 'note') {
       for (const n of state.notes.values()) {
         if (n.is_delete) continue;
-        const title = n.title || '无标题笔记';
+        const title = n.title || _t('common.untitledNote');
         const snippet = (n.desc || n.content || '').slice(0, 400).replace(/\s+/g, ' ').slice(0, 120);
         const hay = `${title}\n${snippet}\n${(n.content || '').slice(0, 800)}`.toLowerCase();
         if (!q || hay.includes(q)) {
@@ -8357,7 +8422,7 @@
     }
     if (cat === 'all' || cat === 'board') {
       for (const wb of state.whiteboards.values()) {
-        const title = wb.title || '无标题白板';
+        const title = wb.title || _t('common.untitledBoard');
         let nodeText = '';
         if (q && wb.doc_json) {
           try {
@@ -8367,13 +8432,13 @@
         }
         const hay = `${title}\n${nodeText}`.toLowerCase();
         if (!q || hay.includes(q)) {
-          out.push({ kind: 'board', id: wb.id, title, sub: `${Number(wb.node_count || 0)} 个元素 · ${fmtDate(wb.updated_at)}`, score: (title.toLowerCase().includes(q) ? 10 : 1), ts: Number(wb.updated_at || 0) });
+          out.push({ kind: 'board', id: wb.id, title, sub: _t('spot.boardSub', { n: Number(wb.node_count || 0), date: fmtDate(wb.updated_at) }), score: (title.toLowerCase().includes(q) ? 10 : 1), ts: Number(wb.updated_at || 0) });
         }
       }
     }
     if (cat === 'all' || cat === 'bookmark') {
       for (const b of state.bmItems.values()) {
-        const title = b.title || b.url || '书签';
+        const title = b.title || b.url || _t('nav.bookmarks');
         const sub = b.url || b.description || '';
         const hay = `${title}\n${sub}\n${b.description || ''}`.toLowerCase();
         if (!q || hay.includes(q)) {
@@ -8386,8 +8451,8 @@
       for (const v of state.vaultItems.values()) {
         if (v.deleted_at) continue;
         const inp = v.input || {};
-        const title = inp.title || '未命名条目';
-        const sub = [inp.username || '', (inp.urls || [])[0] || ''].filter(Boolean).join(' · ') || '密码库条目';
+        const title = inp.title || _t('spot.untitledEntry');
+        const sub = [inp.username || '', (inp.urls || [])[0] || ''].filter(Boolean).join(' · ') || _t('spot.vaultEntry');
         const hay = `${title}\n${inp.username || ''}\n${(inp.urls || []).join(' ')}\n${(inp.tags || []).join(' ')}`.toLowerCase();
         if (!q || hay.includes(q)) {
           out.push({ kind: 'vault', id: v.id, title, sub, score: (title.toLowerCase().includes(q) ? 9 : 1), ts: Number(v.updated_at || 0) * 1000 });
@@ -8403,10 +8468,10 @@
     if (!listEl) return;
     spotlightState.items = buildSpotlightResults(spotlightState.query, spotlightState.cat);
     if (spotlightState.activeIdx >= spotlightState.items.length) spotlightState.activeIdx = 0;
-    if ($('spotlightCount')) $('spotlightCount').textContent = `${spotlightState.items.length} 条结果`;
-    const badgeLabel = { note: '笔记', board: '白板', bookmark: '书签', vault: '密码库' };
+    if ($('spotlightCount')) $('spotlightCount').textContent = _t('spot.count', { n: spotlightState.items.length });
+    const badgeLabel = { note: _t('nav.notes'), board: _t('nav.whiteboards'), bookmark: _t('nav.bookmarks'), vault: _t('nav.vault') };
     if (!spotlightState.items.length) {
-      listEl.innerHTML = `<div class="spot-empty">未找到匹配内容</div>`;
+      listEl.innerHTML = `<div class="spot-empty">${escHtml(_t('spot.empty'))}</div>`;
       return;
     }
     listEl.innerHTML = spotlightState.items.map((it, idx) => `
@@ -8503,6 +8568,52 @@
       closeGlobalSpotlight();
     }
   });
+
+  // Live 0ms re-render when language mode changes (on Lock Screen OR any active Workspace tab)
+  if (window.RacoonI18n && typeof window.RacoonI18n.onChange === 'function') {
+    window.RacoonI18n.onChange(() => {
+      if ($('lockCacheChip')) {
+        $('lockCacheChip').textContent = state.cacheEnabled ? _t('lock.chipCache') : _t('lock.chipMemOnly');
+      }
+      if (!state.authProof) {
+        if (state.keyslot) renderAuthMode(state.activeAuthMode);
+        if ($('healthDot')?.classList.contains('ok') && $('healthText')) {
+          $('healthText').textContent = _t('lock.nodeOnline');
+        }
+        return;
+      }
+      setCloudOnlineState(state.cloudOnline);
+      updateMobileHeader();
+      updateStopLossBanner();
+      dirtyTabs.add('notes');
+      dirtyTabs.add('whiteboards');
+      dirtyTabs.add('bookmarks');
+      dirtyTabs.add('vault');
+      if (state.activeTab === 'quota') {
+        renderQuota();
+      } else {
+        renderTab(state.activeTab);
+      }
+      if (state.activeNoteHash && state.notes.has(state.activeNoteHash)) {
+        const curText = getActiveNoteContent();
+        if ($('noteMetaLen')) $('noteMetaLen').textContent = _t('note.charCount', { n: fmtCount(curText.length) });
+        renderActiveNoteTags();
+        renderNoteUploadStrip();
+        renderWebCollabBar();
+        refreshNoteTocUi(curText);
+        if (state.noteReadMode && $('notePreviewBox')) {
+          $('notePreviewBox').innerHTML = renderMarkdown(curText);
+          hydrateNoteImages($('notePreviewBox'));
+        }
+      }
+      if (spotlightState.open) renderSpotlightList();
+      if ($('ocSheetList')) {
+        $('ocSheetList').innerHTML = renderOnlineClientsListHtml();
+        const ocCnt = $('ocSheetCount');
+        if (ocCnt) ocCnt.textContent = _t('clients.countCursor', { n: state.onlineClients.length, rev: state.latestRev });
+      }
+    });
+  }
 
   boot();
 })();

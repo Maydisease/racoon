@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Racoon 指纹自动填充</title>
+  <title data-i18n="popup.title">Racoon Touch ID Autofill</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -12,60 +12,64 @@
       <div class="brand">
         <img src="icon-48.png" alt="Racoon" class="logo" />
         <div class="brand-text">
-          <div class="brand-name">Racoon 密码库</div>
-          <div id="hostLine" class="brand-host">正在检测当前标签页…</div>
+          <div class="brand-name" data-i18n="popup.brandName">Racoon Vault</div>
+          <div id="hostLine" class="brand-host" data-i18n="popup.detectingTab">Detecting current tab…</div>
         </div>
       </div>
-      <span id="statusBadge" class="badge">检测中</span>
+      <div class="head-right">
+        <span id="statusBadge" class="badge" data-i18n="popup.badgeChecking">Checking</span>
+        <div id="langSwitch" class="lang-pill" role="group" data-i18n-aria-label="lang.switcherLabel"></div>
+      </div>
     </header>
 
     <div id="banner" class="banner hidden"></div>
 
     <!-- Unreachable state -->
     <section id="viewOffline" class="center-box hidden">
-      <div class="title">未连接到 Racoon</div>
-      <div class="desc">请先打开 Mac 上的 Racoon 客户端，然后点击下方重试。</div>
-      <button id="btnRetry" class="btn primary">重新连接</button>
+      <div class="title" data-i18n="popup.offlineTitle">Not Connected to Racoon</div>
+      <div class="desc" data-i18n="popup.offlineDesc">Open the Racoon app on your Mac, then click Reconnect below.</div>
+      <button id="btnRetry" class="btn primary" data-i18n="popup.btnRetry">Reconnect</button>
     </section>
 
     <!-- Locked state -->
     <section id="viewLocked" class="center-box hidden">
-      <div class="title">密码库已锁定</div>
-      <div class="desc">通过 Touch ID 或主密码解锁后即可一键填充当前网页账号。</div>
-      <button id="btnTouchId" class="btn primary full hidden">使用 Touch ID 指纹解锁</button>
+      <div class="title" data-i18n="popup.lockedTitle">Vault Locked</div>
+      <div class="desc" data-i18n="popup.lockedDesc">Unlock with Touch ID or your master password to autofill this page.</div>
+      <button id="btnTouchId" class="btn primary full hidden" data-i18n="popup.btnTouchId">Unlock with Touch ID</button>
       <form id="pwForm" class="pw-form">
-        <input id="pwInput" type="password" placeholder="或输入主密码解锁" autocomplete="off" />
-        <button id="btnUnlockPw" type="submit" class="btn">解锁</button>
+        <input id="pwInput" type="password" data-i18n-placeholder="popup.pwPlaceholder" placeholder="Or enter master password" autocomplete="off" />
+        <button id="btnUnlockPw" type="submit" class="btn" data-i18n="popup.btnUnlock">Unlock</button>
       </form>
     </section>
 
     <!-- Unlocked state -->
     <section id="viewUnlocked" class="unlocked hidden">
       <div class="search-bar">
-        <input id="searchInput" type="text" placeholder="搜索账号、标题或域名…" autocomplete="off" spellcheck="false" />
+        <input id="searchInput" type="text" data-i18n-placeholder="popup.searchPlaceholder" placeholder="Search accounts, titles, or domains…" autocomplete="off" spellcheck="false" />
       </div>
       <div id="itemList" class="list"></div>
       <footer class="foot">
-        <span id="footHint">点击账号直接经 Touch ID 填入网页</span>
-        <button id="btnOpenSave" class="link-btn" type="button">+ 保存当前页账号</button>
+        <span id="footHint" data-i18n="popup.footHint">Click an account to fill via Touch ID</span>
+        <button id="btnOpenSave" class="link-btn" type="button" data-i18n="popup.btnOpenSave">+ Save current page</button>
       </footer>
     </section>
 
     <!-- Quick save panel -->
     <section id="viewSave" class="save-box hidden">
       <div class="save-head">
-        <span>保存账号到 Racoon 密码库</span>
-        <button id="btnCancelSave" class="link-btn" type="button">返回</button>
+        <span data-i18n="popup.saveTitleHeading">Save Account to Racoon Vault</span>
+        <button id="btnCancelSave" class="link-btn" type="button" data-i18n="popup.btnBack">Back</button>
       </div>
       <form id="saveForm" class="save-form">
-        <label>标题<input id="saveTitle" type="text" required /></label>
-        <label>网址<input id="saveUrl" type="text" /></label>
-        <label>用户名<input id="saveUser" type="text" autocomplete="off" /></label>
-        <label>密码<input id="savePass" type="password" autocomplete="off" /></label>
-        <button id="btnConfirmSave" type="submit" class="btn primary full">加密保存</button>
+        <label><span data-i18n="popup.labelTitle">Title</span><input id="saveTitle" type="text" required /></label>
+        <label><span data-i18n="popup.labelUrl">URL</span><input id="saveUrl" type="text" /></label>
+        <label><span data-i18n="popup.labelUsername">Username</span><input id="saveUser" type="text" autocomplete="off" /></label>
+        <label><span data-i18n="popup.labelPassword">Password</span><input id="savePass" type="password" autocomplete="off" /></label>
+        <button id="btnConfirmSave" type="submit" class="btn primary full" data-i18n="popup.btnConfirmSave">Save Encrypted</button>
       </form>
     </section>
   </div>
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

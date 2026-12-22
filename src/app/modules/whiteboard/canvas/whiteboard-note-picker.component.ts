@@ -1,5 +1,6 @@
 import {Component, EventEmitter, OnInit, Output} from '@angular/core';
 import {db, NoteItem} from '../../../share/services/db.service';
+import {I18nService} from '../../../share/i18n';
 
 export interface PickedNotePayload {
   noteId: number;
@@ -15,7 +16,7 @@ export interface PickedNotePayload {
     <div class="wb-np-backdrop" (pointerdown)="$event.stopPropagation()" (click)="cancel.emit()">
       <div class="wb-np-dialog" (click)="$event.stopPropagation()">
         <div class="wb-np-header">
-          <span class="wb-np-title">选择要嵌入白板的笔记</span>
+          <span class="wb-np-title">{{ 'whiteboard.notePicker.title' | t }}</span>
           <button type="button" class="wb-np-close" (click)="cancel.emit()">×</button>
         </div>
 
@@ -23,7 +24,7 @@ export interface PickedNotePayload {
           <input
             class="wb-np-search"
             type="text"
-            placeholder="按标题或正文搜索笔记…"
+            [placeholder]="'whiteboard.notePicker.searchPlaceholder' | t"
             [(ngModel)]="query"
             autofocus
             (keydown.escape)="cancel.emit()"
@@ -32,18 +33,18 @@ export interface PickedNotePayload {
 
         <div class="wb-np-list">
           @if (loading) {
-            <div class="wb-np-empty">正在读取笔记库…</div>
+            <div class="wb-np-empty">{{ 'whiteboard.notePicker.loading' | t }}</div>
           } @else {
             @for (n of filteredNotes; track n.id) {
               <button type="button" class="wb-np-item" (click)="choose(n)">
                 <div class="wb-np-item-top">
-                  <span class="wb-np-item-title">{{ n.title || '未命名笔记' }}</span>
+                  <span class="wb-np-item-title">{{ n.title || ('whiteboard.untitledNote' | t) }}</span>
                   <span class="wb-np-item-date">{{ formatDate(n.updateDate || n.createDate || 0) }}</span>
                 </div>
                 <div class="wb-np-item-excerpt">{{ extractExcerpt(n.content) }}</div>
               </button>
             } @empty {
-              <div class="wb-np-empty">没有找到匹配的笔记</div>
+              <div class="wb-np-empty">{{ 'whiteboard.notePicker.empty' | t }}</div>
             }
           }
         </div>
@@ -190,6 +191,8 @@ export class WhiteboardNotePickerComponent implements OnInit {
   query = '';
   loading = true;
 
+  constructor(private i18n: I18nService) {}
+
   async ngOnInit(): Promise<void> {
     try {
       const all = (await db.getAll('note')) as NoteItem[];
@@ -220,7 +223,7 @@ export class WhiteboardNotePickerComponent implements OnInit {
     this.selectNote.emit({
       noteId: n.id,
       noteHash: n.hash || '',
-      title: n.title || '未命名笔记',
+      title: n.title || this.i18n.t('whiteboard.untitledNote'),
       excerpt: this.extractExcerpt(n.content, 240),
       updatedAt: n.updateDate || n.createDate || Date.now(),
     });
@@ -228,12 +231,12 @@ export class WhiteboardNotePickerComponent implements OnInit {
 
   extractExcerpt(content?: string, maxLen = 96): string {
     const clean = (content || '')
-      .replace(/```[\s\S]*?```/g, '[代码块]')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '[图片]')
+      .replace(/```[\s\S]*?```/g, this.i18n.t('whiteboard.notePicker.codeTag'))
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, this.i18n.t('whiteboard.notePicker.imageTag'))
       .replace(/[#>*`_-]{1,3}/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (!clean) return '（空白笔记）';
+    if (!clean) return this.i18n.t('whiteboard.notePicker.emptyNote');
     return clean.length > maxLen ? clean.slice(0, maxLen) + '…' : clean;
   }
 

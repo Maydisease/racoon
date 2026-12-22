@@ -1,10 +1,10 @@
 <div class="wf-pages" #pagesEl>
   <div class="stage">
-    <main class="newspaper" aria-label="浣熊日报 瀑布流版">
-      <!-- ==================== 报头（4px 朱红底线 + 1px 细线） ==================== -->
+    <main class="newspaper" [attr.aria-label]="'news.issue.waterfallAria' | t">
+      <!-- Masthead (4px vermilion rule + 1px hairline) -->
       <header class="masthead">
         <div class="brand">
-          <h1 class="brand-title">浣熊日报</h1>
+          <h1 class="brand-title">{{ 'news.title' | t }}</h1>
           <span class="brand-seal" aria-hidden="true">
             <svg class="brand-seal-svg" viewBox="0 0 48 86" fill="none">
               <defs>
@@ -81,8 +81,8 @@
                 />
               </g>
               <g filter="url(#wfSealGlyph)">
-                <text class="brand-seal-char" x="23.8" y="35.5" text-anchor="middle">浣</text>
-                <text class="brand-seal-char" x="23.8" y="68.5" text-anchor="middle">熊</text>
+                <text class="brand-seal-char" x="23.8" y="35.5" text-anchor="middle">{{ 'news.detail.brandSealChar1' | t }}</text>
+                <text class="brand-seal-char" x="23.8" y="68.5" text-anchor="middle">{{ 'news.detail.brandSealChar2' | t }}</text>
               </g>
             </svg>
           </span>
@@ -90,13 +90,13 @@
         <div class="issue">
           <span>{{ ctx.dateLine }}</span>
           <span>{{ ctx.issueNumber }}</span>
-          <span class="demo">本期收录 {{ ctx.totalCount }} 篇</span>
-          <span>未读 {{ ctx.unreadCount }} 篇</span>
+          <span class="demo">{{ 'news.issue.collected' | t: {count: ctx.totalCount} }}</span>
+          <span>{{ 'news.issue.unread' | t: {count: ctx.unreadCount} }}</span>
           <span *ngIf="layout.metricsLabel">{{ layout.metricsLabel }}</span>
         </div>
       </header>
 
-      <!-- ==================== 瀑布流动态排版画布 ==================== -->
+      <!-- Waterfall dynamic layout canvas -->
       <section
         class="flow"
         #flowEl
@@ -113,7 +113,7 @@
         [style.--tracking.px]="typography.heading.letterSpacingPx"
         [style.--gap.px]="typography.heading.bodyGapPx"
       >
-        <!-- 栏间细竖线 -->
+        <!-- Column divider hairlines -->
         <div
           class="rail"
           aria-hidden="true"
@@ -121,10 +121,10 @@
           [style.left.px]="railX"
         ></div>
 
-        <!-- 空稿提示 -->
-        <p class="empty" *ngIf="layout.cards.length === 0">本期暂无稿件</p>
+        <!-- Empty issue notice -->
+        <p class="empty" *ngIf="layout.cards.length === 0">{{ 'news.issue.noArticles' | t }}</p>
 
-        <!-- 瀑布流文章卡片 -->
+        <!-- Waterfall article cards -->
         <article
           *ngFor="let card of layout.cards; trackBy: trackCard"
           class="news-item"
@@ -142,7 +142,7 @@
           [style.--weight]="card.titleWeight"
           (click)="onCardClick(card, $event)"
         >
-          <!-- 悬停浮现无底座图标操作条（与栏目行齐平，鼠标移到文章卡片上显示） -->
+          <!-- Hover icon action bar -->
           <div
             class="wf-hover-bar"
             [class.is-next]="card.isNext"
@@ -153,8 +153,8 @@
               type="button"
               class="wf-hb-icon"
               [class.is-saved]="item.is_saved_note"
-              [popHover]="item.is_saved_note ? '已存为笔记' : '存为笔记'"
-              [attr.aria-label]="item.is_saved_note ? '已存为笔记' : '存为笔记'"
+              [popHover]="(item.is_saved_note ? 'news.detail.savedAsNote' : 'news.detail.saveAsNote') | t"
+              [attr.aria-label]="(item.is_saved_note ? 'news.detail.savedAsNote' : 'news.detail.saveAsNote') | t"
               (click)="onSaveClick(item, $event)"
             >
               <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -172,8 +172,8 @@
                 type="button"
                 class="wf-hb-icon"
                 [class.is-open]="ctx.dislikeMenuId === item.id"
-                [popHover]="'不感兴趣'"
-                aria-label="不感兴趣"
+                [popHover]="'news.detail.notInterested' | t"
+                [attr.aria-label]="'news.detail.notInterested' | t"
                 (click)="onToggleDislikeClick(item, $event)"
               >
                 <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -187,7 +187,7 @@
                 </svg>
               </button>
               <div class="wf-hb-pop" *ngIf="ctx.dislikeMenuId === item.id">
-                <div class="wf-hb-pop-head">告诉 AI 减少此类内容</div>
+                <div class="wf-hb-pop-head">{{ 'news.detail.dislikeCardHead' | t }}</div>
                 <button
                   type="button"
                   class="wf-hb-opt"
@@ -200,13 +200,13 @@
             </div>
           </div>
 
-          <!-- 栏目标签（19px 朱红短横线 + 栏目名 + 新闻发生时间，不含年） -->
+          <!-- Section kicker & news timestamp -->
           <div class="desk">
             <span class="desk-cat">{{ card.article.category }}</span>
             <span class="desk-time" *ngIf="card.article.timeLabel">{{ card.article.timeLabel }}</span>
           </div>
 
-          <!-- 主标题（最多两行，超出省略） -->
+          <!-- Headline -->
           <h2 class="head" *ngIf="card.article.title">
             <button
               type="button"
@@ -215,7 +215,7 @@
             ><span class="head-text">{{ card.article.title }}</span></button>
           </h2>
 
-          <!-- 摘要导语块（独立色块 + 左侧朱红竖线，最多两行超出省略）或纯来源元信息 -->
+          <!-- Standfirst summary or byline metadata -->
           <div
             class="standfirst-box"
             *ngIf="card.article.subtitle && card.article.subtitleKind !== 'meta'"
@@ -229,7 +229,7 @@
             [title]="card.article.subtitle"
           >{{ card.article.subtitle }}</p>
 
-          <!-- 配图与图注 -->
+          <!-- Illustration & caption -->
           <figure class="photo" *ngIf="card.photoAspect" (click)="onOpenCard(card, $event)">
             <img
               [src]="card.article.imageSrc"
@@ -242,23 +242,23 @@
             <figcaption *ngIf="card.article.caption">{{ card.article.caption }}</figcaption>
           </figure>
 
-          <!-- Pretext 精准截断正文 / 全文 -->
+          <!-- Pretext excerpt paragraphs -->
           <div class="copy" *ngIf="card.excerptParagraphs.length > 0">
             <p *ngFor="let para of card.excerptParagraphs">{{ para.text }}<button
                 *ngIf="para.truncated"
                 type="button"
                 class="trunc"
-                title="阅读全文"
-                [attr.aria-label]="'阅读全文 · ' + card.article.title"
+                [title]="'news.issue.readFull' | t"
+                [attr.aria-label]="'news.issue.readFullAria' | t: {title: card.article.title}"
                 (click)="onOpenCard(card, $event)"
               >...</button></p>
           </div>
         </article>
       </section>
 
-      <!-- ==================== 页脚 ==================== -->
+      <!-- Footer -->
       <footer class="foot">
-        <span>浣熊日报</span>
+        <span>{{ 'news.title' | t }}</span>
         <span>{{ ctx.dateLine }}</span>
       </footer>
     </main>

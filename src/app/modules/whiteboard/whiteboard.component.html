@@ -6,14 +6,14 @@
       <aside class="wb-gallery-sidebar" [class.collapsed]="!sidebarOpen">
         <div class="wb-gal-side-inner">
         <div class="wb-gal-side-top" data-tauri-drag-region>
-          <span class="wb-gal-side-label">看板</span>
+          <span class="wb-gal-side-label">{{ 'whiteboard.gallery.boards' | t }}</span>
           <button
             type="button"
             racoonGlass
             variant="orb"
             [interactive]="true"
             class="wb-gal-icon-btn"
-            title="收起侧栏"
+            [attr.title]="'whiteboard.gallery.collapseSidebar' | t"
             (click)="collapseSidebar()"
           >
             <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
@@ -23,7 +23,7 @@
           </button>
         </div>
 
-        <nav class="wb-cat-nav" aria-label="看板分类">
+        <nav class="wb-cat-nav" [attr.aria-label]="'whiteboard.gallery.categoriesAria' | t">
           <button
             type="button"
             class="wb-cat-item"
@@ -36,7 +36,7 @@
                 <path d="M5.5 6.3h5M5.5 9.5h3.2" stroke-linecap="round"/>
               </svg>
             </span>
-            <span class="wb-cat-name">所有看板</span>
+            <span class="wb-cat-name">{{ 'whiteboard.gallery.allBoards' | t }}</span>
             <span class="wb-cat-count">{{ allCount }}</span>
           </button>
 
@@ -44,7 +44,7 @@
             type="button"
             class="wb-cat-item"
             [attr.data-board-id]="quickStickyBoardId"
-            title="查看所有通过快捷键随手记下的独立便签节点"
+            [attr.title]="'whiteboard.gallery.quickStickyBoardTip' | t"
             (click)="openQuickStickyBoard(undefined, undefined, $event)"
           >
             <span class="wb-cat-badge gold">
@@ -53,7 +53,7 @@
                 <path d="M10.2 13.2v-2.6a.6.6 0 0 1 .6-.6h3"/>
               </svg>
             </span>
-            <span class="wb-cat-name">便签白板</span>
+            <span class="wb-cat-name">{{ 'whiteboard.gallery.quickStickyBoard' | t }}</span>
             <span class="wb-cat-count">{{ quickStickyCount }}</span>
           </button>
 
@@ -69,7 +69,7 @@
                 <path d="M8 5.2V8l2 1.3"/>
               </svg>
             </span>
-            <span class="wb-cat-name">最近使用</span>
+            <span class="wb-cat-name">{{ 'whiteboard.gallery.recent' | t }}</span>
             <span class="wb-cat-count">{{ recentCount }}</span>
           </button>
 
@@ -84,7 +84,7 @@
                 <path d="M8 13.4s-4.7-2.95-4.7-6.35A2.75 2.75 0 0 1 8 5.15a2.75 2.75 0 0 1 4.7 1.9C12.7 10.45 8 13.4 8 13.4Z"/>
               </svg>
             </span>
-            <span class="wb-cat-name">个人收藏</span>
+            <span class="wb-cat-name">{{ 'whiteboard.gallery.favorites' | t }}</span>
             <span class="wb-cat-count">{{ favoritesCount }}</span>
           </button>
         </nav>
@@ -103,10 +103,10 @@
             size="xs"
             class="wb-gc-btn"
             [disabled]="gcRunning"
-            title="扫描并清理未被任何看板引用的本地图片缓存"
+            [attr.title]="'whiteboard.gallery.cleanOrphanAssetsTip' | t"
             (click)="cleanOrphanAssets()"
           >
-            {{ gcRunning ? '正在清理…' : '清理闲置图片' }}
+            {{ (gcRunning ? 'whiteboard.gallery.cleaning' : 'whiteboard.gallery.cleanOrphanAssets') | t }}
           </button>
         </div>
         </div>
@@ -125,7 +125,7 @@
               variant="orb"
               [interactive]="true"
               class="wb-gal-tb-pill-btn"
-              title="从场景模板新建看板"
+              [attr.title]="'whiteboard.gallery.newFromTemplateTip' | t"
               (click)="openTemplatePicker()"
             >
               <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
@@ -142,7 +142,7 @@
               variant="orb"
               [interactive]="true"
               class="wb-gal-tb-pill-btn"
-              title="导入看板备份包 (.racoon-board)"
+              [attr.title]="'whiteboard.gallery.importPackageTip' | t"
               (click)="importBoardPackage()"
             >
               <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -157,7 +157,7 @@
               variant="orb"
               [interactive]="true"
               class="wb-gal-tb-pill-btn"
-              title="新建看板"
+              [attr.title]="'whiteboard.gallery.newBoard' | t"
               (click)="createNewBoard()"
             >
               <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -166,7 +166,7 @@
               </svg>
             </button>
 
-            <racoon-glass variant="capsule" [segmented]="true" cardSpotlightGroup class="wb-view-switch" role="group" aria-label="视图切换">
+            <racoon-glass variant="capsule" [segmented]="true" cardSpotlightGroup class="wb-view-switch" role="group" [attr.aria-label]="'whiteboard.gallery.viewSwitchAria' | t">
               <button
                 type="button"
                 racoonGlass
@@ -176,7 +176,7 @@
                 spotlightTone="subtle"
                 class="wb-vs-btn"
                 [active]="galleryLayout === 'grid'"
-                title="网格预览视图"
+                [attr.title]="'whiteboard.gallery.gridView' | t"
                 (click)="galleryLayout = 'grid'"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
@@ -195,7 +195,7 @@
                 spotlightTone="subtle"
                 class="wb-vs-btn"
                 [active]="galleryLayout === 'list'"
-                title="列表视图"
+                [attr.title]="'whiteboard.gallery.listView' | t"
                 (click)="galleryLayout = 'list'"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
@@ -216,7 +216,7 @@
                 #gallerySearchInputRef
                 class="wb-gal-search-input"
                 type="text"
-                placeholder="搜看板、卡片或图中文字…"
+                [placeholder]="'whiteboard.gallery.searchPlaceholder' | t"
                 [ngModel]="searchQuery"
                 (ngModelChange)="onGlobalSearchInput($event)"
                 (focus)="globalSearchOpen = true"
@@ -231,11 +231,11 @@
               @if (globalSearchOpen && searchQuery.trim()) {
                 <div class="wb-global-search-pop">
                   <div class="wb-gs-head">
-                    <span>跨看板与图片文字搜索</span>
+                    <span>{{ 'whiteboard.gallery.globalSearchTitle' | t }}</span>
                     @if (globalSearchLoading) {
-                      <span class="wb-gs-status">搜索中…</span>
+                      <span class="wb-gs-status">{{ 'whiteboard.gallery.searching' | t }}</span>
                     } @else {
-                      <span class="wb-gs-status">{{ globalSearchHits.length }} 条命中</span>
+                      <span class="wb-gs-status">{{ 'whiteboard.gallery.searchHits' | t:{count: globalSearchHits.length} }}</span>
                     }
                   </div>
                   <div class="wb-gs-list">
@@ -248,20 +248,20 @@
                         <div class="wb-gs-top">
                           <span class="wb-gs-board">{{ hit.boardTitle }}</span>
                           @if (hit.matchSource === 'ocr') {
-                            <span class="wb-gs-badge ocr">图中文字</span>
+                            <span class="wb-gs-badge ocr">{{ 'whiteboard.gallery.badgeOcr' | t }}</span>
                           } @else if (hit.isQuickSticky) {
-                            <span class="wb-gs-badge sticky">便签白板</span>
+                            <span class="wb-gs-badge sticky">{{ 'whiteboard.gallery.badgeStickyBoard' | t }}</span>
                           } @else if (hit.matchSource === 'text') {
                             <span class="wb-gs-badge text">{{ getHitTypeLabel(hit.nodeType) }}</span>
                           } @else {
-                            <span class="wb-gs-badge board">看板</span>
+                            <span class="wb-gs-badge board">{{ 'whiteboard.gallery.badgeBoard' | t }}</span>
                           }
                         </div>
                         <div class="wb-gs-snippet">{{ hit.snippet }}</div>
                       </button>
                     } @empty {
                       @if (!globalSearchLoading) {
-                        <div class="wb-gs-empty">未找到匹配的卡片或图片文字</div>
+                        <div class="wb-gs-empty">{{ 'whiteboard.gallery.searchEmpty' | t }}</div>
                       }
                     }
                   </div>
@@ -281,14 +281,14 @@
           <h1 class="wb-gallery-heading" [style.--category-accent]="categoryAccent">{{ categoryTitle }}</h1>
 
           @if (loading) {
-            <div class="wb-gallery-empty">正在加载看板…</div>
+            <div class="wb-gallery-empty">{{ 'whiteboard.gallery.loadingBoards' | t }}</div>
           } @else if (!groupedBoards.length) {
             <div class="wb-gallery-empty">
               <div class="wb-empty-note">
-                {{ searchQuery.trim() ? '没有找到匹配的看板' : (galleryCategory === 'favorites' ? '暂无收藏的看板，可在看板预览左下角点亮心形收藏' : '还没有看板') }}
+                {{ (searchQuery.trim() ? 'whiteboard.gallery.emptySearch' : (galleryCategory === 'favorites' ? 'whiteboard.gallery.emptyFavorites' : 'whiteboard.gallery.emptyBoards')) | t }}
               </div>
               @if (!searchQuery.trim() && galleryCategory !== 'favorites') {
-                <button type="button" class="wb-create-cta" (click)="createNewBoard()">+ 新建看板</button>
+                <button type="button" class="wb-create-cta" (click)="createNewBoard()">{{ 'whiteboard.gallery.newBoardCta' | t }}</button>
               }
             </div>
           } @else {
@@ -312,7 +312,7 @@
                           } @else {
                             <div class="wb-card-thumb-empty" [class.is-hydrating]="board.node_count > 0">
                               @if (board.node_count > 0) {
-                                <span class="wb-empty-loading-label">生成预览中…</span>
+                                <span class="wb-empty-loading-label">{{ 'whiteboard.gallery.generatingThumb' | t }}</span>
                               } @else {
                                 <svg
                                   class="wb-empty-art"
@@ -460,7 +460,7 @@
                             type="button"
                             class="wb-card-fav"
                             [class.active]="board.pinned"
-                            [attr.title]="board.pinned ? '取消个人收藏' : '添加到个人收藏'"
+                            [attr.title]="(board.pinned ? 'whiteboard.gallery.removeFavorite' : 'whiteboard.gallery.addFavorite') | t"
                             (click)="togglePinBoard(board, $event)"
                           >
                             <svg viewBox="0 0 16 16" [attr.fill]="board.pinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.45">
@@ -489,11 +489,11 @@
                               <button
                                 type="button"
                                 class="wb-conflict-pill"
-                                title="对比此冲突副本与原件看板的差异"
+                                [attr.title]="'whiteboard.gallery.compareDiffTip' | t"
                                 (click)="$event.stopPropagation(); openConflictDiff(board)"
-                              >对比差异</button>
+                              >{{ 'whiteboard.gallery.compareDiff' | t }}</button>
                             } @else if (board.node_count > 0) {
-                              <span class="wb-card-count">{{ board.node_count }} 项</span>
+                              <span class="wb-card-count">{{ 'whiteboard.itemCount' | t:{count: board.node_count} }}</span>
                             }
                           </div>
                         </div>
@@ -543,19 +543,19 @@
                           <button
                             type="button"
                             class="wb-conflict-pill"
-                            title="对比此冲突副本与原件看板的差异"
+                            [attr.title]="'whiteboard.gallery.compareDiffTip' | t"
                             (click)="$event.stopPropagation(); openConflictDiff(board)"
-                          >对比差异</button>
+                          >{{ 'whiteboard.gallery.compareDiff' | t }}</button>
                         }
 
-                        <span class="wb-list-count">{{ board.node_count }} 个元素</span>
+                        <span class="wb-list-count">{{ 'whiteboard.elementCount' | t:{count: board.node_count} }}</span>
                         <span class="wb-list-date">{{ formatBoardDate(board.updated_at || board.created_at) }}</span>
 
                         <button
                           type="button"
                           class="wb-list-fav"
                           [class.active]="board.pinned"
-                          [attr.title]="board.pinned ? '取消个人收藏' : '添加到个人收藏'"
+                          [attr.title]="(board.pinned ? 'whiteboard.gallery.removeFavorite' : 'whiteboard.gallery.addFavorite') | t"
                           (click)="togglePinBoard(board, $event)"
                         >
                           <svg viewBox="0 0 16 16" [attr.fill]="board.pinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.45">
@@ -589,29 +589,29 @@
         <button
           type="button"
           class="wb-back-btn"
-          title="返回看板列表"
+          [attr.title]="'whiteboard.gallery.backToGallery' | t"
           (click)="backToGallery()"
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M10 3.5 5.5 8 10 12.5"/>
           </svg>
-          <span>看板</span>
+          <span>{{ 'whiteboard.gallery.boards' | t }}</span>
         </button>
 
         <div class="wb-pill-sep"></div>
 
         @if (isQuickStickyBoard) {
-          <span class="wb-header-title-static">随手便签</span>
+          <span class="wb-header-title-static">{{ 'whiteboard.gallery.quickStickyHeader' | t }}</span>
           <button
             type="button"
             class="wb-pill-qs-btn"
-            [attr.title]="'呼出原生桌面小便签' + (quickStickyShortcutBadge ? ' (' + quickStickyShortcutBadge + ')' : '')"
+            [attr.title]="('whiteboard.gallery.spawnDesktopStickyTip' | t) + (quickStickyShortcutBadge ? ' (' + quickStickyShortcutBadge + ')' : '')"
             (click)="spawnQuickSticky()"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
               <path d="M8 3.4v9.2M3.4 8h9.2"/>
             </svg>
-            <span>桌面便签</span>
+            <span>{{ 'whiteboard.gallery.desktopSticky' | t }}</span>
           </button>
         } @else {
           @if (editingHeaderTitle) {
@@ -627,10 +627,10 @@
             <button
               type="button"
               class="wb-header-title-btn"
-              title="点击重命名看板"
+              [attr.title]="'whiteboard.gallery.clickToRename' | t"
               (click)="startHeaderTitleEdit()"
             >
-              {{ activeTitle || '未命名' }}
+              {{ activeTitle || ('whiteboard.untitled' | t) }}
             </button>
           }
 
@@ -638,7 +638,7 @@
             type="button"
             class="wb-pill-fav"
             [class.active]="activePinned"
-            [attr.title]="activePinned ? '取消个人收藏' : '添加到个人收藏'"
+            [attr.title]="(activePinned ? 'whiteboard.gallery.removeFavorite' : 'whiteboard.gallery.addFavorite') | t"
             (click)="toggleActiveFavorite()"
           >
             <svg viewBox="0 0 16 16" [attr.fill]="activePinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.45">
@@ -661,7 +661,7 @@
         <span
           class="wb-save-dot"
           [class.saving]="saveState !== 'saved'"
-          [attr.title]="saveState === 'saved' ? '已自动保存' : '正在保存…'"
+          [attr.title]="(saveState === 'saved' ? 'whiteboard.gallery.autoSaved' : 'whiteboard.gallery.saving') | t"
         ></span>
       </div>
 
@@ -701,7 +701,7 @@
                 #canvasGlobalSearchInputRef
                 class="wb-cgs-input"
                 type="text"
-                placeholder="全局搜索所有看板、卡片与图片文字…"
+                [placeholder]="'whiteboard.gallery.canvasGlobalSearchPlaceholder' | t"
                 [ngModel]="searchQuery"
                 (ngModelChange)="onGlobalSearchInput($event)"
                 (keydown.enter)="onCanvasGlobalSearchEnter()"
@@ -716,11 +716,11 @@
 
             @if (searchQuery.trim()) {
               <div class="wb-gs-head">
-                <span>跨看板与图片文字搜索</span>
+                <span>{{ 'whiteboard.gallery.globalSearchTitle' | t }}</span>
                 @if (globalSearchLoading) {
-                  <span class="wb-gs-status">搜索中…</span>
+                  <span class="wb-gs-status">{{ 'whiteboard.gallery.searching' | t }}</span>
                 } @else {
-                  <span class="wb-gs-status">{{ globalSearchHits.length }} 条命中</span>
+                  <span class="wb-gs-status">{{ 'whiteboard.gallery.searchHits' | t:{count: globalSearchHits.length} }}</span>
                 }
               </div>
               <div class="wb-gs-list">
@@ -733,25 +733,25 @@
                     <div class="wb-gs-top">
                       <span class="wb-gs-board">{{ hit.boardTitle }}</span>
                       @if (hit.matchSource === 'ocr') {
-                        <span class="wb-gs-badge ocr">图中文字</span>
+                        <span class="wb-gs-badge ocr">{{ 'whiteboard.gallery.badgeOcr' | t }}</span>
                       } @else if (hit.isQuickSticky) {
-                        <span class="wb-gs-badge sticky">便签白板</span>
+                        <span class="wb-gs-badge sticky">{{ 'whiteboard.gallery.badgeStickyBoard' | t }}</span>
                       } @else if (hit.matchSource === 'text') {
                         <span class="wb-gs-badge text">{{ getHitTypeLabel(hit.nodeType) }}</span>
                       } @else {
-                        <span class="wb-gs-badge board">看板</span>
+                        <span class="wb-gs-badge board">{{ 'whiteboard.gallery.badgeBoard' | t }}</span>
                       }
                     </div>
                     <div class="wb-gs-snippet">{{ hit.snippet }}</div>
                   </button>
                 } @empty {
                   @if (!globalSearchLoading) {
-                    <div class="wb-gs-empty">未找到匹配的卡片或图片文字</div>
+                    <div class="wb-gs-empty">{{ 'whiteboard.gallery.searchEmpty' | t }}</div>
                   }
                 }
               </div>
             } @else {
-              <div class="wb-cgs-hint">输入关键词跨所有看板搜索卡片与图片文字 · ⌘F 搜索当前画布</div>
+              <div class="wb-cgs-hint">{{ 'whiteboard.gallery.canvasGlobalSearchHint' | t }}</div>
             }
           </div>
         </div>
@@ -765,8 +765,8 @@
       <div class="wb-tpl-modal" (click)="$event.stopPropagation()">
         <div class="wb-tpl-head">
           <div>
-            <div class="wb-tpl-title">看板场景模板库</div>
-            <div class="wb-tpl-sub">选择一套预置结构，即刻进入思考与规划</div>
+            <div class="wb-tpl-title">{{ 'whiteboard.templates.modalTitle' | t }}</div>
+            <div class="wb-tpl-sub">{{ 'whiteboard.templates.modalSub' | t }}</div>
           </div>
           <button type="button" class="wb-tpl-close" (click)="templatePickerOpen = false">×</button>
         </div>
@@ -837,10 +837,10 @@
               </div>
               <div class="wb-tpl-meta">
                 <div class="wb-tpl-name-row">
-                  <span class="wb-tpl-name">{{ tpl.name }}</span>
-                  <span class="wb-tpl-badge">{{ tpl.badge }}</span>
+                  <span class="wb-tpl-name">{{ tpl.nameKey | t }}</span>
+                  <span class="wb-tpl-badge">{{ tpl.badgeKey | t }}</span>
                 </div>
-                <div class="wb-tpl-desc">{{ tpl.subtitle }}</div>
+                <div class="wb-tpl-desc">{{ tpl.subtitleKey | t }}</div>
               </div>
             </button>
           }
@@ -860,65 +860,65 @@
       <div class="wb-cd-modal" (click)="$event.stopPropagation()">
         <div class="wb-cd-head">
           <div>
-            <div class="wb-cd-title">白板冲突副本差异对比</div>
-            <div class="wb-cd-sub">对比同步产生的冲突副本与原件看板节点变化，一键保留或覆盖</div>
+            <div class="wb-cd-title">{{ 'whiteboard.conflict.title' | t }}</div>
+            <div class="wb-cd-sub">{{ 'whiteboard.conflict.sub' | t }}</div>
           </div>
           <button
             type="button"
             class="wb-cd-close"
             [disabled]="conflictDiffResolving"
             (click)="closeConflictDiff()"
-            title="关闭"
+            [attr.title]="'common.close' | t"
           >×</button>
         </div>
 
         <div class="wb-cd-body">
           @if (conflictDiffLoading) {
-            <div class="wb-cd-loading">正在读取白板数据并计算节点差异…</div>
+            <div class="wb-cd-loading">{{ 'whiteboard.conflict.loading' | t }}</div>
           } @else {
             @if (conflictDiffCopy && conflictDiffResult) {
               <div class="wb-cd-meta-grid">
                 <div class="wb-cd-meta-card is-copy">
-                  <div class="wb-cd-meta-kicker">冲突副本</div>
+                  <div class="wb-cd-meta-kicker">{{ 'whiteboard.conflict.copyKicker' | t }}</div>
                   <div class="wb-cd-meta-name" [attr.title]="conflictDiffCopy.title">
-                    {{ conflictDiffCopy.title || '无标题白板' }}
+                    {{ conflictDiffCopy.title || ('whiteboard.untitledBoard' | t) }}
                   </div>
                   <div class="wb-cd-meta-time">
                     {{ formatBoardDate(conflictDiffCopy.updated_at || conflictDiffCopy.created_at) }}
                   </div>
                   <div class="wb-cd-meta-stats">
-                    {{ conflictDiffResult.copyNodeCount }} 节点 · {{ conflictDiffResult.copyEdgeCount }} 连线 · {{ conflictDiffResult.copyStrokeCount }} 笔迹
+                    {{ 'whiteboard.conflict.stats' | t:{nodes: conflictDiffResult.copyNodeCount, edges: conflictDiffResult.copyEdgeCount, strokes: conflictDiffResult.copyStrokeCount} }}
                   </div>
                 </div>
 
                 <div class="wb-cd-meta-card is-orig">
-                  <div class="wb-cd-meta-kicker">原件看板</div>
+                  <div class="wb-cd-meta-kicker">{{ 'whiteboard.conflict.origKicker' | t }}</div>
                   @if (conflictDiffOrig) {
                     <div class="wb-cd-meta-name" [attr.title]="conflictDiffOrig.title">
-                      {{ conflictDiffOrig.title || '无标题白板' }}
+                      {{ conflictDiffOrig.title || ('whiteboard.untitledBoard' | t) }}
                     </div>
                     <div class="wb-cd-meta-time">
                       {{ formatBoardDate(conflictDiffOrig.updated_at || conflictDiffOrig.created_at) }}
                     </div>
                     <div class="wb-cd-meta-stats">
-                      {{ conflictDiffResult.origNodeCount }} 节点 · {{ conflictDiffResult.origEdgeCount }} 连线 · {{ conflictDiffResult.origStrokeCount }} 笔迹
+                      {{ 'whiteboard.conflict.stats' | t:{nodes: conflictDiffResult.origNodeCount, edges: conflictDiffResult.origEdgeCount, strokes: conflictDiffResult.origStrokeCount} }}
                     </div>
                   } @else {
-                    <div class="wb-cd-meta-name is-muted">原件已不存在</div>
-                    <div class="wb-cd-meta-time">可能已在其他设备删除或改名</div>
+                    <div class="wb-cd-meta-name is-muted">{{ 'whiteboard.conflict.origMissing' | t }}</div>
+                    <div class="wb-cd-meta-time">{{ 'whiteboard.conflict.origMissingSub' | t }}</div>
                   }
                 </div>
               </div>
 
               <div class="wb-cd-pills">
-                <span class="wb-cd-pill is-add">+{{ conflictDiffResult.addedNodes.length }} 新增节点</span>
-                <span class="wb-cd-pill is-del">-{{ conflictDiffResult.removedNodes.length }} 删除节点</span>
-                <span class="wb-cd-pill is-mod">~{{ conflictDiffResult.changedNodes.length }} 修改节点</span>
+                <span class="wb-cd-pill is-add">{{ 'whiteboard.conflict.addedNodes' | t:{count: conflictDiffResult.addedNodes.length} }}</span>
+                <span class="wb-cd-pill is-del">{{ 'whiteboard.conflict.removedNodes' | t:{count: conflictDiffResult.removedNodes.length} }}</span>
+                <span class="wb-cd-pill is-mod">{{ 'whiteboard.conflict.changedNodes' | t:{count: conflictDiffResult.changedNodes.length} }}</span>
                 <span class="wb-cd-pill is-edge">
-                  连线变化 {{ formatConflictDelta(conflictDiffResult.edgeDelta, conflictDiffResult.edgesChanged) }}
+                  {{ 'whiteboard.conflict.edgeDelta' | t:{delta: formatConflictDelta(conflictDiffResult.edgeDelta, conflictDiffResult.edgesChanged)} }}
                 </span>
                 <span class="wb-cd-pill is-stroke">
-                  笔迹变化 {{ formatConflictDelta(conflictDiffResult.strokeDelta, conflictDiffResult.strokesChanged) }}
+                  {{ 'whiteboard.conflict.strokeDelta' | t:{delta: formatConflictDelta(conflictDiffResult.strokeDelta, conflictDiffResult.strokesChanged)} }}
                 </span>
               </div>
             }
@@ -930,15 +930,15 @@
             @if (conflictDiffResult) {
               @if (!conflictDiffOrig) {
                 <div class="wb-cd-notice is-warn">
-                  原件看板已被删除或重命名，当前副本包含 {{ conflictDiffResult.copyNodeCount }} 个节点、{{ conflictDiffResult.copyEdgeCount }} 条连线与 {{ conflictDiffResult.copyStrokeCount }} 条笔迹。您可以直接保留此副本，或将其删除。
+                  {{ 'whiteboard.conflict.noticeMissingOrig' | t:{nodes: conflictDiffResult.copyNodeCount, edges: conflictDiffResult.copyEdgeCount, strokes: conflictDiffResult.copyStrokeCount} }}
                 </div>
               } @else if (conflictDiffResult.totalChanges === 0) {
                 <div class="wb-cd-notice is-ok">
-                  内容与原件完全一致，可直接安全删除此冲突副本。
+                  {{ 'whiteboard.conflict.noticeIdentical' | t }}
                 </div>
               } @else if (conflictDiffRows.length === 0) {
                 <div class="wb-cd-notice is-muted">
-                  节点内容一致，仅连线或手绘笔迹存在差异。
+                  {{ 'whiteboard.conflict.noticeOnlyEdgesStrokes' | t }}
                 </div>
               } @else {
                 <div class="wb-cd-node-list">
@@ -949,7 +949,7 @@
                         [class.is-add]="row.kind === 'added'"
                         [class.is-mod]="row.kind === 'changed'"
                         [class.is-del]="row.kind === 'removed'"
-                      >{{ row.badge }}</span>
+                      >{{ row.badgeKey | t }}</span>
                       <span class="wb-cd-row-kind">{{ row.item.kindLabel }}</span>
                       <div class="wb-cd-row-main">
                         <div class="wb-cd-row-label" [attr.title]="row.item.label">{{ row.item.label }}</div>
@@ -971,20 +971,20 @@
             class="wb-cd-btn"
             [disabled]="conflictDiffResolving"
             (click)="closeConflictDiff()"
-          >关闭</button>
+          >{{ 'common.close' | t }}</button>
           <button
             type="button"
             class="wb-cd-btn is-danger"
             [disabled]="conflictDiffLoading || conflictDiffResolving || !conflictDiffCopy"
             (click)="resolveConflictKeepOriginal()"
-          >{{ conflictDiffResolving ? '处理中…' : '保留原件并删除副本' }}</button>
+          >{{ (conflictDiffResolving ? 'whiteboard.conflict.processing' : 'whiteboard.conflict.keepOriginal') | t }}</button>
           @if (conflictDiffOrig) {
             <button
               type="button"
               class="wb-cd-btn is-primary"
               [disabled]="conflictDiffLoading || conflictDiffResolving || !conflictDiffCopy"
               (click)="resolveConflictOverwriteOriginal()"
-            >{{ conflictDiffResolving ? '处理中…' : '用此副本覆盖原件' }}</button>
+            >{{ (conflictDiffResolving ? 'whiteboard.conflict.processing' : 'whiteboard.conflict.overwriteOriginal') | t }}</button>
           }
         </div>
       </div>

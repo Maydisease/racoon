@@ -1,4 +1,5 @@
 import { NgZone } from '@angular/core';
+import { i18nT } from '../../../share/i18n';
 
 export interface NoteImageResizeCommit {
   rawSrc: string;
@@ -100,9 +101,9 @@ export class NoteImageResizeController {
       return;
     }
     const suffix = limitState === 'min'
-      ? ' · 最小'
+      ? i18nT('note.imgResize.min')
       : limitState === 'max'
-        ? ' · 最大'
+        ? i18nT('note.imgResize.max')
         : '';
     this.sizeBadgeEl.textContent = `${w} × ${h} px${suffix}`;
     this.sizeBadgeEl.classList.toggle('is-at-limit', limitState !== 'none');
@@ -147,7 +148,7 @@ export class NoteImageResizeController {
 
     const resizer = document.createElement('div');
     resizer.className = 'rc-pic-resizer';
-    resizer.title = '按住拖拽调整图片尺寸，松开自动保存并退出';
+    resizer.title = i18nT('note.imgResize.dragTitle');
     resizer.innerHTML = this.createResizeHandleSvg();
     container.appendChild(resizer);
     this.resizerEl = resizer;

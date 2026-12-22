@@ -1,6 +1,7 @@
 import {Injectable} from '@angular/core';
 import {invoke} from '@tauri-apps/api/tauri';
 import {BehaviorSubject} from 'rxjs';
+import {getActiveLocale, i18nT} from '../../share/i18n';
 import {MapStyleKind} from './whiteboard.types';
 
 export interface AmapConfig {
@@ -10,14 +11,15 @@ export interface AmapConfig {
 
 export const MAP_STYLE_OPTIONS: Array<{
   kind: MapStyleKind;
-  label: string;
+  labelKey: string;
+  readonly label: string;
   amapStyle?: string;
 }> = [
-  {kind: 'dark', label: '暗夜黑', amapStyle: 'amap://styles/dark'},
-  {kind: 'darkblue', label: '极夜蓝', amapStyle: 'amap://styles/darkblue'},
-  {kind: 'normal', label: '标准', amapStyle: 'amap://styles/normal'},
-  {kind: 'whitesmoke', label: '远山黛', amapStyle: 'amap://styles/whitesmoke'},
-  {kind: 'satellite', label: '卫星影像'},
+  {kind: 'dark', labelKey: 'whiteboard.map.style.dark', get label() { return i18nT(this.labelKey); }, amapStyle: 'amap://styles/dark'},
+  {kind: 'darkblue', labelKey: 'whiteboard.map.style.darkblue', get label() { return i18nT(this.labelKey); }, amapStyle: 'amap://styles/darkblue'},
+  {kind: 'normal', labelKey: 'whiteboard.map.style.normal', get label() { return i18nT(this.labelKey); }, amapStyle: 'amap://styles/normal'},
+  {kind: 'whitesmoke', labelKey: 'whiteboard.map.style.whitesmoke', get label() { return i18nT(this.labelKey); }, amapStyle: 'amap://styles/whitesmoke'},
+  {kind: 'satellite', labelKey: 'whiteboard.map.style.satellite', get label() { return i18nT(this.labelKey); }},
 ];
 
 export const MAP_ANNOTATION_COLORS = [
@@ -128,7 +130,7 @@ export class AmapService {
     const cfg = await this.ensureConfig();
     const key = cfg.key.trim();
     if (!key) {
-      throw new Error('请先填写高德地图 Web 端 JS API Key');
+      throw new Error(i18nT('whiteboard.map.errMissingKey'));
     }
     const bridgeToken = `probe_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
@@ -157,7 +159,7 @@ export class AmapService {
       };
 
       const timer = window.setTimeout(() => {
-        done(new Error('高德地图 SDK 连接测试超时（15 秒），请检查网络与 Key 配置'));
+        done(new Error(i18nT('whiteboard.map.errTimeout')));
       }, 15000);
 
       const onMessage = (event: MessageEvent) => {
@@ -170,7 +172,7 @@ export class AmapService {
               __racoonAmapHost: true,
               type: 'probe',
               bridgeToken,
-              payload: {key, securityJsCode: cfg.securityJsCode || ''},
+              payload: {key, securityJsCode: cfg.securityJsCode || '', locale: getActiveLocale()},
             },
             '*',
           );
@@ -180,7 +182,7 @@ export class AmapService {
         if (msg.type === 'probe_ok') {
           done();
         } else if (msg.type === 'error') {
-          done(new Error(String(msg.payload?.message || '高德地图 SDK 加载失败')));
+          done(new Error(String(msg.payload?.message || i18nT('whiteboard.map.errSdkLoad'))));
         }
       };
 

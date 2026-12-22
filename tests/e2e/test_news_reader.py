@@ -25,6 +25,7 @@ FIXTURE = """
   window.__TAURI_IPC__ = ({cmd, callback, message}) => {
     const replies = {
       vault_status: {initialized: true, unlocked: true},
+      note_audit_get_llm_config: {enabled: true, configured: true, provider: 'codex'},
       note_store_get_note_summaries: [],
       note_store_get_all_visits: [],
       news_list_local: {items: [article], total_count: 1, unread_count: 0, all_tags: []},
@@ -61,7 +62,7 @@ FIXTURE = """
 
 
 def check(browser, root):
-    page = browser.new_page(viewport={'width': 1366, 'height': 808}, device_scale_factor=2)
+    page = browser.new_page(viewport={'width': 1366, 'height': 808}, device_scale_factor=2, locale='zh-CN')
     page.set_default_timeout(15000)
     errors, models = [], []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
@@ -177,6 +178,42 @@ def check(browser, root):
         else:
             page.wait_for_selector('racoon-reader-fallback canvas')
             assert page.locator('.cp-prompt').count() == 4
+    # Reproduce a press without movement first. The old resize styles changed
+    # both sheets to a solid cream even before the first pointermove.
+    def paper_styles():
+        return page.evaluate("""() => [
+          '.paper-viewport-frame', '.paper-layer.is-detail',
+          '.nr-detail-scroll .nr-masthead-sticky', '.codex-panel'
+        ].map(selector => {
+          const el = document.querySelector(selector);
+          const style = getComputedStyle(el);
+          return [style.backgroundColor, style.backgroundImage, style.boxShadow,
+                  getComputedStyle(el, '::before').boxShadow];
+        })""")
+
+    page.set_viewport_size({'width': 1760, 'height': 900})
+    for theme in ('snow', 'obsidian'):
+        page.evaluate("mode => localStorage.setItem('racoon.appearance.v1', JSON.stringify({mode}))", theme)
+        page.reload()
+        page.locator('.news-item').first.click(position={'x': 40, 'y': 60})
+        page.wait_for_selector('.paper-layer.is-detail:not(.is-animating)')
+        tab.click()
+        page.wait_for_selector('.has-codex-dock:not(.is-opening-reader) .codex-panel')
+        assert page.locator('html').get_attribute('data-theme') == theme
+        grip = page.locator('.reader-grip')
+        grip.hover()
+        rect = grip.bounding_box()
+        width = page.locator('.codex-panel').bounding_box()['width']
+        original = paper_styles()
+        page.mouse.down()
+        page.wait_for_selector('.paper-stage.is-sizing')
+        assert paper_styles() == original, (theme, 'press')
+        page.mouse.move(rect['x'] - 80, rect['y'] + 100, steps=6)
+        wait_until("w => document.querySelector('.codex-panel').clientWidth > w + 20", width)
+        assert paper_styles() == original, (theme, 'drag')
+        page.mouse.up()
+        page.wait_for_selector('.paper-stage.is-sizing', state='detached')
+        assert paper_styles() == original, (theme, 'release')
     assert not errors, errors
 
 

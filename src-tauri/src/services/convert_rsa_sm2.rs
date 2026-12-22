@@ -46,15 +46,15 @@ pub fn run(msg: String) -> String {
 
     if payload.run_type == RunType::Encode {
         if let None = payload.content {
-            return msg_echo!((), 0, "缺少content(输入内容)参数");
+            return msg_echo!((), 0, crate::tr!("缺少content(输入内容)参数", "缺少 content（輸入內容）參數", "Missing content parameter"));
         }
 
         if let None = payload.pk {
-            return msg_echo!((), 0, "缺少pk(私钥)参数");
+            return msg_echo!((), 0, crate::tr!("缺少pk(私钥)参数", "缺少 pk（私鑰）參數", "Missing pk (key) parameter"));
         }
 
         if let None = payload.input_format {
-            return msg_echo!((), 0, "缺少input_format(输出格式)参数");
+            return msg_echo!((), 0, crate::tr!("缺少input_format(输出格式)参数", "缺少 input_format（輸出格式）參數", "Missing input_format parameter"));
         }
 
 
@@ -75,22 +75,22 @@ pub fn run(msg: String) -> String {
                 msg_echo!(EasyUtilForRsaSM2Res {content: content.clone()}, 1)
             }
             Err(_) => {
-                msg_echo!((), 0, "意外错误")
+                msg_echo!((), 0, crate::tr!("意外错误", "非預期錯誤", "Unexpected error"))
             }
         };
     };
 
     if payload.run_type == RunType::Decode {
         if let None = payload.content {
-            return msg_echo!((), 0, "缺少content(输入内容)参数");
+            return msg_echo!((), 0, crate::tr!("缺少content(输入内容)参数", "缺少 content（輸入內容）參數", "Missing content parameter"));
         }
 
         if let None = payload.sk {
-            return msg_echo!((), 0, "缺少pk(公钥)参数");
+            return msg_echo!((), 0, crate::tr!("缺少pk(公钥)参数", "缺少 pk（公鑰）參數", "Missing sk (key) parameter"));
         }
 
         if let None = payload.input_format {
-            return msg_echo!((), 0, "缺少input_format(输出格式)参数");
+            return msg_echo!((), 0, crate::tr!("缺少input_format(输出格式)参数", "缺少 input_format（輸出格式）參數", "Missing input_format parameter"));
         }
 
         let sk = payload.sk.unwrap();
@@ -99,9 +99,9 @@ pub fn run(msg: String) -> String {
 
 
         let ciphertext_bytes = match input_format.as_str() {
-            "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| "Base64 解码失败"),
-            "hex" => hex_decode(content).map_err(|_| "Hex 解码失败"),
-            _ => return msg_echo!((), 0, "不受支持的类型")
+            "base64" => engine::general_purpose::STANDARD.decode(content).map_err(|_| crate::tr!("Base64 解码失败", "Base64 解碼失敗", "Base64 decode failed")),
+            "hex" => hex_decode(content).map_err(|_| crate::tr!("Hex 解码失败", "Hex 解碼失敗", "Hex decode failed")),
+            _ => return msg_echo!((), 0, crate::tr!("不受支持的类型", "不支援的類型", "Unsupported format"))
         };
 
         return match ciphertext_bytes {
@@ -116,7 +116,7 @@ pub fn run(msg: String) -> String {
         };
     }
 
-    msg_echo!((), 0, "意外错误2")
+    msg_echo!((), 0, crate::tr!("意外错误2", "非預期錯誤", "Unexpected error"))
 }
 
 fn encrypt() {}

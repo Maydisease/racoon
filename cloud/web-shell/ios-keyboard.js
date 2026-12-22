@@ -2,6 +2,7 @@
 // Extracted from app.js (v2.30.0 modular web-shell) — zero undeclared globals (guarded by check-web-shell-scope.mjs).
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
 
   function createController(deps) {
     const {
@@ -190,7 +191,7 @@
           scrub = { lastX: t.clientX, lastY: t.clientY, accX: 0, accY: 0, inWys };
           nub.classList.add('is-scrubbing');
           if (hud) {
-            hud.textContent = inWys ? `光标 ${pos.column}` : `L${pos.lineNumber} : C${pos.column}`;
+            hud.textContent = inWys ? _t('kbd.cursorPos', { col: pos.column }) : `L${pos.lineNumber} : C${pos.column}`;
             hud.classList.add('is-visible');
           }
         }, { passive: false });
@@ -218,7 +219,7 @@
               : monacoTrackpadBridge?.moveBy?.(dir, 0);
           }
           if (moved && hud) {
-            hud.textContent = scrub.inWys ? `光标 ${moved.column}` : `L${moved.lineNumber} : C${moved.column}`;
+            hud.textContent = scrub.inWys ? _t('kbd.cursorPos', { col: moved.column }) : `L${moved.lineNumber} : C${moved.column}`;
           }
         }, { passive: false });
         const endScrub = () => {
@@ -529,7 +530,7 @@
         bridge.setAttribute('autocorrect', 'off');
         bridge.setAttribute('autocapitalize', 'off');
         bridge.setAttribute('spellcheck', 'false');
-        bridge.setAttribute('aria-label', '笔记编辑区');
+        bridge.setAttribute('aria-label', _t('kbd.editorAria'));
         host.appendChild(bridge);
       }
       bridge.readOnly = Boolean(webMonaco.readOnly);

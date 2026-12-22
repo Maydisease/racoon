@@ -1,12 +1,12 @@
-<h3>主题风格</h3>
-<div class="choices" role="group" aria-label="主题风格">
-  @for (choice of choices; track choice.id) {
+<h3>{{ 'setting.appearance.themeHeading' | t }}</h3>
+<div data-setting="setting.appearance.themeHeading" class="choices" role="group" [attr.aria-label]="'setting.appearance.themeHeading' | t">
+  @for (choice of theme.registry.choices; track choice.id) {
     <button type="button" class="choice" [attr.data-mode]="choice.id"
             [attr.aria-pressed]="theme.preferences().mode === choice.id"
             (click)="theme.change({mode: choice.id})">
       <span class="preview" aria-hidden="true">
-        @for (palette of choice.id === 'system' ? ['snow', 'obsidian'] : [choice.id]; track palette) {
-          <span class="mini" [attr.data-preview]="palette">
+        @for (palette of choice.previews; track palette.id) {
+          <span class="mini" [attr.data-preview]="palette.id" [attr.data-preview-scheme]="palette.scheme">
             <span class="window">
               <span class="rail"><i></i><i></i><i></i></span>
               <span class="list"><i></i><i></i><i></i></span>
@@ -15,41 +15,32 @@
           </span>
         }
       </span>
-      <span class="caption"><span class="radio"></span>{{ choice.label }}</span>
+      <span class="caption"><span class="radio"></span>{{ choice.labelKey | t }}</span>
     </button>
   }
 </div>
 
-<h3>界面效果</h3>
-<section class="effects">
-  @for (effect of effects; track effect.key) {
-    <button type="button" role="switch" [attr.aria-label]="effect.title"
-            [attr.aria-checked]="theme.preferences()[effect.key]"
-            (click)="toggle(effect.key)">
-      @if (theme.active.id === 'snow') {
-        <span class="snow-effect-icon" [attr.data-effect]="effect.key" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-               stroke-linejoin="round" stroke-linecap="round">
-            @switch (effect.key) {
-              @case ('glass') {
-                <path d="M3 8.5 12 4l9 4.5-9 4.6z" fill="currentColor" fill-opacity=".32"/>
-                <path d="m3 12 9 4.6 9-4.6M3 15.7l9 4.6 9-4.6"/>
-              }
-              @case ('spotlight') {
-                <path d="m4 4 15 6-6.2 2.8L10 19z" fill="currentColor" fill-opacity=".29"/>
-                <path d="m13 13 6 6M16 3v3m-1.5-1.5h3M4 17v3m-1.5-1.5h3"/>
-              }
-              @case ('reduceMotion') {
-                <path d="M3 7h5m-7 5h6m-4 5h5"/>
-                <circle cx="15" cy="12" r="6.5" fill="currentColor" fill-opacity=".2"/>
-              }
-            }
-          </svg>
-        </span>
-      }
-      <span>{{ effect.title }}<small>{{ effect.detail }}</small></span>
-      <span class="track"></span>
-    </button>
-  }
+<h3>{{ 'setting.language.heading' | t }}</h3>
+<section data-setting="setting.language.heading" class="lang-card">
+  <div class="lang-head">
+    <span>{{ 'setting.language.heading' | t }}<small>{{ 'setting.language.detail' | t }}</small></span>
+  </div>
+  <div class="lang-choices" role="radiogroup" [attr.aria-label]="'setting.language.heading' | t">
+    @for (choice of i18n.choices; track choice.id) {
+      <button
+        type="button"
+        role="radio"
+        class="lang-choice"
+        [attr.data-locale-mode]="choice.id"
+        [attr.aria-checked]="i18n.mode() === choice.id"
+        (click)="i18n.setMode(choice.id)"
+      >
+        <span class="lang-dot" aria-hidden="true"></span>
+        <span>{{ i18n.choiceLabel(choice) }}</span>
+      </button>
+    }
+  </div>
 </section>
+
 @if (theme.error()) { <p role="alert">{{ theme.error() }}</p> }
+@if (i18n.error()) { <p role="alert">{{ i18n.error() }}</p> }

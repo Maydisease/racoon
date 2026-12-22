@@ -1,6 +1,7 @@
 // Racoon Cloud Vault Module (Mosaic/List + Live TOTP + Password Generator + Security Audit + Trash)
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
   function createController(deps) {
     const {
       state, $, escHtml, escJsAttr, sanitizeHttpUrl, hostOf, avatarChar, vaultCardColor, isMobileView,
@@ -50,10 +51,10 @@
 
   function renderMobileVaultRow(v) {
     const inp = v.input || {};
-    const title = inp.title || '未命名';
+    const title = inp.title || _t('common.untitled');
     const bg = vaultCardColor(title);
     const firstUrl = (inp.urls || []).find(Boolean) || '';
-    const sub = inp.username || (firstUrl ? hostOf(firstUrl) : ((inp.fields || [])[0]?.value || '点击查看详情'));
+    const sub = inp.username || (firstUrl ? hostOf(firstUrl) : ((inp.fields || [])[0]?.value || _t('vault.tapForDetails')));
     return `
       <button type="button" class="vm-row" onclick="openVaultDetailSheet('${escJsAttr(v.id)}')">
         <div class="vm-avatar" style="--v-bg:${bg};">${escHtml(avatarChar(title))}</div>
@@ -84,7 +85,7 @@
       if (vmList) vmList.insertAdjacentHTML('beforeend', nextSlice.map(renderMobileVaultRow).join(''));
       const sentinel = $('vaultSentinel');
       if (sentinel) {
-        sentinel.outerHTML = sentinelHtml('vaultSentinel', hasMore, total, '条密码');
+        sentinel.outerHTML = sentinelHtml('vaultSentinel', hasMore, total, _t('common.unitVault'));
         if (hasMore) observeInfiniteScroll('vault');
       }
       updateLiveTotps();
@@ -140,38 +141,38 @@
         return `
           <div class="vaudit-item">
             <div>
-              <div class="vaudit-item-t">${escHtml(inp.title || '未命名')}</div>
+              <div class="vaudit-item-t">${escHtml(inp.title || _t('common.untitled'))}</div>
               <div class="vaudit-item-s">${escHtml(inp.username || (inp.urls || [])[0] || '')} · ${badgeFn(r)}</div>
             </div>
-            <button type="button" class="r-btn primary sm" onclick="openVaultModal('${escJsAttr(v.id)}', true)">一键换密</button>
+            <button type="button" class="r-btn primary sm" onclick="openVaultModal('${escJsAttr(v.id)}', true)">${escHtml(_t('vault.changeNow'))}</button>
           </div>`;
       }).join('')
-      : `<div style="font-size:12.5px;color:#34D399;padding:6px 2px;">全部安全，未发现问题 ✓</div>`;
+      : `<div style="font-size:12.5px;color:#34D399;padding:6px 2px;">${escHtml(_t('vault.auditAllSafe'))}</div>`;
 
     $('vaultScroll').innerHTML = `
       <div class="vaudit-wrap">
         <div class="vaudit-hero">
           <div>
-            <div style="font-size:12px;color:#94A3B8;">纯本地内存安全体检得分（零明文出设备）</div>
+            <div style="font-size:12px;color:#94A3B8;">${escHtml(_t('vault.auditScoreDesc'))}</div>
             <div class="vaudit-score" style="color:${scoreColor};">${audit.score}<span style="font-size:15px;opacity:.65;"> / 100</span></div>
           </div>
           <div class="vaudit-stats">
-            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#F87171;">${audit.weak.length}</div><div class="vaudit-stat-l">弱口令</div></div>
-            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#FBBF24;">${audit.reused.length}</div><div class="vaudit-stat-l">密码复用</div></div>
-            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#38BDF8;">${audit.noTotp.length}</div><div class="vaudit-stat-l">未开 2FA</div></div>
+            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#F87171;">${audit.weak.length}</div><div class="vaudit-stat-l">${escHtml(_t('vault.auditWeakStat'))}</div></div>
+            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#FBBF24;">${audit.reused.length}</div><div class="vaudit-stat-l">${escHtml(_t('vault.auditReusedStat'))}</div></div>
+            <div class="vaudit-stat"><div class="vaudit-stat-n" style="color:#38BDF8;">${audit.noTotp.length}</div><div class="vaudit-stat-l">${escHtml(_t('vault.auditNo2faStat'))}</div></div>
           </div>
         </div>
         <div class="vaudit-sec">
-          <div class="vaudit-sec-title"><span style="color:#F87171;">●</span> 弱密码条目 (${audit.weak.length})</div>
-          ${renderRows(audit.weak, (r) => `<span style="color:${r.strength.color};">强度 ${escHtml(r.strength.label)}</span>`)}
+          <div class="vaudit-sec-title"><span style="color:#F87171;">●</span> ${escHtml(_t('vault.auditWeakSec', { n: audit.weak.length }))}</div>
+          ${renderRows(audit.weak, (r) => `<span style="color:${r.strength.color};">${escHtml(_t('vault.auditStrength', { label: r.strength.label }))}</span>`)}
         </div>
         <div class="vaudit-sec">
-          <div class="vaudit-sec-title"><span style="color:#FBBF24;">●</span> 重复使用同一密码 (${audit.reused.length})</div>
-          ${renderRows(audit.reused, (r) => `与 ${r.count} 个条目复用`)}
+          <div class="vaudit-sec-title"><span style="color:#FBBF24;">●</span> ${escHtml(_t('vault.auditReusedSec', { n: audit.reused.length }))}</div>
+          ${renderRows(audit.reused, (r) => escHtml(_t('vault.auditReusedCount', { n: r.count })))}
         </div>
         <div class="vaudit-sec">
-          <div class="vaudit-sec-title"><span style="color:#38BDF8;">●</span> 建议开启两步验证 2FA (${audit.noTotp.length})</div>
-          ${renderRows(audit.noTotp, () => '尚未配置 TOTP')}
+          <div class="vaudit-sec-title"><span style="color:#38BDF8;">●</span> ${escHtml(_t('vault.auditNo2faSec', { n: audit.noTotp.length }))}</div>
+          ${renderRows(audit.noTotp, () => escHtml(_t('vault.auditNoTotp')))}
         </div>
       </div>`;
   }
@@ -183,25 +184,25 @@
     pagedList.vault = trashed;
     pagedRendered.vault = trashed.length;
     if (!trashed.length) {
-      $('vaultScroll').innerHTML = `<div class="empty-board"><div>密码库回收站为空</div></div>`;
+      $('vaultScroll').innerHTML = `<div class="empty-board"><div>${escHtml(_t('vault.trashEmpty'))}</div></div>`;
       return;
     }
     $('vaultScroll').innerHTML = `
       <div class="vaudit-wrap">
         <div class="trash-banner">
-          <span>密码回收站共 ${trashed.length} 条，可随时还原</span>
-          <button type="button" class="r-btn sm" onclick="setVaultFilter('all')">返回全部</button>
+          <span>${escHtml(_t('vault.trashBanner', { n: trashed.length }))}</span>
+          <button type="button" class="r-btn sm" onclick="setVaultFilter('all')">${escHtml(_t('note.backToAll'))}</button>
         </div>
         <div class="vaudit-sec">
           ${trashed.map((v) => `
             <div class="vaudit-item" data-trash-vault="${escHtml(v.id)}">
               <div>
-                <div class="vaudit-item-t">${escHtml(v.input?.title || '未命名')}</div>
-                <div class="vaudit-item-s">${escHtml(v.input?.username || '已移入回收站')}</div>
+                <div class="vaudit-item-t">${escHtml(v.input?.title || _t('common.untitled'))}</div>
+                <div class="vaudit-item-s">${escHtml(v.input?.username || _t('vault.inTrash'))}</div>
               </div>
               <div style="display:flex;gap:6px;">
-                <button type="button" class="r-btn primary sm" onclick="restoreTrashedVaultItem('${escJsAttr(v.id)}')">还原</button>
-                <button type="button" class="r-btn danger sm" onclick="purgeTrashedVaultItem('${escJsAttr(v.id)}')">粉碎</button>
+                <button type="button" class="r-btn primary sm" onclick="restoreTrashedVaultItem('${escJsAttr(v.id)}')">${escHtml(_t('common.restore'))}</button>
+                <button type="button" class="r-btn danger sm" onclick="purgeTrashedVaultItem('${escJsAttr(v.id)}')">${escHtml(_t('common.purge'))}</button>
               </div>
             </div>`).join('')}
         </div>
@@ -217,20 +218,20 @@
       state.trashedVaultItems.delete(id);
       state.vaultItems.set(id, restored);
       updateCounts(); renderVault();
-      showToast('已还原密码条目并加密同步');
-    } catch (err) { showToast(err?.message || '还原失败'); }
+      showToast(_t('vault.restoredToast'));
+    } catch (err) { showToast(err?.message || _t('common.restoreFailed')); }
   };
 
   window.purgeTrashedVaultItem = async function purgeTrashedVaultItem(id) {
     const v = state.trashedVaultItems.get(id);
     if (!v) return;
-    if (!window.confirm(`确定彻底粉碎「${v.input?.title || '未命名'}」吗？此操作不可恢复。`)) return;
+    if (!window.confirm(_t('vault.purgeConfirm', { title: v.input?.title || _t('common.untitled') }))) return;
     try {
       await pushMutation('vault_item', id, null, true);
       state.trashedVaultItems.delete(id);
       updateCounts(); renderVault();
-      showToast('已彻底粉碎该密码条目');
-    } catch (err) { showToast(err?.message || '粉碎失败'); }
+      showToast(_t('vault.purgedToast'));
+    } catch (err) { showToast(err?.message || _t('common.purgeFailed')); }
   };
 
   window.renderVault = function renderVault() {
@@ -254,10 +255,10 @@
           || (inp.urls || []).some((u) => u.toLowerCase().includes(q))
           || (inp.tags || []).some((t) => t.toLowerCase().includes(q));
       })
-      .sort((a, b) => Number(!!b.input?.favorite) - Number(!!a.input?.favorite) || (a.input?.title || '').localeCompare(b.input?.title || '', 'zh-Hans-CN'));
+      .sort((a, b) => Number(!!b.input?.favorite) - Number(!!a.input?.favorite) || (a.input?.title || '').localeCompare(b.input?.title || '', window.RacoonI18n ? window.RacoonI18n.getIntlLocale() : 'en-US'));
 
     const mobileCreateVaultHtml = (isMobileView() && !q)
-      ? `<button type="button" class="m-inline-create is-vault" data-inline-create="vault" onclick="openVaultModal(null)"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">添加密码</span></button>`
+      ? `<button type="button" class="m-inline-create is-vault" data-inline-create="vault" onclick="openVaultModal(null)"><span class="m-ic-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="m-ic-label">${escHtml(_t('vault.addPassword'))}</span></button>`
       : '';
 
     pagedList.vault = items;
@@ -265,11 +266,11 @@
     if (showSyncStage || !items.length) {
       pagedRendered.vault = 0;
       $('vaultScroll').innerHTML = showSyncStage
-        ? renderSyncingStageHtml('密码库')
+        ? renderSyncingStageHtml(_t('nav.vault'))
         : `${mobileCreateVaultHtml}
         <div class="empty-board">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8.25 10.5V7.5a3.75 3.75 0 0 1 7.5 0v3"/><rect x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/></svg>
-          <div>${mobileCreateVaultHtml ? '还没有密码条目，点击上方「添加密码」或从 Mac 端同步' : '暂无匹配的密码条目（Mac 端解锁密码库后同步即可上传）'}</div>
+          <div>${escHtml(mobileCreateVaultHtml ? _t('vault.emptyMobile') : _t('vault.emptyDesktop'))}</div>
         </div>`;
       return;
     }
@@ -281,7 +282,7 @@
     // Pure C-side Native iOS Apple Passwords List on Mobile (<= 780px)
     if (isMobileView()) {
       const html = `${mobileCreateVaultHtml}<div class="vm-list">${slice.map(renderMobileVaultRow).join('')}</div>`
-        + sentinelHtml('vaultSentinel', hasMore, items.length, '条密码');
+        + sentinelHtml('vaultSentinel', hasMore, items.length, _t('common.unitVault'));
       $('vaultScroll').innerHTML = html;
       updateLiveTotps();
       if (hasMore) observeInfiniteScroll('vault');
@@ -301,7 +302,7 @@
 
     for (const v of slice) {
       const inp = v.input || {};
-      const title = inp.title || '未命名';
+      const title = inp.title || _t('common.untitled');
       const bg = vaultCardColor(title);
       const shown = state.revealedVaultIds.has(v.id);
       const urls = (inp.urls || []).filter(Boolean).slice(0, 2);
@@ -313,11 +314,11 @@
         const href = sanitizeHttpUrl(/^https?:\/\//i.test(u) ? u : 'https://' + u);
         rows.push(`
           <div class="v-row">
-            <span class="v-k">${idx === 0 ? '网址' : ''}</span>
+            <span class="v-k">${idx === 0 ? escHtml(_t('vault.url')) : ''}</span>
             ${href ? `<a class="v-v v-link" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${escHtml(hostOf(u))}</a>` : `<span class="v-v">${escHtml(hostOf(u))}</span>`}
             <div class="v-row-acts">
-              ${href ? `<a class="v-act" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" title="打开网址">${openIco}</a>` : ''}
-              <button class="v-act" title="复制网址" onclick="copyVaultField('${escJsAttr(v.id)}', 'url', ${idx})">${copyIco}</button>
+              ${href ? `<a class="v-act" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escHtml(_t('vault.openUrl'))}">${openIco}</a>` : ''}
+              <button class="v-act" title="${escHtml(_t('vault.copyUrl'))}" onclick="copyVaultField('${escJsAttr(v.id)}', 'url', ${idx})">${copyIco}</button>
             </div>
           </div>`);
       });
@@ -325,10 +326,10 @@
       if (inp.username) {
         rows.push(`
           <div class="v-row">
-            <span class="v-k">用户名</span>
+            <span class="v-k">${escHtml(_t('vault.username'))}</span>
             <span class="v-v">${escHtml(inp.username)}</span>
             <div class="v-row-acts">
-              <button class="v-act" title="复制用户名" onclick="copyVaultField('${escJsAttr(v.id)}', 'username')">${copyIco}</button>
+              <button class="v-act" title="${escHtml(_t('vault.copyUsername'))}" onclick="copyVaultField('${escJsAttr(v.id)}', 'username')">${copyIco}</button>
             </div>
           </div>`);
       }
@@ -336,10 +337,10 @@
       if (inp.password) {
         rows.push(`
           <div class="v-row ${shown ? '' : 'dim'}" data-vault-pw-row="${escHtml(v.id)}">
-            <span class="v-k">密码</span>
+            <span class="v-k">${escHtml(_t('vault.password'))}</span>
             <span class="v-v" data-vault-pw="${escHtml(v.id)}">${shown ? escHtml(inp.password) : '••••••••'}</span>
             <div class="v-row-acts">
-              <button class="v-act" title="复制密码" onclick="copyVaultField('${escJsAttr(v.id)}', 'password')">${copyIco}</button>
+              <button class="v-act" title="${escHtml(_t('vault.copyPassword'))}" onclick="copyVaultField('${escJsAttr(v.id)}', 'password')">${copyIco}</button>
             </div>
           </div>`);
       }
@@ -347,13 +348,13 @@
       if (inp.totp) {
         rows.push(`
           <div class="v-row">
-            <span class="v-k">验证码</span>
+            <span class="v-k">${escHtml(_t('vault.totp'))}</span>
             <span class="v-v v-totp-inline">
               <span class="v-totp-code" data-totp-id="${escHtml(v.id)}">--- ---</span>
               <span class="v-totp-rem" data-totp-rem="${escHtml(v.id)}">--s</span>
             </span>
             <div class="v-row-acts">
-              <button class="v-act" title="复制验证码" onclick="copyTotp('${escJsAttr(v.id)}')">${copyIco}</button>
+              <button class="v-act" title="${escHtml(_t('vault.copyTotp'))}" onclick="copyTotp('${escJsAttr(v.id)}')">${copyIco}</button>
             </div>
           </div>`);
       }
@@ -363,10 +364,10 @@
         const val = f.value || '';
         rows.push(`
           <div class="v-row ${isHid && !shown ? 'dim' : ''}" ${isHid ? `data-vault-cf-row="${escHtml(v.id)}:${idx}"` : ''}>
-            <span class="v-k">${escHtml(f.name || '字段')}</span>
+            <span class="v-k">${escHtml(f.name || _t('vault.field'))}</span>
             <span class="v-v" ${isHid ? `data-vault-cf="${escHtml(v.id)}:${idx}"` : ''}>${isHid && !shown ? '••••••••' : escHtml(val)}</span>
             <div class="v-row-acts">
-              <button class="v-act" title="复制" onclick="copyVaultField('${escJsAttr(v.id)}', 'field', ${idx})">${copyIco}</button>
+              <button class="v-act" title="${escHtml(_t('common.copy'))}" onclick="copyVaultField('${escJsAttr(v.id)}', 'field', ${idx})">${copyIco}</button>
             </div>
           </div>`);
       });
@@ -382,12 +383,12 @@
           <div class="v-head">
             <div class="v-avatar">${escHtml(avatarChar(title))}</div>
             <div class="v-title">${escHtml(title)}</div>
-            ${inp.favorite ? `<span class="v-fav-star" title="收藏">★</span>` : ''}
+            ${inp.favorite ? `<span class="v-fav-star" title="${escHtml(_t('vault.filterFav'))}">★</span>` : ''}
             <div class="v-head-acts">
-              ${hasSecret ? `<button class="v-act plain" data-vault-eye="${escHtml(v.id)}" title="${shown ? '隐藏明文' : '查看明文（30 秒自动遮回）'}" onclick="toggleReveal('${escJsAttr(v.id)}')">${shown ? eyeOffIco : eyeOpenIco}</button>` : ''}
-              <button class="v-act plain v-desktop-only" title="编辑" onclick="openVaultModal('${escJsAttr(v.id)}')">${editIco}</button>
-              <button class="v-act plain v-desktop-only" title="删除" onclick="confirmDeleteVault('${escJsAttr(v.id)}')">${delIco}</button>
-              <button type="button" class="v-mobile-more" title="更多操作" onclick="openVaultActionSheet('${escJsAttr(v.id)}')">
+              ${hasSecret ? `<button class="v-act plain" data-vault-eye="${escHtml(v.id)}" title="${escHtml(shown ? _t('vault.hidePlain') : _t('vault.showPlain30s'))}" onclick="toggleReveal('${escJsAttr(v.id)}')">${shown ? eyeOffIco : eyeOpenIco}</button>` : ''}
+              <button class="v-act plain v-desktop-only" title="${escHtml(_t('common.edit'))}" onclick="openVaultModal('${escJsAttr(v.id)}')">${editIco}</button>
+              <button class="v-act plain v-desktop-only" title="${escHtml(_t('common.delete'))}" onclick="confirmDeleteVault('${escJsAttr(v.id)}')">${delIco}</button>
+              <button type="button" class="v-mobile-more" title="${escHtml(_t('common.moreActions'))}" onclick="openVaultActionSheet('${escJsAttr(v.id)}')">
                 <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
               </button>
             </div>
@@ -397,7 +398,7 @@
     }
 
     let html = `<div id="vaultMasonryWrap" class="vault-masonry-wrap" style="zoom:${vaultZoomPct}%;"><div class="vault-masonry">${cols.map((c) => `<div class="vault-col">${c.html.join('')}</div>`).join('')}</div></div>`;
-    html += sentinelHtml('vaultSentinel', hasMore, items.length, '条密码');
+    html += sentinelHtml('vaultSentinel', hasMore, items.length, _t('common.unitVault'));
     $('vaultScroll').innerHTML = html;
     updateLiveTotps();
     if (hasMore) observeInfiniteScroll('vault');
@@ -436,12 +437,12 @@
     const nowCounter = cfg ? Math.floor(Math.floor(Date.now() / 1000) / cfg.period) : -1;
     const cached = totpCache.get(id);
     if (cached && cached.counter === nowCounter && cached.code) {
-      return copyText(cached.code, `已复制验证码 ${cached.code}`);
+      return copyText(cached.code, _t('vault.copiedTotp', { code: cached.code }));
     }
     const res = await computeTotp(v.input.totp);
     if (res) {
       totpCache.set(id, { counter: nowCounter, code: res.code });
-      await copyText(res.code, `已复制验证码 ${res.code}`);
+      await copyText(res.code, _t('vault.copiedTotp', { code: res.code }));
     }
   };
 
@@ -467,7 +468,7 @@
       if (cfRow) cfRow.classList.toggle('dim', !shown);
     });
     if (eyeEl) {
-      eyeEl.title = shown ? '隐藏明文' : '查看明文（30 秒自动遮回）';
+      eyeEl.title = shown ? _t('vault.hidePlain') : _t('vault.showPlain30s');
       eyeEl.innerHTML = shown
         ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 19c-6.2 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c6.2 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M2 2l20 20"/></svg>`
         : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
@@ -494,22 +495,22 @@
     const v = state.vaultItems.get(id);
     const inp = v?.input;
     if (!inp) return;
-    if (kind === 'username') return void copyText(inp.username, '已复制用户名');
+    if (kind === 'username') return void copyText(inp.username, _t('vault.copiedUsername'));
     if (kind === 'password') return void copySecret(inp.password);
-    if (kind === 'notes') return void copyText(inp.notes, '已复制备注');
+    if (kind === 'notes') return void copyText(inp.notes, _t('vault.copiedNotes'));
     if (kind === 'url') {
       const urls = (inp.urls || []).filter(Boolean);
       const u = urls[idx ?? 0];
-      if (!u) return showToast('网址为空');
+      if (!u) return showToast(_t('vault.urlEmpty'));
       const href = /^https?:\/\//i.test(u) ? u : 'https://' + u;
-      return void copyText(href, '已复制网址');
+      return void copyText(href, _t('vault.copiedUrl'));
     }
     if (kind === 'field') {
       const fields = (inp.fields || []).filter((f) => f && (f.name || f.value));
       const f = fields[idx ?? 0];
       if (!f) return;
-      const lbl = (f.name || '字段').trim();
-      return void copyText(f.value || '', `已复制${lbl}`);
+      const lbl = (f.name || _t('vault.field')).trim();
+      return void copyText(f.value || '', _t('vault.copiedField', { label: lbl }));
     }
   };
 
@@ -520,7 +521,7 @@
     const val = $('mVPass')?.value || '';
     const st = evaluatePasswordStrength(val);
     if ($('vgenFill')) { $('vgenFill').style.width = `${st.pct}%`; $('vgenFill').style.background = st.color; }
-    if ($('vgenLabel')) { $('vgenLabel').textContent = `强度：${st.label}${val ? ` (${val.length}位)` : ''}`; $('vgenLabel').style.color = st.color; }
+    if ($('vgenLabel')) { $('vgenLabel').textContent = val ? _t('vault.strengthLabelLen', { label: st.label, len: val.length }) : _t('vault.strengthLabel', { label: st.label }); $('vgenLabel').style.color = st.color; }
   };
 
   window.toggleVaultGenDrawer = function toggleVaultGenDrawer() {
@@ -549,23 +550,23 @@
     const existing = editId ? state.vaultItems.get(editId) : null;
     const inp = existing?.input || { title: '', username: '', password: '', urls: [''], notes: '', totp: '', tags: [] };
     openModal(`
-      <div class="modal-title">${existing ? '编辑密码条目' : '新建密码条目'}</div>
-      <div class="field"><label>标题</label><input id="mVTitle" class="r-inp" enterkeyhint="next" value="${escHtml(inp.title)}" placeholder="例如 GitHub" /></div>
-      <div class="field"><label>账号 / 邮箱</label><input id="mVUser" class="r-inp" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml(inp.username)}" /></div>
+      <div class="modal-title">${escHtml(existing ? _t('vault.modalEdit') : _t('vault.modalNew'))}</div>
+      <div class="field"><label>${escHtml(_t('vault.titleLabel'))}</label><input id="mVTitle" class="r-inp" enterkeyhint="next" value="${escHtml(inp.title)}" placeholder="${escHtml(_t('vault.titlePlaceholder'))}" /></div>
+      <div class="field"><label>${escHtml(_t('vault.accountLabel'))}</label><input id="mVUser" class="r-inp" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml(inp.username)}" /></div>
       <div class="field">
-        <label>密码</label>
+        <label>${escHtml(_t('vault.password'))}</label>
         <div class="vgen-row">
           <input id="mVPass" class="r-inp mono" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml(inp.password)}" oninput="updateVaultPassStrength()" />
-          <button type="button" class="r-btn sm" onclick="applyGeneratedVaultPassword()">随机生成</button>
-          <button type="button" class="r-btn sm" title="生成器选项" onclick="toggleVaultGenDrawer()">选项</button>
+          <button type="button" class="r-btn sm" onclick="applyGeneratedVaultPassword()">${escHtml(_t('vault.generate'))}</button>
+          <button type="button" class="r-btn sm" title="${escHtml(_t('vault.genOptsTitle'))}" onclick="toggleVaultGenDrawer()">${escHtml(_t('vault.genOpts'))}</button>
         </div>
         <div class="vgen-meter">
           <div class="vgen-bar"><div id="vgenFill" class="vgen-fill"></div></div>
-          <span id="vgenLabel" class="mono">强度：—</span>
+          <span id="vgenLabel" class="mono">${escHtml(_t('vault.strengthLabel', { label: '—' }))}</span>
         </div>
         <div id="vgenDrawer" class="vgen-drawer hidden">
           <div class="vgen-len-row">
-            <span>长度 <strong id="vgenLenVal" class="mono">${vaultGenCfg.length}</strong></span>
+            <span>${escHtml(_t('vault.genLength'))} <strong id="vgenLenVal" class="mono">${vaultGenCfg.length}</strong></span>
             <input id="vgenLen" type="range" min="8" max="48" value="${vaultGenCfg.length}" oninput="applyGeneratedVaultPassword()" />
           </div>
           <div class="vgen-opts">
@@ -573,17 +574,17 @@
             <label class="vgen-opt"><input id="vgenLower" type="checkbox" ${vaultGenCfg.lower ? 'checked' : ''} onchange="applyGeneratedVaultPassword()" /> a-z</label>
             <label class="vgen-opt"><input id="vgenDigits" type="checkbox" ${vaultGenCfg.digits ? 'checked' : ''} onchange="applyGeneratedVaultPassword()" /> 0-9</label>
             <label class="vgen-opt"><input id="vgenSymbols" type="checkbox" ${vaultGenCfg.symbols ? 'checked' : ''} onchange="applyGeneratedVaultPassword()" /> !@#$</label>
-            <label class="vgen-opt"><input id="vgenNoAmb" type="checkbox" ${vaultGenCfg.noAmbiguous ? 'checked' : ''} onchange="applyGeneratedVaultPassword()" /> 排除 0Ol1I</label>
+            <label class="vgen-opt"><input id="vgenNoAmb" type="checkbox" ${vaultGenCfg.noAmbiguous ? 'checked' : ''} onchange="applyGeneratedVaultPassword()" /> ${escHtml(_t('vault.genNoAmb'))}</label>
           </div>
         </div>
       </div>
-      <div class="field"><label>网址</label><input id="mVUrl" class="r-inp mono" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml((inp.urls || [])[0] || '')}" placeholder="https://..." /></div>
-      <div class="field"><label>2FA / TOTP 密钥（可选）</label><input id="mVTotp" class="r-inp mono" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml(inp.totp || '')}" placeholder="Base32 密钥或 otpauth://" /></div>
-      <div class="field"><label>标签（逗号分隔）</label><input id="mVTags" class="r-inp" enterkeyhint="next" value="${escHtml((inp.tags || []).join(', '))}" /></div>
-      <div class="field"><label>备注</label><textarea id="mVNotes" class="r-txt" enterkeyhint="enter" style="min-height:68px;">${escHtml(inp.notes || '')}</textarea></div>
+      <div class="field"><label>${escHtml(_t('vault.url'))}</label><input id="mVUrl" class="r-inp mono" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml((inp.urls || [])[0] || '')}" placeholder="https://..." /></div>
+      <div class="field"><label>${escHtml(_t('vault.totpLabel'))}</label><input id="mVTotp" class="r-inp mono" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" value="${escHtml(inp.totp || '')}" placeholder="${escHtml(_t('vault.totpPlaceholder'))}" /></div>
+      <div class="field"><label>${escHtml(_t('vault.tagsLabel'))}</label><input id="mVTags" class="r-inp" enterkeyhint="next" value="${escHtml((inp.tags || []).join(', '))}" /></div>
+      <div class="field"><label>${escHtml(_t('vault.notesLabel'))}</label><textarea id="mVNotes" class="r-txt" enterkeyhint="enter" style="min-height:68px;">${escHtml(inp.notes || '')}</textarea></div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn primary" onclick="submitVaultItem(${editId ? `'${escJsAttr(editId)}'` : 'null'})">加密保存</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn primary" onclick="submitVaultItem(${editId ? `'${escJsAttr(editId)}'` : 'null'})">${escHtml(_t('common.encSave'))}</button>
       </div>
     `);
     updateVaultPassStrength();
@@ -596,7 +597,7 @@
 
   window.submitVaultItem = async function submitVaultItem(editId) {
     const title = ($('mVTitle').value || '').trim();
-    if (!title) return showToast('标题不能为空');
+    if (!title) return showToast(_t('vault.titleRequired'));
     const id = editId || crypto.randomUUID();
     const existing = editId ? state.vaultItems.get(editId) : null;
     const urlVal = ($('mVUrl').value || '').trim();
@@ -619,15 +620,15 @@
       await pushMutation('vault_item', id, payload, false);
       state.vaultItems.set(id, payload);
       updateCounts(); renderVault(); closeModal();
-      showToast('密码条目已端到端加密同步');
-    } catch (err) { showToast(err.message || '保存失败'); }
+      showToast(_t('vault.savedToast'));
+    } catch (err) { showToast(err.message || _t('common.saveFailed')); }
   };
 
   window.openVaultDetailSheet = function openVaultDetailSheet(id) {
     const v = state.vaultItems.get(id);
     if (!v) return;
     const inp = v.input || {};
-    const title = inp.title || '未命名';
+    const title = inp.title || _t('common.untitled');
     const bg = vaultCardColor(title);
     const shown = state.revealedVaultIds.has(id);
     const urls = (inp.urls || []).filter(Boolean);
@@ -640,7 +641,7 @@
       rows.push(`
         <div class="vd-row" onclick="copyVaultField('${escJsAttr(id)}', 'username')">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">用户名</span>
+            <span class="vd-row-lbl">${escHtml(_t('vault.username'))}</span>
             <span class="vd-row-val">${escHtml(inp.username)}</span>
           </div>
         </div>`);
@@ -649,11 +650,11 @@
       rows.push(`
         <div class="vd-row" onclick="copyVaultField('${escJsAttr(id)}', 'password')">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">密码</span>
+            <span class="vd-row-lbl">${escHtml(_t('vault.password'))}</span>
             <span class="vd-row-val ${shown ? '' : 'dim'}" data-vault-pw="${escHtml(id)}">${shown ? escHtml(inp.password) : '••••••••'}</span>
           </div>
           <div class="vd-row-side" onclick="event.stopPropagation()">
-            <button type="button" class="vd-inline-act muted" data-vault-eye="${escHtml(id)}" title="${shown ? '隐藏明文' : '显示明文'}" onclick="toggleReveal('${escJsAttr(id)}')">${shown ? eyeOffIco : eyeOpenIco}</button>
+            <button type="button" class="vd-inline-act muted" data-vault-eye="${escHtml(id)}" title="${escHtml(shown ? _t('vault.hidePlain') : _t('vault.showPlain'))}" onclick="toggleReveal('${escJsAttr(id)}')">${shown ? eyeOffIco : eyeOpenIco}</button>
           </div>
         </div>`);
     }
@@ -661,7 +662,7 @@
       rows.push(`
         <div class="vd-row" onclick="copyTotp('${escJsAttr(id)}')">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">验证码</span>
+            <span class="vd-row-lbl">${escHtml(_t('vault.totp'))}</span>
             <span class="vd-row-val totp" data-totp-id="${escHtml(id)}">--- ---</span>
           </div>
           <div class="vd-row-side">
@@ -674,11 +675,11 @@
       rows.push(`
         <div class="vd-row" onclick="copyVaultField('${escJsAttr(id)}', 'url', ${idx})">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">${idx === 0 ? '网站' : `网站 ${idx + 1}`}</span>
+            <span class="vd-row-lbl">${escHtml(idx === 0 ? _t('vault.website') : _t('vault.websiteN', { n: idx + 1 }))}</span>
             <span class="vd-row-val">${escHtml(hostOf(u))}</span>
           </div>
           ${href ? `<div class="vd-row-side" onclick="event.stopPropagation()">
-            <a class="vd-inline-act" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">打开</a>
+            <a class="vd-inline-act" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${escHtml(_t('common.open'))}</a>
           </div>` : ''}
         </div>`);
     });
@@ -688,7 +689,7 @@
       rows.push(`
         <div class="vd-row" onclick="copyVaultField('${escJsAttr(id)}', 'field', ${idx})">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">${escHtml(f.name || '自定义字段')}</span>
+            <span class="vd-row-lbl">${escHtml(f.name || _t('vault.customField'))}</span>
             <span class="vd-row-val ${isHid && !shown ? 'dim' : ''}" ${isHid ? `data-vault-cf="${escHtml(id)}:${idx}"` : ''}>${isHid && !shown ? '••••••••' : escHtml(val)}</span>
           </div>
           ${isHid && !inp.password && idx === 0 ? `<div class="vd-row-side" onclick="event.stopPropagation()"><button type="button" class="vd-inline-act muted" data-vault-eye="${escHtml(id)}" onclick="toggleReveal('${escJsAttr(id)}')">${shown ? eyeOffIco : eyeOpenIco}</button></div>` : ''}
@@ -698,17 +699,17 @@
       rows.push(`
         <div class="vd-row" onclick="copyVaultField('${escJsAttr(id)}', 'notes')">
           <div class="vd-row-main">
-            <span class="vd-row-lbl">备注</span>
+            <span class="vd-row-lbl">${escHtml(_t('vault.notesLabel'))}</span>
             <span class="vd-row-val plain">${escHtml(inp.notes)}</span>
           </div>
         </div>`);
     }
 
-    const subText = (inp.tags && inp.tags.length) ? inp.tags.join(' · ') : (urls[0] ? hostOf(urls[0]) : '端到端加密条目');
+    const subText = (inp.tags && inp.tags.length) ? inp.tags.join(' · ') : (urls[0] ? hostOf(urls[0]) : _t('vault.e2eEntry'));
     openModal(`
       <div class="vd-nav">
-        <button type="button" class="vd-nav-btn muted" onclick="closeModal()">完成</button>
-        <button type="button" class="vd-nav-btn" onclick="openVaultModal('${escJsAttr(id)}')">编辑</button>
+        <button type="button" class="vd-nav-btn muted" onclick="closeModal()">${escHtml(_t('common.done'))}</button>
+        <button type="button" class="vd-nav-btn" onclick="openVaultModal('${escJsAttr(id)}')">${escHtml(_t('common.edit'))}</button>
       </div>
       <div class="vd-scroll">
         <div class="vd-hero">
@@ -718,8 +719,8 @@
             <div class="vd-hero-sub">${escHtml(subText)}</div>
           </div>
         </div>
-        ${rows.length ? `<div class="vd-group">${rows.join('')}</div><div class="vd-tap-hint">轻点任意一行即可复制</div>` : ''}
-        <button type="button" class="vd-danger-btn" onclick="confirmDeleteVault('${escJsAttr(id)}')">删除密码条目</button>
+        ${rows.length ? `<div class="vd-group">${rows.join('')}</div><div class="vd-tap-hint">${escHtml(_t('vault.tapRowCopy'))}</div>` : ''}
+        <button type="button" class="vd-danger-btn" onclick="confirmDeleteVault('${escJsAttr(id)}')">${escHtml(_t('vault.deleteEntry'))}</button>
       </div>
     `, 'detail');
     if (inp.totp) updateLiveTotps();
@@ -731,20 +732,20 @@
     const v = state.vaultItems.get(id);
     if (isMobileView()) {
       openActionSheet(
-        '删除密码条目？',
-        `将移入密码回收站：「${v?.input?.title || '未命名'}」并同步到云端`,
-        [{ label: '删除条目', danger: true, onclick: `deleteVaultItem('${escJsAttr(id)}')` }]
+        _t('vault.deleteConfirmTitle'),
+        _t('vault.deleteConfirmMobile', { title: v?.input?.title || _t('common.untitled') }),
+        [{ label: _t('vault.deleteAction'), danger: true, onclick: `deleteVaultItem('${escJsAttr(id)}')` }]
       );
       return;
     }
     openModal(`
-      <div class="modal-title">删除密码条目？</div>
+      <div class="modal-title">${escHtml(_t('vault.deleteConfirmTitle'))}</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.6;">
-        确定将「<strong style="color:#F1F5F9;">${escHtml(v?.input?.title || '未命名')}</strong>」移入密码回收站吗？可随时在回收站中还原。
+        ${escHtml(_t('vault.deleteConfirmDesktopPrefix'))}<strong style="color:#F1F5F9;">${escHtml(v?.input?.title || _t('common.untitled'))}</strong>${escHtml(_t('vault.deleteConfirmDesktopSuffix'))}
       </div>
       <div class="modal-foot">
-        <button class="r-btn" onclick="closeModal()">取消</button>
-        <button class="r-btn danger" onclick="deleteVaultItem('${escJsAttr(id)}')">确认删除</button>
+        <button class="r-btn" onclick="closeModal()">${escHtml(_t('common.cancel'))}</button>
+        <button class="r-btn danger" onclick="deleteVaultItem('${escJsAttr(id)}')">${escHtml(_t('common.confirmDelete'))}</button>
       </div>
     `);
   };
@@ -760,8 +761,8 @@
       state.vaultItems.delete(id);
       state.trashedVaultItems.set(id, trashed);
       updateCounts(); renderVault();
-      showToast('已移入密码回收站，可随时恢复');
-    } catch (err) { showToast(err.message || '删除失败'); }
+      showToast(_t('vault.trashedToast'));
+    } catch (err) { showToast(err.message || _t('common.deleteFailed')); }
   };
 
 

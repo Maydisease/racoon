@@ -1,3 +1,4 @@
+import {i18nT} from '../../share/i18n';
 import {
   FRAME_PALETTES,
   WhiteboardDoc,
@@ -7,9 +8,12 @@ import {
 
 export interface WhiteboardTemplatePreset {
   id: string;
-  name: string;
-  subtitle: string;
-  badge: string;
+  nameKey: string;
+  subtitleKey: string;
+  badgeKey: string;
+  readonly name: string;
+  readonly subtitle: string;
+  readonly badge: string;
   accent: string;
   previewKind: 'brainstorm' | 'kanban' | 'architecture' | 'meeting' | 'swot';
   build: () => {
@@ -25,9 +29,12 @@ function tid(prefix: string): string {
 export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
   {
     id: 'brainstorm',
-    name: '头脑风暴辐射图',
-    subtitle: '中心主题 + 四色分支，选中节点后按 Tab / Enter 可继续展开脑图',
-    badge: '思维发散',
+    nameKey: 'whiteboard.tpl.brainstorm.name',
+    subtitleKey: 'whiteboard.tpl.brainstorm.sub',
+    badgeKey: 'whiteboard.tpl.brainstorm.badge',
+    get name() { return i18nT(this.nameKey); },
+    get subtitle() { return i18nT(this.subtitleKey); },
+    get badge() { return i18nT(this.badgeKey); },
     accent: '#5CB8F6',
     previewKind: 'brainstorm',
     build: () => {
@@ -47,7 +54,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 10,
           data: {
             shape: 'pill',
-            text: '核心主题',
+            text: i18nT('whiteboard.tpl.brainstorm.root'),
             fill: 'rgba(56, 139, 253, 0.28)',
             stroke: '#5CB8F6',
             strokeWidth: 2,
@@ -64,7 +71,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 224,
           height: 150,
           zIndex: 11,
-          data: {text: '方向一：核心目标\n\n要解决什么本质问题？', color: 'sky', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.brainstorm.b1'), color: 'sky', fontSize: 15},
         },
         {
           id: b2,
@@ -74,7 +81,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 224,
           height: 150,
           zIndex: 12,
-          data: {text: '方向二：关键约束\n\n时间、资源与技术边界', color: 'mint', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.brainstorm.b2'), color: 'mint', fontSize: 15},
         },
         {
           id: b3,
@@ -84,7 +91,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 224,
           height: 150,
           zIndex: 13,
-          data: {text: '方向三：灵感与参考\n\n竞品亮点或用户原话', color: 'amber', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.brainstorm.b3'), color: 'amber', fontSize: 15},
         },
         {
           id: b4,
@@ -94,7 +101,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 224,
           height: 150,
           zIndex: 14,
-          data: {text: '方向四：下一步行动\n\n最小可验证方案 (MVP)', color: 'violet', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.brainstorm.b4'), color: 'violet', fontSize: 15},
         },
       ];
       const edges: WhiteboardEdge[] = [
@@ -152,9 +159,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
   },
   {
     id: 'kanban',
-    name: '任务看板（Kanban）',
-    subtitle: '待办 / 进行中 / 已完成三列分区，拖动 Frame 即可整列移动',
-    badge: '项目推进',
+    nameKey: 'whiteboard.tpl.kanban.name',
+    subtitleKey: 'whiteboard.tpl.kanban.sub',
+    badgeKey: 'whiteboard.tpl.kanban.badge',
+    get name() { return i18nT(this.nameKey); },
+    get subtitle() { return i18nT(this.subtitleKey); },
+    get badge() { return i18nT(this.badgeKey); },
     accent: '#4AD2A2',
     previewKind: 'kanban',
     build: () => {
@@ -170,7 +180,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 340,
           height: 520,
           zIndex: 1,
-          data: {title: '待办 Backlog', ...FRAME_PALETTES[0]},
+          data: {title: i18nT('whiteboard.tpl.kanban.col1'), tint: FRAME_PALETTES[0].tint, border: FRAME_PALETTES[0].border, accent: FRAME_PALETTES[0].accent},
         },
         {
           id: f2,
@@ -180,7 +190,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 340,
           height: 520,
           zIndex: 2,
-          data: {title: '进行中 In Progress', ...FRAME_PALETTES[1]},
+          data: {title: i18nT('whiteboard.tpl.kanban.col2'), tint: FRAME_PALETTES[1].tint, border: FRAME_PALETTES[1].border, accent: FRAME_PALETTES[1].accent},
         },
         {
           id: f3,
@@ -190,7 +200,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 340,
           height: 520,
           zIndex: 3,
-          data: {title: '已完成 Done', ...FRAME_PALETTES[2]},
+          data: {title: i18nT('whiteboard.tpl.kanban.col3'), tint: FRAME_PALETTES[2].tint, border: FRAME_PALETTES[2].border, accent: FRAME_PALETTES[2].accent},
         },
         {
           id: tid('n'),
@@ -200,7 +210,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 276,
           height: 150,
           zIndex: 10,
-          data: {text: 'P0 · 拆解核心需求与验收标准', color: 'amber', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.kanban.card1'), color: 'amber', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -210,7 +220,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 276,
           height: 150,
           zIndex: 11,
-          data: {text: 'P1 · 补充设计稿与边界用例', color: 'slate', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.kanban.card2'), color: 'slate', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -221,12 +231,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           height: 230,
           zIndex: 12,
           data: {
-            title: '本周迭代重点',
+            title: i18nT('whiteboard.tpl.kanban.clTitle'),
             accent: '#5CB8F6',
             items: [
-              {id: tid('ci'), text: '完成技术方案评审', done: true},
-              {id: tid('ci'), text: '联调核心主流程', done: false},
-              {id: tid('ci'), text: '回归关键路径与性能', done: false},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.kanban.cl1'), done: true},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.kanban.cl2'), done: false},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.kanban.cl3'), done: false},
             ],
           },
         },
@@ -238,7 +248,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 276,
           height: 150,
           zIndex: 13,
-          data: {text: '已上线 · 项目立项与环境准备完成', color: 'mint', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.kanban.cardDone'), color: 'mint', fontSize: 15},
         },
       ];
       return {nodes, edges: []};
@@ -246,9 +256,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
   },
   {
     id: 'architecture',
-    name: '系统架构蓝图',
-    subtitle: '接入层 / 核心服务 / 数据与存储三层拓扑，配合演示模式汇报方案',
-    badge: '技术设计',
+    nameKey: 'whiteboard.tpl.arch.name',
+    subtitleKey: 'whiteboard.tpl.arch.sub',
+    badgeKey: 'whiteboard.tpl.arch.badge',
+    get name() { return i18nT(this.nameKey); },
+    get subtitle() { return i18nT(this.subtitleKey); },
+    get badge() { return i18nT(this.badgeKey); },
     accent: '#A78BFA',
     previewKind: 'architecture',
     build: () => {
@@ -270,7 +283,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 960,
           height: 170,
           zIndex: 1,
-          data: {title: '01 · 客户端与接入层', ...FRAME_PALETTES[1]},
+          data: {title: i18nT('whiteboard.tpl.arch.f1'), tint: FRAME_PALETTES[1].tint, border: FRAME_PALETTES[1].border, accent: FRAME_PALETTES[1].accent},
         },
         {
           id: f2,
@@ -280,7 +293,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 960,
           height: 185,
           zIndex: 2,
-          data: {title: '02 · 核心业务服务层', ...FRAME_PALETTES[5]},
+          data: {title: i18nT('whiteboard.tpl.arch.f2'), tint: FRAME_PALETTES[5].tint, border: FRAME_PALETTES[5].border, accent: FRAME_PALETTES[5].accent},
         },
         {
           id: f3,
@@ -290,7 +303,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 960,
           height: 175,
           zIndex: 3,
-          data: {title: '03 · 存储与基础设施层', ...FRAME_PALETTES[2]},
+          data: {title: i18nT('whiteboard.tpl.arch.f3'), tint: FRAME_PALETTES[2].tint, border: FRAME_PALETTES[2].border, accent: FRAME_PALETTES[2].accent},
         },
         {
           id: client,
@@ -302,7 +315,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 10,
           data: {
             shape: 'rounded',
-            text: 'Web / Desktop 客户端',
+            text: i18nT('whiteboard.tpl.arch.client'),
             fill: 'rgba(56, 139, 253, 0.22)',
             stroke: '#5CB8F6',
             strokeWidth: 2,
@@ -321,7 +334,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 11,
           data: {
             shape: 'rounded',
-            text: 'API Gateway / 鉴权',
+            text: i18nT('whiteboard.tpl.arch.gw'),
             fill: 'rgba(56, 139, 253, 0.22)',
             stroke: '#5CB8F6',
             strokeWidth: 2,
@@ -340,7 +353,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 12,
           data: {
             shape: 'rounded',
-            text: '核心领域服务 A',
+            text: i18nT('whiteboard.tpl.arch.svcA'),
             fill: 'rgba(139, 92, 246, 0.22)',
             stroke: '#A78BFA',
             strokeWidth: 2,
@@ -359,7 +372,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 13,
           data: {
             shape: 'rounded',
-            text: '异步任务 / 事件引擎',
+            text: i18nT('whiteboard.tpl.arch.svcB'),
             fill: 'rgba(139, 92, 246, 0.22)',
             stroke: '#A78BFA',
             strokeWidth: 2,
@@ -378,7 +391,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 14,
           data: {
             shape: 'rounded',
-            text: '主数据库 (SQLite / PG)',
+            text: i18nT('whiteboard.tpl.arch.db'),
             fill: 'rgba(16, 185, 129, 0.2)',
             stroke: '#4AD2A2',
             strokeWidth: 2,
@@ -397,7 +410,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           zIndex: 15,
           data: {
             shape: 'rounded',
-            text: '缓存 / 对象存储 / 索引',
+            text: i18nT('whiteboard.tpl.arch.cache'),
             fill: 'rgba(16, 185, 129, 0.2)',
             stroke: '#4AD2A2',
             strokeWidth: 2,
@@ -475,9 +488,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
   },
   {
     id: 'meeting',
-    name: '会议纪要与行动项',
-    subtitle: '议程背景 + 讨论记录 + 行动清单，会后可一键汇总沉淀为 Racoon 笔记',
-    badge: '会议协同',
+    nameKey: 'whiteboard.tpl.meeting.name',
+    subtitleKey: 'whiteboard.tpl.meeting.sub',
+    badgeKey: 'whiteboard.tpl.meeting.badge',
+    get name() { return i18nT(this.nameKey); },
+    get subtitle() { return i18nT(this.subtitleKey); },
+    get badge() { return i18nT(this.badgeKey); },
     accent: '#F5B841',
     previewKind: 'meeting',
     build: () => {
@@ -490,7 +506,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 1000,
           height: 560,
           zIndex: 1,
-          data: {title: '会议纪要 · YYYY-MM-DD', ...FRAME_PALETTES[3]},
+          data: {title: i18nT('whiteboard.tpl.meeting.frame'), tint: FRAME_PALETTES[3].tint, border: FRAME_PALETTES[3].border, accent: FRAME_PALETTES[3].accent},
         },
         {
           id: tid('n'),
@@ -501,10 +517,9 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           height: 250,
           zIndex: 10,
           data: {
-            title: '会议背景与议程',
+            title: i18nT('whiteboard.tpl.meeting.mdTitle'),
             accent: '#5CB8F6',
-            markdown:
-              '- **参会人**：@团队成员\n- **目标**：对齐方案边界与里程碑\n\n### 核心议题\n1. 现状痛点与数据复盘\n2. 下阶段优先级确认\n3. 风险与依赖项',
+            markdown: i18nT('whiteboard.tpl.meeting.mdBody'),
           },
         },
         {
@@ -516,12 +531,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           height: 250,
           zIndex: 11,
           data: {
-            title: 'Action Items 行动项',
+            title: i18nT('whiteboard.tpl.meeting.clTitle'),
             accent: '#4AD2A2',
             items: [
-              {id: tid('ci'), text: '确认第一版排期与负责人（截止本周五）', done: false},
-              {id: tid('ci'), text: '整理相关截图与接口文档附到右侧', done: false},
-              {id: tid('ci'), text: '会后点击「汇总为笔记」发送纪要', done: false},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.meeting.cl1'), done: false},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.meeting.cl2'), done: false},
+              {id: tid('ci'), text: i18nT('whiteboard.tpl.meeting.cl3'), done: false},
             ],
           },
         },
@@ -533,7 +548,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 288,
           height: 200,
           zIndex: 12,
-          data: {text: '关键结论\n\n记录本次会议达成的一致决策…', color: 'amber', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.meeting.s1'), color: 'amber', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -543,7 +558,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 288,
           height: 200,
           zIndex: 13,
-          data: {text: '风险与待跟进\n\n需要跨团队确认的阻塞点…', color: 'rose', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.meeting.s2'), color: 'rose', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -553,7 +568,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 288,
           height: 200,
           zIndex: 14,
-          data: {text: '延伸想法 / Parking Lot\n\n暂不纳入本期但值得记录的灵感…', color: 'violet', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.meeting.s3'), color: 'violet', fontSize: 15},
         },
       ];
       return {nodes, edges: []};
@@ -561,9 +576,12 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
   },
   {
     id: 'swot',
-    name: 'SWOT 四象限复盘',
-    subtitle: '优势 / 劣势 / 机会 / 威胁四色分区矩阵，适合方案评估与阶段复盘',
-    badge: '决策分析',
+    nameKey: 'whiteboard.tpl.swot.name',
+    subtitleKey: 'whiteboard.tpl.swot.sub',
+    badgeKey: 'whiteboard.tpl.swot.badge',
+    get name() { return i18nT(this.nameKey); },
+    get subtitle() { return i18nT(this.subtitleKey); },
+    get badge() { return i18nT(this.badgeKey); },
     accent: '#F4729B',
     previewKind: 'swot',
     build: () => {
@@ -576,7 +594,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 460,
           height: 290,
           zIndex: 1,
-          data: {title: 'S · 优势 Strengths', ...FRAME_PALETTES[2]},
+          data: {title: i18nT('whiteboard.tpl.swot.s'), tint: FRAME_PALETTES[2].tint, border: FRAME_PALETTES[2].border, accent: FRAME_PALETTES[2].accent},
         },
         {
           id: tid('n'),
@@ -586,7 +604,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 460,
           height: 290,
           zIndex: 2,
-          data: {title: 'W · 劣势 Weaknesses', ...FRAME_PALETTES[4]},
+          data: {title: i18nT('whiteboard.tpl.swot.w'), tint: FRAME_PALETTES[4].tint, border: FRAME_PALETTES[4].border, accent: FRAME_PALETTES[4].accent},
         },
         {
           id: tid('n'),
@@ -596,7 +614,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 460,
           height: 290,
           zIndex: 3,
-          data: {title: 'O · 机会 Opportunities', ...FRAME_PALETTES[1]},
+          data: {title: i18nT('whiteboard.tpl.swot.o'), tint: FRAME_PALETTES[1].tint, border: FRAME_PALETTES[1].border, accent: FRAME_PALETTES[1].accent},
         },
         {
           id: tid('n'),
@@ -606,7 +624,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 460,
           height: 290,
           zIndex: 4,
-          data: {title: 'T · 威胁 Threats', ...FRAME_PALETTES[3]},
+          data: {title: i18nT('whiteboard.tpl.swot.t'), tint: FRAME_PALETTES[3].tint, border: FRAME_PALETTES[3].border, accent: FRAME_PALETTES[3].accent},
         },
         {
           id: tid('n'),
@@ -616,7 +634,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 210,
           height: 168,
           zIndex: 10,
-          data: {text: '核心壁垒与独特优势', color: 'mint', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.swot.sCard'), color: 'mint', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -626,7 +644,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 210,
           height: 168,
           zIndex: 11,
-          data: {text: '当前短板与资源瓶颈', color: 'rose', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.swot.wCard'), color: 'rose', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -636,7 +654,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 210,
           height: 168,
           zIndex: 12,
-          data: {text: '外部趋势与增长切口', color: 'sky', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.swot.oCard'), color: 'sky', fontSize: 15},
         },
         {
           id: tid('n'),
@@ -646,7 +664,7 @@ export const WHITEBOARD_TEMPLATES: WhiteboardTemplatePreset[] = [
           width: 210,
           height: 168,
           zIndex: 13,
-          data: {text: '潜在竞争与外部风险', color: 'amber', fontSize: 15},
+          data: {text: i18nT('whiteboard.tpl.swot.tCard'), color: 'amber', fontSize: 15},
         },
       ];
       return {nodes, edges: []};

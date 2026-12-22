@@ -53,6 +53,7 @@ import {
 import { db, FileItem, NoteItem } from '../../../../share/services/db.service';
 import { EditorService, RichEditorCommandTarget } from '../../../../share/services/editor.service';
 import { computeReadStats, MarkdownReadStats, MarkdownService, MarkdownTocItem } from '../../../../share/services/markdown.service';
+import { I18nService } from '../../../../share/i18n';
 import { ImagePanelMangeService } from '../../imagePanelManage/imagePanelMange.service';
 import { NoteService } from '../../note.service';
 import { SearchPanelService } from '../../searchPanel/searchPanel.service';
@@ -305,8 +306,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     const dc = this.tableGridDraftCols - this.tableGridOrigCols;
     if (dr === 0 && dc === 0) return '';
     const parts: string[] = [];
-    if (dr !== 0) parts.push(`${dr > 0 ? '+' : ''}${dr}行`);
-    if (dc !== 0) parts.push(`${dc > 0 ? '+' : ''}${dc}列`);
+    if (dr !== 0) parts.push(this.i18n.t('note.table.deltaRows', {delta: `${dr > 0 ? '+' : ''}${dr}`}));
+    if (dc !== 0) parts.push(this.i18n.t('note.table.deltaCols', {delta: `${dc > 0 ? '+' : ''}${dc}`}));
     return parts.join(' ');
   }
 
@@ -347,7 +348,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   public blockDeleteConfirmX = 0;
   public blockDeleteConfirmY = 0;
   public blockDeleteConfirmAnchor: GlassPopoverAnchorRect | null = null;
-  public blockDeleteConfirmTitle = '删除当前块？';
+  public blockDeleteConfirmTitle = '';
   public blockDeleteConfirmTarget: HoveredBlockInfo | null = null;
   public isDraggingBlock = false;
   public dragSourceBlock: HoveredBlockInfo | null = null;
@@ -394,7 +395,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private caretBlinkTimer: any = null;
   private caretRafId = 0;
 
-  private allSlashItems: SlashCommandItem[] = [];
+  private get allSlashItems(): SlashCommandItem[] {
+    return this.buildSlashItems();
+  }
   private dirty = false;
   private hydrating = false;
   private isComposing = false;
@@ -425,8 +428,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     private noteAssetService: NoteAssetService,
     private markdownService: MarkdownService,
     private imageLightboxService: ImageLightboxService,
+    private i18n: I18nService,
   ) {
-    this.allSlashItems = this.buildSlashItems();
+    this.blockDeleteConfirmTitle = this.i18n.t('note.block.confirm.generic');
     this.filteredSlashItems = [...this.allSlashItems];
     this.imageResizeController = new NoteImageResizeController({
       getHostElement: () => this.scrollerRef?.nativeElement || null,
@@ -1170,7 +1174,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     };
     this.imageLightboxService.open(images, Math.max(0, idx), {
       owner: this,
-      singleImageHint: '当前笔记仅 1 张图片',
+      singleImageHint: this.i18n.t('note.doc.singleImgHint'),
       sourceRect: toRect(clickedImg),
       getSourceRect: (i) => toRect(allImgs[i] || (i === 0 ? clickedImg : undefined)),
       onOpenChange: (open) => this.onLightboxOpenChange(open),
@@ -1262,6 +1266,16 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     }
   }
 
+  public formatReadStats(stats: MarkdownReadStats): string {
+    const raw = (stats.countLabel || '').trim();
+    const approx = /^[约約~]/.test(raw);
+    const count = raw.replace(/^[约約~]\s*/, '').replace(/\s*(字|words?)$/i, '').trim();
+    return this.i18n.t(approx ? 'note.doc.readStatsApprox' : 'note.doc.readStats', {
+      count,
+      minutes: stats.readMinutes,
+    });
+  }
+
   // ==================== Core TipTap Lifecycle ====================
 
   private initEditor(): void {
@@ -1285,8 +1299,8 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         content: initialDoc,
         extensions: createRacoonTipTapExtensions({
           placeholder: this.sectionMode
-            ? '在此段落编辑，完成后按 Esc 或点击外部区域自动写回…'
-            : '开始输入内容，或输入 / 唤起块菜单…',
+            ? this.i18n.t('note.doc.sectionPlaceholder')
+            : this.i18n.t('note.doc.emptyPlaceholder'),
           imageHandlers: {
             resolveImageSync: (src) => this.noteAssetService.resolveImageSync(src, this.noteId),
             resolveImage: (src) =>
@@ -2399,20 +2413,20 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (mode === 'row') {
       if (ctx.rowIndex > 0) {
         items.push({
-          label: '在上方插入行',
+          label: this.i18n.t('note.table.menu.insertRowAbove'),
           action: 'insert-row-above',
           iconName: 'arrow-up',
           handle: () => this.onTableMenuAction('insertRowAbove', ctx),
         });
       }
       items.push({
-        label: '在下方插入行',
+        label: this.i18n.t('note.table.menu.insertRowBelow'),
         action: 'insert-row-below',
         iconName: 'arrow-down',
         handle: () => this.onTableMenuAction('insertRowBelow', ctx),
       });
       items.push({
-        label: '复制当前行',
+        label: this.i18n.t('note.table.menu.duplicateRow'),
         action: 'duplicate-row',
         iconName: 'copy',
         divider: true,
@@ -2420,7 +2434,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       });
       if (ctx.rowIndex > 1) {
         items.push({
-          label: '上移一行',
+          label: this.i18n.t('note.table.menu.moveRowUp'),
           action: 'move-row-up',
           iconName: 'arrow-up',
           handle: () => this.onTableMenuAction('moveRowUp', ctx),
@@ -2428,21 +2442,21 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       }
       if (ctx.rowIndex >= 1 && ctx.rowIndex < ctx.rowCount - 1) {
         items.push({
-          label: '下移一行',
+          label: this.i18n.t('note.table.menu.moveRowDown'),
           action: 'move-row-down',
           iconName: 'arrow-down',
           handle: () => this.onTableMenuAction('moveRowDown', ctx),
         });
       }
       items.push({
-        label: '清空行内容',
+        label: this.i18n.t('note.table.menu.clearRow'),
         action: 'clear-row',
         iconName: 'clear',
         divider: true,
         handle: () => this.onTableMenuAction('clearRow', ctx),
       });
       items.push({
-        label: '删除当前行',
+        label: this.i18n.t('note.table.menu.deleteRow'),
         action: 'delete-row',
         iconName: 'delete',
         danger: true,
@@ -2453,19 +2467,19 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
     if (mode === 'col') {
       items.push({
-        label: '在左侧插入列',
+        label: this.i18n.t('note.table.menu.insertColLeft'),
         action: 'insert-col-left',
         iconName: 'arrow-left',
         handle: () => this.onTableMenuAction('insertColLeft', ctx),
       });
       items.push({
-        label: '在右侧插入列',
+        label: this.i18n.t('note.table.menu.insertColRight'),
         action: 'insert-col-right',
         iconName: 'arrow-right',
         handle: () => this.onTableMenuAction('insertColRight', ctx),
       });
       items.push({
-        label: '复制当前列',
+        label: this.i18n.t('note.table.menu.duplicateCol'),
         action: 'duplicate-col',
         iconName: 'copy',
         divider: true,
@@ -2473,7 +2487,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       });
       if (ctx.colIndex > 0) {
         items.push({
-          label: '左移一列',
+          label: this.i18n.t('note.table.menu.moveColLeft'),
           action: 'move-col-left',
           iconName: 'arrow-left',
           handle: () => this.onTableMenuAction('moveColLeft', ctx),
@@ -2481,14 +2495,14 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       }
       if (ctx.colIndex < ctx.colCount - 1) {
         items.push({
-          label: '右移一列',
+          label: this.i18n.t('note.table.menu.moveColRight'),
           action: 'move-col-right',
           iconName: 'arrow-right',
           handle: () => this.onTableMenuAction('moveColRight', ctx),
         });
       }
       items.push({
-        label: '左对齐',
+        label: this.i18n.t('note.table.menu.alignLeft'),
         action: 'align-left',
         iconName: 'align-left',
         divider: true,
@@ -2496,28 +2510,28 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
         handle: () => this.onTableMenuAction('alignLeft', ctx),
       });
       items.push({
-        label: '居中对齐',
+        label: this.i18n.t('note.table.menu.alignCenter'),
         action: 'align-center',
         iconName: 'align-center',
         checked: ctx.colAlign === 'center',
         handle: () => this.onTableMenuAction('alignCenter', ctx),
       });
       items.push({
-        label: '右对齐',
+        label: this.i18n.t('note.table.menu.alignRight'),
         action: 'align-right',
         iconName: 'align-right',
         checked: ctx.colAlign === 'right',
         handle: () => this.onTableMenuAction('alignRight', ctx),
       });
       items.push({
-        label: '清空列内容',
+        label: this.i18n.t('note.table.menu.clearCol'),
         action: 'clear-col',
         iconName: 'clear',
         divider: true,
         handle: () => this.onTableMenuAction('clearCol', ctx),
       });
       items.push({
-        label: '删除当前列',
+        label: this.i18n.t('note.table.menu.deleteCol'),
         action: 'delete-col',
         iconName: 'delete',
         danger: true,
@@ -2529,33 +2543,33 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     // Cell right-click menu
     if (ctx.rowIndex > 0) {
       items.push({
-        label: '在上方插入行',
+        label: this.i18n.t('note.table.menu.insertRowAbove'),
         action: 'insert-row-above',
         iconName: 'arrow-up',
         handle: () => this.onTableMenuAction('insertRowAbove', ctx),
       });
     }
     items.push({
-      label: '在下方插入行',
+      label: this.i18n.t('note.table.menu.insertRowBelow'),
       action: 'insert-row-below',
       iconName: 'arrow-down',
       handle: () => this.onTableMenuAction('insertRowBelow', ctx),
     });
     items.push({
-      label: '在左侧插入列',
+      label: this.i18n.t('note.table.menu.insertColLeft'),
       action: 'insert-col-left',
       iconName: 'arrow-left',
       divider: true,
       handle: () => this.onTableMenuAction('insertColLeft', ctx),
     });
     items.push({
-      label: '在右侧插入列',
+      label: this.i18n.t('note.table.menu.insertColRight'),
       action: 'insert-col-right',
       iconName: 'arrow-right',
       handle: () => this.onTableMenuAction('insertColRight', ctx),
     });
     items.push({
-      label: '左对齐',
+      label: this.i18n.t('note.table.menu.alignLeft'),
       action: 'align-left',
       iconName: 'align-left',
       divider: true,
@@ -2563,21 +2577,21 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       handle: () => this.onTableMenuAction('alignLeft', ctx),
     });
     items.push({
-      label: '居中对齐',
+      label: this.i18n.t('note.table.menu.alignCenter'),
       action: 'align-center',
       iconName: 'align-center',
       checked: ctx.colAlign === 'center',
       handle: () => this.onTableMenuAction('alignCenter', ctx),
     });
     items.push({
-      label: '右对齐',
+      label: this.i18n.t('note.table.menu.alignRight'),
       action: 'align-right',
       iconName: 'align-right',
       checked: ctx.colAlign === 'right',
       handle: () => this.onTableMenuAction('alignRight', ctx),
     });
     items.push({
-      label: '删除当前行',
+      label: this.i18n.t('note.table.menu.deleteRow'),
       action: 'delete-row',
       iconName: 'delete',
       danger: true,
@@ -2585,14 +2599,14 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       handle: () => this.onTableMenuAction('deleteRow', ctx),
     });
     items.push({
-      label: '删除当前列',
+      label: this.i18n.t('note.table.menu.deleteCol'),
       action: 'delete-col',
       iconName: 'delete',
       danger: true,
       handle: () => this.onTableMenuAction('deleteCol', ctx),
     });
     items.push({
-      label: '删除整个表格',
+      label: this.i18n.t('note.table.menu.deleteTable'),
       action: 'delete-table',
       iconName: 'close',
       danger: true,
@@ -3053,18 +3067,18 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   // Slash / Block picker menu (backed by shared macOS glass <context-menu>)
   private buildSlashItems(): SlashCommandItem[] {
     return [
-      { id: 'h1', label: '一级标题', desc: '大号章节标题', keywords: 'h1 heading 标题 一级 bt', iconName: 'heading-1', shortcut: '#', run: () => this.toggleHeading(1) },
-      { id: 'h2', label: '二级标题', desc: '中号小节标题', keywords: 'h2 heading 标题 二级 bt', iconName: 'heading-2', shortcut: '##', run: () => this.toggleHeading(2) },
-      { id: 'h3', label: '三级标题', desc: '子级标题', keywords: 'h3 heading 标题 三级 bt', iconName: 'heading-3', shortcut: '###', run: () => this.toggleHeading(3) },
-      { id: 'todo', label: '待办列表', desc: '可勾选任务清单', keywords: 'todo task check 待办 清单 任务 db', iconName: 'todo', shortcut: '[]', divider: true, run: () => this.editor?.chain().focus().toggleTaskList().run() },
-      { id: 'ul', label: '无序列表', desc: '项目符号列表', keywords: 'ul bullet list 列表 无序 lb', iconName: 'list-ul', shortcut: '-', run: () => this.editor?.chain().focus().toggleBulletList().run() },
-      { id: 'ol', label: '有序列表', desc: '数字编号列表', keywords: 'ol ordered list 列表 有序 lb', iconName: 'list-ol', shortcut: '1.', run: () => this.editor?.chain().focus().toggleOrderedList().run() },
-      { id: 'image', label: '插入图片', desc: '从本地选择图片上传并内嵌', keywords: 'img image photo pic 图片 照片 tp', iconName: 'image', shortcut: '![]()', divider: true, run: () => this.openImageFilePicker() },
-      { id: 'gallery', label: '图片资源库', desc: '浏览、管理或复用已上传图片', keywords: 'gallery library asset 图库 资源库 tk', iconName: 'layout', run: () => this.noteService.requestOpenImageGalleryEvent.emit() },
-      { id: 'table', label: '插入表格', desc: '3×3 可视化 GFM 表格', keywords: 'table bg 表格', iconName: 'table', shortcut: '| |', run: () => this.insertTable() },
-      { id: 'code', label: '代码块', desc: '支持语法高亮与一键复制', keywords: 'code block dm 代码', iconName: 'code', shortcut: '```', run: () => this.editor?.chain().focus().toggleCodeBlock().run() },
-      { id: 'quote', label: '引用块', desc: '强调摘录或说明', keywords: 'quote blockquote yy 引用', iconName: 'quote', shortcut: '>', run: () => this.editor?.chain().focus().toggleBlockquote().run() },
-      { id: 'hr', label: '分割线', desc: '水平分隔符', keywords: 'hr divider line 分割线 fgx', iconName: 'divider', shortcut: '---', run: () => this.editor?.chain().focus().setHorizontalRule().run() },
+      { id: 'h1', label: this.i18n.t('note.slash.h1'), desc: this.i18n.t('note.slash.h1Desc'), keywords: 'h1 heading 标题 一级 bt', iconName: 'heading-1', shortcut: '#', run: () => this.toggleHeading(1) },
+      { id: 'h2', label: this.i18n.t('note.slash.h2'), desc: this.i18n.t('note.slash.h2Desc'), keywords: 'h2 heading 标题 二级 bt', iconName: 'heading-2', shortcut: '##', run: () => this.toggleHeading(2) },
+      { id: 'h3', label: this.i18n.t('note.slash.h3'), desc: this.i18n.t('note.slash.h3Desc'), keywords: 'h3 heading 标题 三级 bt', iconName: 'heading-3', shortcut: '###', run: () => this.toggleHeading(3) },
+      { id: 'todo', label: this.i18n.t('note.slash.todo'), desc: this.i18n.t('note.slash.todoDesc'), keywords: 'todo task check 待办 清单 任务 db', iconName: 'todo', shortcut: '[]', divider: true, run: () => this.editor?.chain().focus().toggleTaskList().run() },
+      { id: 'ul', label: this.i18n.t('note.slash.ul'), desc: this.i18n.t('note.slash.ulDesc'), keywords: 'ul bullet list 列表 无序 lb', iconName: 'list-ul', shortcut: '-', run: () => this.editor?.chain().focus().toggleBulletList().run() },
+      { id: 'ol', label: this.i18n.t('note.slash.ol'), desc: this.i18n.t('note.slash.olDesc'), keywords: 'ol ordered list 列表 有序 lb', iconName: 'list-ol', shortcut: '1.', run: () => this.editor?.chain().focus().toggleOrderedList().run() },
+      { id: 'image', label: this.i18n.t('note.slash.image'), desc: this.i18n.t('note.slash.imageDesc'), keywords: 'img image photo pic 图片 照片 tp', iconName: 'image', shortcut: '![]()', divider: true, run: () => this.openImageFilePicker() },
+      { id: 'gallery', label: this.i18n.t('note.slash.gallery'), desc: this.i18n.t('note.slash.galleryDesc'), keywords: 'gallery library asset 图库 资源库 tk', iconName: 'layout', run: () => this.noteService.requestOpenImageGalleryEvent.emit() },
+      { id: 'table', label: this.i18n.t('note.slash.table'), desc: this.i18n.t('note.slash.tableDesc'), keywords: 'table bg 表格', iconName: 'table', shortcut: '| |', run: () => this.insertTable() },
+      { id: 'code', label: this.i18n.t('note.slash.code'), desc: this.i18n.t('note.slash.codeDesc'), keywords: 'code block dm 代码', iconName: 'code', shortcut: '```', run: () => this.editor?.chain().focus().toggleCodeBlock().run() },
+      { id: 'quote', label: this.i18n.t('note.slash.quote'), desc: this.i18n.t('note.slash.quoteDesc'), keywords: 'quote blockquote yy 引用', iconName: 'quote', shortcut: '>', run: () => this.editor?.chain().focus().toggleBlockquote().run() },
+      { id: 'hr', label: this.i18n.t('note.slash.hr'), desc: this.i18n.t('note.slash.hrDesc'), keywords: 'hr divider line 分割线 fgx', iconName: 'divider', shortcut: '---', run: () => this.editor?.chain().focus().setHorizontalRule().run() },
     ];
   }
 
@@ -3784,26 +3798,26 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   private buildBlockGlassMenuItems(block: HoveredBlockInfo): MenuDataItem[] {
     const items: MenuDataItem[] = [
       {
-        label: '上移块',
+        label: this.i18n.t('note.block.menu.moveUp'),
         action: 'block-move-up',
         iconName: 'arrow-up',
         handle: () => this.onBlockMoveStep(-1, block),
       },
       {
-        label: '下移块',
+        label: this.i18n.t('note.block.menu.moveDown'),
         action: 'block-move-down',
         iconName: 'arrow-down',
         handle: () => this.onBlockMoveStep(1, block),
       },
       {
-        label: '复制块副本',
+        label: this.i18n.t('note.block.menu.duplicate'),
         action: 'block-duplicate',
         iconName: 'copy',
         divider: true,
         handle: () => this.onBlockDuplicate(block),
       },
       {
-        label: '复制 Markdown',
+        label: this.i18n.t('note.block.menu.copyMd'),
         action: 'block-copy-md',
         iconName: 'edit',
         handle: () => this.onBlockCopyMarkdown(block),
@@ -3812,15 +3826,15 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
 
     if (block.canTurnInto) {
       const turnTargets: Array<{ kind: TurnIntoKind; badge: string; label: string }> = [
-        { kind: 'p', badge: 'P', label: '转为正文 (P)' },
-        { kind: 'h1', badge: 'H1', label: '转为一级标题 (H1)' },
-        { kind: 'h2', badge: 'H2', label: '转为二级标题 (H2)' },
-        { kind: 'h3', badge: 'H3', label: '转为三级标题 (H3)' },
-        { kind: 'bullet', badge: 'Bullet', label: '转为无序列表' },
-        { kind: 'ordered', badge: 'Number', label: '转为有序列表' },
-        { kind: 'todo', badge: 'Todo', label: '转为待办列表' },
-        { kind: 'quote', badge: 'Quote', label: '转为引用块' },
-        { kind: 'code', badge: 'Code', label: '转为代码块' },
+        { kind: 'p', badge: 'P', label: this.i18n.t('note.block.menu.toP') },
+        { kind: 'h1', badge: 'H1', label: this.i18n.t('note.block.menu.toH1') },
+        { kind: 'h2', badge: 'H2', label: this.i18n.t('note.block.menu.toH2') },
+        { kind: 'h3', badge: 'H3', label: this.i18n.t('note.block.menu.toH3') },
+        { kind: 'bullet', badge: 'Bullet', label: this.i18n.t('note.block.menu.toBullet') },
+        { kind: 'ordered', badge: 'Number', label: this.i18n.t('note.block.menu.toOrdered') },
+        { kind: 'todo', badge: 'Todo', label: this.i18n.t('note.block.menu.toTodo') },
+        { kind: 'quote', badge: 'Quote', label: this.i18n.t('note.block.menu.toQuote') },
+        { kind: 'code', badge: 'Code', label: this.i18n.t('note.block.menu.toCode') },
       ];
       turnTargets.forEach((t, idx) => {
         items.push({
@@ -3835,7 +3849,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     }
 
     items.push({
-      label: '删除块',
+      label: this.i18n.t('note.block.menu.delete'),
       action: 'block-delete',
       iconName: 'delete',
       danger: true,

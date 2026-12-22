@@ -48,19 +48,43 @@ fn validate_custom_endpoint(ep: &str) -> Result<(), String> {
     if ep.is_empty() {
         return Ok(());
     }
-    let parsed = Url::parse(ep).map_err(|_| "Worker 地址格式无效，请填写合法的 https:// 地址".to_string())?;
+    let parsed = Url::parse(ep).map_err(|_| {
+        crate::tr!(
+            "Worker 地址格式无效，请填写合法的 https:// 地址",
+            "Worker 位址格式無效，請填寫合法的 https:// 位址",
+            "Invalid Worker URL format; please enter a valid https:// URL"
+        )
+        .to_string()
+    })?;
     if !parsed.username().is_empty() || parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {
-        return Err("Worker 地址不能包含认证信息、查询参数或片段".to_string());
+        return Err(crate::tr!(
+            "Worker 地址不能包含认证信息、查询参数或片段",
+            "Worker 位址不可包含驗證資訊、查詢參數或片段",
+            "Worker URL must not contain credentials, query parameters, or fragments"
+        )
+        .to_string());
     }
     match parsed.scheme() {
         "https" => Ok(()),
         "http" if is_loopback_host(&parsed) => Ok(()),
-        _ => Err("非本机新闻 Worker 地址必须使用 https:// 加密连接".to_string()),
+        _ => Err(crate::tr!(
+            "非本机新闻 Worker 地址必须使用 https:// 加密连接",
+            "非本機新聞 Worker 位址必須使用 https:// 加密連線",
+            "Non-local news Worker URL must use an https:// encrypted connection"
+        )
+        .to_string()),
     }
 }
 
 fn open_encrypted_secret_db() -> Result<rusqlite::Connection, String> {
-    let conn = app_db::open_app_db().map_err(|e| format!("打开加密数据库失败: {e}"))?;
+    let conn = app_db::open_app_db().map_err(|e| {
+        crate::tr_fmt!(
+            "打开加密数据库失败: {}",
+            "開啟加密資料庫失敗: {}",
+            "Failed to open encrypted database: {}",
+            e
+        )
+    })?;
     let _ = conn.busy_timeout(Duration::from_millis(5000));
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS news_secret_kv (
@@ -69,7 +93,14 @@ fn open_encrypted_secret_db() -> Result<rusqlite::Connection, String> {
             updated_at INTEGER NOT NULL
         );",
     )
-    .map_err(|e| format!("初始化新闻密钥表失败: {e}"))?;
+    .map_err(|e| {
+        crate::tr_fmt!(
+            "初始化新闻密钥表失败: {}",
+            "初始化新聞金鑰表失敗: {}",
+            "Failed to initialize news key table: {}",
+            e
+        )
+    })?;
     Ok(conn)
 }
 
@@ -81,14 +112,28 @@ fn save_encrypted_custom_key(key: &str) -> Result<(), String> {
             "DELETE FROM news_secret_kv WHERE k = ?1",
             params![SECRET_KV_CUSTOM_CLIENT_KEY],
         )
-        .map_err(|e| format!("清除加密新闻密钥失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "清除加密新闻密钥失败: {}",
+                "清除加密新聞金鑰失敗: {}",
+                "Failed to clear encrypted news key: {}",
+                e
+            )
+        })?;
     } else {
         conn.execute(
             "INSERT INTO news_secret_kv (k, v, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at",
             params![SECRET_KV_CUSTOM_CLIENT_KEY, trimmed, create_timestamp()],
         )
-        .map_err(|e| format!("写入加密新闻密钥失败: {e}"))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "写入加密新闻密钥失败: {}",
+                "寫入加密新聞金鑰失敗: {}",
+                "Failed to save encrypted news key: {}",
+                e
+            )
+        })?;
     }
     // Scrub any legacy plaintext key stored in unencrypted news.sqlite3
     let _ = news::set_meta(META_CUSTOM_CLIENT_KEY, "");
@@ -198,7 +243,12 @@ fn resolve_news_connection() -> Result<NewsConnection, String> {
         });
     }
 
-    Err("尚未连接云端服务：请先在「通用 → 云同步」中完成部署/解锁，或在本页配置自定义新闻 Worker 地址与密钥。".to_string())
+    Err(crate::tr!(
+        "尚未连接云端服务：请先在「通用 → 云同步」中完成部署/解锁，或在本页配置自定义新闻 Worker 地址与密钥。",
+        "尚未連線雲端服務：請先在「一般 → 雲端同步」中完成部署／解鎖，或於本頁設定自訂新聞 Worker 位址與金鑰。",
+        "Cloud service not connected: please deploy/unlock Cloud Sync under \"General → Cloud Sync\", or configure a custom news Worker URL and key on this page."
+    )
+    .to_string())
 }
 
 pub fn get_connection_status() -> Result<NewsConnectionStatus, String> {
@@ -278,9 +328,14 @@ fn build_authenticated_client(conn: &NewsConnection) -> Result<Client, String> {
                 builder = builder.no_proxy();
             }
         }
-        builder
-            .build()
-            .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))
+        builder.build().map_err(|e| {
+            crate::tr_fmt!(
+                "创建 HTTP 客户端失败: {}",
+                "建立 HTTP 用戶端失敗: {}",
+                "Failed to create HTTP client: {}",
+                e
+            )
+        })
     }
 }
 
@@ -290,7 +345,14 @@ fn build_external_image_client() -> Result<Client, String> {
         .redirect(reqwest::redirect::Policy::limited(5))
         .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
         .build()
-        .map_err(|e| format!("创建图片下载客户端失败: {e}"))
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建图片下载客户端失败: {}",
+                "建立圖片下載用戶端失敗: {}",
+                "Failed to create image download client: {}",
+                e
+            )
+        })
 }
 
 async fn worker_json_request(
@@ -311,10 +373,14 @@ async fn worker_json_request(
         req = req.json(&payload);
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("请求云端新闻服务失败: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "请求云端新闻服务失败: {}",
+            "請求雲端新聞服務失敗: {}",
+            "Failed to request cloud news service: {}",
+            e
+        )
+    })?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     let val: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
@@ -328,7 +394,14 @@ async fn worker_json_request(
                     .or_else(|| e.get("message").and_then(Value::as_str).map(str::to_string))
             })
             .or_else(|| val.get("message").and_then(Value::as_str).map(str::to_string))
-            .unwrap_or_else(|| format!("云端返回 HTTP {}", status.as_u16()));
+            .unwrap_or_else(|| {
+                crate::tr_fmt!(
+                    "云端返回 HTTP {}",
+                    "雲端回傳 HTTP {}",
+                    "Cloud returned HTTP {}",
+                    status.as_u16()
+                )
+            });
         return Err(msg);
     }
 
@@ -576,7 +649,14 @@ pub fn read_news_cover_bytes(raw_key: &str) -> Result<Option<(Vec<u8>, String)>,
     if !path.is_file() {
         return Ok(None);
     }
-    let bytes = fs::read(&path).map_err(|e| format!("读取本地新闻封面失败: {e}"))?;
+    let bytes = fs::read(&path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地新闻封面失败: {}",
+            "讀取本機新聞封面失敗: {}",
+            "Failed to read local news cover: {}",
+            e
+        )
+    })?;
     let mime = detect_image_magic(&bytes)
         .map(|(m, _)| m.to_string())
         .unwrap_or_else(|| "image/jpeg".to_string());
@@ -641,7 +721,7 @@ pub async fn dislike_news_item(id: &str, reason: Option<String>) -> Result<(), S
             "item_id": it.id,
             "title": it.title,
             "tags": it.tags,
-            "reason": reason.unwrap_or_else(|| "不感兴趣".to_string()),
+            "reason": reason.unwrap_or_else(|| crate::tr!("不感兴趣", "不感興趣", "Not interested").to_string()),
         });
         let _ = worker_json_request(
             reqwest::Method::POST,

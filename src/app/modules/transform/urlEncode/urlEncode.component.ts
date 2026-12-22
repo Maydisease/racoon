@@ -1,6 +1,7 @@
-import {Component, ComponentRef, ElementRef, OnInit, ViewChild} from '@angular/core';
+import {Component, OnInit, ViewChild} from '@angular/core';
 import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/editor/editor.component";
 import {Invoke} from "../../../share/services/invokeInterface.service";
+import {I18nService, TranslationKey} from "../../../share/i18n";
 
 @Component({
   selector: '',
@@ -14,12 +15,12 @@ export class UrlEncodeComponent implements OnInit {
   @ViewChild('resultEditorRef') resultEditorRef?: EditorComponent;
 
   public isSuccess = false;
-  public resultTips = "";
+  public resultTipsKey: TranslationKey | '' = '';
   public resultContentLen?: number;
   public runContentLen?: number;
   public resultTime: number | null = null;
 
-  constructor() {
+  constructor(private readonly i18n: I18nService) {
   }
 
   ngOnInit() {
@@ -47,20 +48,19 @@ export class UrlEncodeComponent implements OnInit {
     }).then(([err, response]) => {
 
       if (err) {
-        console.log('解码失败')
         this.isSuccess = false;
-        this.resultTips = "解码失败";
+        this.resultTipsKey = 'transform.common.decodeFailed';
         this.resultTime = new Date().getTime()
-        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, "urlDecode解码失败")
+        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.url.decodeFailed'))
         return;
       }
 
       if (!err) {
         this.resultEditorRef?.update(response.content);
         this.isSuccess = true;
-        this.resultTips = "解码成功";
+        this.resultTipsKey = 'transform.common.decodeSuccess';
         this.resultTime = new Date().getTime()
-        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "urlDecode解码成功")
+        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.url.decodeSuccess'))
       }
     })
   }
@@ -93,20 +93,19 @@ export class UrlEncodeComponent implements OnInit {
     }).then(([err, response]) => {
 
       if (err) {
-        console.log('编码失败')
         this.isSuccess = false;
-        this.resultTips = "编码失败";
+        this.resultTipsKey = 'transform.common.encodeFailed';
         this.resultTime = new Date().getTime();
-        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `urlEncode编码失败`)
+        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.url.encodeFailed'))
         return;
       }
 
       if (!err) {
         this.resultEditorRef?.update(response.content);
         this.isSuccess = true;
-        this.resultTips = "编码成功";
+        this.resultTipsKey = 'transform.common.encodeSuccess';
         this.resultTime = new Date().getTime()
-        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "urlEncode编码成功", 2000)
+        this.resultEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.url.encodeSuccess'), 2000)
       }
     })
   }

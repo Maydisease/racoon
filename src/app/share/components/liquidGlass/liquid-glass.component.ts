@@ -23,7 +23,7 @@ export class LiquidGlassScene implements OnDestroy {
   bindSurface(dark: string) {
     this.palette?.unsubscribe();
     this.palette = this.theme.theme$.subscribe(theme => {
-      const surface = theme.id === 'snow' ? '#fbfdfc' : dark;
+      const surface = theme.glassSurfaceColor ?? dark;
       this.zone.runOutsideAngular(() => this.engine.color(surface));
     });
   }

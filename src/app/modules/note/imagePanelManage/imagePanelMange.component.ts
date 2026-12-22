@@ -8,6 +8,7 @@ import {NoteService} from '../note.service';
 import {NoteAssetService} from '../shared/note-asset.service';
 import {ImageLightboxService} from '../../../share/components/imageLightbox/image-lightbox.service';
 import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
+import {I18nService} from '../../../share/i18n';
 
 export interface GalleryImageViewItem {
   file: FileItem;
@@ -48,7 +49,7 @@ export class ImagePanelMangeComponent implements OnInit, OnDestroy {
   get contextMenuConfig(): MenuDataItem[] {
     return [
       {
-        label: '插入到当前笔记',
+        label: this.i18n.t('note.gallery.insertTip'),
         action: '',
         iconName: 'plus',
         disabled: !this.isContentEdit,
@@ -59,7 +60,7 @@ export class ImagePanelMangeComponent implements OnInit, OnDestroy {
         },
       },
       {
-        label: '查看大图',
+        label: this.i18n.t('note.gallery.viewLarge'),
         action: '',
         iconName: 'image',
         disabled: !this.selectedItem,
@@ -71,7 +72,7 @@ export class ImagePanelMangeComponent implements OnInit, OnDestroy {
         },
       },
       {
-        label: '删除图片',
+        label: this.i18n.t('note.gallery.deleteTip'),
         action: '',
         disabled: false,
         iconName: 'delete',
@@ -89,6 +90,7 @@ export class ImagePanelMangeComponent implements OnInit, OnDestroy {
     private noteAssetService: NoteAssetService,
     private imageLightboxService: ImageLightboxService,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
     glass: LiquidGlassScene,
   ) {
     // 复用登录/解锁页同款 WebGL2 磨砂液态玻璃场景参数
@@ -194,13 +196,13 @@ export class ImagePanelMangeComponent implements OnInit, OnDestroy {
     );
     const images = list.map((x) => ({
       src: x.fullUrl,
-      alt: x.file.name || '图片',
+      alt: x.file.name || this.i18n.t('note.gallery.imgAlt'),
     }));
     const target = event?.currentTarget as HTMLElement | null;
     const rect = target?.getBoundingClientRect();
     this.imageLightboxService.open(images, idx, {
       owner: this,
-      singleImageHint: '图片库当前仅 1 张图片',
+      singleImageHint: this.i18n.t('note.gallery.singleImgHint'),
       sourceRect: rect
         ? {
             left: rect.left,

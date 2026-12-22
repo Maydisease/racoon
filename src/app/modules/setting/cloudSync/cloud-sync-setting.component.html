@@ -1,9 +1,12 @@
 <div class="cs-root">
   @if (loading) {
-    <div class="cs-card cs-loading">正在读取云同步配置…</div>
+    <racoon-loader mode="page" [label]="'setting.cloudSync.loading' | t" />
+  } @else if (!status && preflightError) {
+    <div class="callout error" role="alert">{{ preflightError }}</div>
+    <div><button type="button" racoonGlass variant="button" (click)="loadStatus()">{{ 'common.retry' | t }}</button></div>
   } @else {
     <!-- ==================== 顶部总开关：一键切换有云端 / 纯本地 ==================== -->
-    <div class="cs-card cloud-master-card">
+    <div data-setting="setting.cloudSync.masterTitle" class="cs-card cloud-master-card">
       <button
         type="button"
         role="switch"
@@ -13,9 +16,9 @@
         (click)="toggleCloudEnabled()"
       >
         <div class="cm-copy">
-          <div class="cm-title">开启云端同步</div>
+          <div class="cm-title">{{ 'setting.cloudSync.masterTitle' | t }} @if (togglingCloudEnabled) { <racoon-loader [label]="'setting.cloudSync.updatingSetting' | t" /> }</div>
           <div class="cm-sub">
-            {{ cloudEnabled ? '已开启 · 多端加密同步与实时协同' : '已关闭 · 当前纯本地运行，已断开所有云端连接' }}
+            {{ (cloudEnabled ? 'setting.cloudSync.masterOn' : 'setting.cloudSync.masterOff') | t }}
           </div>
         </div>
         <span class="pill-switch" [class.on]="cloudEnabled">
@@ -30,58 +33,58 @@
     <div class="cs-card hero-card">
       <div class="hero-top">
         <div class="hero-title-wrap">
-          <span class="badge ok">Cloudflare 已连接</span>
+          <span class="badge ok">{{ 'setting.cloudSync.badgeConnected' | t }}</span>
           @if (hasUpgradeAvailable) {
-            <span class="badge warn">发现云端新版 v{{ status!.bundled_version }}（含完整 Web 版与额度熔断）</span>
+            <span class="badge warn">{{ 'setting.cloudSync.badgeUpgrade' | t:{ ver: status!.bundled_version } }}</span>
           }
         </div>
-        <div class="hero-actions" cardSpotlightGroup>
+        <div data-setting="setting.cloudSync.openWeb" class="hero-actions" cardSpotlightGroup>
           <button type="button" racoonGlass variant="button" tone="primary" (click)="openExternal(status!.endpoint_url)">
-            打开 Web 版 ↗
+            {{ 'setting.cloudSync.openWeb' | t }}
           </button>
           <button type="button" racoonGlass variant="button" tone="default" (click)="copyEndpoint(status!.endpoint_url)">
-            {{ copiedTip ? '已复制 ✓' : '复制地址' }}
+            {{ (copiedTip ? 'setting.cloudSync.copiedUrl' : 'setting.cloudSync.copyUrl') | t }}
           </button>
         </div>
       </div>
 
       <div class="endpoint-box">
-        <span class="endpoint-label">专属 Web / 手机端访问地址</span>
+        <span class="endpoint-label">{{ 'setting.cloudSync.endpointLabel' | t }}</span>
         <div class="endpoint-url">{{ status!.endpoint_url }}</div>
       </div>
 
       <div class="meta-grid">
         <div class="meta-item">
-          <span class="meta-k">Cloudflare 账号</span>
-          <span class="meta-v">{{ status!.account_name || status!.account_id || '外部节点连接' }}</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaAccount' | t }}</span>
+          <span class="meta-v">{{ status!.account_name || status!.account_id || ('setting.cloudSync.metaExternalNode' | t) }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">存储模式</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaStorage' | t }}</span>
           <span class="meta-v">
-            {{ status!.r2_enabled ? '数据库 + 附件存储（完整版）' : '仅数据库（轻量版）' }}
+            {{ (status!.r2_enabled ? 'setting.cloudSync.storageFull' : 'setting.cloudSync.storageLite') | t }}
           </span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">服务版本</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaVersion' | t }}</span>
           <span class="meta-v mono">{{ status!.worker_name }} · v{{ status!.deployed_version || '1.0.0' }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">最近部署</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaDeployedAt' | t }}</span>
           <span class="meta-v">{{ formatTime(status!.last_deployed_at) }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">管理令牌</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaToken' | t }}</span>
           <span class="meta-v">
             @if (status!.has_saved_token) {
-              已加密保存（<span class="mono">{{ status!.saved_token_hint }}</span>）
+              {{ 'setting.cloudSync.tokenSavedPrefix' | t }}<span class="mono">{{ status!.saved_token_hint }}</span>{{ 'setting.cloudSync.tokenSavedSuffix' | t }}
             } @else {
-              未保存（用完即焚）
+              {{ 'setting.cloudSync.tokenNotSaved' | t }}
             }
           </span>
         </div>
         <div class="meta-item">
-          <span class="meta-k">加密方式</span>
-          <span class="meta-v">本地端到端加密</span>
+          <span class="meta-k">{{ 'setting.cloudSync.metaCrypto' | t }}</span>
+          <span class="meta-v">{{ 'setting.cloudSync.cryptoE2ee' | t }}</span>
         </div>
       </div>
 
@@ -90,8 +93,8 @@
           @if (healthReport.ok) {
             <span>
               ✓ {{ healthReport.message }} · Worker v{{ healthReport.version || '1.0.0' }} ·
-              {{ healthReport.has_r2 ? 'R2 已就绪' : '纯 D1 模式' }} ·
-              同步版本号 #{{ healthReport.latest_rev }}
+              {{ (healthReport.has_r2 ? 'setting.cloudSync.healthR2Ready' : 'setting.cloudSync.healthD1Only') | t }} ·
+              {{ 'setting.cloudSync.healthRev' | t:{ rev: healthReport.latest_rev } }}
             </span>
           } @else {
             <span>✕ {{ healthReport.message }}</span>
@@ -103,18 +106,18 @@
       }
 
       @if (hasUpgradeAvailable && status!.account_id) {
-        <div class="callout" style="display:flex;flex-direction:column;gap:6px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.26);color:#E0F2FE;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div class="callout upgrade-notice">
+          <div class="upgrade-summary">
             <span>
-              <strong>发现云端可升级版本：</strong>
+              <strong>{{ 'setting.cloudSync.upgradeFound' | t }}</strong>
               <span class="mono">v{{ status!.deployed_version }} → v{{ status!.bundled_version }}</span>
             </span>
-            <span style="font-size:11.5px;opacity:.82;">仅更新 Worker 与静态 PWA，不触碰 D1/R2 加密数据</span>
+            <span class="upgrade-scope">{{ 'setting.cloudSync.upgradeScope' | t }}</span>
           </div>
           @if (status!.r2_enabled) {
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;user-select:none;">
+            <label class="upgrade-snapshot">
               <input type="checkbox" [(ngModel)]="upgradeAutoSnapshot" />
-              <span>升级前自动创建 R2 保护快照（异常时可在下方「历史快照」一键回滚）</span>
+              <span>{{ 'setting.cloudSync.upgradeSnapshot' | t }}</span>
             </label>
           }
         </div>
@@ -126,12 +129,12 @@
 
       @if (showUpgradeTokenBox) {
         <div class="inline-upgrade-box">
-          <div class="iub-title">当前未保存管理令牌，粘贴临时 Cloudflare API 令牌以一键升级云端 Worker：</div>
+          <div class="iub-title">{{ 'setting.cloudSync.upgradeTokenPrompt' | t }}</div>
           <div class="iub-row" cardSpotlightGroup>
             <input
               type="password"
               class="cs-input"
-              placeholder="粘贴具备 Workers / D1 权限的 API 令牌"
+              [placeholder]="'setting.cloudSync.upgradeTokenPlaceholder' | t"
               [(ngModel)]="upgradeTempToken"
             />
             <button
@@ -142,43 +145,43 @@
               [disabled]="!upgradeTempToken.trim()"
               (click)="triggerUpgradeDeploy()"
             >
-              开始升级
+              {{ 'setting.cloudSync.startUpgrade' | t }}
             </button>
-            <button type="button" racoonGlass variant="button" tone="ghost" (click)="showUpgradeTokenBox = false">取消</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" (click)="showUpgradeTokenBox = false">{{ 'common.cancel' | t }}</button>
           </div>
         </div>
       }
 
       <div class="dash-footer">
         <div class="dash-left-btns" cardSpotlightGroup>
-          <button type="button" racoonGlass variant="button" tone="default" [disabled]="healthLoading" (click)="testHealth()">
-            {{ healthLoading ? '检测中…' : '测试连通性' }}
+          <button data-setting="setting.cloudSync.testHealth" type="button" racoonGlass variant="button" tone="default" [disabled]="healthLoading" [busy]="healthLoading" (click)="testHealth()">
+            {{ 'setting.cloudSync.testHealth' | t }}
           </button>
           @if (status!.account_id) {
-            <button
+            <button data-setting="setting.cloudSync.redeployBtn"
               type="button"
               racoonGlass
               variant="button"
               [tone]="hasUpgradeAvailable ? 'primary' : 'default'"
               (click)="triggerUpgradeDeploy()"
             >
-              {{ hasUpgradeAvailable ? '一键升级到 v' + status!.bundled_version : '一键重新部署' }}
+              {{ hasUpgradeAvailable ? ('setting.cloudSync.upgradeToBtn' | t:{ ver: status!.bundled_version }) : ('setting.cloudSync.redeployBtn' | t) }}
             </button>
           }
-          <button type="button" racoonGlass variant="button" tone="subtle" (click)="startWizard()">重新运行配置向导</button>
+          <button data-setting="setting.cloudSync.wiz.title" type="button" racoonGlass variant="button" tone="subtle" (click)="startWizard()">{{ 'setting.cloudSync.rerunWizard' | t }}</button>
         </div>
 
-        <div class="dash-right-btns" cardSpotlightGroup>
+        <div data-setting="setting.cloudSync.disconnect" class="dash-right-btns" cardSpotlightGroup>
           @if (!confirmDisconnect) {
             <button type="button" racoonGlass variant="button" tone="ghost" class="cs-danger-ghost" (click)="confirmDisconnect = true">
-              断开连接
+              {{ 'setting.cloudSync.disconnect' | t }}
             </button>
           } @else {
-            <span class="confirm-hint">仅清除本地记录，不删云端数据：</span>
-            <button type="button" racoonGlass variant="button" tone="danger" size="sm" [disabled]="disconnecting" (click)="doDisconnect()">
-              {{ disconnecting ? '断开中…' : '确认断开' }}
+            <span class="confirm-hint">{{ 'setting.cloudSync.disconnectHint' | t }}</span>
+            <button type="button" racoonGlass variant="button" tone="danger" size="sm" [disabled]="disconnecting" [busy]="disconnecting" (click)="doDisconnect()">
+              {{ 'setting.cloudSync.confirmDisconnect' | t }}
             </button>
-            <button type="button" racoonGlass variant="button" tone="ghost" size="sm" (click)="confirmDisconnect = false">取消</button>
+            <button type="button" racoonGlass variant="button" tone="ghost" size="sm" (click)="confirmDisconnect = false">{{ 'common.cancel' | t }}</button>
           }
         </div>
       </div>
@@ -186,48 +189,49 @@
 
     <!-- ==================== 卡片 2 - 多端加密同步 ==================== -->
     <div class="cs-card sync-card">
-      <div class="card-head-row">
+      <div data-setting="setting.cloudSync.syncTitle" class="card-head-row">
         <div>
-          <div class="card-title">多端加密同步</div>
+          <div class="card-title">{{ 'setting.cloudSync.syncTitle' | t }}</div>
           <div class="card-sub">
-            笔记、图片、书签与密码库在本地加密后自动同步，可在 Web 和手机端随时读写。
+            {{ 'setting.cloudSync.syncSub' | t }}
           </div>
         </div>
         @if (status!.sync_initialized) {
-          <button
+          <button data-setting="setting.cloudSync.syncNow"
             type="button"
             racoonGlass
             variant="button"
             tone="primary"
             [disabled]="syncing || !!quota?.stop_loss_active"
+            [busy]="syncing && !syncProgress"
             (click)="runSyncNow()"
           >
-            {{ syncing ? '同步中…' : '立即同步' }}
+            {{ 'setting.cloudSync.syncNow' | t }}
           </button>
         }
       </div>
 
       @if (!status!.sync_initialized) {
-        <div class="sync-setup-box">
+        <div data-setting="setting.cloudSync.passSetupStrong" class="sync-setup-box">
           <div class="ssb-desc">
-            设置一枚<strong>云同步主密码</strong>（多台设备使用同一密码即可互通）。密码仅保存在本机，不会上传云端。
+            {{ 'setting.cloudSync.passSetupPrefix' | t }}<strong>{{ 'setting.cloudSync.passSetupStrong' | t }}</strong>{{ 'setting.cloudSync.passSetupSuffix' | t }}
           </div>
           <div class="ssb-inputs">
             <div class="pwd-wrap">
               <input
                 [type]="showSyncPass ? 'text' : 'password'"
                 class="cs-input"
-                placeholder="输入云同步主密码（新建至少 12 位，已有节点按原密码解锁）"
+                [placeholder]="'setting.cloudSync.passPlaceholder' | t"
                 [(ngModel)]="syncPassInput"
               />
               <button type="button" class="eye-btn" (click)="showSyncPass = !showSyncPass">
-                {{ showSyncPass ? '隐藏' : '显示' }}
+                {{ (showSyncPass ? 'setting.cloudSync.hide' : 'setting.cloudSync.show') | t }}
               </button>
             </div>
             <input
               [type]="showSyncPass ? 'text' : 'password'"
               class="cs-input"
-              placeholder="再次确认主密码（新节点建议填写，已有节点可留空）"
+              [placeholder]="'setting.cloudSync.passConfirmPlaceholder' | t"
               [(ngModel)]="syncPassConfirm"
               (keydown.enter)="setupSyncEncryption()"
             />
@@ -239,9 +243,10 @@
               variant="button"
               tone="primary"
               [disabled]="settingUpSync || syncPassInput.trim().length < 6"
+              [busy]="settingUpSync"
               (click)="setupSyncEncryption()"
             >
-              {{ settingUpSync ? '正在初始化…' : '开启加密同步' }}
+              {{ 'setting.cloudSync.enableSyncBtn' | t }}
             </button>
           </div>
           @if (syncSetupError) {
@@ -251,22 +256,22 @@
       } @else {
         <div class="sync-status-strip">
           <div class="ss-item">
-            <span class="ss-k">加密状态</span>
-            <span class="ss-v ok-text">已开启</span>
+            <span class="ss-k">{{ 'setting.cloudSync.cryptoStatus' | t }}</span>
+            <span class="ss-v ok-text">{{ 'common.enabled' | t }}</span>
           </div>
           <div class="ss-item">
-            <span class="ss-k">同步版本</span>
+            <span class="ss-k">{{ 'setting.cloudSync.syncRev' | t }}</span>
             <span class="ss-v mono">#{{ status!.last_sync_rev }}</span>
           </div>
           <div class="ss-item">
-            <span class="ss-k">最近同步</span>
+            <span class="ss-k">{{ 'setting.cloudSync.lastSync' | t }}</span>
             <span class="ss-v">{{ formatTime(status!.last_sync_at) }}</span>
           </div>
         </div>
 
         <!-- 后台自动同步开关 -->
         <div class="auto-sync-bar">
-          <button
+          <button data-setting="setting.cloudSync.autoSyncTitle"
             type="button"
             role="switch"
             [attr.aria-checked]="status!.auto_sync_enabled"
@@ -279,17 +284,17 @@
             </span>
             <div class="asb-text">
               <div class="asb-title">
-                后台自动同步
+                {{ 'setting.cloudSync.autoSyncTitle' | t }} @if (togglingAutoSync) { <racoon-loader [label]="'setting.cloudSync.updatingSetting' | t" /> }
                 @if (!status!.auto_sync_enabled) {
-                  <span class="badge neutral sm">已关闭</span>
+                  <span class="badge neutral sm">{{ 'setting.cloudSync.autoSyncOff' | t }}</span>
                 } @else if (status!.auto_sync_paused_reason) {
-                  <span class="badge warn sm">已暂停</span>
+                  <span class="badge warn sm">{{ 'setting.cloudSync.autoSyncPaused' | t }}</span>
                 } @else {
-                  <span class="badge ok sm">运行中</span>
+                  <span class="badge ok sm">{{ 'setting.cloudSync.autoSyncRunning' | t }}</span>
                 }
               </div>
               <div class="asb-desc">
-                编辑后自动上传，定时拉取云端更新；断网或暂停时不影响本地使用。
+                {{ 'setting.cloudSync.autoSyncDesc' | t }}
               </div>
             </div>
           </button>
@@ -309,10 +314,11 @@
                   variant="button"
                   tone="primary"
                   size="sm"
-                  [disabled]="resolvingSafetyAlert"
+                  [disabled]="!!resolvingSafetyAlert"
+                  [busy]="resolvingSafetyAlert === 'restore_from_cloud'"
                   (click)="resolveSafetyAlert('restore_from_cloud')"
                 >
-                  {{ resolvingSafetyAlert ? '正在从云端恢复…' : '放弃本地异常 · 以云端恢复本地' }}
+                  {{ 'setting.cloudSync.guardRestoreLocal' | t }}
                 </button>
                 <button
                   type="button"
@@ -320,10 +326,11 @@
                   variant="button"
                   tone="default"
                   size="sm"
-                  [disabled]="resolvingSafetyAlert"
+                  [disabled]="!!resolvingSafetyAlert"
+                  [busy]="resolvingSafetyAlert === 'approve_once'"
                   (click)="resolveSafetyAlert('approve_once')"
                 >
-                  确认是我本人删除 · 备份后推送本次删除
+                  {{ 'setting.cloudSync.guardApproveDelete' | t }}
                 </button>
               } @else {
                 <button
@@ -332,10 +339,11 @@
                   variant="button"
                   tone="primary"
                   size="sm"
-                  [disabled]="resolvingSafetyAlert"
+                  [disabled]="!!resolvingSafetyAlert"
+                  [busy]="resolvingSafetyAlert === 'override_cloud'"
                   (click)="resolveSafetyAlert('override_cloud')"
                 >
-                  {{ resolvingSafetyAlert ? '正在执行…' : '拒绝云端异常 · 以本地覆盖云端' }}
+                  {{ 'setting.cloudSync.guardOverrideCloud' | t }}
                 </button>
                 @if (guardAlert.kind !== 'cloud_reset') {
                   <button
@@ -344,10 +352,11 @@
                     variant="button"
                     tone="default"
                     size="sm"
-                    [disabled]="resolvingSafetyAlert"
+                    [disabled]="!!resolvingSafetyAlert"
+                    [busy]="resolvingSafetyAlert === 'approve_once'"
                     (click)="resolveSafetyAlert('approve_once')"
                   >
-                    确认是我本人操作 · 备份后放行本次拉取
+                    {{ 'setting.cloudSync.guardApprovePull' | t }}
                   </button>
                 }
               }
@@ -357,10 +366,11 @@
                 variant="button"
                 tone="ghost"
                 size="sm"
-                [disabled]="resolvingSafetyAlert"
+                [disabled]="!!resolvingSafetyAlert"
+                [busy]="resolvingSafetyAlert === 'dismiss'"
                 (click)="resolveSafetyAlert('dismiss')"
               >
-                暂不处理
+                {{ 'setting.cloudSync.guardDismiss' | t }}
               </button>
             </div>
           </div>
@@ -369,17 +379,17 @@
             <div class="pc-text">
               <div class="pc-title">
                 @if (status!.auto_sync_paused_kind === 'cloud_gone') {
-                  云端节点不可用，自动同步已安全暂停（本地数据完好）
+                  {{ 'setting.cloudSync.pauseCloudGone' | t }}
                 } @else if (status!.auto_sync_paused_kind === 'stop_loss') {
-                  触发免费额度止损熔断，自动同步已暂停
+                  {{ 'setting.cloudSync.pauseStopLoss' | t }}
                 } @else if (status!.auto_sync_paused_kind === 'safety_guard') {
-                  已触发同步安全门槛熔断，自动同步已暂停
+                  {{ 'setting.cloudSync.pauseSafetyGuard' | t }}
                 } @else if (status!.auto_sync_paused_kind === 'restore_guard') {
-                  已从本地快照恢复数据，后台自动同步已保护性暂停
+                  {{ 'setting.cloudSync.pauseRestoreGuard' | t }}
                 } @else if (status!.auto_sync_paused_kind === 'auth_failed') {
-                  云端密钥校验异常，自动同步已暂停
+                  {{ 'setting.cloudSync.pauseAuthFailed' | t }}
                 } @else {
-                  网络连续异常，后台同步已进入休眠保护
+                  {{ 'setting.cloudSync.pauseNetwork' | t }}
                 }
               </div>
               <div class="pc-detail">{{ status!.auto_sync_paused_reason }}</div>
@@ -392,10 +402,11 @@
                   variant="button"
                   tone="primary"
                   size="sm"
-                  [disabled]="resolvingSafetyAlert"
+                  [disabled]="!!resolvingSafetyAlert"
+                  [busy]="resolvingSafetyAlert === 'override_cloud'"
                   (click)="resolveSafetyAlert('override_cloud')"
                 >
-                  {{ resolvingSafetyAlert ? '正在覆盖…' : '以本地覆盖云端' }}
+                  {{ 'setting.backup.overrideCloud' | t }}
                 </button>
               }
               <button
@@ -405,19 +416,16 @@
                 [tone]="status!.auto_sync_paused_kind !== 'restore_guard' ? 'primary' : 'default'"
                 size="sm"
                 [disabled]="togglingAutoSync"
+                [busy]="togglingAutoSync"
                 (click)="resumeAutoSync()"
               >
-                恢复自动同步
+                {{ 'setting.cloudSync.resumeAutoSync' | t }}
               </button>
             </div>
           </div>
         } @else if (status!.consecutive_failures > 0 && status!.auto_sync_enabled) {
           <div class="callout warn">
-            网络暂时异常（第 {{ status!.consecutive_failures }}/5 次）
-            @if (status!.next_retry_in_secs) {
-              ，约 {{ status!.next_retry_in_secs }} 秒后自动重试
-            }
-            ，不影响本地编辑。
+            {{ 'setting.cloudSync.retryPrefix' | t:{ count: status!.consecutive_failures } }}@if (status!.next_retry_in_secs) { {{ 'setting.cloudSync.retryIn' | t:{ secs: status!.next_retry_in_secs } }} }{{ 'setting.cloudSync.retrySuffix' | t }}
           </div>
         }
 
@@ -425,7 +433,7 @@
           <div class="sync-live-panel">
             <div class="slp-head">
               <div class="slp-left">
-                <span class="mini-spin"></span>
+                <racoon-loader [label]="syncProgress.label" />
                 <span class="slp-label">{{ syncProgress.label }}</span>
               </div>
               <span class="slp-pct mono">{{ syncProgress.pct }}%</span>
@@ -441,9 +449,9 @@
               <span class="slp-counts mono">
                 ↓ {{ syncProgress.pulled }} · ↑ {{ syncProgress.pushed }}
                 @if (syncProgress.assets_total > 0) {
-                  · 附件 {{ syncProgress.assets_done }}/{{ syncProgress.assets_total }}
+                  · {{ 'setting.cloudSync.liveAssets' | t:{ done: syncProgress.assets_done, total: syncProgress.assets_total } }}
                 }
-                · 网页端实时感知中
+                · {{ 'setting.cloudSync.liveWebAware' | t }}
               </span>
             </div>
           </div>
@@ -454,33 +462,33 @@
         } @else if (syncError) {
           <div class="callout error">✕ {{ syncError }}</div>
         } @else if (status!.last_sync_summary) {
-          <div class="callout neutral">{{ status!.last_sync_summary }}</div>
+          <div class="callout neutral">{{ formatLastSyncSummary(status!.last_sync_summary) }}</div>
         }
       }
     </div>
 
     <!-- ==================== 卡片 3 - 免费额度与止损保护 ==================== -->
     <div #quotaCardRef class="cs-card quota-card">
-      <div class="card-head-row">
+      <div data-setting="setting.cloudSync.quotaTitle" class="card-head-row">
         <div class="card-head-text">
           <div class="card-title">
-            免费额度与止损保护
+            {{ 'setting.cloudSync.quotaTitle' | t }}
             @if (quota) {
               @if (quota.stop_loss_active) {
-                <span class="badge danger-b">已自动暂停</span>
+                <span class="badge danger-b">{{ 'setting.cloudSync.quotaStopped' | t }}</span>
               } @else if (quota.warn_active) {
-                <span class="badge warn">已达预警线</span>
+                <span class="badge warn">{{ 'setting.cloudSync.quotaWarn' | t }}</span>
               } @else {
-                <span class="badge ok">安全 · 免费</span>
+                <span class="badge ok">{{ 'setting.cloudSync.quotaSafe' | t }}</span>
               }
             }
           </div>
           <div class="card-sub">
-            免费额度超限可能产生费用。开启保护后，任意指标触达止损线即自动暂停同步，避免扣费。
+            {{ 'setting.cloudSync.quotaSub' | t }}
           </div>
         </div>
         <div class="card-head-actions" cardSpotlightGroup>
-          <button
+          <button data-setting="setting.cloudSync.actorBreakdownBtn"
             type="button"
             racoonGlass
             variant="button"
@@ -490,13 +498,13 @@
             [active]="showActorBreakdown"
             (click)="toggleActorBreakdown()"
           >
-            <span>用量明细</span>
+            <span>{{ 'setting.cloudSync.actorBreakdownBtn' | t }}</span>
             @if (quota?.actor_breakdown?.items?.length) {
               <span class="head-cnt-pill">{{ quota!.actor_breakdown!.items.length }}</span>
             }
           </button>
-          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" class="head-action-btn" [disabled]="quotaLoading" (click)="refreshQuota(true)">
-            {{ quotaLoading ? '校准中…' : '刷新用量' }}
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" class="head-action-btn" [disabled]="quotaLoading" [busy]="quotaLoading" (click)="refreshQuota(true)">
+            {{ 'setting.cloudSync.refreshQuotaBtn' | t }}
           </button>
         </div>
       </div>
@@ -508,15 +516,15 @@
       @if (quota) {
         @if (quota.stop_loss_active) {
           <div class="callout error">
-            ⛔ 已触达止损线（{{ quota.policy.stop_pct }}%）：
+            {{ 'setting.cloudSync.stopLossPrefix' | t:{ pct: quota.policy.stop_pct } }}
             @for (tm of quota.tripped_metrics; track tm.id) {
-              <strong>{{ tm.label }} ({{ tm.pct }}%)</strong>
+              <strong>{{ quotaMetricLabel(tm) }} ({{ tm.pct }}%)</strong>
             }
-            ，已自动暂停同步，等待周期重置或调高阈值后恢复。
+            {{ 'setting.cloudSync.stopLossSuffix' | t }}
           </div>
         } @else if (quota.warn_active) {
           <div class="callout warn">
-            ⚠️ 当前最高免费额度占用已达 <strong>{{ quota.max_pct }}%</strong>（已超 {{ quota.policy.warn_pct }}% 预警线）。
+            {{ 'setting.cloudSync.warnBannerPrefix' | t }}<strong>{{ quota.max_pct }}%</strong>{{ 'setting.cloudSync.warnBannerSuffix' | t:{ pct: quota.policy.warn_pct } }}
           </div>
         }
 
@@ -525,7 +533,7 @@
             <div class="q-row">
               <div class="q-head">
                 <div class="q-label-wrap">
-                  <span class="q-label">{{ m.label }}</span>
+                  <span class="q-label">{{ quotaMetricLabel(m) }}</span>
                   <span class="q-period-pill">{{ formatQuotaPeriodShort(m.period) }}</span>
                 </div>
                 <div class="q-nums mono">
@@ -552,12 +560,12 @@
                 <div
                   class="q-tick warn-tick"
                   [style.left.%]="warnPctInput"
-                  [title]="'预警线 ' + warnPctInput + '%'"
+                  [title]="'setting.cloudSync.warnTickTitle' | t:{ pct: warnPctInput }"
                 ></div>
                 <div
                   class="q-tick stop-tick"
                   [style.left.%]="stopPctInput"
-                  [title]="'止损熔断线 ' + stopPctInput + '%'"
+                  [title]="'setting.cloudSync.stopTickTitle' | t:{ pct: stopPctInput }"
                 ></div>
               </div>
             </div>
@@ -566,9 +574,9 @@
 
         <div class="quota-legend">
           <div class="ql-dots">
-            <span><i class="leg-dot ok"></i>安全 0–{{ warnPctInput }}%</span>
-            <span><i class="leg-dot warn"></i>预警 {{ warnPctInput }}–{{ stopPctInput }}%</span>
-            <span><i class="leg-dot stop"></i>暂停 {{ stopPctInput }}–100%</span>
+            <span><i class="leg-dot ok"></i>{{ 'setting.cloudSync.legendSafe' | t:{ warn: warnPctInput } }}</span>
+            <span><i class="leg-dot warn"></i>{{ 'setting.cloudSync.legendWarn' | t:{ warn: warnPctInput, stop: stopPctInput } }}</span>
+            <span><i class="leg-dot stop"></i>{{ 'setting.cloudSync.legendStop' | t:{ stop: stopPctInput } }}</span>
           </div>
           <span
             class="ql-meta mono"
@@ -578,7 +586,7 @@
 
         @if (quota.analytics_permission_missing) {
           <div class="callout warn" style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px;">
-            <span>当前 Cloudflare 令牌缺少「Account Analytics: Read」只读权限，暂仅统计本应用流量。补充该权限后可自动对齐 Cloudflare 后台全账号真实用量（防止同账号其他项目导致 R2 超额）。</span>
+            <span>{{ 'setting.cloudSync.analyticsMissing' | t }}</span>
             <button
               type="button"
               racoonGlass
@@ -588,7 +596,7 @@
               style="flex-shrink:0;"
               (click)="startWizard()"
             >
-              更新令牌权限
+              {{ 'setting.cloudSync.updateTokenPerm' | t }}
             </button>
           </div>
         }
@@ -607,8 +615,8 @@
                 [active]="isQuotaPresetActive(p.warn, p.stop)"
                 (click)="applyQuotaPreset(p.warn, p.stop)"
               >
-                <span class="qpc-title">{{ p.title }}</span>
-                <span class="qpc-sub mono">{{ p.sub }}</span>
+                <span class="qpc-title">{{ p.titleKey | t }}</span>
+                <span class="qpc-sub mono">{{ p.subKey | t }}</span>
               </button>
             }
           </div>
@@ -616,9 +624,9 @@
           <!-- 统一三段式双滑块标尺（纯自定义交互） -->
           <div class="ruler-section">
             <div class="ruler-header">
-              <div class="rh-item">
+              <div data-setting="setting.cloudSync.warnLineLabel" class="rh-item">
                 <span class="rh-dot warn"></span>
-                <span class="rh-name">预警线</span>
+                <span class="rh-name">{{ 'setting.cloudSync.warnLineLabel' | t }}</span>
                 <div class="stepper-ctrl">
                   <button type="button" class="st-btn" (click)="nudgeQuota('warn', -5)" title="-5%">−</button>
                   <span class="st-val mono amber-txt">{{ warnPctInput }}%</span>
@@ -626,9 +634,9 @@
                 </div>
               </div>
 
-              <div class="rh-item">
+              <div data-setting="setting.cloudSync.stopLineLabel" class="rh-item">
                 <span class="rh-dot stop"></span>
-                <span class="rh-name">自动暂停线</span>
+                <span class="rh-name">{{ 'setting.cloudSync.stopLineLabel' | t }}</span>
                 <div class="stepper-ctrl">
                   <button type="button" class="st-btn" (click)="nudgeQuota('stop', -5)" title="-5%">−</button>
                   <span class="st-val mono red-txt">{{ stopPctInput }}%</span>
@@ -660,7 +668,7 @@
                 <div
                   role="slider"
                   tabindex="0"
-                  aria-label="预警阈值"
+                  [attr.aria-label]="'setting.cloudSync.warnSliderAria' | t"
                   [attr.aria-valuenow]="warnPctInput"
                   class="ruler-handle warn"
                   [class.active]="draggingHandle === 'warn'"
@@ -675,7 +683,7 @@
                 <div
                   role="slider"
                   tabindex="0"
-                  aria-label="硬熔断止损阈值"
+                  [attr.aria-label]="'setting.cloudSync.stopSliderAria' | t"
                   [attr.aria-valuenow]="stopPctInput"
                   class="ruler-handle stop"
                   [class.active]="draggingHandle === 'stop'"
@@ -700,7 +708,7 @@
 
           <!-- 自定义胶囊开关 + 保存按钮 -->
           <div class="qp-bottom">
-            <button
+            <button data-setting="setting.cloudSync.hardStopSwitch"
               type="button"
               role="switch"
               [attr.aria-checked]="hardStopInput"
@@ -711,7 +719,7 @@
                 <span class="pill-knob"></span>
               </span>
               <span class="switch-text">
-                达到止损线时自动暂停同步，避免产生费用
+                {{ 'setting.cloudSync.hardStopSwitch' | t }}
               </span>
             </button>
 
@@ -722,9 +730,10 @@
               tone="primary"
               size="sm"
               [disabled]="savingQuotaPolicy"
+              [busy]="savingQuotaPolicy"
               (click)="saveQuotaPolicy()"
             >
-              {{ savingQuotaPolicy ? '保存中…' : (isQuotaPolicyDirty ? '保存策略 *' : '保存策略') }}
+              {{ (isQuotaPolicyDirty ? 'setting.cloudSync.savePolicyDirty' : 'setting.cloudSync.savePolicy') | t }}
             </button>
           </div>
 
@@ -738,25 +747,25 @@
     <!-- ==================== 设备安全证书（零信任门禁） ==================== -->
     @if (status?.sync_initialized) {
       <div class="cs-card mtls-card">
-        <div class="card-head-row">
+        <div data-setting="setting.cloudSync.mtls.title" class="card-head-row">
           <div class="card-head-text">
             <div class="card-title">
-              <span>设备安全证书</span>
+              <span>{{ 'setting.cloudSync.mtls.title' | t }}</span>
               @if (mtlsState?.strict_mode) {
-                <span class="badge ok">严格门禁</span>
+                <span class="badge ok">{{ 'setting.cloudSync.mtls.strict' | t }}</span>
               } @else if (mtlsState?.hostname_mtls_enabled) {
-                <span class="badge warn">兼容模式</span>
+                <span class="badge warn">{{ 'setting.cloudSync.mtls.compat' | t }}</span>
               } @else {
-                <span class="badge neutral">未启用</span>
+                <span class="badge neutral">{{ 'setting.cloudSync.mtls.disabled' | t }}</span>
               }
               @if (mtlsState?.current_mtls?.verified) {
-                <span class="badge ok">本机已验证 ✓</span>
+                <span class="badge ok">{{ 'setting.cloudSync.mtls.selfVerified' | t }}</span>
               } @else if (mtlsState?.has_desktop_cert) {
-                <span class="badge neutral">本机已持证</span>
+                <span class="badge neutral">{{ 'setting.cloudSync.mtls.selfHasCert' | t }}</span>
               }
             </div>
             <div class="card-sub">
-              为每台设备签发独立凭证，未授权设备无法访问，支持随时吊销。
+              {{ 'setting.cloudSync.mtls.sub' | t }}
             </div>
           </div>
 
@@ -768,9 +777,10 @@
             size="sm"
             class="head-action-btn"
             [disabled]="mtlsLoading"
+            [busy]="mtlsLoading"
             (click)="refreshMtlsState()"
           >
-            {{ mtlsLoading ? '刷新中…' : '刷新' }}
+            {{ 'common.refresh' | t }}
           </button>
         </div>
 
@@ -787,7 +797,7 @@
                 style="margin-top:8px;"
                 (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
               >
-                前往 Cloudflare 补充证书权限 ↗
+                {{ 'setting.cloudSync.mtls.addSslPerm' | t }}
               </button>
             } @else if (mtlsBlockedByStrictSelf) {
               <button
@@ -798,9 +808,10 @@
                 size="sm"
                 style="margin-top:8px;"
                 [disabled]="mtlsTogglingStrict"
+                [busy]="mtlsTogglingStrict"
                 (click)="disableStrictModeRecovery()"
               >
-                {{ mtlsTogglingStrict ? '正在关闭…' : '临时关闭严格门禁以重签本机证书' }}
+                {{ 'setting.cloudSync.mtls.disableStrictRecover' | t }}
               </button>
             }
           </div>
@@ -815,13 +826,13 @@
             <div class="msb-info">
               <div class="msb-title">
                 @if (!mtlsState.hostname_mtls_enabled) {
-                  开启设备证书保护
+                  {{ 'setting.cloudSync.mtls.setupEnableTitle' | t }}
                 } @else {
-                  为当前 Mac 签发证书
+                  {{ 'setting.cloudSync.mtls.setupIssueTitle' | t }}
                 }
               </div>
               <div class="msb-desc">
-                密钥仅在本机生成不上传，免费版最多支持 100 台设备。
+                {{ 'setting.cloudSync.mtls.setupDesc' | t }}
               </div>
             </div>
             <button
@@ -831,14 +842,13 @@
               tone="primary"
               size="sm"
               [disabled]="mtlsEnabling || mtlsIssuingDesktop"
+              [busy]="mtlsEnabling || mtlsIssuingDesktop"
               (click)="!mtlsState.hostname_mtls_enabled ? enableMtlsHostname() : issueDesktopMtlsCert()"
             >
-              @if (mtlsEnabling || mtlsIssuingDesktop) {
-                处理中…
-              } @else if (!mtlsState.hostname_mtls_enabled) {
-                一键开启并签发
+              @if (!mtlsState.hostname_mtls_enabled) {
+                {{ 'setting.cloudSync.mtls.setupEnableBtn' | t }}
               } @else {
-                签发本机证书
+                {{ 'setting.cloudSync.mtls.setupIssueBtn' | t }}
               }
             </button>
           </div>
@@ -856,25 +866,25 @@
               style="margin-top:8px;"
               (click)="openExternal(mtlsState?.token_template_url || status?.token_template_url)"
             >
-              前往 Cloudflare 补充权限 ↗
+              {{ 'setting.cloudSync.mtls.addPermShort' | t }}
             </button>
           </div>
         }
 
         <!-- 添加新设备表单 -->
-        <div class="mtls-issue-box">
-          <div class="mib-head">添加新设备</div>
+        <div data-setting="setting.cloudSync.mtls.addDeviceTitle" class="mtls-issue-box">
+          <div class="mib-head">{{ 'setting.cloudSync.mtls.addDeviceTitle' | t }}</div>
           <div class="mib-row">
             <input
               class="cs-input mib-name"
-              placeholder="设备名称，例如 iPhone 主力机"
+              [placeholder]="'setting.cloudSync.mtls.devicePlaceholder' | t"
               [(ngModel)]="mtlsDeviceLabel"
               (keydown.enter)="issueDeviceMtlsCert()"
             />
             <select class="cs-select mib-days" [(ngModel)]="mtlsValidityDays">
-              <option [ngValue]="365">有效期 1 年</option>
-              <option [ngValue]="1095">有效期 3 年</option>
-              <option [ngValue]="3650">有效期 10 年</option>
+              <option [ngValue]="365">{{ 'setting.cloudSync.mtls.valid1y' | t }}</option>
+              <option [ngValue]="1095">{{ 'setting.cloudSync.mtls.valid3y' | t }}</option>
+              <option [ngValue]="3650">{{ 'setting.cloudSync.mtls.valid10y' | t }}</option>
             </select>
             <button
               type="button"
@@ -883,9 +893,10 @@
               tone="primary"
               size="sm"
               [disabled]="mtlsIssuingDevice || !mtlsDeviceLabel.trim()"
+              [busy]="mtlsIssuingDevice"
               (click)="issueDeviceMtlsCert()"
             >
-              {{ mtlsIssuingDevice ? '生成中…' : '生成配对码' }}
+              {{ 'setting.cloudSync.mtls.generateCode' | t }}
             </button>
           </div>
 
@@ -893,40 +904,40 @@
             <div class="mtls-qr-panel">
               <div class="mqp-left">
                 @if (mtlsQrDataUrl) {
-                  <img class="mqp-qr" [src]="mtlsQrDataUrl" alt="设备配对二维码" />
+                  <img class="mqp-qr" [src]="mtlsQrDataUrl" [alt]="'setting.cloudSync.mtls.qrAlt' | t" />
                 }
                 <div class="mqp-ttl" [class.expired]="mtlsClaimRemainSec <= 0">
                   @if (mtlsClaimRemainSec > 0) {
-                    剩余 {{ mtlsCountdownText }} · 下载一次即焚
+                    {{ 'setting.cloudSync.mtls.qrTtl' | t:{ time: mtlsCountdownText } }}
                   } @else {
-                    二维码已过期，请重新生成
+                    {{ 'setting.cloudSync.mtls.qrExpired' | t }}
                   }
                 </div>
               </div>
 
               <div class="mqp-right">
                 <div class="mqp-top">
-                  <span class="mqp-dev">设备：<strong>{{ mtlsActiveIssue.label }}</strong></span>
-                  <button type="button" class="link-btn" (click)="dismissMtlsQr()">关闭</button>
+                  <span class="mqp-dev">{{ 'setting.cloudSync.mtls.deviceLabel' | t }}<strong>{{ mtlsActiveIssue.label }}</strong></span>
+                  <button type="button" class="link-btn" (click)="dismissMtlsQr()">{{ 'common.close' | t }}</button>
                 </div>
 
                 <div class="mqp-pin-box">
-                  <span class="mqp-pin-lbl">6 位一次性提取码</span>
+                  <span class="mqp-pin-lbl">{{ 'setting.cloudSync.mtls.pinLabel' | t }}</span>
                   <div class="mqp-pin-val mono">{{ mtlsFormattedPin }}</div>
                   <div class="mqp-pin-acts" cardSpotlightGroup>
                     <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="copyMtlsText(mtlsActiveIssue.pin, 'pin')">
-                      {{ mtlsCopiedKey === 'pin' ? '已复制提取码 ✓' : '复制提取码' }}
+                      {{ (mtlsCopiedKey === 'pin' ? 'setting.cloudSync.mtls.pinCopied' : 'setting.cloudSync.mtls.copyPin') | t }}
                     </button>
                     <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="copyMtlsText(mtlsActiveIssue.claim_url, 'url')">
-                      {{ mtlsCopiedKey === 'url' ? '已复制链接 ✓' : '复制链接' }}
+                      {{ (mtlsCopiedKey === 'url' ? 'setting.cloudSync.mtls.linkCopied' : 'setting.cloudSync.mtls.copyLink') | t }}
                     </button>
                   </div>
                 </div>
 
                 <div class="mqp-steps">
-                  <div>1. 用手机相机扫码，在 Safari 中打开</div>
-                  <div>2. 输入上方 6 位提取码下载配置描述文件</div>
-                  <div>3. 前往手机「设置 → 已下载描述文件」完成安装</div>
+                  <div>{{ 'setting.cloudSync.mtls.step1' | t }}</div>
+                  <div>{{ 'setting.cloudSync.mtls.step2' | t }}</div>
+                  <div>{{ 'setting.cloudSync.mtls.step3' | t }}</div>
                 </div>
               </div>
             </div>
@@ -936,8 +947,8 @@
         <!-- 已授权设备列表 -->
         @if (mtlsState && mtlsState.certs.length > 0) {
           <div class="mtls-cert-list">
-            <div class="mcl-head">
-              <span>已授权设备 · {{ mtlsActiveCerts.length }} <span class="mcl-quota">/ 100</span></span>
+            <div data-setting="setting.search.devices" class="mcl-head">
+              <span>{{ 'setting.cloudSync.mtls.authorizedDevices' | t:{ count: mtlsActiveCerts.length } }} <span class="mcl-quota">/ 100</span></span>
               @if (mtlsState.has_desktop_cert) {
                 <button
                   type="button"
@@ -945,7 +956,7 @@
                   [disabled]="mtlsIssuingDesktop"
                   (click)="issueDesktopMtlsCert()"
                 >
-                  {{ mtlsIssuingDesktop ? '更换中…' : '更换本机证书' }}
+                  @if (mtlsIssuingDesktop) { <racoon-loader [label]="'setting.cloudSync.mtls.rotatingLoader' | t" /> } {{ 'setting.cloudSync.mtls.rotateSelfBtn' | t }}
                 </button>
               }
             </div>
@@ -971,7 +982,7 @@
                   <div class="mcl-title-line">
                     <span class="mcl-name">{{ cert.label }}</span>
                     @if (cert.serial === mtlsState.desktop_cert_serial) {
-                      <span class="badge ok sm">本机</span>
+                      <span class="badge ok sm">{{ 'setting.cloudSync.mtls.thisDevice' | t }}</span>
                     }
                     <span
                       class="badge sm"
@@ -984,14 +995,14 @@
                   </div>
                   <div class="mcl-meta">
                     @if (cert.last_seen_at) {
-                      <span>最近活跃 {{ formatShortDateTime(cert.last_seen_at) }}</span>
+                      <span>{{ 'setting.cloudSync.mtls.lastActive' | t:{ time: formatShortDateTime(cert.last_seen_at) } }}</span>
                     } @else if (cert.claimed_at) {
-                      <span>领取于 {{ formatShortDateTime(cert.claimed_at) }}</span>
+                      <span>{{ 'setting.cloudSync.mtls.claimedAt' | t:{ time: formatShortDateTime(cert.claimed_at) } }}</span>
                     } @else {
-                      <span>等待设备安装</span>
+                      <span>{{ 'setting.cloudSync.mtls.awaitingInstall' | t }}</span>
                     }
                     <span class="mcl-sep">·</span>
-                    <span>有效期至 {{ formatDateOnly(cert.expires_at) }}</span>
+                    <span>{{ 'setting.cloudSync.mtls.expiresAt' | t:{ date: formatDateOnly(cert.expires_at) } }}</span>
                   </div>
                 </div>
 
@@ -1005,7 +1016,7 @@
                     [class.cs-danger-ghost]="isSelfMtlsCert(cert)"
                     (click)="openRevokeMtlsModal(cert)"
                   >
-                    吊销
+                    {{ 'setting.cloudSync.mtls.revokeBtn' | t }}
                   </button>
                 </div>
               </div>
@@ -1034,9 +1045,9 @@
                     >
                       <path d="M6 4l4 4-4 4"/>
                     </svg>
-                    <span>已吊销记录（{{ mtlsRevokedCerts.length }}）</span>
+                    <span>{{ 'setting.cloudSync.mtls.revokedListTitle' | t:{ count: mtlsRevokedCerts.length } }}</span>
                   </span>
-                  <span class="mrt-hint">{{ mtlsShowRevoked ? '收起' : '展开' }}</span>
+                  <span class="mrt-hint">{{ (mtlsShowRevoked ? 'common.collapse' : 'common.expand') | t }}</span>
                 </button>
 
                 @if (mtlsShowRevoked) {
@@ -1052,13 +1063,13 @@
                         <div class="mcl-main">
                           <div class="mcl-title-line">
                             <span class="mcl-name">{{ cert.label }}</span>
-                            <span class="badge danger-b sm">已吊销</span>
+                            <span class="badge danger-b sm">{{ 'setting.cloudSync.mtls.revokedBadge' | t }}</span>
                           </div>
                           <div class="mcl-meta">
-                            <span>有效期至 {{ formatDateOnly(cert.expires_at) }}</span>
+                            <span>{{ 'setting.cloudSync.mtls.expiresAt' | t:{ date: formatDateOnly(cert.expires_at) } }}</span>
                             @if (cert.last_seen_at) {
                               <span class="mcl-sep">·</span>
-                              <span>最后活跃 {{ formatShortDateTime(cert.last_seen_at) }}</span>
+                              <span>{{ 'setting.cloudSync.mtls.lastSeenRevoked' | t:{ time: formatShortDateTime(cert.last_seen_at) } }}</span>
                             }
                           </div>
                         </div>
@@ -1074,7 +1085,7 @@
         <!-- 严格门禁模式开关 -->
         @if (mtlsState) {
           <div class="mtls-strict-row">
-            <button
+            <button data-setting="setting.cloudSync.mtls.strictTitle"
               type="button"
               role="switch"
               [attr.aria-checked]="mtlsState.strict_mode"
@@ -1086,8 +1097,8 @@
                 <span class="pill-knob"></span>
               </span>
               <span class="switch-text">
-                <strong>严格门禁模式</strong><br />
-                开启后仅已装证书的设备可访问云端（请先确认本机和手机均显示「已验证」）。
+                <strong>{{ 'setting.cloudSync.mtls.strictTitle' | t }}</strong> @if (mtlsTogglingStrict) { <racoon-loader [label]="'setting.cloudSync.updatingSetting' | t" /> }<br />
+                {{ 'setting.cloudSync.mtls.strictDesc' | t }}
               </span>
             </button>
           </div>
@@ -1097,20 +1108,20 @@
       <!-- ==================== 云端与本地空间清理 ==================== -->
       @if (status?.r2_enabled) {
         <div class="cs-card">
-          <div class="card-head-row">
+          <div data-setting="setting.cloudSync.gc.title" class="card-head-row">
             <div class="card-head-text">
               <div class="card-title">
-                <span>云端与本地空间清理</span>
+                <span>{{ 'setting.cloudSync.gc.title' | t }}</span>
                 @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
-                  <span class="badge warn">可释放 {{ formatGcBytes(r2GcPendingBytes) }}</span>
+                  <span class="badge warn">{{ 'setting.cloudSync.gc.reclaimable' | t:{ size: formatGcBytes(r2GcPendingBytes) } }}</span>
                 } @else if (r2GcReport && !r2GcReport.dry_run && r2GcTotalDeletedCount > 0) {
-                  <span class="badge ok">已释放 {{ formatGcBytes(r2GcTotalFreedBytes) }}</span>
+                  <span class="badge ok">{{ 'setting.cloudSync.gc.freed' | t:{ size: formatGcBytes(r2GcTotalFreedBytes) } }}</span>
                 } @else if (r2GcReport && r2GcPendingCount === 0 && r2GcReport.orphan_count === 0 && r2GcReport.local_orphan_count === 0) {
-                  <span class="badge ok">空间干净</span>
+                  <span class="badge ok">{{ 'setting.cloudSync.gc.clean' | t }}</span>
                 }
               </div>
               <div class="card-sub">
-                扫描并回收云端过期附件与本地未引用缓存（自动跳过 10 分钟内新文件）。
+                {{ 'setting.cloudSync.gc.sub' | t }}
               </div>
             </div>
 
@@ -1122,9 +1133,10 @@
                 tone="subtle"
                 size="sm"
                 [disabled]="r2GcBusy"
+                [busy]="r2GcAction === 'scan'"
                 (click)="runR2OrphanGc(true)"
               >
-                {{ r2GcBusy ? '扫描中…' : '扫描空间' }}
+                {{ 'setting.cloudSync.gc.scanBtn' | t }}
               </button>
               @if (r2GcReport && r2GcReport.dry_run && r2GcPendingCount > 0) {
                 <button
@@ -1134,15 +1146,16 @@
                   tone="primary"
                   size="sm"
                   [disabled]="r2GcBusy"
+                  [busy]="r2GcAction === 'clean'"
                   (click)="runR2OrphanGc(false)"
                 >
-                  {{ r2GcBusy ? '清理中…' : ('立即清理 (' + r2GcPendingCount + ')') }}
+                  {{ 'setting.cloudSync.gc.cleanBtn' | t:{ count: r2GcPendingCount } }}
                 </button>
               }
             </div>
           </div>
 
-          <button
+          <button data-setting="setting.cloudSync.gc.includeLocal"
             type="button"
             role="switch"
             [attr.aria-checked]="r2GcIncludeLocal"
@@ -1153,10 +1166,10 @@
             <span class="pill-switch" [class.on]="r2GcIncludeLocal">
               <span class="pill-knob"></span>
             </span>
-            <span class="switch-text">同时清理本地未引用白板缓存</span>
+            <span class="switch-text">{{ 'setting.cloudSync.gc.includeLocal' | t }}</span>
           </button>
 
-          <button
+          <button data-setting="setting.cloudSync.gc.includeZombie"
             type="button"
             role="switch"
             [attr.aria-checked]="r2GcIncludeZombieNoteImages"
@@ -1167,25 +1180,25 @@
             <span class="pill-switch" [class.on]="r2GcIncludeZombieNoteImages">
               <span class="pill-knob"></span>
             </span>
-            <span class="switch-text">同时清理笔记正文未引用的残留图片</span>
+            <span class="switch-text">{{ 'setting.cloudSync.gc.includeZombie' | t }}</span>
           </button>
 
           @if (quota?.r2_auto_gc; as agc) {
             <div class="callout" [class.ok]="agc.coverage_complete" [class.warn]="!agc.coverage_complete" style="margin-top:8px;">
               @if (agc.coverage_complete) {
                 <div>
-                  <strong>云端每日自动清理已开启</strong> · 追踪 {{ agc.tracked_entities }} 条记录 / {{ agc.total_refs }} 个引用
+                  <strong>{{ 'setting.cloudSync.gc.autoOn' | t }}</strong>{{ 'setting.cloudSync.gc.autoTracked' | t:{ entities: agc.tracked_entities, refs: agc.total_refs } }}
                 </div>
               } @else {
                 <div>
-                  <strong>云端每日自动清理待激活</strong> · 剩余 {{ agc.uncovered_count }} 条待补齐索引，同步一次即生效
+                  <strong>{{ 'setting.cloudSync.gc.autoPending' | t }}</strong>{{ 'setting.cloudSync.gc.autoPendingDetail' | t:{ count: agc.uncovered_count } }}
                 </div>
               }
               @if (agc.last_run_at > 0) {
                 <div class="mono" style="margin-top:4px;font-size:11.2px;opacity:0.82;">
-                  上次清理 {{ formatGcTime(agc.last_run_at) }} · 回收 {{ agc.last_deleted }} 个（{{ formatGcBytes(agc.last_freed_bytes) }}）
+                  {{ 'setting.cloudSync.gc.lastRun' | t:{ time: formatGcTime(agc.last_run_at), deleted: agc.last_deleted, size: formatGcBytes(agc.last_freed_bytes) } }}
                   @if ((quota?.r2_snapshots_count || 0) > 0) {
-                    · 快照 {{ quota?.r2_snapshots_count }} 份（{{ formatGcBytes(quota?.r2_snapshots_bytes || 0) }}）
+                    {{ 'setting.cloudSync.gc.snapshotsPart' | t:{ count: quota?.r2_snapshots_count || 0, size: formatGcBytes(quota?.r2_snapshots_bytes || 0) } }}
                   }
                 </div>
               }
@@ -1199,30 +1212,27 @@
             <div class="callout" [class.ok]="(r2GcReport.orphan_count === 0 && r2GcReport.local_orphan_count === 0) || !r2GcReport.dry_run" [class.warn]="r2GcReport.dry_run && (r2GcReport.orphan_count > 0 || r2GcReport.local_orphan_count > 0)">
               <div>{{ r2GcReport.message }}</div>
               <div class="mono" style="margin-top:6px;font-size:11.5px;opacity:0.82;">
-                云端 R2：共 {{ r2GcReport.total_r2_objects }} 个（{{ formatGcBytes(r2GcReport.total_r2_bytes) }}）
-                · 活跃引用 {{ r2GcReport.referenced_count }}
-                · 孤儿 {{ r2GcReport.orphan_count }} 个（{{ formatGcBytes(r2GcReport.orphan_bytes) }}）
+                {{ 'setting.cloudSync.gc.r2Summary' | t:{ total: r2GcReport.total_r2_objects, bytes: formatGcBytes(r2GcReport.total_r2_bytes), refs: r2GcReport.referenced_count, orphans: r2GcReport.orphan_count, orphanBytes: formatGcBytes(r2GcReport.orphan_bytes) } }}
                 @if (!r2GcReport.dry_run && r2GcReport.deleted_count > 0) {
-                  · 已删 {{ r2GcReport.deleted_count }} 个（释放 {{ formatGcBytes(r2GcReport.freed_bytes) }}）
+                  {{ 'setting.cloudSync.gc.deletedPart' | t:{ count: r2GcReport.deleted_count, bytes: formatGcBytes(r2GcReport.freed_bytes) } }}
                 }
               </div>
               <div class="mono" style="margin-top:4px;font-size:11.5px;opacity:0.82;">
-                Mac 本地白板缓存：共 {{ r2GcReport.local_wb_assets_total }} 个（{{ formatGcBytes(r2GcReport.local_wb_assets_bytes) }}）
-                · 未引用孤儿 {{ r2GcReport.local_orphan_count }} 个（{{ formatGcBytes(r2GcReport.local_orphan_bytes) }}）
+                {{ 'setting.cloudSync.gc.localSummary' | t:{ total: r2GcReport.local_wb_assets_total, bytes: formatGcBytes(r2GcReport.local_wb_assets_bytes), orphans: r2GcReport.local_orphan_count, orphanBytes: formatGcBytes(r2GcReport.local_orphan_bytes) } }}
                 @if (!r2GcReport.dry_run && r2GcReport.local_deleted_count > 0) {
-                  · 已删 {{ r2GcReport.local_deleted_count }} 个（释放 {{ formatGcBytes(r2GcReport.local_freed_bytes) }}）
+                  {{ 'setting.cloudSync.gc.deletedPart' | t:{ count: r2GcReport.local_deleted_count, bytes: formatGcBytes(r2GcReport.local_freed_bytes) } }}
                 }
                 @if (r2GcReport.skipped_recent_count > 0) {
-                  · 10分钟宽限保护 {{ r2GcReport.skipped_recent_count }}
+                  {{ 'setting.cloudSync.gc.graceSkipped' | t:{ count: r2GcReport.skipped_recent_count } }}
                 }
               </div>
               @if ((r2GcReport.snapshots_count || 0) > 0 || (r2GcReport.index_r2_bytes || 0) > 0) {
                 <div class="mono" style="margin-top:4px;font-size:11.5px;opacity:0.82;">
-                  云端快照（_snapshots/，未计入附件索引）：{{ r2GcReport.snapshots_count || 0 }} 份（{{ formatGcBytes(r2GcReport.snapshots_bytes || 0) }}）
+                  {{ 'setting.cloudSync.gc.snapSummary' | t:{ count: r2GcReport.snapshots_count || 0, bytes: formatGcBytes(r2GcReport.snapshots_bytes || 0) } }}
                   @if ((r2GcReport.index_r2_bytes || 0) > 0) {
-                    · 额度面板索引：{{ formatGcBytes(r2GcReport.index_r2_bytes || 0) }}
+                    {{ 'setting.cloudSync.gc.indexBytes' | t:{ bytes: formatGcBytes(r2GcReport.index_r2_bytes || 0) } }}
                     @if (r2IndexDriftBytes > 1024 * 1024 || r2IndexDriftBytes < -1024 * 1024) {
-                      （与 R2 真实桶偏差 {{ r2IndexDriftBytes > 0 ? '+' : '-' }}{{ formatGcBytes(r2IndexDriftBytes > 0 ? r2IndexDriftBytes : -r2IndexDriftBytes) }}）
+                      {{ 'setting.cloudSync.gc.drift' | t:{ sign: r2IndexDriftBytes > 0 ? '+' : '-', bytes: formatGcBytes(r2IndexDriftBytes > 0 ? r2IndexDriftBytes : -r2IndexDriftBytes) } }}
                     }
                   }
                 </div>
@@ -1232,7 +1242,7 @@
             @if (r2GcReport.breakdown && r2GcReport.breakdown.length > 0) {
               <div class="r2-diag-box">
                 <div class="r2-diag-head">
-                  <span>R2 真实桶容量构成（{{ r2GcReport.total_r2_objects }} 个对象 · {{ formatGcBytes(r2GcReport.total_r2_bytes) }}）</span>
+                  <span>{{ 'setting.cloudSync.gc.breakdownHead' | t:{ count: r2GcReport.total_r2_objects, bytes: formatGcBytes(r2GcReport.total_r2_bytes) } }}</span>
                 </div>
                 <div class="r2-diag-list">
                   @for (cat of r2GcReport.breakdown; track cat.key) {
@@ -1243,7 +1253,7 @@
                           {{ cat.label }}
                         </span>
                         <span class="mono r2-diag-val">
-                          {{ cat.count }} 个 · {{ formatGcBytes(cat.bytes) }}（{{ formatGcPct(cat.bytes, r2GcReport.total_r2_bytes) }}）
+                          {{ 'setting.cloudSync.gc.breakdownVal' | t:{ count: cat.count, bytes: formatGcBytes(cat.bytes), pct: formatGcPct(cat.bytes, r2GcReport.total_r2_bytes) } }}
                         </span>
                       </div>
                       <div class="r2-diag-track">
@@ -1259,7 +1269,7 @@
                 </div>
 
                 @if (r2GcReport.top_objects && r2GcReport.top_objects.length > 0) {
-                  <div class="r2-diag-subhead">体积最大的前 {{ r2GcReport.top_objects.length }} 个 R2 对象</div>
+                  <div class="r2-diag-subhead">{{ 'setting.cloudSync.gc.topObjectsHead' | t:{ count: r2GcReport.top_objects.length } }}</div>
                   <div class="r2-top-list">
                     @for (obj of r2GcReport.top_objects; track obj.sha256) {
                       <div class="r2-top-row">
@@ -1280,15 +1290,15 @@
   } @else {
     <!-- ==================== 4 步极简安装向导 ==================== -->
     <div class="cs-card wizard-card">
-      <div class="wiz-head">
+      <div data-setting="setting.cloudSync.wiz.title" class="wiz-head">
         <div>
-          <div class="wiz-title">Cloudflare 云同步与专属 Web 版向导</div>
+          <div class="wiz-title">{{ 'setting.cloudSync.wiz.title' | t }}</div>
           <div class="wiz-sub">
-            把 Racoon 后端与 Web 应用一键部署到你自己的 Cloudflare 账号（免费额度即可运行，自带止损熔断保护），所有笔记、密码与书签在本地端到端加密后才上传，真正做到零知识、私有可控。
+            {{ 'setting.cloudSync.wiz.sub' | t }}
           </div>
         </div>
         @if (status?.configured) {
-          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="cancelWizard()">返回已连接面板</button>
+          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="cancelWizard()">{{ 'setting.cloudSync.wiz.backToDash' | t }}</button>
         }
       </div>
 
@@ -1296,22 +1306,22 @@
       <div class="stepper" role="list">
         <div class="step-pill" [class.active]="currentStep === 1" [class.done]="currentStep > 1">
           <span class="step-num">{{ currentStep > 1 ? '✓' : '1' }}</span>
-          <span class="step-label">令牌与权限检测</span>
+          <span class="step-label">{{ 'setting.cloudSync.wiz.step1' | t }}</span>
         </div>
         <div class="step-line" [class.done]="currentStep > 1"></div>
         <div class="step-pill" [class.active]="currentStep === 2" [class.done]="currentStep > 2">
           <span class="step-num">{{ currentStep > 2 ? '✓' : '2' }}</span>
-          <span class="step-label">域名与存储</span>
+          <span class="step-label">{{ 'setting.cloudSync.wiz.step2' | t }}</span>
         </div>
         <div class="step-line" [class.done]="currentStep > 2"></div>
         <div class="step-pill" [class.active]="currentStep === 3" [class.done]="currentStep > 3">
           <span class="step-num">{{ currentStep > 3 ? '✓' : '3' }}</span>
-          <span class="step-label">一键自动部署</span>
+          <span class="step-label">{{ 'setting.cloudSync.wiz.step3' | t }}</span>
         </div>
         <div class="step-line" [class.done]="currentStep > 3"></div>
         <div class="step-pill" [class.active]="currentStep === 4">
           <span class="step-num">4</span>
-          <span class="step-label">部署完成</span>
+          <span class="step-label">{{ 'setting.cloudSync.wiz.step4' | t }}</span>
         </div>
       </div>
 
@@ -1320,9 +1330,9 @@
         <div class="step-body">
           <div class="token-guide-box">
             <div class="tg-left">
-              <div class="tg-title">还没有专用 Cloudflare API 令牌？</div>
+              <div class="tg-title">{{ 'setting.cloudSync.wiz.tokenGuideTitle' | t }}</div>
               <div class="tg-desc">
-                点击右侧按钮会直接打开 Cloudflare 令牌创建页并<strong>自动勾选好最小必要权限</strong>（含 Workers / D1 / R2 / 域名及 <code>Account Analytics: Read</code> 官方全账号用量统计权限）：拉到页面底部点「继续以显示摘要」→「创建令牌」，复制后粘贴到下方即可。
+                {{ 'setting.cloudSync.wiz.tokenGuide1' | t }}<strong>{{ 'setting.cloudSync.wiz.tokenGuideStrong' | t }}</strong>{{ 'setting.cloudSync.wiz.tokenGuide2' | t }}<code>Account Analytics: Read</code>{{ 'setting.cloudSync.wiz.tokenGuide3' | t }}
               </div>
             </div>
             <button
@@ -1332,21 +1342,21 @@
               tone="default"
               (click)="openExternal(status?.token_template_url)"
             >
-              前往 Cloudflare 生成令牌 ↗
+              {{ 'setting.cloudSync.wiz.createTokenBtn' | t }}
             </button>
           </div>
 
-          <div class="field-group">
+          <div data-setting="setting.cloudSync.wiz.tokenLabel" class="field-group">
             <label class="field-label">
-              Cloudflare API 令牌
-              <span class="label-hint">支持用户令牌（User Token）与账号令牌（cfat_ 开头）</span>
+              {{ 'setting.cloudSync.wiz.tokenLabel' | t }}
+              <span class="label-hint">{{ 'setting.cloudSync.wiz.tokenHint' | t }}</span>
             </label>
             <div class="token-input-row">
               <div class="pwd-wrap">
                 <input
                   [type]="showToken ? 'text' : 'password'"
                   class="cs-input"
-                  placeholder="粘贴 Cloudflare API Token…"
+                  [placeholder]="'setting.cloudSync.wiz.tokenPlaceholder' | t"
                   [(ngModel)]="tokenInput"
                   (keydown.enter)="runPreflight()"
                 />
@@ -1354,9 +1364,9 @@
                   type="button"
                   class="eye-btn"
                   (click)="showToken = !showToken"
-                  [title]="showToken ? '隐藏' : '显示'"
+                  [title]="(showToken ? 'setting.cloudSync.hide' : 'setting.cloudSync.show') | t"
                 >
-                  {{ showToken ? '隐藏' : '显示' }}
+                  {{ (showToken ? 'setting.cloudSync.hide' : 'setting.cloudSync.show') | t }}
                 </button>
               </div>
               <button
@@ -1365,9 +1375,10 @@
                 variant="button"
                 tone="primary"
                 [disabled]="preflightLoading || !tokenInput.trim()"
+                [busy]="preflightLoading && !checkingSavedToken"
                 (click)="runPreflight(null, false)"
               >
-                {{ preflightLoading ? '体检中…' : '检测令牌与权限' }}
+                {{ 'setting.cloudSync.wiz.checkTokenBtn' | t }}
               </button>
               @if (status?.has_saved_token) {
                 <button
@@ -1376,9 +1387,10 @@
                   variant="button"
                   tone="default"
                   [disabled]="preflightLoading"
+                  [busy]="preflightLoading && checkingSavedToken"
                   (click)="runPreflight(null, true)"
                 >
-                  用已保存令牌检测
+                  {{ 'setting.cloudSync.wiz.useSavedTokenBtn' | t }}
                 </button>
               }
             </div>
@@ -1392,18 +1404,18 @@
             <div class="preflight-panel">
               <div class="pf-top-bar">
                 <div class="pf-identity">
-                  <span class="badge ok">令牌有效</span>
+                  <span class="badge ok">{{ 'setting.cloudSync.wiz.tokenValid' | t }}</span>
                   <span class="pf-kind">
-                    {{ preflight.token_kind === 'account' ? '账号级令牌 (Account Token)' : '用户级令牌 (User Token)' }}
+                    {{ (preflight.token_kind === 'account' ? 'setting.cloudSync.wiz.tokenAccount' : 'setting.cloudSync.wiz.tokenUser') | t }}
                   </span>
                   @if (preflight.token_expires_on) {
-                    <span class="pf-exp">有效期至 {{ preflight.token_expires_on }}</span>
+                    <span class="pf-exp">{{ 'setting.cloudSync.wiz.tokenExpires' | t:{ date: preflight.token_expires_on } }}</span>
                   }
                 </div>
 
                 @if (preflight.accounts.length > 1) {
                   <div class="pf-account-select">
-                    <label>目标账号</label>
+                    <label>{{ 'setting.cloudSync.wiz.targetAccount' | t }}</label>
                     <select
                       class="cs-select"
                       [ngModel]="selectedAccountId"
@@ -1415,7 +1427,7 @@
                     </select>
                   </div>
                 } @else if (preflight.selected_account_name) {
-                  <div class="pf-account-single">账号：{{ preflight.selected_account_name }}</div>
+                  <div class="pf-account-single">{{ 'setting.cloudSync.wiz.singleAccount' | t:{ name: preflight.selected_account_name } }}</div>
                 }
               </div>
 
@@ -1432,12 +1444,12 @@
                       <div class="chk-head">
                         <span class="chk-label">{{ item.label }}</span>
                         @if (item.required) {
-                          <span class="req-tag">必需</span>
+                          <span class="req-tag">{{ 'setting.cloudSync.wiz.required' | t }}</span>
                         } @else {
-                          <span class="opt-tag">可选</span>
+                          <span class="opt-tag">{{ 'setting.cloudSync.wiz.optional' | t }}</span>
                         }
                         @if (item.missing_permission) {
-                          <span class="perm-pill">缺少：{{ item.missing_permission }}</span>
+                          <span class="perm-pill">{{ 'setting.cloudSync.wiz.missingPerm' | t:{ perm: item.missing_permission } }}</span>
                         }
                       </div>
                       <div class="chk-detail">{{ item.detail }}</div>
@@ -1462,9 +1474,9 @@
               @if (preflight.existing.worker_exists && preflight.existing.recommended_url) {
                 <div class="existing-banner">
                   <div class="eb-text">
-                    <div class="eb-title">检测到该账号下已部署过 Racoon Cloud</div>
+                    <div class="eb-title">{{ 'setting.cloudSync.wiz.existingTitle' | t }}</div>
                     <div class="eb-desc">
-                      当前节点地址：<span class="mono">{{ preflight.existing.recommended_url }}</span>。你可以直接连接此节点，或点击「下一步」升级/修改域名配置。
+                      {{ 'setting.cloudSync.wiz.existingDesc1' | t }}<span class="mono">{{ preflight.existing.recommended_url }}</span>{{ 'setting.cloudSync.wiz.existingDesc2' | t }}
                     </div>
                   </div>
                   <button
@@ -1474,9 +1486,10 @@
                     tone="primary"
                     size="sm"
                     [disabled]="quickConnectLoading"
+                    [busy]="quickConnectLoading"
                     (click)="quickConnectDetected()"
                   >
-                    {{ quickConnectLoading ? '连接中…' : '直接连接已有节点' }}
+                    {{ 'setting.cloudSync.wiz.quickConnectBtn' | t }}
                   </button>
                 </div>
               }
@@ -1489,7 +1502,7 @@
               class="link-btn"
               (click)="showManualConnect = !showManualConnect"
             >
-              {{ showManualConnect ? '收起手动连接' : '已在其他电脑部署过？直接填写地址连接' }}
+              {{ (showManualConnect ? 'setting.cloudSync.wiz.hideManual' : 'setting.cloudSync.wiz.showManual') | t }}
             </button>
 
             <button
@@ -1500,13 +1513,13 @@
               [disabled]="!canProceedToStep2"
               (click)="goToStep2()"
             >
-              下一步：选择域名与存储 →
+              {{ 'setting.cloudSync.wiz.nextStep2' | t }}
             </button>
           </div>
 
           @if (showManualConnect) {
-            <div class="manual-connect-box">
-              <div class="mc-title">连接已有的 Racoon Cloud 节点（适用于第二台 Mac）</div>
+            <div data-setting="setting.cloudSync.wiz.manualTitle" class="manual-connect-box">
+              <div class="mc-title">{{ 'setting.cloudSync.wiz.manualTitle' | t }}</div>
               <div class="mc-row">
                 <input
                   class="cs-input"
@@ -1520,9 +1533,10 @@
                   variant="button"
                   tone="primary"
                   [disabled]="manualConnecting || !manualEndpointUrl.trim()"
+                  [busy]="manualConnecting"
                   (click)="connectManualEndpoint()"
                 >
-                  {{ manualConnecting ? '验证中…' : '验证并连接' }}
+                  {{ 'setting.cloudSync.wiz.verifyConnect' | t }}
                 </button>
               </div>
               @if (manualConnectError) {
@@ -1536,8 +1550,8 @@
       <!-- ==================== Step 2: Domain & Storage ==================== -->
       @if (currentStep === 2 && preflight) {
         <div class="step-body">
-          <div class="section-block">
-            <div class="sec-title">1. 选择 Web 版访问域名</div>
+          <div data-setting="setting.cloudSync.wiz.customDomainTitle" class="section-block">
+            <div class="sec-title">{{ 'setting.cloudSync.wiz.secDomain' | t }}</div>
 
             <div class="mode-grid">
               <button
@@ -1549,16 +1563,16 @@
               >
                 <div class="mc-head">
                   <span class="radio-dot"></span>
-                  <span class="mc-name">绑定自定义子域名</span>
-                  <span class="badge ok sm">推荐</span>
+                  <span class="mc-name">{{ 'setting.cloudSync.wiz.customDomainTitle' | t }}</span>
+                  <span class="badge ok sm">{{ 'setting.cloudSync.wiz.recommended' | t }}</span>
                 </div>
                 <div class="mc-desc">
                   @if (preflight.zones.length && preflight.custom_domain_ready) {
-                    检测到 {{ preflight.zones.length }} 个 Cloudflare 域名，自动创建专属子域名并签发免费 HTTPS 证书，不影响主站和其他服务。
+                    {{ 'setting.cloudSync.wiz.customDomainReady' | t:{ count: preflight.zones.length } }}
                   } @else if (!preflight.zones.length) {
-                    当前账号暂无托管域名，请改用下方免费 workers.dev 域名。
+                    {{ 'setting.cloudSync.wiz.customDomainNoZone' | t }}
                   } @else {
-                    当前令牌缺少 DNS / Workers Routes 权限，无法绑定自定义域名。
+                    {{ 'setting.cloudSync.wiz.customDomainNoPerm' | t }}
                   }
                 </div>
               </button>
@@ -1571,18 +1585,18 @@
               >
                 <div class="mc-head">
                   <span class="radio-dot"></span>
-                  <span class="mc-name">使用免费 *.workers.dev</span>
-                  <span class="badge neutral sm">免域名</span>
+                  <span class="mc-name">{{ 'setting.cloudSync.wiz.workersDevTitle' | t }}</span>
+                  <span class="badge neutral sm">{{ 'setting.cloudSync.wiz.noDomainTag' | t }}</span>
                 </div>
                 <div class="mc-desc">
-                  无需自备域名，开箱即用。部署后可随时再切换到自己的域名。
+                  {{ 'setting.cloudSync.wiz.workersDevDesc' | t }}
                 </div>
               </button>
             </div>
 
             @if (domainMode === 'custom' && preflight.zones.length) {
               <div class="subdomain-box">
-                <label class="field-label">自定义子域名（将实时检测 DNS 冲突，绝不覆盖已有站点）</label>
+                <label class="field-label">{{ 'setting.cloudSync.wiz.subdomainLabel' | t }}</label>
                 <div class="subdomain-builder">
                   <span class="scheme-prefix">https://</span>
                   <input
@@ -1605,7 +1619,7 @@
 
                 <div class="dns-probe-line">
                   @if (subdomainChecking) {
-                    <span class="probe checking">正在检测 DNS 记录占用情况…</span>
+                    <span class="probe checking"><racoon-loader [label]="'setting.cloudSync.wiz.dnsCheckingLoader' | t" /> {{ 'setting.cloudSync.wiz.dnsCheckingText' | t }}</span>
                   } @else if (subdomainResult) {
                     <span class="probe" [class]="'st-' + subdomainResult.status">
                       @if (subdomainResult.status === 'available' || subdomainResult.status === 'reusable') {
@@ -1620,13 +1634,13 @@
             }
 
             <div class="preview-bar">
-              <span class="pv-k">部署后的专属 Web 地址</span>
+              <span class="pv-k">{{ 'setting.cloudSync.wiz.previewLabel' | t }}</span>
               <span class="pv-v mono">{{ previewEndpointUrl }}</span>
             </div>
           </div>
 
-          <div class="section-block">
-            <div class="sec-title">2. 加密附件与图片存储（Cloudflare R2）</div>
+          <div data-setting="setting.cloudSync.wiz.r2EnableTitle" class="section-block">
+            <div class="sec-title">{{ 'setting.cloudSync.wiz.secR2' | t }}</div>
             @if (preflight.r2_ready) {
               <button
                 type="button"
@@ -1639,18 +1653,18 @@
                   <span class="pill-knob"></span>
                 </span>
                 <div class="tc-text">
-                  <div class="tc-title">启用 R2 同步加密图片与附件（免费 10GB / 月）</div>
+                  <div class="tc-title">{{ 'setting.cloudSync.wiz.r2EnableTitle' | t }}</div>
                   <div class="tc-desc">
-                    笔记内嵌图片与白板资源将以端到端加密的密文块存入你的 R2 桶（racoon-sync-assets），关闭则仅同步文本、密码与书签。
+                    {{ 'setting.cloudSync.wiz.r2EnableDesc' | t }}
                   </div>
                 </div>
               </button>
             } @else if (preflight.r2_not_enabled) {
               <div class="callout warn r2-callout">
                 <div class="r2-text">
-                  <div class="r2-t">你的账号尚未开通 R2（免费 10GB 需在 Cloudflare 后台确认开通一次）</div>
+                  <div class="r2-t">{{ 'setting.cloudSync.wiz.r2NotEnabledTitle' | t }}</div>
                   <div class="r2-d">
-                    你可以现在直接用「纯 D1 模式」完成部署（完全免费、免绑卡，可同步全部密码库、书签与笔记正文），以后开通 R2 后再一键升级即可。
+                    {{ 'setting.cloudSync.wiz.r2NotEnabledDesc' | t }}
                   </div>
                 </div>
                 <div class="r2-btns" cardSpotlightGroup>
@@ -1662,7 +1676,7 @@
                     size="sm"
                     (click)="openExternal('https://dash.cloudflare.com/' + selectedAccountId + '/r2/overview')"
                   >
-                    去开通免费 R2 ↗
+                    {{ 'setting.cloudSync.wiz.activateR2Btn' | t }}
                   </button>
                   <button
                     type="button"
@@ -1671,22 +1685,23 @@
                     tone="subtle"
                     size="sm"
                     [disabled]="preflightLoading"
+                    [busy]="preflightLoading"
                     (click)="recheckR2Activation()"
                   >
-                    {{ preflightLoading ? '检测中…' : '我已开通，重检' }}
+                    {{ 'setting.cloudSync.wiz.recheckR2Btn' | t }}
                   </button>
                 </div>
               </div>
             } @else {
               <div class="callout neutral">
-                当前令牌未授予 R2 权限，将使用「纯 D1 模式」部署（支持全部笔记正文、密码库、书签同步）。
+                {{ 'setting.cloudSync.wiz.r2NoPerm' | t }}
               </div>
             }
           </div>
 
           <div class="section-block">
-            <div class="sec-title">3. 管理令牌安全选项</div>
-            <button
+            <div class="sec-title">{{ 'setting.cloudSync.wiz.secTokenSave' | t }}</div>
+            <button data-setting="setting.search.saveToken"
               type="button"
               role="switch"
               [attr.aria-checked]="saveToken"
@@ -1697,16 +1712,16 @@
                 <span class="pill-knob"></span>
               </span>
               <div class="tc-text">
-                <div class="tc-title">本地加密保存此 API 令牌（方便后续一键升级云端 Web 版）</div>
+                <div class="tc-title">{{ 'setting.cloudSync.wiz.saveTokenTitle' | t }}</div>
                 <div class="tc-desc">
-                  保存在本地 SQLCipher 加密库中。若你更偏好「用完即焚」，关闭后部署完成即自动丢弃令牌，平时数据同步不需要管理令牌。
+                  {{ 'setting.cloudSync.wiz.saveTokenDesc' | t }}
                 </div>
               </div>
             </button>
           </div>
 
           <div class="step-footer" cardSpotlightGroup>
-            <button type="button" racoonGlass variant="button" tone="subtle" (click)="backToStep1()">← 返回上一步</button>
+            <button type="button" racoonGlass variant="button" tone="subtle" (click)="backToStep1()">{{ 'setting.cloudSync.wiz.backStep1' | t }}</button>
             <button
               type="button"
               racoonGlass
@@ -1715,7 +1730,7 @@
               [disabled]="!canStartDeploy"
               (click)="startDeploy()"
             >
-              开始一键部署到 Cloudflare →
+              {{ 'setting.cloudSync.wiz.startDeploy' | t }}
             </button>
           </div>
         </div>
@@ -1726,9 +1741,10 @@
         <div class="step-body">
           <div class="pipeline-head">
             <div class="pl-title">
-              {{ deployError ? '部署中断，请查看下方诊断信息' : '正在自动编排 Cloudflare 云端资源…' }}
+              @if (deploying && !hasRunningStep) { <racoon-loader [label]="'setting.cloudSync.wiz.preparingDeploy' | t" /> }
+              {{ (deployError ? 'setting.cloudSync.wiz.deployFailedTitle' : 'setting.cloudSync.wiz.deployingTitle') | t }}
             </div>
-            <div class="pl-sub">全程通过 Cloudflare 官方 API 幂等执行，通常耗时 10–25 秒，请保持窗口开启。</div>
+            <div class="pl-sub">{{ 'setting.cloudSync.wiz.deploySub' | t }}</div>
           </div>
 
           <div class="pipeline-list">
@@ -1738,15 +1754,15 @@
                   @if (st.status === 'done') { ✓ }
                   @else if (st.status === 'skipped') { – }
                   @else if (st.status === 'error') { ✕ }
-                  @else if (st.status === 'running') {
-                    <span class="mini-spin"></span>
+                  @else if (deploying && st.status === 'running') {
+                    <racoon-loader [label]="st.label || (st.labelKey | t)" />
                   } @else {
                     {{ st.step }}
                   }
                 </div>
                 <div class="pipe-main">
-                  <div class="pipe-label">{{ st.label }}</div>
-                  <div class="pipe-detail">{{ st.detail }}</div>
+                  <div class="pipe-label">{{ st.label || (st.labelKey | t) }}</div>
+                  <div class="pipe-detail">{{ st.detailKey ? (st.detailKey | t) : st.detail }}</div>
                 </div>
               </div>
             }
@@ -1755,8 +1771,8 @@
           @if (deployError) {
             <div class="callout error">{{ deployError }}</div>
             <div class="step-footer" cardSpotlightGroup>
-              <button type="button" racoonGlass variant="button" tone="subtle" (click)="currentStep = 2">← 返回修改配置</button>
-              <button type="button" racoonGlass variant="button" tone="primary" (click)="startDeploy()">重试部署</button>
+              <button type="button" racoonGlass variant="button" tone="subtle" (click)="currentStep = 2">{{ 'setting.cloudSync.wiz.backStep2' | t }}</button>
+              <button type="button" racoonGlass variant="button" tone="primary" (click)="startDeploy()">{{ 'setting.cloudSync.wiz.retryDeploy' | t }}</button>
             </div>
           }
         </div>
@@ -1768,13 +1784,13 @@
           <div class="success-badge-row">
             <span class="success-ico">✓</span>
             <div>
-              <div class="success-title">部署完成！你的私有 Racoon 云端已上线</div>
+              <div class="success-title">{{ 'setting.cloudSync.wiz.doneTitle' | t }}</div>
               <div class="success-sub">{{ deployResult.health_note }}</div>
             </div>
           </div>
 
           <div class="endpoint-box highlight">
-            <span class="endpoint-label">专属 Web 与云同步节点地址</span>
+            <span class="endpoint-label">{{ 'setting.cloudSync.wiz.doneEndpointLabel' | t }}</span>
             <div class="endpoint-url">{{ deployResult.endpoint_url }}</div>
             <div class="endpoint-btns" cardSpotlightGroup>
               <button
@@ -1784,7 +1800,7 @@
                 tone="primary"
                 (click)="openExternal(deployResult.endpoint_url)"
               >
-                在浏览器打开 Web 版 ↗
+                {{ 'setting.cloudSync.wiz.openInBrowser' | t }}
               </button>
               <button
                 type="button"
@@ -1793,14 +1809,14 @@
                 tone="default"
                 (click)="copyEndpoint(deployResult.endpoint_url)"
               >
-                {{ copiedTip ? '已复制 ✓' : '复制地址' }}
+                {{ (copiedTip ? 'setting.cloudSync.copiedUrl' : 'setting.cloudSync.copyUrl') | t }}
               </button>
             </div>
           </div>
 
           <div class="step-footer right-only">
             <button type="button" racoonGlass variant="button" tone="primary" (click)="finishWizard()">
-              完成并进入云同步面板
+              {{ 'setting.cloudSync.wiz.finishBtn' | t }}
             </button>
           </div>
         </div>
@@ -1816,32 +1832,32 @@
       class="mtls-revoke-backdrop"
       role="dialog"
       aria-modal="true"
-      [attr.aria-label]="isSelfMtlsCert(cert) ? '吊销本机证书' : '吊销设备证书'"
+      [attr.aria-label]="(isSelfMtlsCert(cert) ? 'setting.cloudSync.mtls.revokeSelfTitle' : 'setting.cloudSync.mtls.revokeDeviceTitle') | t"
       (click)="closeRevokeMtlsModal()"
     >
       <div class="mtls-revoke-pop" (click)="$event.stopPropagation()">
         <div class="mrp-head">
-          <div class="mrp-title">{{ isSelfMtlsCert(cert) ? '吊销本机证书' : '吊销设备证书' }}</div>
+          <div class="mrp-title">{{ (isSelfMtlsCert(cert) ? 'setting.cloudSync.mtls.revokeSelfTitle' : 'setting.cloudSync.mtls.revokeDeviceTitle') | t }}</div>
           <button
             type="button"
             class="mrp-close"
             [disabled]="!!mtlsRevokingSerial"
             (click)="closeRevokeMtlsModal()"
-            aria-label="关闭"
+            [attr.aria-label]="'common.close' | t"
           >✕</button>
         </div>
 
         <p class="mrp-desc">
           @if (isSelfMtlsCert(cert)) {
-            吊销 <strong>{{ cert.label }}</strong> 后，当前 Mac 将立即失去云端门禁凭证（数据不会丢失）。如只需换新证书，可<button type="button" class="mrp-inline-link" [disabled]="!!mtlsRevokingSerial" (click)="switchToRotateDesktopCert()">改为轮换本机证书</button>。
+            {{ 'setting.cloudSync.mtls.revokeSelfDesc1' | t }}<strong>{{ cert.label }}</strong>{{ 'setting.cloudSync.mtls.revokeSelfDesc2' | t }}<button type="button" class="mrp-inline-link" [disabled]="!!mtlsRevokingSerial" (click)="switchToRotateDesktopCert()">{{ 'setting.cloudSync.mtls.revokeSelfRotateLink' | t }}</button>{{ 'setting.cloudSync.mtls.revokeSelfDesc3' | t }}
           } @else {
-            吊销 <strong>{{ cert.label }}</strong> 后，该设备将立即失去云端访问权限（数据不受影响）。
+            {{ 'setting.cloudSync.mtls.revokeOtherDesc1' | t }}<strong>{{ cert.label }}</strong>{{ 'setting.cloudSync.mtls.revokeOtherDesc2' | t }}
           }
         </p>
 
         <div class="mrp-confirm-box">
           <div class="mrp-confirm-lbl">
-            <span>请输入 <code class="mrp-code">{{ mtlsRevokeExpectedPhrase(cert) }}</code></span>
+            <span>{{ 'setting.cloudSync.mtls.revokeEnterPrefix' | t }}<code class="mrp-code">{{ mtlsRevokeExpectedPhrase(cert) }}</code></span>
             @if (mtlsRevokePhraseMatched) {
               <span class="mrp-match">✓</span>
             }
@@ -1853,7 +1869,7 @@
             autocomplete="off"
             spellcheck="false"
             autofocus
-            placeholder="输入上方确认口令…"
+            [placeholder]="'setting.cloudSync.mtls.revokePhrasePlaceholder' | t"
             [disabled]="!!mtlsRevokingSerial"
             [(ngModel)]="mtlsRevokeInput"
             (keydown.enter)="mtlsRevokePhraseMatched && confirmRevokeMtlsCert()"
@@ -1874,7 +1890,7 @@
             [disabled]="!!mtlsRevokingSerial"
             (click)="closeRevokeMtlsModal()"
           >
-            取消
+            {{ 'common.cancel' | t }}
           </button>
           <button
             type="button"
@@ -1884,20 +1900,19 @@
             size="sm"
             class="mrp-submit"
             [disabled]="!mtlsRevokePhraseMatched || !!mtlsRevokingSerial"
+            [busy]="!!mtlsRevokingSerial"
             (click)="confirmRevokeMtlsCert()"
           >
-            @if (mtlsRevokingSerial) {
-              {{ mtlsRevokeRequiresTouchId ? '验证中…' : '吊销中…' }}
-            } @else if (mtlsRevokeRequiresTouchId) {
+            @if (mtlsRevokeRequiresTouchId) {
               <svg class="mrp-btn-fp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
                 <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
                 <path d="M2 12a10 10 0 0 1 18-6"/>
                 <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
               </svg>
-              <span>Touch ID 吊销</span>
+              <span>{{ 'setting.cloudSync.mtls.revokeTouchId' | t }}</span>
             } @else {
-              确认吊销
+              {{ 'setting.cloudSync.mtls.revokeConfirm' | t }}
             }
           </button>
         </div>
@@ -1911,13 +1926,13 @@
     class="actor-rail"
     [class.is-visible]="actorRailVisible"
     [attr.aria-hidden]="!actorRailVisible"
-    aria-label="用量实名明细"
+    [attr.aria-label]="'setting.cloudSync.actor.title' | t"
   >
     <div class="ar-head">
       <div class="ar-title-wrap">
-        <span class="ar-title">用量实名明细</span>
+        <span class="ar-title">{{ 'setting.cloudSync.actor.title' | t }}</span>
         @if (quota?.actor_breakdown; as ab) {
-          <span class="ar-badge mono">今日 {{ ab.items.length }} / {{ ab.registered_count }}</span>
+          <span class="ar-badge mono">{{ 'setting.cloudSync.actor.todayCount' | t:{ active: ab.items.length, total: ab.registered_count } }}</span>
         }
       </div>
       <div class="ar-head-btns" cardSpotlightGroup>
@@ -1928,14 +1943,18 @@
           [interactive]="true"
           class="ar-icon-btn"
           [disabled]="quotaLoading"
-          [popHover]="quotaLoading ? '校准中…' : '刷新用量'"
-          aria-label="刷新用量"
+          [popHover]="(quotaLoading ? 'setting.cloudSync.actor.calibrating' : 'setting.cloudSync.refreshQuotaBtn') | t"
+          [attr.aria-label]="'setting.cloudSync.refreshQuotaBtn' | t"
           (click)="refreshQuota(true)"
         >
-          <svg [class.ar-spin]="quotaLoading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-            <path d="M21 3v6h-6"/>
-          </svg>
+          @if (quotaLoading) {
+            <racoon-loader [label]="'setting.cloudSync.actor.calibratingLoader' | t" />
+          } @else {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v6h-6"/>
+            </svg>
+          }
         </button>
         <button
           type="button"
@@ -1943,8 +1962,8 @@
           variant="orb"
           [interactive]="true"
           class="ar-icon-btn"
-          [popHover]="'收起明细'"
-          aria-label="收起明细"
+          [popHover]="'setting.cloudSync.actor.closeTip' | t"
+          [attr.aria-label]="'setting.cloudSync.actor.closeTip' | t"
           (click)="closeActorBreakdown()"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1964,26 +1983,26 @@
     <div class="ar-body">
       @if (!quota?.actor_breakdown) {
         <div class="ar-empty">
-          当前云端运行的还是旧版 Worker，暂未返回实名明细。请先点击上方「一键重新部署」，完成后点「刷新用量」即可查看。
+          {{ 'setting.cloudSync.actor.oldWorker' | t }}
         </div>
       } @else if (quota!.actor_breakdown!.items.length === 0) {
-        <div class="ar-empty">今日暂无已记录的任务调用，稍后点击「刷新用量」即可查看。</div>
+        <div class="ar-empty">{{ 'setting.cloudSync.actor.empty' | t }}</div>
       } @else {
         @for (it of quota!.actor_breakdown!.items; track it.actor_id) {
           <div class="ar-item">
             <div class="ar-item-top">
               <div class="ar-item-name">
-                <span class="ar-label">{{ it.label }}</span>
+                <span class="ar-label">{{ quotaActorLabel(it) }}</span>
                 <code class="ar-id">{{ it.actor_id }}</code>
               </div>
               <span class="ar-time mono">{{ formatActorTime(it.last_at) }}</span>
             </div>
 
             <div class="ar-metrics mono">
-              <span class="ar-m"><em>请求</em>{{ it.requests }}</span>
+              <span class="ar-m"><em>{{ 'setting.cloudSync.actor.req' | t }}</em>{{ it.requests }}</span>
               <span class="ar-m"><em>SQL</em>{{ it.sql_queries }}</span>
-              <span class="ar-m" [class.is-hot]="it.rows_read >= 500"><em>D1读</em>{{ it.rows_read | number }}</span>
-              <span class="ar-m" [class.is-hot]="it.rows_written >= 50"><em>写</em>{{ it.rows_written | number }}</span>
+              <span class="ar-m" [class.is-hot]="it.rows_read >= 500"><em>{{ 'setting.cloudSync.actor.d1Read' | t }}</em>{{ it.rows_read | number }}</span>
+              <span class="ar-m" [class.is-hot]="it.rows_written >= 50"><em>{{ 'setting.cloudSync.actor.d1Write' | t }}</em>{{ it.rows_written | number }}</span>
               <span class="ar-m" [class.is-hot]="it.r2_class_a + it.r2_class_b > 0"><em>R2</em>{{ it.r2_class_a }}/{{ it.r2_class_b }}</span>
             </div>
 

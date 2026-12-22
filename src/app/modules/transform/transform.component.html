@@ -12,13 +12,13 @@
               <path d="M3.2 7.2h11.6l-2.6-2.6M14.8 10.8H3.2l2.6 2.6"/>
             </svg>
           </span>
-          <span class="name">编解码工具</span>
+          <span class="name">{{ 'transform.title' | t }}</span>
           <span class="count">12</span>
         </div>
 
-        <nav class="list" cardSpotlightGroup [spotlightReach]="148" [spotlightTextReach]="108" aria-label="编解码工具列表">
-          @for (group of navGroups; track group.title) {
-            <div class="group-title">{{ group.title }}</div>
+        <nav class="list" cardSpotlightGroup [spotlightReach]="148" [spotlightTextReach]="108" [attr.aria-label]="'transform.navAria' | t">
+          @for (group of navGroups; track group.titleKey) {
+            <div class="group-title">{{ group.titleKey | t }}</div>
             @for (item of group.items; track item.value) {
               <button
                 type="button"
@@ -29,6 +29,7 @@
                 [indicator]="true"
                 [active]="activePath === item.value"
                 [borderReach]="142"
+                [attr.title]="item.descKey | t"
                 [routerLink]="[item.value]"
               >
                 <span class="nav-ico" aria-hidden="true">
@@ -107,7 +108,7 @@
                     }
                   }
                 </span>
-                <span class="nav-label">{{ item.label }}</span>
+                <span class="nav-label">{{ item.labelKey | t }}</span>
               </button>
             }
           }

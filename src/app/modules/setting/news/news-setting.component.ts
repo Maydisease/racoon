@@ -11,6 +11,7 @@ import {
   NewsReportItem,
 } from '../../note/news/news.api';
 import { NewsService } from '../../note/news/news.service';
+import { I18nService } from '../../../share/i18n';
 
 @Component({
   selector: 'app-news-setting',
@@ -21,7 +22,11 @@ export class NewsSettingComponent implements OnInit {
   @Output() goToCloudSync = new EventEmitter<void>();
 
   connection: NewsConnectionStatus | null = null;
+  initializing = true;
   loading = false;
+  pulling = false;
+  agentAction: {id: string; kind: 'reissue' | 'revoke'} | null = null;
+  readonly resolvingReports = new Set<string>();
   cloudError = '';
   toastMsg = '';
 
@@ -29,7 +34,7 @@ export class NewsSettingComponent implements OnInit {
   showCustomConn = false;
   customEndpointInput = '';
   customKeyInput = '';
-  savingConn = false;
+  savingConn: 'save' | 'clear' | null = null;
 
   // Dynamic interest profile
   profile: NewsProfile = { version: 1, interests: [], dislikes: [], note: '', updated_at: 0 };
@@ -59,6 +64,7 @@ export class NewsSettingComponent implements OnInit {
     private api: NewsApi,
     private newsService: NewsService,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   ngOnInit(): void {
@@ -95,27 +101,28 @@ export class NewsSettingComponent implements OnInit {
       this.reports = reportsResp.reports || [];
       this.errors = reportsResp.errors || [];
     } catch (e: any) {
-      this.cloudError = String(e?.message || e || '无法连接到云端新闻服务');
+      this.cloudError = String(e?.message || e || this.i18n.t('setting.news.err.connectFailed'));
     } finally {
+      this.initializing = false;
       this.loading = false;
       this.cdr.markForCheck();
     }
   }
 
-  async saveCustomConnection(): Promise<void> {
-    this.savingConn = true;
+  async saveCustomConnection(action: 'save' | 'clear' = 'save'): Promise<void> {
+    this.savingConn = action;
     try {
       this.connection = await this.api.saveCustomConfig(
         this.customEndpointInput,
         this.customKeyInput,
       );
       this.customKeyInput = '';
-      this.showToast('已更新新闻服务连接配置');
+      this.showToast(this.i18n.t('setting.news.toast.connUpdated'));
       await this.loadAll();
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '保存失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.saveFailed')));
     } finally {
-      this.savingConn = false;
+      this.savingConn = null;
       this.cdr.markForCheck();
     }
   }
@@ -123,7 +130,7 @@ export class NewsSettingComponent implements OnInit {
   async clearCustomConnection(): Promise<void> {
     this.customEndpointInput = '';
     this.customKeyInput = '';
-    await this.saveCustomConnection();
+    await this.saveCustomConnection('clear');
   }
 
   addInterest(): void {
@@ -177,11 +184,11 @@ export class NewsSettingComponent implements OnInit {
       );
       this.profile = res.profile;
       this.profileSaveHint = res.changed
-        ? `已保存为画像 v${res.profile.version}，各 AI 下次拉取上下文时会自动感知本次增删变化。`
-        : '兴趣画像未发生变化。';
+        ? this.i18n.t('setting.news.hint.profileSaved', {ver: res.profile.version})
+        : this.i18n.t('setting.news.hint.profileUnchanged');
       await this.loadAll();
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '保存兴趣画像失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.profileSaveFailed')));
     } finally {
       this.savingProfile = false;
       this.cdr.markForCheck();
@@ -189,18 +196,18 @@ export class NewsSettingComponent implements OnInit {
   }
 
   async createAgent(): Promise<void> {
-    const name = this.newAgentName.trim() || 'AI 新闻助手';
+    const name = this.newAgentName.trim() || this.i18n.t('setting.news.defaultAgentName');
     this.creatingAgent = true;
     try {
       const bundle = await this.api.createAgent(name);
       this.activeBundle = { ...bundle, agentName: bundle.agent?.name || name };
       this.showFallbackReadme = false;
       this.newAgentName = '';
-      this.showToast('已生成一次性接入链接，快复制发给 AI 吧');
+      this.showToast(this.i18n.t('setting.news.toast.agentCreated'));
       const agentsResp = await this.api.listAgents();
       this.agents = agentsResp.agents || [];
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '创建推送源失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.agentCreateFailed')));
     } finally {
       this.creatingAgent = false;
       this.cdr.markForCheck();
@@ -208,89 +215,111 @@ export class NewsSettingComponent implements OnInit {
   }
 
   async reissueAgent(agent: NewsAgentSummary): Promise<void> {
+    if (this.agentAction) return;
+    this.agentAction = {id: agent.id, kind: 'reissue'};
     try {
       const bundle = await this.api.reissueAgent(agent.id);
       this.activeBundle = { ...bundle, agentName: agent.name };
       this.showFallbackReadme = false;
-      this.showToast(`已为「${agent.name}」轮换密钥并签发新的一次性链接`);
+      this.showToast(this.i18n.t('setting.news.toast.agentReissued', {name: agent.name}));
       const agentsResp = await this.api.listAgents();
       this.agents = agentsResp.agents || [];
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '重发链接失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.agentReissueFailed')));
+    } finally {
+      this.agentAction = null;
+      this.cdr.markForCheck();
     }
-    this.cdr.markForCheck();
   }
 
   async revokeAgent(agent: NewsAgentSummary): Promise<void> {
+    if (this.agentAction) return;
+    this.agentAction = {id: agent.id, kind: 'revoke'};
     try {
       await this.api.revokeAgent(agent.id);
       if (this.activeBundle?.agent?.id === agent.id || this.activeBundle?.agent_id === agent.id) {
         this.activeBundle = null;
       }
-      this.showToast(`已吊销「${agent.name}」，旧 Push Key 立即失效`);
+      this.showToast(this.i18n.t('setting.news.toast.agentRevoked', {name: agent.name}));
       const agentsResp = await this.api.listAgents();
       this.agents = agentsResp.agents || [];
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '吊销失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.agentRevokeFailed')));
+    } finally {
+      this.agentAction = null;
+      this.cdr.markForCheck();
     }
-    this.cdr.markForCheck();
   }
 
-  async copyText(text: string, label: string): Promise<void> {
+  async copyText(text: string, labelKey: string): Promise<void> {
+    const label = this.i18n.t(labelKey);
     try {
       await clipboard.writeText(text);
-      this.showToast(`已复制${label}`);
+      this.showToast(this.i18n.t('setting.news.toast.copied', {label}));
     } catch {
       try {
         await navigator.clipboard.writeText(text);
-        this.showToast(`已复制${label}`);
+        this.showToast(this.i18n.t('setting.news.toast.copied', {label}));
       } catch {
-        this.showToast('复制失败，请手动选中复制');
+        this.showToast(this.i18n.t('setting.news.toast.copyFailed'));
       }
     }
   }
 
   async resolveReport(rep: NewsReportItem): Promise<void> {
+    if (this.resolvingReports.has(rep.id)) return;
+    this.resolvingReports.add(rep.id);
     try {
       await this.api.resolveReport(rep.id);
       rep.resolved = true;
       await this.newsService.refreshConnectionStatus();
-      this.showToast('已标记为处理完成');
+      this.showToast(this.i18n.t('setting.news.toast.reportResolved'));
     } catch (e: any) {
-      this.showToast(String(e?.message || e || '操作失败'));
+      this.showToast(String(e?.message || e || this.i18n.t('setting.news.toast.opFailed')));
+    } finally {
+      this.resolvingReports.delete(rep.id);
+      this.cdr.markForCheck();
     }
-    this.cdr.markForCheck();
   }
 
   async triggerManualSync(): Promise<void> {
-    const res = await this.newsService.syncNow(false);
-    if (res) {
-      this.showToast(
-        res.inserted_count > 0
-          ? `拉取完成：新增 ${res.inserted_count} 篇，缓存 ${res.covers_cached} 张封面`
-          : '已是最新，暂无新报道',
-      );
-      await this.loadAll();
+    if (this.pulling) return;
+    this.pulling = true;
+    try {
+      const res = await this.newsService.syncNow(false);
+      if (res) {
+        this.showToast(
+          res.inserted_count > 0
+            ? this.i18n.t('setting.news.toast.pullDone', {inserted: res.inserted_count, covers: res.covers_cached})
+            : this.i18n.t('setting.news.toast.pullUpToDate'),
+        );
+        await this.loadAll();
+      }
+    } catch (err) {
+      this.showToast(String(err || this.i18n.t('setting.news.toast.pullFailed')));
+    } finally {
+      this.pulling = false;
+      this.cdr.markForCheck();
     }
   }
 
   statusLabel(status: string): string {
     switch (status) {
       case 'pending':
-        return '待 AI 领取';
+        return this.i18n.t('setting.news.status.pending');
       case 'claimed':
-        return '已接入生效';
+        return this.i18n.t('setting.news.status.claimed');
       case 'expired':
-        return '链接已过期';
+        return this.i18n.t('setting.news.status.expired');
       case 'revoked':
-        return '已吊销';
+        return this.i18n.t('setting.news.status.revoked');
       default:
         return status;
     }
   }
 
   formatTime(ts: number): string {
-    if (!ts) return '暂无';
+    if (!ts) return this.i18n.t('setting.news.timeNone');
     const d = new Date(ts);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;

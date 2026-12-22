@@ -1,13 +1,15 @@
 import {computed, inject, Injectable, signal} from '@angular/core';
 import {environment} from '../../../environments/environment';
 import {ThemeService} from '../theme/theme.service';
+import {i18nT, TranslationKey} from '../i18n';
 
 export type MainModuleId = 'note' | 'whiteboard' | 'bookmark' | 'transform' | 'vault' | 'com';
 
 export interface MainModuleNavItem {
   id: MainModuleId;
   route: string;
-  label: string;
+  labelKey: TranslationKey;
+  readonly label: string;
   toneClass: string;
   domId?: string;
   devOnly?: boolean;
@@ -15,13 +17,24 @@ export interface MainModuleNavItem {
 
 const STORAGE_KEY = 'racoon_module_nav_order_v1';
 
+function createNavItem(
+  item: Omit<MainModuleNavItem, 'label'>,
+): MainModuleNavItem {
+  return {
+    ...item,
+    get label(): string {
+      return i18nT(item.labelKey);
+    },
+  };
+}
+
 const ALL_MODULES: readonly MainModuleNavItem[] = [
-  {id: 'note', route: 'note', label: '笔记', toneClass: 'tone-note', domId: 'window-menu-note'},
-  {id: 'whiteboard', route: 'whiteboard', label: '白板', toneClass: 'tone-whiteboard'},
-  {id: 'bookmark', route: 'bookmark', label: '书签', toneClass: 'tone-bookmark'},
-  {id: 'transform', route: 'transform', label: '编解码工具', toneClass: 'tone-transform'},
-  {id: 'com', route: 'com', label: '组件演示', toneClass: 'tone-com', devOnly: true},
-  {id: 'vault', route: 'vault', label: '密码库', toneClass: 'tone-vault'},
+  createNavItem({id: 'note', route: 'note', labelKey: 'nav.note', toneClass: 'tone-note', domId: 'window-menu-note'}),
+  createNavItem({id: 'whiteboard', route: 'whiteboard', labelKey: 'nav.whiteboard', toneClass: 'tone-whiteboard'}),
+  createNavItem({id: 'bookmark', route: 'bookmark', labelKey: 'nav.bookmark', toneClass: 'tone-bookmark'}),
+  createNavItem({id: 'transform', route: 'transform', labelKey: 'nav.transform', toneClass: 'tone-transform'}),
+  createNavItem({id: 'com', route: 'com', labelKey: 'nav.com', toneClass: 'tone-com', devOnly: true}),
+  createNavItem({id: 'vault', route: 'vault', labelKey: 'nav.vault', toneClass: 'tone-vault'}),
 ];
 
 const MODULE_MAP = new Map<MainModuleId, MainModuleNavItem>(
@@ -75,7 +88,7 @@ export class ModuleNavOrderService {
 
   // 默认启动、导航渲染和拖动排序共用同一份可见列表。
   readonly modules = computed(() => {
-    const showDev = this.theme.preferences().mode !== 'snow';
+    const showDev = !this.theme.activeSignal().chrome.hideDebugDot;
     return this.orderedIds()
       .map((id) => MODULE_MAP.get(id))
       .filter((m): m is MainModuleNavItem => !!m && (showDev || !m.devOnly));

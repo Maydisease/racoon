@@ -9,6 +9,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
+import {Subscription} from 'rxjs';
+import {I18nService} from '../../../share/i18n';
 import {
   QuickFillContext,
   QuickFillGlassStyle,
@@ -89,6 +91,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
   private unlistenGlass?: UnlistenFn;
   private unlistenLocked?: UnlistenFn;
   private unlistenUnlocked?: UnlistenFn;
+  private localeSub?: Subscription;
   private resizeObs?: ResizeObserver;
   private lastResizedHeight = 0;
   private resizeRaf = 0;
@@ -98,6 +101,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
   constructor(
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   get isBrowserMode(): boolean {
@@ -220,6 +224,10 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
 
   async ngOnInit() {
     window.addEventListener('keydown', this.onKeyDown, true);
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      this.cdr.markForCheck();
+      this.scheduleWindowResize();
+    });
 
     this.unlistenOpened = await listen('VAULT_QUICK_FILL_OPENED', () => {
       this.zone.run(() => {
@@ -297,6 +305,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
     this.unlistenGlass?.();
     this.unlistenLocked?.();
     this.unlistenUnlocked?.();
+    this.localeSub?.unsubscribe();
     this.masterPassword = '';
   }
 
@@ -746,7 +755,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
         this.context = {...this.context, accessibility_trusted: trusted};
       }
       if (!trusted) {
-        this.showToast('请在系统设置 → 辅助功能中勾选 Racoon 后点刷新');
+        this.showToast(this.i18n.t('vault.quickFill.toast.axEnable'));
       }
       this.cdr.markForCheck();
       this.scheduleWindowResize();
@@ -762,7 +771,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
       if (this.context) {
         this.context = {...this.context, accessibility_trusted: trusted};
       }
-      this.showToast(trusted ? '辅助功能权限已就绪' : '尚未检测到权限，请在系统设置中重新勾选 Racoon');
+      this.showToast(this.i18n.t(trusted ? 'vault.settings.toast.axReady' : 'vault.quickFill.toast.axNotDetected'));
       this.cdr.markForCheck();
       this.scheduleWindowResize();
     } catch {
@@ -779,7 +788,7 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
       actualMode = 'username';
     }
     if (actualMode === 'totp' && !item.has_totp) {
-      this.showToast('该条目未配置动态验证码 (2FA)');
+      this.showToast(this.i18n.t('vault.quickFill.toast.noTotp'));
       return;
     }
 
@@ -804,8 +813,14 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
     ev.stopPropagation();
     try {
       await VaultApi.copy(item.id, field);
-      const label = field === 'password' ? '密码' : field === 'totp' ? '验证码' : '账号';
-      this.showToast(`已复制${label}`);
+      const label = this.i18n.t(
+        field === 'password'
+          ? 'vault.field.password'
+          : field === 'totp'
+            ? 'vault.field.code'
+            : 'vault.field.account',
+      );
+      this.showToast(this.i18n.t('vault.quickFill.toast.copied', {label}));
       setTimeout(() => void this.dismiss(true), 240);
     } catch (err) {
       this.error = toVaultError(err).message;
@@ -838,10 +853,10 @@ export class VaultQuickFillWindowComponent implements OnInit, AfterViewInit, OnD
   }
 
   matchBadge(item: QuickFillItem): string {
-    if (item.match_reason === 'exact') return '当前站点';
-    if (item.match_reason === 'domain') return '同域';
-    if (item.match_reason === 'title') return '匹配';
-    if (item.match_reason === 'app') return '当前应用';
+    if (item.match_reason === 'exact') return this.i18n.t('vault.quickFill.badge.exact');
+    if (item.match_reason === 'domain') return this.i18n.t('vault.quickFill.badge.domain');
+    if (item.match_reason === 'title') return this.i18n.t('vault.quickFill.badge.title');
+    if (item.match_reason === 'app') return this.i18n.t('vault.quickFill.badge.app');
     return '';
   }
 

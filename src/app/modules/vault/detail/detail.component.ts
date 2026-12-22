@@ -2,6 +2,7 @@ import {Component, Input, OnChanges, OnDestroy, SimpleChanges} from '@angular/co
 import {ItemDetail, TotpCode, VaultApi} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {avatarColor, avatarInitial, PasswordChar, splitChars} from "../vault.util";
+import {I18nService} from "../../../share/i18n";
 
 const REVEAL_MS = 30_000;
 const RING_LENGTH = 2 * Math.PI * 8;
@@ -28,7 +29,7 @@ export class VaultDetailComponent implements OnChanges, OnDestroy {
   private totpExpiresAt = 0;
   private totpSequence = 0;
 
-  constructor(public vault: VaultService) {
+  constructor(public vault: VaultService, public i18n: I18nService) {
   }
 
   get ringOffset(): number {

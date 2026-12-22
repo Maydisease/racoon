@@ -1,13 +1,13 @@
 <div class="tf-page is-fill">
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">Image To Base64</h1>
-      <p class="tf-desc">拖拽或选择本地图片转为 Base64 Data URI，也可直接粘贴 Base64 还原图片预览。</p>
+      <h1 class="tf-title">{{ 'transform.tool.image2Base64.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.image2Base64.desc' | t }}</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
       <label class="tf-upload-btn" racoonGlass variant="button" tone="primary" size="md">
         <input (change)="fileUploadHandle($event)" type="file" accept=".jpg, .jpeg, .png, .webp, .gif, .svg"/>
-        <span>选择图片</span>
+        <span>{{ 'transform.imgBase64.chooseImage' | t }}</span>
       </label>
     </div>
   </header>
@@ -17,51 +17,51 @@
       <file-drop (uploadFileEvent)="fileUploadHandle($event)">
         <div class="drop-inner">
           @if (imageUrl) {
-            <img [src]="imageUrl" alt="预览图片"/>
+            <img [src]="imageUrl" [alt]="'transform.imgBase64.previewAlt' | t"/>
           } @else {
             <svg class="drop-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="3"/>
               <circle cx="8.5" cy="9.5" r="1.5"/>
               <path d="m5 17 4.5-4.5 3.2 3 2.5-2.3 3.8 3.8" stroke-linecap="round"/>
             </svg>
-            <div class="drop-title">拖拽图片到此处</div>
-            <div class="drop-sub">支持 PNG / JPG / WebP / GIF</div>
+            <div class="drop-title">{{ 'transform.imgBase64.dropTitle' | t }}</div>
+            <div class="drop-sub">{{ 'transform.imgBase64.dropSub' | t }}</div>
           }
         </div>
       </file-drop>
     </div>
 
     <div class="tf-card meta-card">
-      <div class="meta-head">图片属性</div>
+      <div class="meta-head">{{ 'transform.imgBase64.metaTitle' | t }}</div>
       @if (imageUrl) {
         <div class="meta-grid">
           <div class="meta-row">
-            <span class="k">文件名</span>
-            <span class="v">{{ imageInfo.fileName || 'Base64 解码图像' }}</span>
+            <span class="k">{{ 'transform.imgBase64.fileName' | t }}</span>
+            <span class="v">{{ imageInfo.fileName || ('transform.imgBase64.decodedImage' | t) }}</span>
           </div>
           <div class="meta-row">
-            <span class="k">文件大小</span>
+            <span class="k">{{ 'transform.imgBase64.fileSize' | t }}</span>
             <span class="v mono">{{ imageInfo.fileSize || '—' }}</span>
           </div>
           <div class="meta-row">
-            <span class="k">分辨率</span>
+            <span class="k">{{ 'transform.imgBase64.resolution' | t }}</span>
             <span class="v mono">{{ imageInfo.dims.width }} × {{ imageInfo.dims.height }}</span>
           </div>
           <div class="meta-row">
-            <span class="k">MIME 类型</span>
+            <span class="k">{{ 'transform.imgBase64.mimeType' | t }}</span>
             <span class="v mono">{{ imageInfo.fileType || '—' }}</span>
           </div>
           <div class="meta-row">
-            <span class="k">Base64 长度</span>
+            <span class="k">{{ 'transform.imgBase64.base64Len' | t }}</span>
             <span class="v mono">{{ imageInfo.base64Len }}</span>
           </div>
           <div class="meta-row">
-            <span class="k">文件 Hash</span>
+            <span class="k">{{ 'transform.imgBase64.fileHash' | t }}</span>
             <span class="v mono">{{ imageInfo.fileHash || '—' }}</span>
           </div>
         </div>
       } @else {
-        <div class="meta-empty">选择图片或粘贴 Base64 后展示元信息</div>
+        <div class="meta-empty">{{ 'transform.imgBase64.metaEmpty' | t }}</div>
       }
     </div>
   </div>
@@ -69,14 +69,14 @@
   <div class="tf-pane is-flex">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>Base64 编码内容</span>
+        <span>{{ 'transform.imgBase64.outputTitle' | t }}</span>
         @if (imageInfo.base64Len) {
-          <span class="tf-badge">{{ imageInfo.base64Len }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: imageInfo.base64Len} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor [autoHeight]="true" language="txt" placeholder="选择左侧图片后自动生成 Base64 编码；也可直接粘贴 data:image/... 字符串反向预览图片" #base64StoreRef (change)="resultEditorChange($event)"></easy-editor>
+      <easy-editor [autoHeight]="true" language="txt" [placeholder]="'transform.imgBase64.placeholder' | t" #base64StoreRef (change)="resultEditorChange($event)"></easy-editor>
     </div>
   </div>
 </div>

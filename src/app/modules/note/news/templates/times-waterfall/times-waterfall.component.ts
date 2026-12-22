@@ -25,6 +25,8 @@ import {
   loadWaterfallImageRatios,
 } from '../../engine/pretext-waterfall.engine';
 import { NewsTemplateContext } from '../news-template.types';
+import { getIntlLocale, I18nService } from '../../../../../share/i18n';
+import { Subscription } from 'rxjs';
 
 export interface WaterfallOpenArticleEvent {
   item: LocalNewsItem;
@@ -79,11 +81,22 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
   private measurePass = 0;
   private cachedInputs: WaterfallInputArticle[] = [];
   private destroyed = false;
+  private localeSub?: Subscription;
 
   constructor(
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
-  ) {}
+    private i18n: I18nService,
+  ) {
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      if (this.destroyed || !this.ctx) return;
+      this.measuredHeights.clear();
+      this.measurePass = 0;
+      this.cachedInputs = this.buildInputArticles();
+      this.runLayoutNow();
+      this.scheduleMeasurePass();
+    });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     const contentSig = this.computeContentSignature();
@@ -151,6 +164,7 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.localeSub?.unsubscribe();
     if (this.ro) {
       this.ro.disconnect();
       this.ro = null;
@@ -289,16 +303,20 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
       let caption = '';
       if (imageSrc) {
         if (item.cover_ai) {
-          caption = item.source ? `AI 编辑配图 · 参考来源：${item.source}` : '本报 AI 编辑配图';
+          caption = item.source
+            ? this.i18n.t('news.waterfall.aiCaptionWithSource', { source: item.source })
+            : this.i18n.t('news.waterfall.aiCaption');
         } else if (item.source) {
-          caption = `资料图 · ${item.source}`;
+          caption = this.i18n.t('news.waterfall.photoSource', { source: item.source });
         } else if (!usedDescAsSubtitle && cleanDesc) {
           caption = cleanDesc.length > 48 ? `${cleanDesc.slice(0, 47)}…` : cleanDesc;
         }
       }
 
       const category =
-        (item.tags && item.tags[0]) || item.source || (idx === 0 ? '头版要闻' : '综合新闻');
+        (item.tags && item.tags[0]) ||
+        item.source ||
+        this.i18n.t(idx === 0 ? 'news.waterfall.catLead' : 'news.waterfall.catGeneral');
       const eventTs = item.published_at && item.published_at > 0 ? item.published_at : item.created_at;
       const timeLabel = this.formatShortNewsTime(eventTs);
 
@@ -308,7 +326,7 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
         category: category.slice(0, 28),
         timeLabel,
         kind: 'article',
-        title: (item.title || '未命名报道').trim().slice(0, 240),
+        title: (item.title || this.i18n.t('news.waterfall.untitled')).trim().slice(0, 240),
         subtitle: subtitle.slice(0, 300),
         subtitleKind: usedDescAsSubtitle ? 'summary' : 'meta',
         imageSrc,
@@ -324,6 +342,10 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
+    if (this.i18n.current === 'en') {
+      const md = new Intl.DateTimeFormat(getIntlLocale(), { month: 'short', day: 'numeric' }).format(d);
+      return `${md} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
     return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 

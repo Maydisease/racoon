@@ -1,0 +1,156 @@
+<svg #art viewBox="0 0 120 120" fill="none" aria-hidden="true" focusable="false"
+     stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <!-- Alternating brush strokes that reveal the painted canvas before morphing -->
+    <mask [attr.id]="brushId" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120" fill="white">
+      @for (stroke of strokes; track stroke.times) {
+        <g [attr.transform]="stroke.transform">
+          <path d="M-170 0 L-14 0 L-5 1 L-21 3 L-6 3 Q1 4 -5 7 L-17 9 L-3 8
+                   Q4 9 -1 13 L-9 15 L0 15 Q5 18 -3 21 L-19 23 L-5 23
+                   Q1 26 -8 28 L-19 30 L-6 30 L-9 32 L-30 34 L-170 36Z
+                   M-58 35 L-13 34 L-37 36 L-57 36Z">
+            <animateTransform attributeName="transform" type="translate" [attr.dur]="cycle" repeatCount="indefinite"
+              [attr.keyTimes]="stroke.times" values="-5 0;-5 0;155 0;155 0"
+              calcMode="spline" keySplines="0 0 1 1;.28 .06 .53 1;0 0 1 1"/>
+          </path>
+        </g>
+      }
+      <rect width="120" height="120" opacity="0">
+        <animate attributeName="opacity" [attr.dur]="cycle" repeatCount="indefinite"
+          keyTimes="0;.435;.44;1" values="0;0;1;1"/>
+      </rect>
+    </mask>
+  </defs>
+
+  <!-- Line art draws visible contours only, without overlapping lines behind ears or paws -->
+  <g class="sketch">
+    <animate attributeName="opacity" [attr.dur]="cycle" repeatCount="indefinite"
+      keyTimes="0;.44;.455;.88;.9;1" values="1;1;0;0;1;1"/>
+    @for (side of sides; track side) {
+      <g [attr.transform]="side">
+        <path d="M21 52 C15 41 14 21 23 20 Q32 19 44 31"/>
+        @if (mode === 'page') {
+          <path class="detail" d="M25 44 Q21 24 28 28 L36 34"/>
+          <path [attr.d]="paw"/>
+          <path class="detail" d="M33 101 V104 M39 101 V104"/>
+        }
+      </g>
+    }
+    @if (mode === 'page') {
+      <path d="M28 92 Q15 86 12 75 Q11 73 16 69 L12 67 Q17 64 19 58 C24 40 38 29 60 29
+               C82 29 96 40 101 58 Q103 64 108 67 L104 69 Q109 73 108 75 Q105 86 92 92 M46 97 Q60 99 74 97"/>
+    } @else {
+      <path [attr.d]="rest"/>
+    }
+    <g transform="translate(60 65)">
+      @if (mode === 'page') {
+        <path class="detail" [attr.d]="patches"/>
+        <path class="detail" [attr.d]="mouth"/>
+      }
+      <g fill="var(--edge)" stroke="none">
+        <path [attr.d]="nose"/>
+        @for (x of [-21, 21]; track x) {
+          <circle [attr.cx]="x" cy="1" [attr.r]="mode === 'page' ? 6.5 : 9"/>
+        }
+      </g>
+    </g>
+  </g>
+
+  <g class="paint" [attr.mask]="'url(#' + brushId + ')'">
+    <animate attributeName="opacity" [attr.dur]="cycle" repeatCount="indefinite"
+      keyTimes="0;.905;.995;1" values="1;1;0;0"/>
+    <g>
+      <animateTransform attributeName="transform" type="translate" [attr.dur]="cycle" repeatCount="indefinite"
+        [attr.keyTimes]="times" values="0 0;0 0;0 2;0 0;0 -12;0 -9;0 1;0 0;0 0"
+        calcMode="spline" [attr.keySplines]="easing"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" [attr.dur]="cycle" repeatCount="indefinite"
+          [attr.keyTimes]="times" values="0 60 64;0 60 64;-2 60 64;0 60 64;8 60 64;5 60 64;0 60 64;0 60 64;0 60 64"
+          calcMode="spline" [attr.keySplines]="easing"/>
+        @for (side of sides; track side) {
+          <g [attr.transform]="side">
+            <path class="line" fill="var(--mask)" [attr.d]="restEar">
+              <animate attributeName="d" [attr.values]="ears" [attr.dur]="cycle" repeatCount="indefinite"
+                [attr.keyTimes]="times" calcMode="spline" [attr.keySplines]="easing"/>
+            </path>
+            @if (mode === 'page') {
+              <path fill="var(--blush)" d="M25 45 Q21 24 28 28 Q34 30 40 37Z">
+                <animateTransform attributeName="transform" type="translate" [attr.dur]="cycle" repeatCount="indefinite"
+                  [attr.keyTimes]="times" values="0 0;0 0;-10 36;11 -14;0 0;0 0;-10 36;0 0;0 0"
+                  calcMode="spline" [attr.keySplines]="easing"/>
+              </path>
+            }
+          </g>
+        }
+        <path class="head" fill="var(--fur)" [attr.d]="rest">
+          <animate attributeName="d" [attr.values]="outline" [attr.dur]="cycle" repeatCount="indefinite"
+            [attr.keyTimes]="times" calcMode="spline" [attr.keySplines]="easing"/>
+        </path>
+        <path fill="var(--cream)" [attr.d]="restCream">
+          <animate attributeName="d" [attr.values]="cream" [attr.dur]="cycle" repeatCount="indefinite"
+            [attr.keyTimes]="times" calcMode="spline" [attr.keySplines]="easing"/>
+        </path>
+        <path class="line" [attr.d]="rest">
+          <animate attributeName="d" [attr.values]="outline" [attr.dur]="cycle" repeatCount="indefinite"
+            [attr.keyTimes]="times" calcMode="spline" [attr.keySplines]="easing"/>
+        </path>
+
+        <g transform="translate(60 65)">
+          <animateTransform attributeName="transform" type="translate" [attr.dur]="cycle" repeatCount="indefinite"
+            [attr.keyTimes]="times" values="60 65;60 65;60 82;60 54;60 65;60 65;60 82;60 65;60 65"
+            calcMode="spline" [attr.keySplines]="easing"/>
+          <g>
+            <animateTransform attributeName="transform" type="scale" [attr.dur]="cycle" repeatCount="indefinite"
+              [attr.keyTimes]="times" values="1 1;1 1;1.09 .62;.74 1.22;1 1;1 1;1.09 .62;1 1;1 1"
+              calcMode="spline" [attr.keySplines]="easing"/>
+            <path fill="var(--mask)" [attr.d]="patches"/>
+            @if (mode === 'page') {
+              <ellipse cx="-32" cy="16" rx="5.2" ry="2.8" fill="var(--blush)"/>
+              <ellipse cx="32" cy="16" rx="5.2" ry="2.8" fill="var(--blush)"/>
+              <path [attr.d]="mouth" stroke="var(--ink)" stroke-width="2.2"/>
+            }
+            <path class="nose" [attr.d]="nose" fill="var(--ink)"/>
+            @for (x of [-21, 21]; track x) {
+              <g [attr.transform]="'translate(' + x + ' 1)'">
+                <path class="pupil" fill="var(--ink)" [attr.d]="eye">
+                  <animate attributeName="d" [attr.dur]="cycle" repeatCount="indefinite"
+                    keyTimes="0;.49;.53;.57;.60;.765;.795;.82;.855;1" [attr.values]="blink"/>
+                </path>
+                @if (mode === 'page') {
+                  <g fill="white">
+                    <animate attributeName="opacity" [attr.dur]="cycle" repeatCount="indefinite"
+                      keyTimes="0;.49;.515;.59;.61;.765;.78;.84;.865;1" values="1;1;0;0;1;1;0;0;1;1"/>
+                    <circle cx="-2.1" cy="-2.5" r="2.7"/>
+                    <circle cx="2.4" cy="2" r="1.15" opacity=".8"/>
+                  </g>
+                }
+              </g>
+            }
+          </g>
+        </g>
+      </g>
+    </g>
+
+    @if (mode === 'page') {
+      @for (side of sides; track side) {
+        <g [attr.transform]="side">
+          <g>
+            <animateTransform attributeName="transform" type="translate" [attr.dur]="cycle" repeatCount="indefinite"
+              [attr.keyTimes]="times" values="0 0;0 0;-5 5;7 0;4 -13;3 -10;-5 5;0 0;0 0"
+              calcMode="spline" [attr.keySplines]="easing"/>
+            <path class="line" fill="var(--cream)" [attr.d]="paw"/>
+            <path d="M33 101 V104 M39 101 V104" stroke="var(--mask)" stroke-width="1.9"/>
+          </g>
+          <g [attr.transform]="$first ? 'translate(12 31)' : 'translate(9 10)'" fill="currentColor">
+            <g>
+              <animateTransform attributeName="transform" type="scale" [attr.dur]="cycle" repeatCount="indefinite"
+                [attr.keyTimes]="$first ? '0;.59;.63;.67;.7;1' : '0;.62;.68;.71;.79;1'" values="0;0;1.05;.86;0;0"/>
+              <path d="M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10"/>
+              <circle cx="-6" cy="10" r="1.65"/>
+            </g>
+          </g>
+        </g>
+      }
+    }
+  </g>
+</svg>

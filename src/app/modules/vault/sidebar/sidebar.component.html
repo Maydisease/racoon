@@ -7,8 +7,8 @@
 <div class="vault-sidebar">
   <div class="brand" data-tauri-drag-region>
     <span class="mark"><vault-icon name="shield" [size]="15"/></span>
-    <span class="name">密码库</span>
-    <span class="state">已解锁</span>
+    <span class="name">{{ 'vault.title' | t }}</span>
+    <span class="state">{{ 'vault.sidebar.unlocked' | t }}</span>
   </div>
 
   <div class="scroll">
@@ -16,14 +16,14 @@
       @for (entry of categories; track entry.kind) {
         <div class="nav-item" [class.active]="isCategoryActive(entry.kind)" (click)="vault.setFilter({kind: entry.kind})">
           <vault-icon [name]="entry.icon" [size]="15"/>
-          <span class="label">{{ entry.label }}</span>
+          <span class="label">{{ entry.labelKey | t }}</span>
           <span class="count">{{ vault.loading ? '' : vault.counts[entry.kind] }}</span>
         </div>
       }
     </div>
 
     @if (vault.tags.length) {
-      <div class="section-title">标签</div>
+      <div class="section-title">{{ 'vault.field.tags' | t }}</div>
       <div class="nav">
         @for (tag of vault.tags; track tag.name) {
           <div class="nav-item" [class.active]="isTagActive(tag.name)" (click)="vault.setFilter({kind: 'tag', tag: tag.name})">
@@ -38,12 +38,12 @@
 
   <div class="footer">
     <button type="button" class="foot-icon" [class.active]="vault.view === 'audit'"
-            [popHover]="'安全审计'" aria-label="安全审计" (click)="vault.setView('audit')">
+            [popHover]="'vault.sidebar.securityAudit' | t" [attr.aria-label]="'vault.sidebar.securityAudit' | t" (click)="vault.setView('audit')">
       <vault-icon name="shield-check" [size]="16"/>
     </button>
     @if (vault.status?.touch_id_available && !vault.status?.touch_id_enabled) {
       <button type="button" class="foot-icon"
-              [popHover]="'开启 Touch ID'" aria-label="开启 Touch ID" (click)="vault.enableTouchId()">
+              [popHover]="'vault.sidebar.enableTouchId' | t" [attr.aria-label]="'vault.sidebar.enableTouchId' | t" (click)="vault.enableTouchId()">
         <vault-icon name="fingerprint" [size]="16"/>
       </button>
     }

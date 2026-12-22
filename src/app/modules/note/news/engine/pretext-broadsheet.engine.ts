@@ -5,6 +5,7 @@ import {
   prepareWithSegments,
   setLocale,
 } from '@chenglou/pretext';
+import { i18nT } from '../../../../share/i18n';
 
 try {
   setLocale('zh-CN');
@@ -337,7 +338,7 @@ export function paginateBroadsheet(
     let catH = lead ? 0 : 30;
     if (continued) catH = 30;
 
-    const title = a.title + (continued ? '（续）' : '');
+    const title = a.title + (continued ? i18nT('news.broadsheet.continuedSuffix') : '');
     const family = lead ? BROADSHEET_SERIF : BROADSHEET_SANS;
     let ts = lead ? 46 : lower ? 32 : w < 330 ? 27 : 32;
     const max = ts;
@@ -399,7 +400,7 @@ export function paginateBroadsheet(
 
     const subY = y + (subtitleLines.length ? 5 : 0);
     y = subY + Math.ceil(ss * 1.25) * subtitleLines.length + 14;
-    const category = continued ? `${a.category} · 续篇` : a.category;
+    const category = continued ? i18nT('news.broadsheet.continuedCat', { cat: a.category }) : a.category;
     const catFontSize = Math.min(20, (w - 22) / Math.max(1, countGlyphs(category)));
 
     return {

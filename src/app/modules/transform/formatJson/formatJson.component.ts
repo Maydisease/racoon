@@ -1,5 +1,6 @@
 import {Component, OnInit, ViewChild} from '@angular/core';
 import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/editor/editor.component";
+import {I18nService} from "../../../share/i18n";
 import type {editor} from "monaco-editor";
 type IStandaloneCodeEditor = editor.IStandaloneCodeEditor;
 
@@ -12,7 +13,7 @@ export class FormatJsonComponent implements OnInit {
 
   @ViewChild('runEditorRef') runEditorRef?: EditorComponent;
 
-  constructor() {
+  constructor(private readonly i18n: I18nService) {
   }
 
   ngOnInit() {
@@ -29,9 +30,9 @@ export class FormatJsonComponent implements OnInit {
       try {
         minifyContent = JSON.stringify(JSON.parse(content));
         this.runEditorRef?.update(minifyContent);
-        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "压缩成功~")
+        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.json.minifySuccess'))
       } catch (err) {
-        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, "压缩失败，不是一个有效的JSON")
+        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.json.minifyInvalid'))
       }
     } else {
       return;
@@ -49,7 +50,7 @@ export class FormatJsonComponent implements OnInit {
       try {
         JSON.stringify(JSON.parse(content));
       } catch (err) {
-        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, "格式化失败，不是一个有效的JSON")
+        this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.FAIL, this.i18n.t('transform.json.formatInvalid'))
         return;
       }
     } else {
@@ -59,6 +60,6 @@ export class FormatJsonComponent implements OnInit {
     const editor = this.runEditorRef.editor as IStandaloneCodeEditor;
     const command = editor.getAction!('editor.action.formatDocument');
     command && command.run();
-    this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "格式化成功~")
+    this.runEditorRef?.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.json.formatSuccess'))
   }
 }

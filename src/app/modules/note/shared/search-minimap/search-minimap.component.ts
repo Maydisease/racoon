@@ -14,6 +14,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import {MarkdownSearchOverview, SEARCH_OVERVIEW_BINS} from '../../content/markdown/markdown.component';
+import {I18nService} from '../../../../share/i18n';
 
 @Component({
   selector: 'search-minimap',
@@ -158,6 +159,7 @@ export class SearchMinimapComponent implements AfterViewInit, OnChanges, OnDestr
   constructor(
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   ngAfterViewInit(): void {
@@ -378,10 +380,14 @@ export class SearchMinimapComponent implements AfterViewInit, OnChanges, OnDestr
     this.tooltipY = clampedY;
     if (nearest) {
       this.tooltipHasMatch = true;
-      this.tooltipText = `第 ${(nearest.globalIdx + 1).toLocaleString('en-US')}/${ov.total.toLocaleString('en-US')} 处 · ${pctStr}`;
+      this.tooltipText = this.i18n.t('note.minimap.matchTip', {
+        index: (nearest.globalIdx + 1).toLocaleString('en-US'),
+        total: ov.total.toLocaleString('en-US'),
+        pct: pctStr,
+      });
     } else {
       this.tooltipHasMatch = false;
-      this.tooltipText = `${pctStr} · 点击或拖动定位`;
+      this.tooltipText = this.i18n.t('note.minimap.scrubTip', {pct: pctStr});
     }
     this.cdr.markForCheck();
     this.scheduleDraw();

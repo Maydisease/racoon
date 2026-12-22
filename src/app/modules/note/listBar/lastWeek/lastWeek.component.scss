@@ -1,4 +1,4 @@
-@use '../../../../share/theme/snow-note-list' as snow;
+@use '../../../../share/theme/paper-note-list' as paper;
 @use '../../../../share/directives/card-spotlight' as spotlight;
 @import "../../../../../custom-scrollbar";
 
@@ -205,11 +205,11 @@
   }
 }
 
-:host-context([data-theme="snow"]) .last-week {
+:host-context([data-control="comic-paper"]) .last-week {
   background: transparent;
   .wrap .list {
     background: transparent;
     border: none;
-    .item { @include snow.row; }
+    .item { @include paper.row; }
   }
 }

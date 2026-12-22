@@ -7,6 +7,7 @@ import {VaultCanvasComponent} from '../canvas/canvas.component';
 import {VaultService} from '../vault.service';
 import {avatarInitial, cardColor} from '../vault.util';
 import {AiGateService} from '../../../share/services/ai-gate.service';
+import {I18nService} from '../../../share/i18n';
 
 const CODEX_CANONICAL_ORIGIN = 'https://codex.openai.com';
 
@@ -25,7 +26,8 @@ export interface ImportNotice {
 }
 
 export interface ReviewSpot extends ImportReview {
-  label: string;
+  startLine: number;
+  endLine: number;
 }
 
 interface SelectionStats {
@@ -131,6 +133,7 @@ export class VaultImportComponent implements OnDestroy {
   constructor(
     public vault: VaultService,
     private aiGate: AiGateService,
+    private i18n: I18nService,
     private host: ElementRef<HTMLElement>,
     private changes: ChangeDetectorRef,
     private zone: NgZone,
@@ -281,7 +284,7 @@ export class VaultImportComponent implements OnDestroy {
     }
     const opening = !this.open;
     if (opening && !programmatic && !this.selectionMode) {
-      const ok = await this.aiGate.ensureEnabled('密码库 AI 文本导入');
+      const ok = await this.aiGate.ensureEnabled(this.i18n.t('vault.import.aiFeatureName'));
       if (!ok || this.destroyed || this.open || this.moving) {
         return;
       }
@@ -375,9 +378,9 @@ export class VaultImportComponent implements OnDestroy {
     if (over) {
       this.notice = {
         tone: 'warn',
-        text: '超出 512 KB 上限，请分段粘贴',
+        text: this.i18n.t('vault.import.overLimit'),
         action: 'clear',
-        actionLabel: '清空',
+        actionLabel: this.i18n.t('common.clear'),
       };
       return;
     }
@@ -409,7 +412,7 @@ export class VaultImportComponent implements OnDestroy {
     if (this.busy || this.overLimit || !this.text.trim() || (this.run?.done && this.reviews.length > 0)) {
       return;
     }
-    const aiReady = await this.aiGate.ensureEnabled('密码库 AI 文本导入');
+    const aiReady = await this.aiGate.ensureEnabled(this.i18n.t('vault.import.aiFeatureName'));
     if (!aiReady || this.destroyed) {
       return;
     }
@@ -498,7 +501,9 @@ export class VaultImportComponent implements OnDestroy {
       } else {
         this.notice = {
           tone: 'info',
-          text: count > 0 ? `已停止，保留 ${count} 条草稿` : '已停止整理',
+          text: count > 0
+            ? this.i18n.t('vault.import.stoppedWithDrafts', {count})
+            : this.i18n.t('vault.import.stopped'),
         };
       }
     }
@@ -519,13 +524,46 @@ export class VaultImportComponent implements OnDestroy {
 
   get apiHostLabel(): string {
     if (this.isCodexProvider) {
-      return '本机 Codex (OpenAI)';
+      return this.i18n.t('vault.import.codexHostShort');
     }
     try {
       return new URL(this.apiBaseUrl.trim()).host;
     } catch {
       return this.apiBaseUrl.trim();
     }
+  }
+
+  get progressSummary(): string {
+    if (this.paused) {
+      return this.generated
+        ? this.i18n.t('vault.import.progressPausedCount', {scanned: this.scanned, generated: this.generated})
+        : this.i18n.t('vault.import.progressPaused', {scanned: this.scanned});
+    }
+    if (this.rechecking && this.reviews.length) {
+      if (this.waited > 0) {
+        return this.received
+          ? this.i18n.t('vault.import.progressRecheckingWaitChars', {waited: this.waited, received: this.received})
+          : this.i18n.t('vault.import.progressRecheckingWait', {waited: this.waited});
+      }
+      return this.i18n.t('vault.import.progressRechecking');
+    }
+    let out = this.i18n.t('vault.import.progressBase', {scanned: this.scanned, generated: this.generated});
+    if (this.reviews.length) {
+      out += this.i18n.t('vault.import.progressReviewsPart', {reviews: this.reviews.length});
+    }
+    if (this.waited > 0) {
+      out += this.i18n.t(this.rechecking ? 'vault.import.progressRecheckPart' : 'vault.import.progressWaitPart', {waited: this.waited});
+      if (this.received) {
+        out += this.i18n.t('vault.import.progressCharsPart', {received: this.received});
+      }
+    }
+    return out;
+  }
+
+  reviewLineLabel(review: ReviewSpot): string {
+    return review.startLine === review.endLine
+      ? this.i18n.t('vault.import.lineSingle', {line: review.startLine})
+      : this.i18n.t('vault.import.lineRange', {start: review.startLine, end: review.endLine});
   }
 
   private async confirmRemoteImportIfNeeded(
@@ -550,14 +588,19 @@ export class VaultImportComponent implements OnDestroy {
         return {allowed: true, consentOrigin: origin};
       }
       const isCodex = origin === CODEX_CANONICAL_ORIGIN;
-      const host = isCodex ? '本机 Codex CLI（经 OpenAI 接口处理）' : (parsed.host || settings.base_url);
-      const model = settings.model || (isCodex ? 'Codex 默认模型' : '未指定模型');
-      const confirmed = await dialog.confirm(
-        isCodex
-          ? `即将把你粘贴的原始文本（可能含账号、密码、2FA 密钥）交给本机 Codex 隔离沙盒整理（数据将经 Codex 发送至 OpenAI 模型服务）：\n\n目标引擎：${host}\n使用模型：${model}\n\n如希望完全离线，可在「设置 → AI 助手」切换为本地 Ollama。确认继续整理吗？`
-          : `即将把你粘贴的原始文本（可能含账号、密码、2FA 密钥）加密传输至远程模型服务：\n\n目标主机：${host}\n使用模型：${model}\n\n建议优先配置本机模型（如 Ollama）以实现完全离线整理。确认继续发送到该远程服务吗？`,
-        {title: '发送敏感文本至 AI 引擎确认', type: 'warning', okLabel: '确认发送', cancelLabel: '取消'},
-      );
+      const model = settings.model || this.i18n.t(isCodex ? 'vault.import.codexDefaultModel' : 'vault.import.unspecifiedModel');
+      const body = isCodex
+        ? this.i18n.t('vault.import.confirmCodexBody', {model})
+        : this.i18n.t('vault.import.confirmRemoteBody', {
+            host: parsed.host || settings.base_url,
+            model,
+          });
+      const confirmed = await dialog.confirm(body, {
+        title: this.i18n.t('vault.import.confirmTitle'),
+        type: 'warning',
+        okLabel: this.i18n.t('vault.import.confirmSend'),
+        cancelLabel: this.i18n.t('common.cancel'),
+      });
       return confirmed
         ? {allowed: true, consentOrigin: origin}
         : {allowed: false, consentOrigin: null};
@@ -566,7 +609,7 @@ export class VaultImportComponent implements OnDestroy {
       if (!this.destroyed) {
         this.notice = {
           tone: 'error',
-          text: '无法确认远程模型授权，已安全中止发送',
+          text: this.i18n.t('vault.import.consentAborted'),
         };
       }
       return {allowed: false, consentOrigin: null};
@@ -674,21 +717,21 @@ export class VaultImportComponent implements OnDestroy {
           this.overLimit = false;
           this.notice = {
             tone: 'ok',
-            text: isRecheck ? `复查完成，共提取 ${this.generated} 条` : `已提取 ${this.generated} 条待入库`,
+            text: this.i18n.t(isRecheck ? 'vault.import.recheckDone' : 'vault.import.extractDone', {count: this.generated}),
           };
         } else if (skippedQueueDups > 0) {
           this.notice = {
             tone: 'info',
-            text: `识别到的 ${skippedQueueDups} 条已在待入库列表`,
+            text: this.i18n.t('vault.import.allInQueue', {count: skippedQueueDups}),
             action: 'clear',
-            actionLabel: '清空',
+            actionLabel: this.i18n.t('common.clear'),
           };
         } else {
           this.notice = {
             tone: 'warn',
-            text: '未检测到账号、密码或网址',
+            text: this.i18n.t('vault.import.noneFound'),
             action: 'clear',
-            actionLabel: '清空',
+            actionLabel: this.i18n.t('common.clear'),
           };
         }
       } else {
@@ -696,33 +739,33 @@ export class VaultImportComponent implements OnDestroy {
         if (isRecheck && this.reviews.length >= prevReviews && this.generated === prevGenerated) {
           this.notice = {
             tone: 'warn',
-            text: '复查仍未通过，建议手动新建',
+            text: this.i18n.t('vault.import.recheckStillFailed'),
             action: 'unlock',
-            actionLabel: '重新编辑',
+            actionLabel: this.i18n.t('vault.import.reEdit'),
           };
         } else if (isRecheck && this.reviews.length < prevReviews) {
           const delta = this.generated - prevGenerated;
           this.notice = {
             tone: 'warn',
             text: delta > 0
-              ? `已补回 ${delta} 条，剩 ${this.reviews.length} 处待核对`
-              : `该处无有效条目，剩 ${this.reviews.length} 处待核对`,
+              ? this.i18n.t('vault.import.recheckRecovered', {delta, remaining: this.reviews.length})
+              : this.i18n.t('vault.import.recheckNoValid', {remaining: this.reviews.length}),
             action: 'unlock',
-            actionLabel: '完成',
+            actionLabel: this.i18n.t('common.done'),
           };
         } else if (this.generated === 0) {
           this.notice = {
             tone: 'warn',
-            text: `未能生成条目，${this.reviews.length} 处待核对`,
+            text: this.i18n.t('vault.import.extractNoneWithReviews', {count: this.reviews.length}),
             action: 'unlock',
-            actionLabel: '重新编辑',
+            actionLabel: this.i18n.t('vault.import.reEdit'),
           };
         } else {
           this.notice = {
             tone: 'warn',
-            text: `已提取 ${this.generated} 条，另有 ${this.reviews.length} 处待核对`,
+            text: this.i18n.t('vault.import.extractPartialWithReviews', {generated: this.generated, reviews: this.reviews.length}),
             action: 'unlock',
-            actionLabel: '完成',
+            actionLabel: this.i18n.t('common.done'),
           };
         }
       }
@@ -730,7 +773,7 @@ export class VaultImportComponent implements OnDestroy {
       if (this.isCurrent(run)) {
         const error = toVaultError(err);
         if (error.code === 'locked') {
-          this.vault.handleLocked('密码库已锁定');
+          this.vault.handleLocked(this.i18n.t('vault.service.locked'));
           return;
         }
         const hasProgress = run.revision > 0 && (this.scanned > 0 || this.generated > 0 || this.reviews.length > 0);
@@ -813,8 +856,7 @@ export class VaultImportComponent implements OnDestroy {
         endLine++;
       }
     }
-    const label = startLine === endLine ? `第 ${startLine} 行` : `第 ${startLine}–${endLine} 行`;
-    return {id: review.id, start, end, label};
+    return {id: review.id, start, end, startLine, endLine};
   }
 
   private sameDraft(a: ItemInput, b: ItemInput): boolean {
@@ -932,13 +974,15 @@ export class VaultImportComponent implements OnDestroy {
   }
 
   private setErrorNotice(message: string, pausedWithProgress: boolean) {
-    if (/尚未配置 API Key/.test(message)) {
+    if (/尚未配置 API Key|API Key not configured/i.test(message)) {
       this.apiConfigured = false;
     }
-    const needsSettings = /API Key|API 地址|模型|配置|设置|余额|配额/.test(message);
-    const text = pausedWithProgress ? `${message}（已保留进度，可继续）` : message;
+    const needsSettings = /API Key|API 地址|API URL|模型|model|配置|config|设置|setting|余额|balance|配额|quota/i.test(message);
+    const text = pausedWithProgress
+      ? this.i18n.t('vault.import.errorPausedWithProgress', {message})
+      : message;
     this.notice = needsSettings
-      ? {tone: 'error', text, action: 'settings', actionLabel: '去设置'}
+      ? {tone: 'error', text, action: 'settings', actionLabel: this.i18n.t('vault.import.goToSettings')}
       : {tone: 'error', text};
   }
 
@@ -946,7 +990,7 @@ export class VaultImportComponent implements OnDestroy {
     if (!this.destroyed) {
       const error = toVaultError(err);
       if (error.code === 'locked') {
-        this.vault.handleLocked('密码库已锁定');
+        this.vault.handleLocked(this.i18n.t('vault.service.locked'));
         return;
       }
       this.setErrorNotice(error.message, false);

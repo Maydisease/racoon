@@ -28,11 +28,18 @@ const VAULT_FILE: &str = "vault.sqlite3";
 const MAX_HTTP_BODY: usize = 64 * 1024;
 
 const EXT_MANIFEST: &str = include_str!("../../../assets/chrome-extension/manifest.json");
+const EXT_I18N: &str = include_str!("../../../assets/chrome-extension/i18n.js");
 const EXT_BACKGROUND: &str = include_str!("../../../assets/chrome-extension/background.js");
 const EXT_CONTENT: &str = include_str!("../../../assets/chrome-extension/content.js");
 const EXT_POPUP_HTML: &str = include_str!("../../../assets/chrome-extension/popup.html");
 const EXT_POPUP_CSS: &str = include_str!("../../../assets/chrome-extension/popup.css");
 const EXT_POPUP_JS: &str = include_str!("../../../assets/chrome-extension/popup.js");
+const EXT_LOCALE_ZH_CN: &str =
+    include_str!("../../../assets/chrome-extension/_locales/zh_CN/messages.json");
+const EXT_LOCALE_ZH_TW: &str =
+    include_str!("../../../assets/chrome-extension/_locales/zh_TW/messages.json");
+const EXT_LOCALE_EN: &str =
+    include_str!("../../../assets/chrome-extension/_locales/en/messages.json");
 const EXT_ICON_16: &[u8] = include_bytes!("../../../assets/chrome-extension/icon-16.png");
 const EXT_ICON_48: &[u8] = include_bytes!("../../../assets/chrome-extension/icon-48.png");
 const EXT_ICON_128: &[u8] = include_bytes!("../../../assets/chrome-extension/icon-128.png");
@@ -83,9 +90,23 @@ impl BrowserBridgeState {
         let bytes = crypto::random_bytes::<32>();
         let tok = Zeroizing::new(hex::encode(bytes));
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+            fs::create_dir_all(parent).map_err(|e| {
+                crate::tr_fmt!(
+                    "创建目录失败: {e}",
+                    "建立目錄失敗: {e}",
+                    "Failed to create directory: {e}",
+                    e = e
+                )
+            })?;
         }
-        fs::write(&path, tok.as_bytes()).map_err(|e| format!("写入扩展配对令牌失败: {e}"))?;
+        fs::write(&path, tok.as_bytes()).map_err(|e| {
+            crate::tr_fmt!(
+                "写入扩展配对令牌失败: {e}",
+                "寫入擴充功能配對權杖失敗: {e}",
+                "Failed to write extension pairing token: {e}",
+                e = e
+            )
+        })?;
         store::restrict_permissions(&path);
         *guard = Some(tok.clone());
         Ok(tok)
@@ -101,10 +122,18 @@ pub fn install_or_refresh_extension_at(
     port: u16,
     token: &str,
 ) -> Result<PathBuf, String> {
-    fs::create_dir_all(dir).map_err(|e| format!("创建 Chrome 扩展目录失败: {e}"))?;
+    fs::create_dir_all(dir).map_err(|e| {
+        crate::tr_fmt!(
+            "创建 Chrome 扩展目录失败: {e}",
+            "建立 Chrome 擴充功能目錄失敗: {e}",
+            "Failed to create Chrome extension directory: {e}",
+            e = e
+        )
+    })?;
 
-    let text_files: [(&str, &str); 6] = [
+    let text_files: [(&str, &str); 7] = [
         ("manifest.json", EXT_MANIFEST),
+        ("i18n.js", EXT_I18N),
         ("background.js", EXT_BACKGROUND),
         ("content.js", EXT_CONTENT),
         ("popup.html", EXT_POPUP_HTML),
@@ -112,8 +141,42 @@ pub fn install_or_refresh_extension_at(
         ("popup.js", EXT_POPUP_JS),
     ];
     for (name, content) in text_files {
-        fs::write(dir.join(name), content.as_bytes())
-            .map_err(|e| format!("写入扩展文件 {name} 失败: {e}"))?;
+        fs::write(dir.join(name), content.as_bytes()).map_err(|e| {
+            crate::tr_fmt!(
+                "写入扩展文件 {name} 失败: {e}",
+                "寫入擴充功能檔案 {name} 失敗: {e}",
+                "Failed to write extension file {name}: {e}",
+                name = name,
+                e = e
+            )
+        })?;
+    }
+
+    let locale_files: [(&str, &str); 3] = [
+        ("zh_CN", EXT_LOCALE_ZH_CN),
+        ("zh_TW", EXT_LOCALE_ZH_TW),
+        ("en", EXT_LOCALE_EN),
+    ];
+    for (locale_dir, content) in locale_files {
+        let sub = dir.join("_locales").join(locale_dir);
+        fs::create_dir_all(&sub).map_err(|e| {
+            crate::tr_fmt!(
+                "创建扩展语言目录 _locales/{locale_dir} 失败: {e}",
+                "建立擴充功能語言目錄 _locales/{locale_dir} 失敗: {e}",
+                "Failed to create extension locale directory _locales/{locale_dir}: {e}",
+                locale_dir = locale_dir,
+                e = e
+            )
+        })?;
+        fs::write(sub.join("messages.json"), content.as_bytes()).map_err(|e| {
+            crate::tr_fmt!(
+                "写入扩展语言文件 _locales/{locale_dir}/messages.json 失败: {e}",
+                "寫入擴充功能語言檔案 _locales/{locale_dir}/messages.json 失敗: {e}",
+                "Failed to write extension locale file _locales/{locale_dir}/messages.json: {e}",
+                locale_dir = locale_dir,
+                e = e
+            )
+        })?;
     }
 
     let bin_files: [(&str, &[u8]); 3] = [
@@ -122,8 +185,15 @@ pub fn install_or_refresh_extension_at(
         ("icon-128.png", EXT_ICON_128),
     ];
     for (name, content) in bin_files {
-        fs::write(dir.join(name), content)
-            .map_err(|e| format!("写入扩展图标 {name} 失败: {e}"))?;
+        fs::write(dir.join(name), content).map_err(|e| {
+            crate::tr_fmt!(
+                "写入扩展图标 {name} 失败: {e}",
+                "寫入擴充功能圖示 {name} 失敗: {e}",
+                "Failed to write extension icon {name}: {e}",
+                name = name,
+                e = e
+            )
+        })?;
     }
 
     let config_js = format!(
@@ -131,8 +201,14 @@ pub fn install_or_refresh_extension_at(
         port, token
     );
     let config_path = dir.join("bridge-config.js");
-    fs::write(&config_path, config_js.as_bytes())
-        .map_err(|e| format!("写入扩展桥接配置失败: {e}"))?;
+    fs::write(&config_path, config_js.as_bytes()).map_err(|e| {
+        crate::tr_fmt!(
+            "写入扩展桥接配置失败: {e}",
+            "寫入擴充功能橋接設定失敗: {e}",
+            "Failed to write extension bridge config: {e}",
+            e = e
+        )
+    })?;
     store::restrict_permissions(&config_path);
 
     Ok(dir.to_path_buf())
@@ -146,7 +222,9 @@ pub fn install_or_refresh_extension(state: &BrowserBridgeState) -> Result<PathBu
 
 pub fn get_extension_status(state: &BrowserBridgeState) -> Result<ChromeExtStatus, String> {
     let dir = extension_dir()?;
-    let files_ready = dir.join("manifest.json").is_file() && dir.join("bridge-config.js").is_file();
+    let files_ready = dir.join("manifest.json").is_file()
+        && dir.join("i18n.js").is_file()
+        && dir.join("bridge-config.js").is_file();
     let (connected, last_seen_secs_ago) = state.connection_info();
     Ok(ChromeExtStatus {
         installed_dir: dir.to_string_lossy().into_owned(),
@@ -403,7 +481,14 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             403,
             "Forbidden",
             None,
-            serde_json::json!({"code": "forbidden_origin", "message": "仅允许已配对的 Chrome 扩展访问"}),
+            serde_json::json!({
+                "code": "forbidden_origin",
+                "message": crate::tr!(
+                    "仅允许已配对的 Chrome 扩展访问",
+                    "僅允許已配對的 Chrome 擴充功能存取",
+                    "Only paired Chrome extensions are allowed"
+                )
+            }),
         )
         .await;
         return;
@@ -421,7 +506,14 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             500,
             "Internal Server Error",
             cors_origin,
-            serde_json::json!({"code": "internal", "message": "桥接令牌未初始化"}),
+            serde_json::json!({
+                "code": "internal",
+                "message": crate::tr!(
+                    "桥接令牌未初始化",
+                    "橋接權杖尚未初始化",
+                    "Bridge token is not initialized"
+                )
+            }),
         )
         .await;
         return;
@@ -438,7 +530,14 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             401,
             "Unauthorized",
             cors_origin,
-            serde_json::json!({"code": "unauthorized", "message": "扩展配对令牌无效，请在 Racoon 密码库设置中重新更新扩展"}),
+            serde_json::json!({
+                "code": "unauthorized",
+                "message": crate::tr!(
+                    "扩展配对令牌无效，请在 Racoon 密码库设置中重新更新扩展",
+                    "擴充功能配對權杖無效，請在 Racoon 密碼庫設定中重新更新擴充功能",
+                    "Invalid extension pairing token. Please update the extension in Racoon Vault settings."
+                )
+            }),
         )
         .await;
         return;
@@ -578,14 +677,25 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
                     400,
                     "Bad Request",
                     cors_origin,
-                    serde_json::json!({"code": "touch_id_unavailable", "message": "尚未开启 Touch ID 解锁"}),
+                    serde_json::json!({
+                        "code": "touch_id_unavailable",
+                        "message": crate::tr!(
+                            "尚未开启 Touch ID 解锁",
+                            "尚未開啟 Touch ID 解鎖",
+                            "Touch ID unlock is not enabled"
+                        )
+                    }),
                 )
                 .await;
                 return;
             }
             qf_state.authenticating.store(true, Ordering::SeqCst);
             let auth = tauri::async_runtime::spawn_blocking(|| {
-                touch_id::authenticate("解锁 Racoon 密码库并自动填充网页账号")
+                touch_id::authenticate(crate::tr!(
+                    "解锁 Racoon 密码库并自动填充网页账号",
+                    "解鎖 Racoon 密碼庫並自動填充網頁帳號",
+                    "Unlock Racoon Vault and autofill web accounts"
+                ))
             })
             .await;
             qf_state.authenticating.store(false, Ordering::SeqCst);
@@ -605,11 +715,25 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             let unlock_res = (|| -> Result<(), VaultError> {
                 let vid = vault::vault_id(&path)?;
                 let secret = touch_id::load_secret(&vid).ok_or_else(|| {
-                    VaultError::TouchIdUnavailable("Touch ID 已失效，请先在 Racoon 主窗口用主密码解锁".into())
+                    VaultError::TouchIdUnavailable(
+                        crate::tr!(
+                            "Touch ID 已失效，请先在 Racoon 主窗口用主密码解锁",
+                            "Touch ID 已失效，請先在 Racoon 主視窗使用主密碼解鎖",
+                            "Touch ID has expired. Please unlock with your master password in the Racoon main window."
+                        )
+                        .into(),
+                    )
                 })?;
                 vault_state.unlock_with(|| match vault::unlock_touch_id(&path, &secret, &domain_state)? {
                     Some(session) => Ok(session),
-                    None => Err(VaultError::TouchIdUnavailable("这台 Mac 的指纹有变动，请在 Racoon 重新开启 Touch ID".into())),
+                    None => Err(VaultError::TouchIdUnavailable(
+                        crate::tr!(
+                            "这台 Mac 的指纹有变动，请在 Racoon 重新开启 Touch ID",
+                            "這台 Mac 的指紋已變更，請在 Racoon 重新開啟 Touch ID",
+                            "Touch ID fingerprints on this Mac changed. Please re-enable Touch ID in Racoon."
+                        )
+                        .into(),
+                    )),
                 })?;
                 if let Err(err) = app_db::ensure_encrypted_storage_migrated() {
                     vault_state.lock();
@@ -635,7 +759,17 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
         ("POST", "/api/unlock-password") => {
             let parsed: Result<UnlockPasswordReq, _> = serde_json::from_slice(&req.body);
             let Ok(payload) = parsed else {
-                send_json_response(&mut stream, 400, "Bad Request", cors_origin, serde_json::json!({"code": "invalid", "message": "请求参数无效"})).await;
+                send_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    cors_origin,
+                    serde_json::json!({
+                        "code": "invalid",
+                        "message": crate::tr!("请求参数无效", "請求參數無效", "Invalid request parameters")
+                    }),
+                )
+                .await;
                 return;
             };
             let master_password = Zeroizing::new(payload.master_password);
@@ -665,7 +799,17 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
         ("POST", "/api/fill") => {
             let parsed: Result<FillReq, _> = serde_json::from_slice(&req.body);
             let Ok(payload) = parsed else {
-                send_json_response(&mut stream, 400, "Bad Request", cors_origin, serde_json::json!({"code": "invalid", "message": "请求参数无效"})).await;
+                send_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    cors_origin,
+                    serde_json::json!({
+                        "code": "invalid",
+                        "message": crate::tr!("请求参数无效", "請求參數無效", "Invalid request parameters")
+                    }),
+                )
+                .await;
                 return;
             };
             let path = match vault_path() {
@@ -694,8 +838,14 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
 
             if need_touch_id {
                 let site_label = quick_fill::normalize_host(&payload.url)
-                    .unwrap_or_else(|| "当前网页".to_string());
-                let reason = format!("使用 Touch ID 为「{}」填入「{}」", site_label, item_title);
+                    .unwrap_or_else(|| crate::tr!("当前网页", "目前網頁", "the current page").to_string());
+                let reason = crate::tr_fmt!(
+                    "使用 Touch ID 为「{site}」填入「{title}」",
+                    "使用 Touch ID 為「{site}」填入「{title}」",
+                    "Use Touch ID to fill \"{title}\" on \"{site}\"",
+                    site = site_label,
+                    title = item_title
+                );
                 qf_state.authenticating.store(true, Ordering::SeqCst);
                 let auth = tauri::async_runtime::spawn_blocking(move || touch_id::authenticate(&reason)).await;
                 qf_state.authenticating.store(false, Ordering::SeqCst);
@@ -753,7 +903,17 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
         ("POST", "/api/save") => {
             let parsed: Result<SaveReq, _> = serde_json::from_slice(&req.body);
             let Ok(payload) = parsed else {
-                send_json_response(&mut stream, 400, "Bad Request", cors_origin, serde_json::json!({"code": "invalid", "message": "请求参数无效"})).await;
+                send_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    cors_origin,
+                    serde_json::json!({
+                        "code": "invalid",
+                        "message": crate::tr!("请求参数无效", "請求參數無效", "Invalid request parameters")
+                    }),
+                )
+                .await;
                 return;
             };
             let path = match vault_path() {
@@ -765,7 +925,8 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             };
             let mut item = ItemInput::default();
             item.title = if payload.title.trim().is_empty() {
-                quick_fill::normalize_host(&payload.url).unwrap_or_else(|| "网页账号".to_string())
+                quick_fill::normalize_host(&payload.url)
+                    .unwrap_or_else(|| crate::tr!("网页账号", "網頁帳號", "Web Account").to_string())
             } else {
                 payload.title.trim().to_string()
             };
@@ -786,7 +947,17 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
         ("POST", "/api/native-pick") => {
             let parsed: Result<NativePickReq, _> = serde_json::from_slice(&req.body);
             let Ok(payload) = parsed else {
-                send_json_response(&mut stream, 400, "Bad Request", cors_origin, serde_json::json!({"code": "invalid", "message": "无效的锚点参数"})).await;
+                send_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    cors_origin,
+                    serde_json::json!({
+                        "code": "invalid",
+                        "message": crate::tr!("无效的锚点参数", "無效的錨點參數", "Invalid anchor parameters")
+                    }),
+                )
+                .await;
                 return;
             };
             let input_kind = if payload.input_kind.trim().is_empty() {
@@ -871,7 +1042,17 @@ async fn handle_client(app: AppHandle, mut stream: TcpStream) {
             send_json_response(&mut stream, 200, "OK", cors_origin, serde_json::json!({"ok": true})).await;
         }
         _ => {
-            send_json_response(&mut stream, 404, "Not Found", cors_origin, serde_json::json!({"code": "not_found", "message": "接口不存在"})).await;
+            send_json_response(
+                &mut stream,
+                404,
+                "Not Found",
+                cors_origin,
+                serde_json::json!({
+                    "code": "not_found",
+                    "message": crate::tr!("接口不存在", "介面不存在", "Endpoint not found")
+                }),
+            )
+            .await;
         }
     }
 }
@@ -888,7 +1069,15 @@ pub fn spawn_bridge_server(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let addr = format!("127.0.0.1:{}", BRIDGE_PORT);
         let Ok(listener) = TcpListener::bind(&addr).await else {
-            eprintln!("[VaultBrowserBridge] 无法监听 {}（端口可能已被占用）", addr);
+            eprintln!(
+                "[VaultBrowserBridge] {}",
+                crate::tr_fmt!(
+                    "无法监听 {addr}（端口可能已被占用）",
+                    "無法監聽 {addr}（連接埠可能已被佔用）",
+                    "Failed to bind {addr} (port may already be in use)",
+                    addr = addr
+                )
+            );
             return;
         };
         loop {
@@ -916,6 +1105,7 @@ mod tests {
 
         for name in [
             "manifest.json",
+            "i18n.js",
             "background.js",
             "content.js",
             "popup.html",
@@ -925,12 +1115,35 @@ mod tests {
             "icon-16.png",
             "icon-48.png",
             "icon-128.png",
+            "_locales/zh_CN/messages.json",
+            "_locales/zh_TW/messages.json",
+            "_locales/en/messages.json",
         ] {
             assert!(dir.join(name).is_file(), "missing {name}");
         }
         let manifest: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(manifest["manifest_version"], 3);
+        assert_eq!(manifest["default_locale"], "zh_CN");
+        assert_eq!(manifest["name"], "__MSG_extName__");
+        assert_eq!(manifest["description"], "__MSG_extDesc__");
+        assert_eq!(manifest["action"]["default_title"], "__MSG_actionTitle__");
+        assert_eq!(manifest["permissions"], serde_json::json!(["activeTab"]));
+        assert_eq!(
+            manifest["content_scripts"][0]["js"],
+            serde_json::json!(["i18n.js", "content.js"])
+        );
+        for locale_dir in ["zh_CN", "zh_TW", "en"] {
+            let msg_path = dir.join("_locales").join(locale_dir).join("messages.json");
+            let msgs: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&msg_path).unwrap()).unwrap();
+            for key in ["extName", "extDesc", "actionTitle"] {
+                assert!(
+                    msgs[key]["message"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+                    "missing {key} in {locale_dir}"
+                );
+            }
+        }
         let cfg = fs::read_to_string(dir.join("bridge-config.js")).unwrap();
         assert!(cfg.contains(&tok));
         assert!(cfg.contains(&BRIDGE_PORT.to_string()));

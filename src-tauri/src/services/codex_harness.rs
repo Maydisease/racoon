@@ -109,26 +109,57 @@ struct HarnessProcess {
 
 impl HarnessProcess {
     fn write_json(&self, payload: &Value) -> Result<(), String> {
-        let mut line = serde_json::to_string(payload).map_err(|e| format!("序列化 Codex 请求失败：{e}"))?;
+        let mut line = serde_json::to_string(payload).map_err(|e| {
+            crate::tr_fmt!(
+                "序列化 Codex 请求失败：{}",
+                "序列化 Codex 請求失敗：{}",
+                "Failed to serialize Codex request: {}",
+                e
+            )
+        })?;
         line.push('\n');
-        let mut guard = self.stdin.lock().map_err(|_| "Codex 通道锁异常".to_string())?;
+        let mut guard = self.stdin.lock().map_err(|_| {
+            crate::tr!(
+                "Codex 通道锁异常",
+                "Codex 通道鎖異常",
+                "Codex channel lock poisoned"
+            )
+            .to_string()
+        })?;
         guard
             .write_all(line.as_bytes())
             .and_then(|_| guard.flush())
             .map_err(|e| {
                 self.alive.store(false, Ordering::SeqCst);
-                format!("写入 Codex App-Server 失败：{e}")
+                crate::tr_fmt!(
+                    "写入 Codex App-Server 失败：{}",
+                    "寫入 Codex App-Server 失敗：{}",
+                    "Failed to write to Codex App-Server: {}",
+                    e
+                )
             })
     }
 
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         if !self.alive.load(Ordering::SeqCst) {
-            return Err("Codex App-Server 连接已断开".into());
+            return Err(crate::tr!(
+                "Codex App-Server 连接已断开",
+                "Codex App-Server 連線已中斷",
+                "Codex App-Server connection closed"
+            )
+            .into());
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
         {
-            let mut guard = self.pending.lock().map_err(|_| "Codex 等待队列锁异常".to_string())?;
+            let mut guard = self.pending.lock().map_err(|_| {
+                crate::tr!(
+                    "Codex 等待队列锁异常",
+                    "Codex 等待佇列鎖異常",
+                    "Codex pending queue lock poisoned"
+                )
+                .to_string()
+            })?;
             guard.map.insert(id, tx);
         }
 
@@ -147,12 +178,22 @@ impl HarnessProcess {
 
         match tokio::time::timeout(RPC_TIMEOUT, rx).await {
             Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err("Codex App-Server 意外退出，请重试".into()),
+            Ok(Err(_)) => Err(crate::tr!(
+                "Codex App-Server 意外退出，请重试",
+                "Codex App-Server 意外結束，請重試",
+                "Codex App-Server exited unexpectedly; please retry"
+            )
+            .into()),
             Err(_) => {
                 if let Ok(mut guard) = self.pending.lock() {
                     guard.map.remove(&id);
                 }
-                Err(format!("Codex 请求 `{method}` 超时"))
+                Err(crate::tr_fmt!(
+                    "Codex 请求 `{}` 超时",
+                    "Codex 請求 `{}` 逾時",
+                    "Codex request `{}` timed out",
+                    method
+                ))
             }
         }
     }
@@ -214,7 +255,12 @@ impl CodexHarnessState {
         }
 
         let binary = find_codex_binary().ok_or_else(|| {
-            "未在本机找到 Codex CLI，请先安装并登录（例如 `brew install --cask codex` 或 `npm i -g @openai/codex && codex login`）".to_string()
+            crate::tr!(
+                "未在本机找到 Codex CLI，请先安装并登录（例如 `brew install --cask codex` 或 `npm i -g @openai/codex && codex login`）",
+                "未在本機找到 Codex CLI，請先安裝並登入（例如 `brew install --cask codex` 或 `npm i -g @openai/codex && codex login`）",
+                "Codex CLI not found on this machine. Please install and sign in first (e.g., `brew install --cask codex` or `npm i -g @openai/codex && codex login`)"
+            )
+            .to_string()
         })?;
         let proc = spawn_harness_process(app.clone(), &binary).await?;
         *guard = Some(proc.clone());
@@ -252,7 +298,16 @@ impl CodexHarnessState {
         };
 
         let error = if !authenticated {
-            acc_err.or_else(|| Some("本地 Codex CLI 尚未登录，请在终端运行 `codex login` 后点击重试".into()))
+            acc_err.or_else(|| {
+                Some(
+                    crate::tr!(
+                        "本地 Codex CLI 尚未登录，请在终端运行 `codex login` 后点击重试",
+                        "本機 Codex CLI 尚未登入，請在終端機執行 `codex login` 後點擊重試",
+                        "Local Codex CLI is not signed in. Run `codex login` in Terminal and retry"
+                    )
+                    .into(),
+                )
+            })
         } else {
             None
         };
@@ -280,7 +335,14 @@ impl CodexHarnessState {
                 account_label: None,
                 default_model: None,
                 models: Vec::new(),
-                error: Some("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关并选择引擎".into()),
+                error: Some(
+                    crate::tr!(
+                        "AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关并选择引擎",
+                        "AI 功能尚未開啟，請先前往「設定 → AI 助手」開啟開關並選擇引擎",
+                        "AI features are disabled. Please enable them and choose an engine in \"Settings → AI Assistant\""
+                    )
+                    .into(),
+                ),
             };
         }
 
@@ -301,10 +363,19 @@ impl CodexHarnessState {
                         binary_path: None,
                         version: None,
                         authenticated: false,
-                        account_label: Some("自定义模型".into()),
+                        account_label: Some(
+                            crate::tr!("自定义模型", "自訂模型", "Custom Model").into(),
+                        ),
                         default_model: None,
                         models: Vec::new(),
-                        error: Some("自定义模型尚未配置完整，请前往「设置 → AI 助手」补全 Base URL、模型名与 API Key".into()),
+                        error: Some(
+                            crate::tr!(
+                                "自定义模型尚未配置完整，请前往「设置 → AI 助手」补全 Base URL、模型名与 API Key",
+                                "自訂模型尚未設定完整，請前往「設定 → AI 助手」補齊 Base URL、模型名稱與 API Key",
+                                "Custom model configuration is incomplete. Please fill in Base URL, model name, and API Key in \"Settings → AI Assistant\""
+                            )
+                            .into(),
+                        ),
                     };
                 }
                 let model_id = cfg.model.trim().to_string();
@@ -313,7 +384,9 @@ impl CodexHarnessState {
                     binary_path: None,
                     version: None,
                     authenticated: true,
-                    account_label: Some("自定义模型".into()),
+                    account_label: Some(
+                        crate::tr!("自定义模型", "自訂模型", "Custom Model").into(),
+                    ),
                     default_model: Some(model_id.clone()),
                     models: vec![CodexModelOption {
                         id: model_id.clone(),
@@ -331,7 +404,14 @@ impl CodexHarnessState {
                 account_label: None,
                 default_model: None,
                 models: Vec::new(),
-                error: Some("所选 AI 引擎即将支持，请先在「设置 → AI 助手」切换到 Codex 或自定义模型".into()),
+                error: Some(
+                    crate::tr!(
+                        "所选 AI 引擎即将支持，请先在「设置 → AI 助手」切换到 Codex 或自定义模型",
+                        "所選 AI 引擎即將支援，請先在「設定 → AI 助手」切換至 Codex 或自訂模型",
+                        "The selected AI engine is coming soon. Please switch to Codex or Custom Model in \"Settings → AI Assistant\""
+                    )
+                    .into(),
+                ),
             },
         }
     }
@@ -344,13 +424,23 @@ impl CodexHarnessState {
     ) -> Result<CodexThreadStarted, String> {
         let cfg = audit_model::load_llm_config().unwrap_or_default();
         if !cfg.enabled {
-            return Err("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关".into());
+            return Err(crate::tr!(
+                "AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关",
+                "AI 功能尚未開啟，請先前往「設定 → AI 助手」開啟開關",
+                "AI features are disabled. Please enable them in \"Settings → AI Assistant\""
+            )
+            .into());
         }
 
         let instructions = build_article_developer_instructions(&article);
         if audit_model::normalize_provider(&cfg.provider) == "custom" {
             if !audit_model::is_custom_llm_configured(&cfg) {
-                return Err("自定义模型尚未配置完整，请前往「设置 → AI 助手」补全".into());
+                return Err(crate::tr!(
+                    "自定义模型尚未配置完整，请前往「设置 → AI 助手」补全",
+                    "自訂模型尚未設定完整，請前往「設定 → AI 助手」補齊",
+                    "Custom model configuration is incomplete. Please complete it in \"Settings → AI Assistant\""
+                )
+                .into());
             }
             let thread_id = format!("custom-{}", Uuid::new_v4());
             let mut map = self.custom_threads.lock().await;
@@ -384,7 +474,12 @@ impl CodexHarnessState {
         }
 
         if audit_model::normalize_provider(&cfg.provider) != "codex" {
-            return Err("当前所选 AI 引擎暂未上线，请前往「设置 → AI 助手」选择 Codex 或自定义模型".into());
+            return Err(crate::tr!(
+                "当前所选 AI 引擎暂未上线，请前往「设置 → AI 助手」选择 Codex 或自定义模型",
+                "目前所選 AI 引擎暫未上線，請前往「設定 → AI 助手」選擇 Codex 或自訂模型",
+                "The selected AI engine is not yet available. Please choose Codex or Custom Model in \"Settings → AI Assistant\""
+            )
+            .into());
         }
 
         let client = self.ensure_client(app).await?;
@@ -417,7 +512,14 @@ impl CodexHarnessState {
             .pointer("/thread/id")
             .and_then(Value::as_str)
             .map(str::to_string)
-            .ok_or_else(|| "Codex 未返回有效的 threadId".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!(
+                    "Codex 未返回有效的 threadId",
+                    "Codex 未回傳有效的 threadId",
+                    "Codex did not return a valid threadId"
+                )
+                .to_string()
+            })?;
         let resolved_model = res.get("model").and_then(Value::as_str).map(str::to_string);
 
         Ok(CodexThreadStarted {
@@ -436,12 +538,22 @@ impl CodexHarnessState {
     ) -> Result<CodexTurnStarted, String> {
         let cfg = audit_model::load_llm_config().unwrap_or_default();
         if !cfg.enabled {
-            return Err("AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关".into());
+            return Err(crate::tr!(
+                "AI 功能尚未开启，请先前往「设置 → AI 助手」开启开关",
+                "AI 功能尚未開啟，請先前往「設定 → AI 助手」開啟開關",
+                "AI features are disabled. Please enable them in \"Settings → AI Assistant\""
+            )
+            .into());
         }
 
         let trimmed = message.trim();
         if trimmed.is_empty() {
-            return Err("提问内容不能为空".into());
+            return Err(crate::tr!(
+                "提问内容不能为空",
+                "提問內容不可為空",
+                "Question cannot be empty"
+            )
+            .into());
         }
 
         if thread_id.starts_with("custom-") {
@@ -476,7 +588,14 @@ impl CodexHarnessState {
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty())
             .map(str::to_string)
-            .ok_or_else(|| "伴读未返回本轮对话编号，请重试".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!(
+                    "伴读未返回本轮对话编号，请重试",
+                    "伴讀未回傳本輪對話編號，請重試",
+                    "Reading companion did not return a turn ID; please retry"
+                )
+                .to_string()
+            })?;
 
         Ok(CodexTurnStarted { thread_id, turn_id })
     }
@@ -490,7 +609,12 @@ impl CodexHarnessState {
         model: Option<String>,
     ) -> Result<CodexTurnStarted, String> {
         if !audit_model::is_custom_llm_configured(&cfg) {
-            return Err("自定义模型尚未配置完整，请前往「设置 → AI 助手」补全".into());
+            return Err(crate::tr!(
+                "自定义模型尚未配置完整，请前往「设置 → AI 助手」补全",
+                "自訂模型尚未設定完整，請前往「設定 → AI 助手」補齊",
+                "Custom model configuration is incomplete. Please complete it in \"Settings → AI Assistant\""
+            )
+            .into());
         }
         let endpoint = build_custom_chat_endpoint(&cfg.base_url)?;
         let model_name = model
@@ -504,7 +628,12 @@ impl CodexHarnessState {
         let (system_prompt, history_snapshot) = {
             let mut map = self.custom_threads.lock().await;
             let Some(thread) = map.get_mut(&thread_id) else {
-                return Err("伴读会话已失效，请重试".into());
+                return Err(crate::tr!(
+                    "伴读会话已失效，请重试",
+                    "伴讀工作階段已失效，請重試",
+                    "Reading companion session has expired; please retry"
+                )
+                .into());
             };
             if let Some((_, prev_handle)) = thread.active_turn.take() {
                 prev_handle.abort();
@@ -794,18 +923,31 @@ async fn spawn_harness_process<R: Runtime>(app: AppHandle<R>, binary: &Path) -> 
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     apply_sanitized_env(&mut spawn_cmd, &enriched_path);
-    let mut child = spawn_cmd
-        .spawn()
-        .map_err(|e| format!("启动 `codex app-server` 失败：{e}"))?;
+    let mut child = spawn_cmd.spawn().map_err(|e| {
+        crate::tr_fmt!(
+            "启动 `codex app-server` 失败：{}",
+            "啟動 `codex app-server` 失敗：{}",
+            "Failed to launch `codex app-server`: {}",
+            e
+        )
+    })?;
 
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| "无法打开 codex app-server stdin".to_string())?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "无法打开 codex app-server stdout".to_string())?;
+    let stdin = child.stdin.take().ok_or_else(|| {
+        crate::tr!(
+            "无法打开 codex app-server stdin",
+            "無法開啟 codex app-server stdin",
+            "Unable to open codex app-server stdin"
+        )
+        .to_string()
+    })?;
+    let stdout = child.stdout.take().ok_or_else(|| {
+        crate::tr!(
+            "无法打开 codex app-server stdout",
+            "無法開啟 codex app-server stdout",
+            "Unable to open codex app-server stdout"
+        )
+        .to_string()
+    })?;
 
     let stdin_arc = Arc::new(Mutex::new(stdin));
     let child_arc = Arc::new(Mutex::new(child));
@@ -857,7 +999,13 @@ async fn spawn_harness_process<R: Runtime>(app: AppHandle<R>, binary: &Path) -> 
                             let err_msg = err
                                 .get("message")
                                 .and_then(Value::as_str)
-                                .unwrap_or("Codex 返回错误")
+                                .unwrap_or_else(|| {
+                                    crate::tr!(
+                                        "Codex 返回错误",
+                                        "Codex 回傳錯誤",
+                                        "Codex returned an error"
+                                    )
+                                })
                                 .to_string();
                             let _ = tx.send(Err(err_msg));
                         } else {
@@ -900,7 +1048,12 @@ async fn spawn_harness_process<R: Runtime>(app: AppHandle<R>, binary: &Path) -> 
         }
         if let Ok(mut guard) = pending_arc.lock() {
             for (_, tx) in guard.map.drain() {
-                let _ = tx.send(Err("Codex App-Server 连接已关闭".into()));
+                let _ = tx.send(Err(crate::tr!(
+                    "Codex App-Server 连接已关闭",
+                    "Codex App-Server 連線已關閉",
+                    "Codex App-Server connection closed"
+                )
+                .into()));
             }
         }
     });
@@ -943,7 +1096,7 @@ fn parse_account_summary(val: &Value) -> (bool, Option<String>, Option<String>) 
         ("chatgpt", _) => "ChatGPT".to_string(),
         ("apiKey", _) => "OpenAI API Key".to_string(),
         (other, _) if !other.is_empty() => other.to_string(),
-        _ => "Codex 已连接".to_string(),
+        _ => crate::tr!("Codex 已连接", "Codex 已連線", "Codex Connected").to_string(),
     };
     (true, Some(label), None)
 }
@@ -1114,13 +1267,15 @@ pub fn parse_server_notification(method: &str, params: Option<&Value>) -> Option
                 });
             }
             let label = match item_type {
-                "agentMessage" => "正在撰写",
-                "webSearch" => "正在查阅资料",
-                "reasoning" | "plan" => "正在思考",
-                "imageView" => "正在查看图片",
-                "contextCompaction" => "正在整理上下文",
+                "agentMessage" => crate::tr!("正在撰写", "正在撰寫", "Writing"),
+                "webSearch" => crate::tr!("正在查阅资料", "正在查閱資料", "Searching"),
+                "reasoning" | "plan" => crate::tr!("正在思考", "正在思考", "Thinking"),
+                "imageView" => crate::tr!("正在查看图片", "正在檢視圖片", "Viewing image"),
+                "contextCompaction" => {
+                    crate::tr!("正在整理上下文", "正在整理上下文", "Compacting context")
+                }
                 "commandExecution" | "mcpToolCall" | "dynamicToolCall" | "collabAgentToolCall"
-                | "subAgentActivity" => "正在使用工具",
+                | "subAgentActivity" => crate::tr!("正在使用工具", "正在使用工具", "Using tools"),
                 _ => return None,
             };
             Some(CodexNewsStreamEvent {
@@ -1128,7 +1283,14 @@ pub fn parse_server_notification(method: &str, params: Option<&Value>) -> Option
                 thread_id,
                 turn_id,
                 item_id,
-                text: Some(if done { "正在整理回答" } else { label }.into()),
+                text: Some(
+                    if done {
+                        crate::tr!("正在整理回答", "正在整理回答", "Organizing response")
+                    } else {
+                        label
+                    }
+                    .into(),
+                ),
                 status: None,
                 error: None,
             })
@@ -1164,7 +1326,7 @@ pub fn parse_server_notification(method: &str, params: Option<&Value>) -> Option
                     thread_id,
                     turn_id,
                     item_id: None,
-                    text: Some("正在重试".into()),
+                    text: Some(crate::tr!("正在重试", "正在重試", "Retrying").into()),
                     status: Some("retrying".into()),
                     error: None,
                 });
@@ -1173,7 +1335,13 @@ pub fn parse_server_notification(method: &str, params: Option<&Value>) -> Option
                 .pointer("/error/message")
                 .or_else(|| p.get("error"))
                 .and_then(Value::as_str)
-                .unwrap_or("Codex 生成过程中出现错误")
+                .unwrap_or_else(|| {
+                    crate::tr!(
+                        "Codex 生成过程中出现错误",
+                        "Codex 產生過程中發生錯誤",
+                        "An error occurred during Codex generation"
+                    )
+                })
                 .to_string();
             Some(CodexNewsStreamEvent {
                 kind: "error".into(),
@@ -1194,14 +1362,33 @@ pub fn parse_server_notification(method: &str, params: Option<&Value>) -> Option
 fn build_custom_chat_endpoint(base_url: &str) -> Result<String, String> {
     let trimmed = base_url.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err("尚未配置自定义模型 Base URL".into());
+        return Err(crate::tr!(
+            "尚未配置自定义模型 Base URL",
+            "尚未設定自訂模型 Base URL",
+            "Custom model Base URL is not configured"
+        )
+        .into());
     }
-    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "自定义模型 Base URL 格式无效".to_string())?;
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| {
+        crate::tr!(
+            "自定义模型 Base URL 格式无效",
+            "自訂模型 Base URL 格式無效",
+            "Invalid custom model Base URL format"
+        )
+        .to_string()
+    })?;
     let is_local = audit_model::is_local_llm_url(trimmed);
     match parsed.scheme() {
         "https" => {}
         "http" if is_local => {}
-        _ => return Err("非本机模型地址必须使用 https:// 协议".into()),
+        _ => {
+            return Err(crate::tr!(
+                "非本机模型地址必须使用 https:// 协议",
+                "非本機模型位址必須使用 https:// 通訊協定",
+                "Non-local model URL must use https://"
+            )
+            .into());
+        }
     }
     if trimmed.ends_with("/chat/completions") {
         Ok(trimmed.to_string())
@@ -1233,9 +1420,14 @@ async fn stream_custom_openai_turn<R: Runtime>(
     if is_local {
         builder = builder.no_proxy();
     }
-    let client = builder
-        .build()
-        .map_err(|e| format!("初始化网络客户端失败：{e}"))?;
+    let client = builder.build().map_err(|e| {
+        crate::tr_fmt!(
+            "初始化网络客户端失败：{}",
+            "初始化網路用戶端失敗：{}",
+            "Failed to initialize HTTP client: {}",
+            e
+        )
+    })?;
 
     let mut req = client.post(endpoint).json(&json!({
         "model": model,
@@ -1248,14 +1440,34 @@ async fn stream_custom_openai_turn<R: Runtime>(
 
     let resp = tokio::time::timeout(Duration::from_secs(45), req.send())
         .await
-        .map_err(|_| "自定义模型响应超时，请检查网络或接口地址".to_string())?
-        .map_err(|e| format!("连接自定义模型失败：{e}"))?;
+        .map_err(|_| {
+            crate::tr!(
+                "自定义模型响应超时，请检查网络或接口地址",
+                "自訂模型回應逾時，請檢查網路或端點位址",
+                "Custom model request timed out; please check your network or endpoint URL"
+            )
+            .to_string()
+        })?
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "连接自定义模型失败：{}",
+                "連線自訂模型失敗：{}",
+                "Failed to connect to custom model: {}",
+                e
+            )
+        })?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
         let snippet: String = body.chars().take(180).collect();
-        return Err(format!("自定义模型返回 HTTP {status}: {snippet}"));
+        return Err(crate::tr_fmt!(
+            "自定义模型返回 HTTP {}: {}",
+            "自訂模型回傳 HTTP {}: {}",
+            "Custom model returned HTTP {}: {}",
+            status,
+            snippet
+        ));
     }
 
     let content_type = resp
@@ -1266,9 +1478,22 @@ async fn stream_custom_openai_turn<R: Runtime>(
         .to_ascii_lowercase();
 
     if !content_type.contains("text/event-stream") {
-        let body = resp.text().await.map_err(|e| format!("读取模型响应失败：{e}"))?;
-        let val: Value = serde_json::from_str(&body)
-            .map_err(|_| "模型返回的不是有效 JSON 响应".to_string())?;
+        let body = resp.text().await.map_err(|e| {
+            crate::tr_fmt!(
+                "读取模型响应失败：{}",
+                "讀取模型回應失敗：{}",
+                "Failed to read model response: {}",
+                e
+            )
+        })?;
+        let val: Value = serde_json::from_str(&body).map_err(|_| {
+            crate::tr!(
+                "模型返回的不是有效 JSON 响应",
+                "模型回傳的不是有效的 JSON 回應",
+                "Model did not return a valid JSON response"
+            )
+            .to_string()
+        })?;
         let text = val
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
@@ -1297,9 +1522,16 @@ async fn stream_custom_openai_turn<R: Runtime>(
 
     while let Some(chunk_res) = tokio::time::timeout(Duration::from_secs(60), stream.next())
         .await
-        .map_err(|_| "流式输出超时".to_string())?
+        .map_err(|_| crate::tr!("流式输出超时", "串流輸出逾時", "Streaming response timed out").to_string())?
     {
-        let chunk = chunk_res.map_err(|e| format!("读取流式数据失败：{e}"))?;
+        let chunk = chunk_res.map_err(|e| {
+            crate::tr_fmt!(
+                "读取流式数据失败：{}",
+                "讀取串流資料失敗：{}",
+                "Failed to read streaming data: {}",
+                e
+            )
+        })?;
         line_buf.push_str(&String::from_utf8_lossy(&chunk));
 
         while let Some(pos) = line_buf.find('\n') {
@@ -1397,7 +1629,12 @@ async fn ensure_oneshot_harness() -> Result<Arc<OneShotHarness>, String> {
     }
 
     let binary = find_codex_binary().ok_or_else(|| {
-        "未在本机检测到 Codex CLI，请前往「设置 → AI 助手」检查安装或切换自定义模型".to_string()
+        crate::tr!(
+            "未在本机检测到 Codex CLI，请前往「设置 → AI 助手」检查安装或切换自定义模型",
+            "未在本機偵測到 Codex CLI，請前往「設定 → AI 助手」檢查安裝或切換至自訂模型",
+            "Codex CLI not detected on this machine. Check installation or switch to a custom model in \"Settings → AI Assistant\""
+        )
+        .to_string()
     })?;
     let enriched_path = enriched_path_env();
     let mut spawn_cmd = Command::new(&binary);
@@ -1408,18 +1645,31 @@ async fn ensure_oneshot_harness() -> Result<Arc<OneShotHarness>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     apply_sanitized_env(&mut spawn_cmd, &enriched_path);
-    let mut child = spawn_cmd
-        .spawn()
-        .map_err(|e| format!("启动 `codex app-server` 失败：{e}"))?;
+    let mut child = spawn_cmd.spawn().map_err(|e| {
+        crate::tr_fmt!(
+            "启动 `codex app-server` 失败：{}",
+            "啟動 `codex app-server` 失敗：{}",
+            "Failed to launch `codex app-server`: {}",
+            e
+        )
+    })?;
 
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| "无法打开 codex app-server stdin".to_string())?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "无法打开 codex app-server stdout".to_string())?;
+    let stdin = child.stdin.take().ok_or_else(|| {
+        crate::tr!(
+            "无法打开 codex app-server stdin",
+            "無法開啟 codex app-server stdin",
+            "Unable to open codex app-server stdin"
+        )
+        .to_string()
+    })?;
+    let stdout = child.stdout.take().ok_or_else(|| {
+        crate::tr!(
+            "无法打开 codex app-server stdout",
+            "無法開啟 codex app-server stdout",
+            "Unable to open codex app-server stdout"
+        )
+        .to_string()
+    })?;
 
     let stdin_arc = Arc::new(Mutex::new(stdin));
     let child_arc = Arc::new(Mutex::new(child));
@@ -1466,7 +1716,13 @@ async fn ensure_oneshot_harness() -> Result<Arc<OneShotHarness>, String> {
                             let err_msg = err
                                 .get("message")
                                 .and_then(Value::as_str)
-                                .unwrap_or("Codex 返回错误")
+                                .unwrap_or_else(|| {
+                                    crate::tr!(
+                                        "Codex 返回错误",
+                                        "Codex 回傳錯誤",
+                                        "Codex returned an error"
+                                    )
+                                })
                                 .to_string();
                             let _ = tx.send(Err(err_msg));
                         } else {
@@ -1509,17 +1765,38 @@ async fn ensure_oneshot_harness() -> Result<Arc<OneShotHarness>, String> {
                                 let err = if ev.status.as_deref() == Some("completed") {
                                     None
                                 } else {
-                                    Some(ev.error.unwrap_or_else(|| "Codex 生成未完成".into()))
+                                    Some(ev.error.unwrap_or_else(|| {
+                                        crate::tr!(
+                                            "Codex 生成未完成",
+                                            "Codex 產生未完成",
+                                            "Codex generation did not complete"
+                                        )
+                                        .into()
+                                    }))
                                 };
                                 let _ = tx.send(OneShotEvent::Completed(err));
                             }
                             "error" => {
                                 let _ = tx.send(OneShotEvent::Completed(Some(
-                                    ev.error.unwrap_or_else(|| "Codex 生成失败".into()),
+                                    ev.error.unwrap_or_else(|| {
+                                        crate::tr!(
+                                            "Codex 生成失败",
+                                            "Codex 產生失敗",
+                                            "Codex generation failed"
+                                        )
+                                        .into()
+                                    }),
                                 )));
                             }
                             "thread_closed" => {
-                                let _ = tx.send(OneShotEvent::Completed(Some("Codex 连接已关闭".into())));
+                                let _ = tx.send(OneShotEvent::Completed(Some(
+                                    crate::tr!(
+                                        "Codex 连接已关闭",
+                                        "Codex 連線已關閉",
+                                        "Codex connection closed"
+                                    )
+                                    .into(),
+                                )));
                             }
                             _ => {}
                         }
@@ -1531,12 +1808,24 @@ async fn ensure_oneshot_harness() -> Result<Arc<OneShotHarness>, String> {
         alive_arc.store(false, Ordering::SeqCst);
         if let Ok(mut g) = subs_thread.lock() {
             for (_, tx) in g.drain() {
-                let _ = tx.send(OneShotEvent::Completed(Some("Codex App-Server 连接已断开".into())));
+                let _ = tx.send(OneShotEvent::Completed(Some(
+                    crate::tr!(
+                        "Codex App-Server 连接已断开",
+                        "Codex App-Server 連線已中斷",
+                        "Codex App-Server connection closed"
+                    )
+                    .into(),
+                )));
             }
         }
         if let Ok(mut g) = pending_arc.lock() {
             for (_, tx) in g.map.drain() {
-                let _ = tx.send(Err("Codex App-Server 连接已断开".into()));
+                let _ = tx.send(Err(crate::tr!(
+                    "Codex App-Server 连接已断开",
+                    "Codex App-Server 連線已中斷",
+                    "Codex App-Server connection closed"
+                )
+                .into()));
             }
         }
     });
@@ -1594,7 +1883,14 @@ pub async fn complete_ephemeral_text(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .ok_or_else(|| "Codex 未返回有效会话 ID".to_string())?;
+        .ok_or_else(|| {
+            crate::tr!(
+                "Codex 未返回有效会话 ID",
+                "Codex 未回傳有效的工作階段 ID",
+                "Codex did not return a valid session ID"
+            )
+            .to_string()
+        })?;
 
     let (tx, mut rx) = mpsc::unbounded_channel();
     if let Ok(mut g) = harness.subscribers.lock() {
@@ -1629,7 +1925,12 @@ pub async fn complete_ephemeral_text(
     let result: Result<Zeroizing<String>, String> = loop {
         let left = total_timeout.saturating_sub(started.elapsed());
         if left.is_zero() {
-            break Err("Codex 响应超时，请稍后重试".into());
+            break Err(crate::tr!(
+                "Codex 响应超时，请稍后重试",
+                "Codex 回應逾時，請稍後重試",
+                "Codex response timed out; please retry later"
+            )
+            .into());
         }
         match tokio::time::timeout(idle_timeout.min(left), rx.recv()).await {
             Ok(Some(OneShotEvent::Delta(delta))) => {
@@ -1652,10 +1953,20 @@ pub async fn complete_ephemeral_text(
                 break Err(err);
             }
             Ok(None) => {
-                break Err("Codex 响应流意外中断".into());
+                break Err(crate::tr!(
+                    "Codex 响应流意外中断",
+                    "Codex 回應串流意外中斷",
+                    "Codex response stream interrupted unexpectedly"
+                )
+                .into());
             }
             Err(_) => {
-                break Err("Codex 生成超时，请稍后重试".into());
+                break Err(crate::tr!(
+                    "Codex 生成超时，请稍后重试",
+                    "Codex 產生逾時，請稍後重試",
+                    "Codex generation timed out; please retry later"
+                )
+                .into());
             }
         }
     };

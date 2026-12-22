@@ -44,7 +44,7 @@ function hashText(str: string): string {
           <input
             class="wb-code-title-input"
             [value]="data.title"
-            placeholder="代码片段"
+            [placeholder]="'whiteboard.defaults.codeTitle' | t"
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (input)="onTitleInput($event)"
@@ -61,7 +61,7 @@ function hashText(str: string): string {
             }
           </select>
         } @else {
-          <span class="wb-code-title">{{ data.title || '代码片段' }}</span>
+          <span class="wb-code-title">{{ data.title || ('whiteboard.defaults.codeTitle' | t) }}</span>
           <span class="wb-code-lang">{{ data.language || 'typescript' }}</span>
         }
         <button
@@ -70,14 +70,14 @@ function hashText(str: string): string {
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
           (click)="copyCode($event)"
-        >{{ copied ? '已复制' : '复制' }}</button>
+        >{{ (copied ? 'common.copied' : 'common.copy') | t }}</button>
         <button
           type="button"
           class="wb-code-btn"
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
           (click)="toggleEdit($event)"
-        >{{ editing ? '完成' : '编辑' }}</button>
+        >{{ (editing ? 'common.done' : 'common.edit') | t }}</button>
       </div>
 
       @if (editing) {
@@ -86,7 +86,7 @@ function hashText(str: string): string {
           class="wb-code-editor"
           spellcheck="false"
           [value]="data.code"
-          placeholder="在此输入或粘贴代码…"
+          [placeholder]="'whiteboard.code.placeholder' | t"
           (pointerdown)="$event.stopPropagation()"
           (mousedown)="$event.stopPropagation()"
           (wheel)="onAreaWheel($event)"
@@ -94,7 +94,7 @@ function hashText(str: string): string {
           (keydown.escape)="editingChange.emit(false)"
         ></textarea>
       } @else {
-        <pre class="wb-code-view" (wheel)="onAreaWheel($event)" (scroll)="onCodeScroll($event)"><code class="hljs" [innerHTML]="highlightedHtml"></code>@if (tailChunk) {<span class="wb-code-tail">{{ tailChunk }}</span>}@if (hasMoreCode) {<button type="button" class="wb-code-more" (pointerdown)="$event.stopPropagation()" (mousedown)="$event.stopPropagation()" (click)="expandMoreCode($event)">展开更多代码（已显示 {{ shownCharsKb }} / {{ totalCharsKb }} KB）</button>}</pre>
+        <pre class="wb-code-view" (wheel)="onAreaWheel($event)" (scroll)="onCodeScroll($event)">@if (!(data.code || '').trim()) {<span style="opacity:.45">{{ 'whiteboard.code.emptyHint' | t }}</span>} @else {<code class="hljs" [innerHTML]="highlightedHtml"></code>@if (tailChunk) {<span class="wb-code-tail">{{ tailChunk }}</span>}@if (hasMoreCode) {<button type="button" class="wb-code-more" (pointerdown)="$event.stopPropagation()" (mousedown)="$event.stopPropagation()" (click)="expandMoreCode($event)">{{ 'whiteboard.code.loadMore' | t:{shown: shownCharsKb, total: totalCharsKb} }}</button>}}</pre>
       }
     </div>
   `,
@@ -330,8 +330,6 @@ export class CodeWidgetComponent implements WhiteboardWidgetComponent<CodeNodeDa
         } else {
           html = this.escapeHtml(head);
         }
-      } else {
-        html = '<span style="opacity:.45">// 双击或点击「编辑」输入代码…</span>';
       }
       safe = this.sanitizer.sanitize(SecurityContext.HTML, html) || '';
       if (codeHtmlCache.size >= CODE_HTML_CACHE_LIMIT) {

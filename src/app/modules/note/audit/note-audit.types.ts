@@ -1,3 +1,5 @@
+import {i18nT} from '../../../share/i18n';
+
 export type NoteAuditCategory =
   | 'credential'
   | 'snippet'
@@ -228,44 +230,44 @@ export interface AuditDimensionMeta {
 export const AUDIT_DIMENSIONS: AuditDimensionMeta[] = [
   {
     key: 'irreplaceability',
-    label: '不可替代性（重建成本）',
-    badge: '核心',
-    desc: '丢了能否搜回来：个人踩坑、配置、专属经验（短也高分）',
+    get label() { return i18nT('note.audit.dim.irreplaceability.label'); },
+    get badge() { return i18nT('note.audit.dim.irreplaceability.badge'); },
+    get desc() { return i18nT('note.audit.dim.irreplaceability.desc'); },
     color: '#A78BFA',
   },
   {
     key: 'reusability',
-    label: '实操与复用价值',
-    badge: '工具',
-    desc: '未来是否会复用：服务器命令、SQL、脚本与排障步骤',
+    get label() { return i18nT('note.audit.dim.reusability.label'); },
+    get badge() { return i18nT('note.audit.dim.reusability.badge'); },
+    get desc() { return i18nT('note.audit.dim.reusability.desc'); },
     color: '#38BDF8',
   },
   {
     key: 'signal',
-    label: '信息有效度（反空废）',
-    badge: '信噪比',
-    desc: '不比字数比完整度：1 行完整命令高有效，空白/烂尾低分',
+    get label() { return i18nT('note.audit.dim.signal.label'); },
+    get badge() { return i18nT('note.audit.dim.signal.badge'); },
+    get desc() { return i18nT('note.audit.dim.signal.desc'); },
     color: '#34D399',
   },
   {
     key: 'longevity',
-    label: '长期保鲜度（抗过时）',
-    badge: '时效',
-    desc: '半年后是否仍有效：底层经验高保鲜，过期备忘给低分',
+    get label() { return i18nT('note.audit.dim.longevity.label'); },
+    get badge() { return i18nT('note.audit.dim.longevity.badge'); },
+    get desc() { return i18nT('note.audit.dim.longevity.desc'); },
     color: '#FBBF24',
   },
   {
     key: 'redundancy',
-    label: '唯一性（去重敏感度）',
-    badge: '本地',
-    desc: '识别是否为库内其他完整笔记的重复粘贴或残缺副本',
+    get label() { return i18nT('note.audit.dim.redundancy.label'); },
+    get badge() { return i18nT('note.audit.dim.redundancy.badge'); },
+    get desc() { return i18nT('note.audit.dim.redundancy.desc'); },
     color: '#FB923C',
   },
   {
     key: 'activity',
-    label: '个人翻看热度',
-    badge: '本地',
-    desc: '结合本地浏览次数与编辑时间；压箱底资料多可调低',
+    get label() { return i18nT('note.audit.dim.activity.label'); },
+    get badge() { return i18nT('note.audit.dim.activity.badge'); },
+    get desc() { return i18nT('note.audit.dim.activity.desc'); },
     color: '#F472B6',
   },
 ];
@@ -280,8 +282,8 @@ export interface AuditPreset {
 export const AUDIT_PRESETS: AuditPreset[] = [
   {
     id: 'tech-kb',
-    name: '技术资料库（推荐）',
-    desc: '强保护凭证与短命令，淡化翻看频率，精准清出空废草稿',
+    get name() { return i18nT('note.audit.preset.techKb.name'); },
+    get desc() { return i18nT('note.audit.preset.techKb.desc'); },
     settings: {
       weights: {
         irreplaceability: 90,
@@ -299,8 +301,8 @@ export const AUDIT_PRESETS: AuditPreset[] = [
   },
   {
     id: 'strict-clean',
-    name: '严格断舍离',
-    desc: '提高清理线与去重/活跃权重，大力清扫沉睡与低质剪藏',
+    get name() { return i18nT('note.audit.preset.strict.name'); },
+    get desc() { return i18nT('note.audit.preset.strict.desc'); },
     settings: {
       weights: {
         irreplaceability: 85,
@@ -318,8 +320,8 @@ export const AUDIT_PRESETS: AuditPreset[] = [
   },
   {
     id: 'gentle-memo',
-    name: '宽容随手记',
-    desc: '只挑出最明显的空壳、乱码和极低价值废稿，尽量保留草稿',
+    get name() { return i18nT('note.audit.preset.gentle.name'); },
+    get desc() { return i18nT('note.audit.preset.gentle.desc'); },
     settings: {
       weights: {
         irreplaceability: 95,
@@ -338,23 +340,23 @@ export const AUDIT_PRESETS: AuditPreset[] = [
 ];
 
 export const CATEGORY_META: Record<string, { label: string; icon: string; tone: string }> = {
-  credential: { label: '凭证配置', icon: 'lock', tone: 'gold' },
-  snippet: { label: '命令 / 代码', icon: 'bolt', tone: 'sky' },
-  knowledge: { label: '经验沉淀', icon: 'brain', tone: 'violet' },
-  reference: { label: '资料摘录', icon: 'doc', tone: 'slate' },
-  draft: { label: '临时草稿', icon: 'note', tone: 'amber' },
-  junk: { label: '空废噪声', icon: 'trash', tone: 'rose' },
+  credential: { get label() { return i18nT('note.audit.cat.credential'); }, icon: 'lock', tone: 'gold' },
+  snippet: { get label() { return i18nT('note.audit.cat.snippet'); }, icon: 'bolt', tone: 'sky' },
+  knowledge: { get label() { return i18nT('note.audit.cat.knowledge'); }, icon: 'brain', tone: 'violet' },
+  reference: { get label() { return i18nT('note.audit.cat.reference'); }, icon: 'doc', tone: 'slate' },
+  draft: { get label() { return i18nT('note.audit.cat.draft'); }, icon: 'note', tone: 'amber' },
+  junk: { get label() { return i18nT('note.audit.cat.junk'); }, icon: 'trash', tone: 'rose' },
 };
 
 export const TRAIT_META: Record<string, { label: string; icon: string; desc: string }> = {
-  structured_table: { label: '表格速查', icon: 'table', desc: '结构化 Markdown 对照表' },
-  command_cheatsheet: { label: '命令/代码手册', icon: 'terminal', desc: '多段或带注释的可执行命令速查' },
-  visual_guide: { label: '图文指南', icon: 'image', desc: '含配图与实质文字说明的实操指南' },
-  structured_list: { label: '条目速查清单', icon: 'list', desc: '结构化多条目整理清单' },
-  bare_link: { label: '纯裸链接', icon: 'link', desc: '仅粘贴链接，缺乏上下文说明' },
-  short_fragment: { label: '碎片短摘', icon: 'scissors', desc: '百字以内的简短随手摘录' },
-  meeting_log: { label: '会议/排期记录', icon: 'calendar', desc: '会议纪要、排期或临时计划类' },
-  long_deep_doc: { label: '体系长文', icon: 'book', desc: '800 字以上带清晰章节的长篇整理' },
+  structured_table: { get label() { return i18nT('note.audit.trait.structured_table.label'); }, icon: 'table', get desc() { return i18nT('note.audit.trait.structured_table.desc'); } },
+  command_cheatsheet: { get label() { return i18nT('note.audit.trait.command_cheatsheet.label'); }, icon: 'terminal', get desc() { return i18nT('note.audit.trait.command_cheatsheet.desc'); } },
+  visual_guide: { get label() { return i18nT('note.audit.trait.visual_guide.label'); }, icon: 'image', get desc() { return i18nT('note.audit.trait.visual_guide.desc'); } },
+  structured_list: { get label() { return i18nT('note.audit.trait.structured_list.label'); }, icon: 'list', get desc() { return i18nT('note.audit.trait.structured_list.desc'); } },
+  bare_link: { get label() { return i18nT('note.audit.trait.bare_link.label'); }, icon: 'link', get desc() { return i18nT('note.audit.trait.bare_link.desc'); } },
+  short_fragment: { get label() { return i18nT('note.audit.trait.short_fragment.label'); }, icon: 'scissors', get desc() { return i18nT('note.audit.trait.short_fragment.desc'); } },
+  meeting_log: { get label() { return i18nT('note.audit.trait.meeting_log.label'); }, icon: 'calendar', get desc() { return i18nT('note.audit.trait.meeting_log.desc'); } },
+  long_deep_doc: { get label() { return i18nT('note.audit.trait.long_deep_doc.label'); }, icon: 'book', get desc() { return i18nT('note.audit.trait.long_deep_doc.desc'); } },
 };
 
 const TRAIT_SAMPLE_MAX_CHARS = 24_000;

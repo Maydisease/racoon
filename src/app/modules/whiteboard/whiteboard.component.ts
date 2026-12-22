@@ -5,6 +5,7 @@ import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {confirm as tauriConfirmDialog, open as tauriOpenDialog} from '@tauri-apps/api/dialog';
 import {MenuDataItem} from '../../share/components/contextMenu/contextMenu.component';
+import {I18nService} from '../../share/i18n';
 import {WhiteboardApi} from './whiteboard.api';
 import {SidebarLayoutService} from '../../share/services/sidebar-layout.service';
 import {BoardCollabPeerView, WhiteboardCollabService} from './whiteboard-collab.service';
@@ -37,7 +38,7 @@ type GalleryLayout = 'grid' | 'list';
 
 interface WhiteboardConflictNodeRow {
   kind: 'added' | 'changed' | 'removed';
-  badge: string;
+  badgeKey: string;
   item: WhiteboardDiffNodeSummary;
 }
 
@@ -179,6 +180,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private zone: NgZone,
     public sidebarLayout: SidebarLayoutService,
+    private i18n: I18nService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -289,9 +291,9 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
 
   get categoryTitle(): string {
     switch (this.galleryCategory) {
-      case 'recent': return '最近使用';
-      case 'favorites': return '个人收藏';
-      default: return '所有看板';
+      case 'recent': return this.i18n.t('whiteboard.gallery.recent');
+      case 'favorites': return this.i18n.t('whiteboard.gallery.favorites');
+      default: return this.i18n.t('whiteboard.gallery.allBoards');
     }
   }
 
@@ -343,14 +345,14 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     for (const b of list) {
       const ts = b.updated_at || b.created_at || 0;
       if (ts >= startOfToday) {
-        addToGroup('today', '今天', b);
+        addToGroup('today', this.i18n.t('whiteboard.gallery.groupToday'), b);
       } else if (ts >= sevenDaysAgo) {
-        addToGroup('7d', '过去 7 天', b);
+        addToGroup('7d', this.i18n.t('whiteboard.gallery.group7d'), b);
       } else if (ts >= thirtyDaysAgo) {
-        addToGroup('30d', '过去 30 天', b);
+        addToGroup('30d', this.i18n.t('whiteboard.gallery.group30d'), b);
       } else {
         const yr = new Date(ts).getFullYear();
-        addToGroup(`year-${yr}`, `${yr}年`, b);
+        addToGroup(`year-${yr}`, this.i18n.t('whiteboard.gallery.groupYear', {year: yr}), b);
       }
     }
 
@@ -366,7 +368,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       try {
         const report = await this.api.migrateFlowcharts(false);
         if (report.migratedCount > 0) {
-          this.showFooterNotice(`已自动迁入 ${report.migratedCount} 份旧流程图`);
+          this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.migratedFlowcharts', {count: report.migratedCount}));
         }
       } catch {
         // ignore in non-tauri test environments
@@ -472,7 +474,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
         this.dirty = false;
         this.activeBoardId = '';
         this.viewMode = 'gallery';
-        this.showFooterNotice('另一台设备已删除此看板');
+        this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.remoteDeleted'));
       } else if (this.viewMode === 'canvas' && this.activeBoardId) {
         const summary = this.boards.find((b) => b.id === this.activeBoardId);
         if (summary) {
@@ -546,9 +548,12 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     if (this.collabPeers.length === 0) return '';
     if (this.collabPeers.length === 1) {
       const p = this.collabPeers[0];
-      return `${p.deviceName}${p.status === 'typing' ? ' 编辑中' : ' 协同中'}`;
+      return this.i18n.t(
+        p.status === 'typing' ? 'whiteboard.collab.oneEditing' : 'whiteboard.collab.oneCollab',
+        {name: p.deviceName},
+      );
     }
-    return `${this.collabPeers.length + 1} 台协同`;
+    return this.i18n.t('whiteboard.collab.multiCollab', {count: this.collabPeers.length + 1});
   }
 
   async openQuickStickyBoard(
@@ -720,7 +725,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
           data: {
             color: 'amber',
             fontSize: 15,
-            text: '欢迎来到 Racoon 白板\n\n· 双指滑动平移，捏合缩放\n· ⌘V 直接粘贴截图或网址\n· 拖入本地图片自动保存\n· 悬停卡片边缘拖出连线',
+            text: this.i18n.t('whiteboard.welcome.stickyText'),
           },
         },
         {
@@ -732,10 +737,9 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
           height: 250,
           zIndex: 12,
           data: {
-            title: '可插拔渲染组件',
+            title: this.i18n.t('whiteboard.welcome.mdTitle'),
             accent: '#5CB8F6',
-            markdown:
-              '### 像无边记一样自由排版\n\n- 便签、文本、形状、分区、截图\n- **笔记引用**、Markdown、待办与代码块\n- 画笔与荧光笔可直接在截图上批注\n\n> 双击任意卡片即可直接编辑',
+            markdown: this.i18n.t('whiteboard.welcome.mdBody'),
           },
         },
       ],
@@ -751,11 +755,11 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
           strokeWidth: 2,
           dashed: false,
           arrowEnd: true,
-          label: '连线示意',
+          label: this.i18n.t('whiteboard.welcome.edgeLabel'),
         },
       ],
     };
-    const record = await this.api.create('我的第一个白板');
+    const record = await this.api.create(this.i18n.t('whiteboard.welcome.boardTitle'));
     const viewportJson = JSON.stringify({x: 460, y: 310, zoom: 1});
     const docJson = JSON.stringify(welcomeDoc);
     const thumb = await this.exportService.renderThumbnail(welcomeDoc);
@@ -1314,7 +1318,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       await this.flushSave(true);
     }
     try {
-      const record = await this.api.create('未命名');
+      const record = await this.api.create(this.i18n.t('whiteboard.untitled'));
       this.boards = await this.api.list();
       this.applyBoardRecord(record);
       this.viewMode = 'canvas';
@@ -1387,7 +1391,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     if (!this.activeBoardId) return;
     if (!this.dirty && !(includeThumbnail && this.thumbnailDirty)) return;
     const id = this.activeBoardId;
-    const title = this.activeTitle || '未命名';
+    const title = this.activeTitle || this.i18n.t('whiteboard.untitled');
     const vpJson = JSON.stringify(this.activeViewport);
     const docJson = JSON.stringify(this.activeDoc);
     const nodeCount = this.activeDoc.nodes.length;
@@ -1443,7 +1447,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       this.thumbTimer = null;
     }
     const id = this.activeBoardId;
-    const title = this.activeTitle || '未命名';
+    const title = this.activeTitle || this.i18n.t('whiteboard.untitled');
     const vpJson = JSON.stringify(this.activeViewport);
     const docJson = JSON.stringify(this.activeDoc);
     const nodeCount = this.activeDoc.nodes.length;
@@ -1502,7 +1506,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   async commitHeaderTitleEdit(): Promise<void> {
     if (!this.editingHeaderTitle) return;
     this.editingHeaderTitle = false;
-    const next = this.headerTitleDraft.trim() || '未命名';
+    const next = this.headerTitleDraft.trim() || this.i18n.t('whiteboard.untitled');
     if (next === this.activeTitle || !this.activeBoardId) return;
     this.activeTitle = next;
     try {
@@ -1543,7 +1547,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   async commitRenameBoard(board: WhiteboardSummary): Promise<void> {
     if (this.renamingBoardId !== board.id) return;
     this.renamingBoardId = null;
-    const next = this.renameDraft.trim() || '未命名';
+    const next = this.renameDraft.trim() || this.i18n.t('whiteboard.untitled');
     if (next === board.title) return;
     try {
       await this.api.rename(board.id, next);
@@ -1632,7 +1636,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     event.stopPropagation();
     this.sidebarMenuData = [
       {
-        label: '打开看板',
+        label: this.i18n.t('whiteboard.gallery.ctx.open'),
         action: 'open',
         iconName: 'preview',
         handle: () => void this.openBoard(board.id),
@@ -1640,7 +1644,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       ...(isConflictCopyTitle(board.title)
         ? [
             {
-              label: '对比冲突差异',
+              label: this.i18n.t('whiteboard.gallery.ctx.conflictDiff'),
               action: 'conflict-diff',
               iconName: 'preview',
               handle: () => void this.openConflictDiff(board),
@@ -1648,25 +1652,25 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
           ]
         : []),
       {
-        label: board.pinned ? '取消个人收藏' : '添加到个人收藏',
+        label: this.i18n.t(board.pinned ? 'whiteboard.gallery.removeFavorite' : 'whiteboard.gallery.addFavorite'),
         action: 'pin',
         iconName: 'star',
         handle: () => void this.togglePinBoard(board),
       },
       {
-        label: '重命名',
+        label: this.i18n.t('whiteboard.gallery.ctx.rename'),
         action: 'rename',
         iconName: 'edit',
         handle: () => this.startRenameBoard(board),
       },
       {
-        label: '创建副本',
+        label: this.i18n.t('whiteboard.gallery.ctx.duplicate'),
         action: 'duplicate',
         iconName: 'copy',
         handle: () => void this.duplicateBoard(board),
       },
       {
-        label: '删除看板',
+        label: this.i18n.t('whiteboard.gallery.ctx.delete'),
         action: 'delete',
         iconName: 'delete',
         danger: true,
@@ -1687,10 +1691,17 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     const mm = d.getMonth() + 1;
     const dd = d.getDate();
     const h24 = d.getHours();
-    const period = h24 < 12 ? '上午' : '下午';
+    const period = this.i18n.t(h24 < 12 ? 'whiteboard.gallery.am' : 'whiteboard.gallery.pm');
     const h12 = h24 % 12 || 12;
     const min = String(d.getMinutes()).padStart(2, '0');
-    return `${mm}/${dd}/${yy} ${period}${h12}:${min}`;
+    return this.i18n.t('whiteboard.gallery.dateFormat', {
+      month: mm,
+      day: dd,
+      year: yy,
+      period,
+      hour: h12,
+      minute: min,
+    });
   }
 
   async onOpenNote(payload: {noteId: number; noteHash: string}): Promise<void> {
@@ -1721,16 +1732,16 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     try {
       let report = await this.api.migrateFlowcharts(false);
       if (report.totalFlowcharts === 0) {
-        this.showFooterNotice('未检测到可迁移的旧流程图');
+        this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.noLegacyFlowcharts'));
         return;
       }
       if (report.migratedCount === 0) {
         const overwrite = await tauriConfirmDialog(
-          `全部 ${report.totalFlowcharts} 份旧流程图已迁移过。是否从旧流程图重新覆盖同步一次（将保留最新节点配置与布局）？`,
-          '重新同步旧流程图',
+          this.i18n.t('whiteboard.gallery.notice.legacyConfirmBody', {count: report.totalFlowcharts}),
+          this.i18n.t('whiteboard.gallery.notice.legacyConfirmTitle'),
         );
         if (!overwrite) {
-          this.showFooterNotice(`全部 ${report.totalFlowcharts} 份旧流程图已就绪`);
+          this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.legacyReady', {count: report.totalFlowcharts}));
           return;
         }
         report = await this.api.migrateFlowcharts(true);
@@ -1739,10 +1750,10 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       this.thumbHydrating.clear();
       void this.hydrateMissingThumbnails(this.normalBoards);
       const touched = report.migratedCount + report.updatedCount;
-      this.showFooterNotice(`已迁移/同步 ${touched} 份旧流程图到白板`);
+      this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.legacySynced', {count: touched}));
     } catch (err) {
       console.error('[Whiteboard] migrate flowcharts failed:', err);
-      this.showFooterNotice('同步旧流程图失败');
+      this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.legacyFailed'));
     } finally {
       this.migratingFlowcharts = false;
       this.cdr.markForCheck();
@@ -1758,11 +1769,11 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     try {
       const res = await this.api.gcAssets();
       if (res.removed === 0) {
-        this.gcMessage = `已检查 ${res.scanned} 张图片，无闲置`;
+        this.gcMessage = this.i18n.t('whiteboard.gallery.notice.gcNone', {scanned: res.scanned});
       } else {
         const kb = res.freed_bytes / 1024;
         const sizeStr = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`;
-        this.gcMessage = `已清理 ${res.removed} 张，释放 ${sizeStr}`;
+        this.gcMessage = this.i18n.t('whiteboard.gallery.notice.gcDone', {removed: res.removed, size: sizeStr});
       }
       if (this.gcTimer) clearTimeout(this.gcTimer);
       this.gcTimer = setTimeout(() => {
@@ -1771,7 +1782,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       }, 3600);
     } catch (err) {
       console.error('[Whiteboard] gc assets failed:', err);
-      this.gcMessage = '清理失败';
+      this.gcMessage = this.i18n.t('whiteboard.gallery.notice.gcFailed');
     } finally {
       this.gcRunning = false;
       this.cdr.markForCheck();
@@ -1931,22 +1942,22 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
 
   getHitTypeLabel(type: string): string {
     switch (type) {
-      case 'sticky': return '便签';
+      case 'sticky': return this.i18n.t('whiteboard.widgetType.sticky');
       case 'markdown': return 'Markdown';
-      case 'code': return '代码';
-      case 'checklist': return '清单';
-      case 'link': return '链接';
-      case 'frame': return '分区';
-      case 'note_ref': return '笔记引用';
-      case 'shape': return '形状';
-      case 'text': return '文本';
-      case 'image': return '图片';
-      case 'file': return '本地文件';
-      case 'map': return '高德地图';
-      case 'table': return '轻表格';
-      case 'timeline': return '时间轴';
-      case 'embed': return '网页嵌入';
-      default: return '卡片';
+      case 'code': return this.i18n.t('whiteboard.widgetType.code');
+      case 'checklist': return this.i18n.t('whiteboard.widgetType.checklist');
+      case 'link': return this.i18n.t('whiteboard.widgetType.link');
+      case 'frame': return this.i18n.t('whiteboard.widgetType.frameShort');
+      case 'note_ref': return this.i18n.t('whiteboard.widgetType.note_ref');
+      case 'shape': return this.i18n.t('whiteboard.widgetType.shape');
+      case 'text': return this.i18n.t('whiteboard.widgetType.text');
+      case 'image': return this.i18n.t('whiteboard.widgetType.image');
+      case 'file': return this.i18n.t('whiteboard.widgetType.file');
+      case 'map': return this.i18n.t('whiteboard.widgetType.map');
+      case 'table': return this.i18n.t('whiteboard.widgetType.table');
+      case 'timeline': return this.i18n.t('whiteboard.widgetType.timeline');
+      case 'embed': return this.i18n.t('whiteboard.widgetType.embed');
+      default: return this.i18n.t('whiteboard.widgetType.card');
     }
   }
 
@@ -1986,7 +1997,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     try {
       const selected = await tauriOpenDialog({
         multiple: false,
-        filters: [{name: 'Racoon 白板备份包', extensions: ['racoon-board', 'json']}],
+        filters: [{name: this.i18n.t('whiteboard.gallery.packageFilter'), extensions: ['racoon-board', 'json']}],
       });
       if (!selected || Array.isArray(selected)) return;
       const record = await this.api.importPackage(selected);
@@ -2054,7 +2065,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   formatConflictDelta(delta: number, changed: boolean): string {
     if (delta > 0) return `+${delta}`;
     if (delta < 0) return String(delta);
-    return changed ? '已调整' : '0';
+    return changed ? this.i18n.t('whiteboard.conflict.adjusted') : '0';
   }
 
   async openConflictDiff(board: WhiteboardSummary): Promise<void> {
@@ -2089,9 +2100,9 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
 
       const diff = computeWhiteboardDiff(origBoard?.doc_json ?? null, copyBoard.doc_json);
       const rows: WhiteboardConflictNodeRow[] = [
-        ...diff.addedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'added', badge: '+新增', item})),
-        ...diff.changedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'changed', badge: '~修改', item})),
-        ...diff.removedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'removed', badge: '-删除', item})),
+        ...diff.addedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'added', badgeKey: 'whiteboard.conflict.badgeAdded', item})),
+        ...diff.changedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'changed', badgeKey: 'whiteboard.conflict.badgeChanged', item})),
+        ...diff.removedNodes.map((item): WhiteboardConflictNodeRow => ({kind: 'removed', badgeKey: 'whiteboard.conflict.badgeRemoved', item})),
       ];
 
       this.conflictDiffCopy = copyBoard;
@@ -2102,7 +2113,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       if (seq !== this.conflictDiffReqSeq || !this.conflictDiffOpen) {
         return;
       }
-      this.conflictDiffError = err?.message || '加载看板冲突差异失败';
+      this.conflictDiffError = err?.message || this.i18n.t('whiteboard.conflict.loadFailed');
     } finally {
       if (seq === this.conflictDiffReqSeq) {
         this.conflictDiffLoading = false;
@@ -2149,9 +2160,9 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       this.conflictDiffOrig = null;
       this.conflictDiffResult = null;
       this.conflictDiffRows = [];
-      this.showFooterNotice('已保留原件并删除冲突副本');
+      this.showFooterNotice(this.i18n.t('whiteboard.conflict.keepOriginalDone'));
     } catch (err: any) {
-      this.conflictDiffError = err?.message || '删除冲突副本失败，请稍后重试';
+      this.conflictDiffError = err?.message || this.i18n.t('whiteboard.conflict.deleteCopyFailed');
     } finally {
       this.conflictDiffResolving = false;
       this.cdr.markForCheck();
@@ -2229,9 +2240,9 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       this.conflictDiffOrig = null;
       this.conflictDiffResult = null;
       this.conflictDiffRows = [];
-      this.showFooterNotice('已用副本覆盖原看板并删除冲突副本');
+      this.showFooterNotice(this.i18n.t('whiteboard.conflict.overwriteDone'));
     } catch (err: any) {
-      this.conflictDiffError = err?.message || '覆盖原看板失败，请稍后重试';
+      this.conflictDiffError = err?.message || this.i18n.t('whiteboard.conflict.overwriteFailed');
     } finally {
       this.conflictDiffResolving = false;
       this.cdr.markForCheck();

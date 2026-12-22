@@ -4,6 +4,7 @@ import {OutputBackupPayload, OutputService} from "../../../../share/services/out
 import {SmallList} from "../../../../share/components/smallList/smallList.component";
 import {PrettyBytesPipe} from "../../../../share/pipes/prettyBytes.pipe";
 import {DateFormatPipe} from "../../../../share/pipes/dateFormat.pipe";
+import {I18nService} from "../../../../share/i18n";
 
 
 interface SystemInfo {
@@ -31,32 +32,37 @@ export class OutputComponent implements OnInit {
 
   public dataSource: FileListItem[] = []
 
-  public columns: SmallList.ColumnItem[] = [
-    {dataIndex: 'filename', title: 'Filename'},
-    {dataIndex: 'time', title: 'Backup time'},
-    {dataIndex: 'size', title: 'File size'},
-  ]
+  get columns(): SmallList.ColumnItem[] {
+    return [
+      {dataIndex: 'filename', title: this.i18n.t('note.output.colFilename')},
+      {dataIndex: 'time', title: this.i18n.t('note.output.colTime')},
+      {dataIndex: 'size', title: this.i18n.t('note.output.colSize')},
+    ];
+  }
 
-  public actions: SmallList.ActionItem<FileListItem>[] = [
-    {
-      label: "Use",
-      secTip: "确定恢复此备份记录？恢复后将覆盖当前数据。",
-      handle: (record) => {
-        this.importBackup(record.filename);
+  get actions(): SmallList.ActionItem<FileListItem>[] {
+    return [
+      {
+        label: this.i18n.t('note.output.actionUse'),
+        secTip: this.i18n.t('note.output.confirmRestore'),
+        handle: (record) => {
+          this.importBackup(record.filename);
+        },
       },
-    },
-    {
-      label: "Delete",
-      icon: "delete",
-      secTip: "确定删除这条备份记录？",
-      handle: (record) => {
-        this.deleteBackup(record.filename);
+      {
+        label: this.i18n.t('common.delete'),
+        icon: "delete",
+        secTip: this.i18n.t('note.output.confirmDelete'),
+        handle: (record) => {
+          this.deleteBackup(record.filename);
+        }
       }
-    }
-  ]
+    ];
+  }
 
   constructor(
     public outputService: OutputService,
+    private i18n: I18nService,
   ) {
   }
 

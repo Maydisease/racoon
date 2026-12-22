@@ -2,6 +2,11 @@ import {
   DEFAULT_TINT_TRANSPARENCY, loadSnowTint, saveSnowTint, SNOW_CARD, SNOW_TINTS,
   snowCardGlass, snowTint, snowTintKey,
 } from './snow-card-glass';
+import {
+  resolveVaultCardFaceToken,
+  resolveVaultCardStyle,
+  usesVaultGlassCanvas,
+} from './vault-canvas-skin';
 import {SnowLandscapeComponent} from './snow-landscape.component';
 import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
 import {ThemeService} from '../../../share/theme/theme.service';
@@ -9,9 +14,10 @@ import {AfterViewInit, ChangeDetectorRef, Component, DoCheck, ElementRef, Inject
 import {Subscription} from 'rxjs';
 import {MenuDataItem} from "../../../share/components/contextMenu/contextMenu.component";
 import {ItemSummary, LayoutEntry, VaultApi} from "../vault.api";
-import {VaultPoint, VaultService, VaultViewport} from "../vault.service";
+import {VaultCategory, VaultPoint, VaultService, VaultViewport} from "../vault.service";
 import {avatarInitial, CARD_COLORS, paletteIndex, hostOf} from "../vault.util";
 import {PopConfirmDirective} from "../../../share/directives/pop-confirm.directive";
+import {I18nService, TranslationKey} from "../../../share/i18n";
 import {environment} from "../../../../environments/environment";
 import type {VaultImportComponent} from "../import/import.component";
 
@@ -86,11 +92,11 @@ const DEFAULT_CARD_STYLE = {
 };
 const BENCH_URL = 'http://127.0.0.1:47811';
 
-const CATEGORY_TITLES = {
-  all: '全部条目',
-  favorites: '收藏',
-  totp: '两步验证',
-  trash: '回收站',
+const CATEGORY_TITLE_KEYS: Record<VaultCategory, TranslationKey> = {
+  all: 'vault.category.all',
+  favorites: 'vault.category.favorites',
+  totp: 'vault.category.totp',
+  trash: 'vault.category.trash',
 };
 
 interface RowSource {
@@ -780,14 +786,19 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const drag = this.drag?.moved ? this.drag : null;
       const group = drag?.mode === 'group' ? drag.groupOffsets : null;
       const single = drag?.mode === 'card' ? drag.hit : null;
-      for (const hit of this.cardsIn(this.layout, -x / k, -y / k, (width - x) / k, (height - y) / k)) {
+      // The opaque WebGL backdrop must use the same stacking order as the text tiles.
+      const visible = this.cardsIn(this.layout, -x / k, -y / k, (width - x) / k, (height - y) / k);
+      for (const hit of [...visible].sort(stackOrder)) {
         if (hit !== single && !group?.has(hit) && hit.card.item.id !== this.arrivalId) {
           add(hit.left, hit.top, hit.card);
         }
       }
       if (group && drag) {
         const point = this.toWorld(drag.lastX, drag.lastY);
-        for (const [hit, offset] of group) add(point.x - offset.x, point.y - offset.y, hit.card);
+        for (const hit of [...group.keys()].sort(stackOrder)) {
+          const offset = group.get(hit)!;
+          add(point.x - offset.x, point.y - offset.y, hit.card);
+        }
       }
     }
     landscape.present();
@@ -858,7 +869,14 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     }
   }
 
-  constructor(private injector: Injector, private theme: ThemeService, public vault: VaultService, private zone: NgZone, private changes: ChangeDetectorRef) {
+  constructor(
+    private injector: Injector,
+    private theme: ThemeService,
+    public vault: VaultService,
+    private zone: NgZone,
+    private changes: ChangeDetectorRef,
+    private i18n: I18nService,
+  ) {
     this.searchText = this.vault.search;
   }
 
@@ -947,18 +965,24 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   get batchDialogTitle(): string {
     switch (this.batchConfirm?.kind) {
       case 'deleteForever':
-        return '确认永久删除';
+        return this.i18n.t('vault.canvas.batch.deleteForeverTitle');
       case 'restore':
-        return '确认批量恢复';
+        return this.i18n.t('vault.canvas.batch.restoreTitle');
       default:
-        return '确认批量删除';
+        return this.i18n.t('vault.canvas.batch.trashTitle');
     }
   }
 
   get batchPreviewNames(): string {
     const items = this.batchConfirm?.items ?? [];
-    const sample = items.slice(0, 3).map(item => `“${item.title}”`).join('、');
-    return items.length > 3 ? `${sample} 等 ${items.length} 个条目` : sample;
+    const sep = this.i18n.t('vault.listSeparator');
+    const sample = items
+      .slice(0, 3)
+      .map(item => this.i18n.t('vault.canvas.batch.previewItem', {title: item.title}))
+      .join(sep);
+    return items.length > 3
+      ? this.i18n.t('vault.canvas.batch.previewMore', {sample, count: items.length})
+      : sample;
   }
 
   async confirmBatchAction() {
@@ -1006,7 +1030,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   get title(): string {
     const filter = this.vault.filter;
-    return filter.kind === 'tag' ? filter.tag : CATEGORY_TITLES[filter.kind];
+    return filter.kind === 'tag' ? filter.tag : this.i18n.t(CATEGORY_TITLE_KEYS[filter.kind]);
   }
 
   get isTrash(): boolean {
@@ -1015,12 +1039,12 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
 
   get emptyText(): string {
     if (this.vault.search.trim()) {
-      return '没有匹配的条目';
+      return this.i18n.t('vault.canvas.emptySearch');
     }
     if (this.isTrash) {
-      return '回收站是空的';
+      return this.i18n.t('vault.canvas.emptyTrash');
     }
-    return this.vault.counts.all ? '这个分类下还没有条目' : '密码库是空的，在画布上点右键新建第一个条目';
+    return this.i18n.t(this.vault.counts.all ? 'vault.canvas.emptyCategory' : 'vault.canvas.emptyVault');
   }
 
   cardColors = CARD_COLORS;
@@ -1067,7 +1091,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   get glassFace() { return this.glass?.face; }
   private snowFace = '';
   get showLandscape() {
-    return this.theme.active.id === 'snow' && this.theme.preferences().glass;
+    return usesVaultGlassCanvas(this.theme.active);
   }
 
   private syncGlass() {
@@ -1086,6 +1110,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   private canvasColor = '';
   private dotColor = '';
   private themeSubscription?: Subscription;
+  private localeSubscription?: Subscription;
 
   ngAfterViewInit() {
     // Only read CSS when the palette changes, never in the pan/zoom loop.
@@ -1094,25 +1119,31 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const token = (key: string) => style.getPropertyValue('--rc-vault-' + key).trim();
       const colors = token('cards').split(/\s+/);
       this.cardColors = colors.length === CARD_COLORS.length ? colors : CARD_COLORS;
-      this.snowFace = theme.id === 'snow' ? token('face') : '';
-      const selection = token('selection');
-      this.cardStyle = theme.id === 'snow' ? {
-        seam: 4, radius: SNOW_CARD.radius, badgeRadius: 7,
-        // Keep stored card bounds unchanged. Redistribute the header gap to the two edges.
-        badgeSize: 20, headCenter: 24, rowsTop: 38,
-        badge: token('badge'), badgeInk: token('badge-ink'),
-        badgeFont: '500 12px -apple-system, "SF Pro Text", "PingFang SC", sans-serif',
-        titleFont: '600 14px -apple-system, "SF Pro Text", "PingFang SC", sans-serif',
-        title: token('title'), label: token('label'), value: token('value'), dim: token('label'),
-        star: token('star'), outlineInset: -2, selection,
-        check: `rgb(${selection})`, checkInk: '#fff', pulse: selection,
-        marquee: `rgba(${selection}, .09)`, marqueeEdge: `rgb(${selection})`,
-        shadow: 'rgba(16, 42, 80, .32)',
-      } : DEFAULT_CARD_STYLE;
+      this.snowFace = resolveVaultCardFaceToken(theme, token);
+      this.cardStyle = resolveVaultCardStyle(theme, token, DEFAULT_CARD_STYLE);
       for (const lift of this.lifts) lift.title = this.titleOf(lift.card);
       this.canvasColor = style.getPropertyValue('--rc-canvas').trim();
       this.dotColor = style.getPropertyValue('--rc-dot').trim();
       this.syncGlass();
+      this.changes.markForCheck();
+    });
+    let lastLocale = this.i18n.current;
+    this.localeSubscription = this.i18n.locale$.subscribe(locale => {
+      if (locale === lastLocale) {
+        return;
+      }
+      lastLocale = locale;
+      for (const card of this.cards.values()) {
+        card.rows = undefined;
+      }
+      for (const lift of this.lifts) {
+        const rebuilt = (lift.card.rows ??= this.buildRows(lift.card.item));
+        lift.rows = lift.revealed
+          ? rebuilt.map((row, index) => ({...row, shown: lift.rows[index]?.shown ?? row.lines}))
+          : rebuilt.map((row) => ({...row, shown: row.lines}));
+      }
+      this.dropTiles();
+      this.invalidate();
       this.changes.markForCheck();
     });
     this.ctx = this.canvasRef.nativeElement.getContext('2d');
@@ -1146,7 +1177,6 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   ngDoCheck() {
-    if (this.snowFace && this.theme.preferences().glass !== !!this.glassFace) this.syncGlass();
     if (!this.searchTimer && this.searchText !== this.vault.search) {
       this.searchText = this.vault.search;
     }
@@ -1194,6 +1224,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.resizeObserver?.disconnect();
     this.focusSubscription?.unsubscribe();
     this.themeSubscription?.unsubscribe();
+    this.localeSubscription?.unsubscribe();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.glideFrame);
     clearTimeout(this.pulseTimer);
@@ -1671,7 +1702,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       return null;
     }
     context.scale(scale, scale);
-    this.drawCard(context, hit.card, 0, 0);
+    this.drawCard(context, hit.card, 0, 0, true);
     this.arrivalId = id;
     this.invalidateCardTiles(hit);
     this.invalidate();
@@ -1695,27 +1726,27 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   private buildMenu(item: ItemSummary | null, point: VaultPoint): MenuDataItem[] {
     if (!item) {
       return [
-        {label: '新建条目', iconName: 'plus', action: 'ADD', handle: () => this.vault.startCreate(this.free ? point : null)},
-        {label: '自动整理', iconName: 'layout', divider: true, action: 'ARRANGE', handle: () => this.arrange()},
-        {label: '适应画布', iconName: 'edit-tool-max-screen', action: 'FIT', handle: () => this.fitView()},
-        {label: '缩放到 100%', iconName: 'search-content', action: 'RESET_ZOOM', handle: () => this.resetZoom()},
+        {label: this.i18n.t('vault.dialog.createItem'), iconName: 'plus', action: 'ADD', handle: () => this.vault.startCreate(this.free ? point : null)},
+        {label: this.i18n.t('vault.canvas.autoArrange'), iconName: 'layout', divider: true, action: 'ARRANGE', handle: () => this.arrange()},
+        {label: this.i18n.t('vault.canvas.fitView'), iconName: 'edit-tool-max-screen', action: 'FIT', handle: () => this.fitView()},
+        {label: this.i18n.t('vault.canvas.zoomReset'), iconName: 'search-content', action: 'RESET_ZOOM', handle: () => this.resetZoom()},
       ];
     }
     if (item.deleted_at !== null) {
       return [
-        {label: '查看详情', iconName: 'preview', action: 'OPEN', handle: () => this.vault.select(item.id)},
-        {label: '恢复', iconName: 'reload', action: 'RESTORE', handle: () => this.vault.restore(item.id)},
-        {label: '永久删除', iconName: 'delete', divider: true, action: 'DELETE_FOREVER', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('deleteForever', [item]))},
+        {label: this.i18n.t('vault.action.viewDetail'), iconName: 'preview', action: 'OPEN', handle: () => this.vault.select(item.id)},
+        {label: this.i18n.t('vault.action.restore'), iconName: 'reload', action: 'RESTORE', handle: () => this.vault.restore(item.id)},
+        {label: this.i18n.t('vault.action.deleteForever'), iconName: 'delete', divider: true, action: 'DELETE_FOREVER', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('deleteForever', [item]))},
       ];
     }
     return [
-      {label: '查看详情', iconName: 'preview', action: 'OPEN', handle: () => this.vault.select(item.id)},
-      {label: '编辑', iconName: 'edit-1', action: 'EDIT', handle: () => this.vault.startEdit(item.id)},
-      {label: '复制用户名', iconName: 'copy', divider: true, action: 'COPY_USERNAME', disabled: !item.username, handle: () => this.vault.copy(item.id, 'username', '用户名')},
-      {label: '复制密码', iconName: 'copy', action: 'COPY_PASSWORD', disabled: !item.has_password, handle: () => this.vault.copy(item.id, 'password', '密码')},
-      {label: '复制验证码', iconName: 'copy', action: 'COPY_TOTP', disabled: !item.has_totp, handle: () => this.vault.copy(item.id, 'totp', '验证码')},
-      {label: item.favorite ? '取消收藏' : '收藏', iconName: 'star', divider: true, action: 'FAVORITE', handle: () => this.vault.setFavorite(item.id, !item.favorite)},
-      {label: '删除', iconName: 'delete', divider: true, action: 'DELETE', danger: true, handle: () => this.vault.trash(item.id)},
+      {label: this.i18n.t('vault.action.viewDetail'), iconName: 'preview', action: 'OPEN', handle: () => this.vault.select(item.id)},
+      {label: this.i18n.t('common.edit'), iconName: 'edit-1', action: 'EDIT', handle: () => this.vault.startEdit(item.id)},
+      {label: this.i18n.t('vault.action.copyUsername'), iconName: 'copy', divider: true, action: 'COPY_USERNAME', disabled: !item.username, handle: () => this.vault.copy(item.id, 'username', this.i18n.t('vault.field.username'))},
+      {label: this.i18n.t('vault.action.copyPassword'), iconName: 'copy', action: 'COPY_PASSWORD', disabled: !item.has_password, handle: () => this.vault.copy(item.id, 'password', this.i18n.t('vault.field.password'))},
+      {label: this.i18n.t('vault.action.copyTotp'), iconName: 'copy', action: 'COPY_TOTP', disabled: !item.has_totp, handle: () => this.vault.copy(item.id, 'totp', this.i18n.t('vault.field.code'))},
+      {label: this.i18n.t(item.favorite ? 'vault.action.unfavorite' : 'vault.action.favorite'), iconName: 'star', divider: true, action: 'FAVORITE', handle: () => this.vault.setFavorite(item.id, !item.favorite)},
+      {label: this.i18n.t('common.delete'), iconName: 'delete', divider: true, action: 'DELETE', danger: true, handle: () => this.vault.trash(item.id)},
     ];
   }
 
@@ -1724,16 +1755,16 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     const count = items.length;
     if (this.isTrash) {
       return [
-        {label: `批量恢复（${count} 项）`, iconName: 'reload', action: 'BATCH_RESTORE', handle: () => this.zone.run(() => this.openBatchConfirm('restore'))},
-        {label: `批量永久删除（${count} 项）`, iconName: 'delete', action: 'BATCH_DELETE_FOREVER', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('deleteForever'))},
-        {label: '取消选择', iconName: 'close', divider: true, action: 'CLEAR_SELECTION', handle: () => this.zone.run(() => this.clearSelection())},
+        {label: this.i18n.t('vault.canvas.menu.batchRestore', {count}), iconName: 'reload', action: 'BATCH_RESTORE', handle: () => this.zone.run(() => this.openBatchConfirm('restore'))},
+        {label: this.i18n.t('vault.canvas.menu.batchDeleteForever', {count}), iconName: 'delete', action: 'BATCH_DELETE_FOREVER', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('deleteForever'))},
+        {label: this.i18n.t('vault.action.cancelSelection'), iconName: 'close', divider: true, action: 'CLEAR_SELECTION', handle: () => this.zone.run(() => this.clearSelection())},
       ];
     }
     const allFav = count > 0 && items.every(entry => entry.favorite);
     return [
-      {label: allFav ? `取消收藏（${count} 项）` : `批量收藏（${count} 项）`, iconName: 'star', action: 'BATCH_FAVORITE', handle: () => this.zone.run(() => this.batchSetFavorite(!allFav))},
-      {label: `批量删除（${count} 项）`, iconName: 'delete', action: 'BATCH_DELETE', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('trash'))},
-      {label: '取消选择', iconName: 'close', divider: true, action: 'CLEAR_SELECTION', handle: () => this.zone.run(() => this.clearSelection())},
+      {label: this.i18n.t(allFav ? 'vault.canvas.menu.batchUnfavorite' : 'vault.canvas.menu.batchFavorite', {count}), iconName: 'star', action: 'BATCH_FAVORITE', handle: () => this.zone.run(() => this.batchSetFavorite(!allFav))},
+      {label: this.i18n.t('vault.canvas.menu.batchTrash', {count}), iconName: 'delete', action: 'BATCH_DELETE', danger: true, handle: () => this.zone.run(() => this.openBatchConfirm('trash'))},
+      {label: this.i18n.t('vault.action.cancelSelection'), iconName: 'close', divider: true, action: 'CLEAR_SELECTION', handle: () => this.zone.run(() => this.clearSelection())},
     ];
   }
 
@@ -1815,26 +1846,38 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   private eachRow(item: ItemSummary, visit: (label: string, value: string, maxLines: number, dim: boolean, source?: RowSource) => void) {
+    const urlLabel = this.i18n.t('vault.field.url');
     for (let index = 0; index < item.urls.length && index < MAX_URLS; index++) {
       const url = item.urls[index];
-      visit(index ? '' : '网址', url, URL_LINES, false, {field: `url:${index}`, copy: '网址', secret: false, url, confirm: `在浏览器中打开 ${hostOf(url)}？`});
+      visit(index ? '' : urlLabel, url, URL_LINES, false, {
+        field: `url:${index}`,
+        copy: urlLabel,
+        secret: false,
+        url,
+        confirm: this.i18n.t('vault.canvas.openUrlConfirm', {host: hostOf(url)}),
+      });
     }
     if (item.username) {
-      visit('用户名', item.username, VALUE_LINES, false, {field: 'username', copy: '用户名', secret: false});
+      const userLabel = this.i18n.t('vault.field.username');
+      visit(userLabel, item.username, VALUE_LINES, false, {field: 'username', copy: userLabel, secret: false});
     }
     if (item.has_password) {
-      visit('密码', MASK, 1, false, {field: 'password', copy: '密码', secret: true});
+      const pwLabel = this.i18n.t('vault.field.password');
+      visit(pwLabel, MASK, 1, false, {field: 'password', copy: pwLabel, secret: true});
     }
     if (item.has_totp) {
-      visit('验证码', '••• •••', 1, false, {field: 'totp', copy: '验证码', secret: true});
+      const codeLabel = this.i18n.t('vault.field.code');
+      visit(codeLabel, '••• •••', 1, false, {field: 'totp', copy: codeLabel, secret: true});
     }
+    const fieldFallback = this.i18n.t('vault.field.field');
     for (let index = 0; index < item.fields.length && index < MAX_FIELDS; index++) {
       const field = item.fields[index];
-      visit(field.label || '字段', field.hidden ? MASK : field.value ?? '', VALUE_LINES, false, {field: `field:${index}`, copy: field.label || '字段', secret: field.hidden});
+      const fieldLabel = field.label || fieldFallback;
+      visit(fieldLabel, field.hidden ? MASK : field.value ?? '', VALUE_LINES, false, {field: `field:${index}`, copy: fieldLabel, secret: field.hidden});
     }
     const more = Math.max(0, item.urls.length - MAX_URLS) + Math.max(0, item.fields.length - MAX_FIELDS);
     if (more) {
-      visit('', `还有 ${more} 项`, 1, true);
+      visit('', this.i18n.t('vault.canvas.moreFields', {count: more}), 1, true);
     }
   }
 
@@ -2401,14 +2444,28 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     return this.glass ? SNOW_CARD.backgroundColor : this.snowFace || this.cardColors[card.palette];
   }
 
-  private drawCard(ctx: Context, card: CardView, x: number, y: number) {
+  private drawCard(ctx: Context, card: CardView, x: number, y: number, floating = false) {
     const item = card.item;
     const ink = this.cardStyle;
+    ctx.beginPath();
+    ctx.roundRect(x + ink.seam, y + ink.seam, CARD_WIDTH - ink.seam * 2, card.height - ink.seam * 2, ink.radius);
     if (this.glassFace) {
+      ctx.save();
+      ctx.fillStyle = SNOW_CARD.backgroundColor;
+      if (floating) {
+        // A single dragged or arriving card has no matching WebGL rectangle.
+        ctx.fill();
+        ctx.fillStyle = this.cardTint(card).hex;
+        ctx.globalAlpha = 1 - this.tint.transparency / 100;
+      } else {
+        // Erase lower cards only on the foreground. The pane still transmits
+        // its own tinted landscape, including when it straddles tile edges.
+        ctx.globalCompositeOperation = 'destination-out';
+      }
+      ctx.fill();
+      ctx.restore();
       ctx.drawImage(this.glassFace(card.height), x, y, CARD_WIDTH, card.height);
     } else {
-      ctx.beginPath();
-      ctx.roundRect(x + ink.seam, y + ink.seam, CARD_WIDTH - ink.seam * 2, card.height - ink.seam * 2, ink.radius);
       ctx.fillStyle = this.cardFace(card);
       ctx.fill();
     }
@@ -2495,6 +2552,30 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     ctx.stroke();
   }
 
+  private drawCardMarker(ctx: Context, hit: Hit, color: string, width: number, alpha: number, checked = false) {
+    // These markers paint after all tiles, so cut out the same rounded faces
+    // that already covered the lower card. Intersect clips for multiple covers.
+    let clipped = false;
+    if (this.glass) {
+      const {left, top, card} = hit;
+      const {seam, radius} = this.cardStyle;
+      const drag = this.drag?.moved ? this.drag : null;
+      for (const above of this.cardsIn(this.layout, left, top, left + CARD_WIDTH, top + card.height)) {
+        if (stackOrder(above, hit) <= 0 || above.card.item.id === this.arrivalId ||
+            (drag?.mode === 'card' && above === drag.hit) || drag?.groupOffsets?.has(above)) continue;
+        if (!clipped) ctx.save();
+        clipped = true;
+        ctx.beginPath();
+        ctx.rect(left, top, CARD_WIDTH, card.height);
+        ctx.roundRect(above.left + seam, above.top + seam, CARD_WIDTH - 2 * seam, above.card.height - 2 * seam, radius);
+        ctx.clip('evenodd');
+      }
+    }
+    this.outline(ctx, hit, color, width, alpha);
+    if (checked) this.drawSelectionBadge(ctx, hit.left, hit.top, hit.card);
+    if (clipped) ctx.restore();
+  }
+
   private drawOverlays(ctx: Context, scale: number) {
     ctx.setTransform(scale, 0, 0, scale, this.x * this.dpr, this.y * this.dpr);
     const hairline = 1 / this.k;
@@ -2510,43 +2591,39 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const visible = this.cardsIn(this.layout, viewLeft, viewTop, viewRight, viewBottom);
       for (const hit of visible) {
         if (this.selectedCardIds.has(hit.card.item.id)) {
-          this.outline(ctx, hit, this.cardStyle.selection, hairline, 0.82);
-          this.drawSelectionBadge(ctx, hit.left, hit.top, hit.card);
+          this.drawCardMarker(ctx, hit, this.cardStyle.selection, hairline, 0.82, true);
         }
       }
     }
 
     const selected = this.vault.selectedId ? this.locate(this.vault.selectedId) : null;
     if (selected && !this.selectedCardIds.has(selected.card.item.id)) {
-      this.outline(ctx, selected, this.cardStyle.selection, 1.2 * hairline, 0.88);
+      this.drawCardMarker(ctx, selected, this.cardStyle.selection, 1.2 * hairline, 0.88);
     }
     const pulsing = this.pulseId ? this.locate(this.pulseId) : null;
     if (pulsing) {
-      this.outline(ctx, pulsing, this.cardStyle.pulse, 2 * thin, 0.9);
+      this.drawCardMarker(ctx, pulsing, this.cardStyle.pulse, 2 * thin, 0.9);
     }
 
     if (drag?.moved && drag.mode === 'card' && drag.hit) {
       const {x, y} = this.dragPosition(drag, drag.lastX, drag.lastY);
-      ctx.save();
-      ctx.shadowColor = this.glass ? 'transparent' : this.cardStyle.shadow;
-      ctx.shadowBlur = 24 * scale;
-      ctx.shadowOffsetY = 10 * scale;
-      ctx.fillStyle = this.cardFace(drag.hit.card);
-      if (this.cardStyle === DEFAULT_CARD_STYLE) {
-        ctx.fillRect(x + 1, y + 1, CARD_WIDTH - 2, drag.hit.card.height - 2);
-      } else {
-        const {seam, radius} = this.cardStyle;
-        ctx.beginPath();
-        ctx.roundRect(x + seam, y + seam, CARD_WIDTH - seam * 2, drag.hit.card.height - seam * 2, radius);
-        ctx.fill();
-        if (this.glass) {
-          ctx.fillStyle = this.cardTint(drag.hit.card).hex;
-          ctx.globalAlpha = 1 - this.tint.transparency / 100;
+      if (!this.glass) {
+        ctx.save();
+        ctx.shadowColor = this.cardStyle.shadow;
+        ctx.shadowBlur = 24 * scale;
+        ctx.shadowOffsetY = 10 * scale;
+        ctx.fillStyle = this.cardFace(drag.hit.card);
+        if (this.cardStyle === DEFAULT_CARD_STYLE) {
+          ctx.fillRect(x + 1, y + 1, CARD_WIDTH - 2, drag.hit.card.height - 2);
+        } else {
+          const {seam, radius} = this.cardStyle;
+          ctx.beginPath();
+          ctx.roundRect(x + seam, y + seam, CARD_WIDTH - seam * 2, drag.hit.card.height - seam * 2, radius);
           ctx.fill();
         }
+        ctx.restore();
       }
-      ctx.restore();
-      this.drawCard(ctx, drag.hit.card, x, y);
+      this.drawCard(ctx, drag.hit.card, x, y, true);
     } else if (groupDragging && drag?.groupOffsets) {
       const pointer = this.toWorld(drag.lastX, drag.lastY);
       const ordered = [...drag.groupOffsets.keys()].sort(stackOrder);

@@ -568,7 +568,7 @@
       padding: 0 9px 0 6px;
       font-size: 12px;
       font-weight: 550;
-      &[aria-expanded="true"], &:hover { background: var(--rc-hover); color: var(--snow-pine); }
+      &[aria-expanded="true"], &:hover { background: var(--rc-hover); color: var(--rc-accent); }
       &:focus-visible { outline: 2px solid var(--rc-focus-ring); }
     }
   }
@@ -600,7 +600,7 @@
       color: var(--rc-muted);
       border-radius: 8px;
       padding: 4px 6px;
-      &:hover { background: var(--rc-hover); color: var(--snow-pine); }
+      &:hover { background: var(--rc-hover); color: var(--rc-accent); }
     }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
     header button { width: 24px; height: 24px; margin-right: -4px; border-radius: 50%; }
@@ -620,9 +620,9 @@
         box-shadow: inset 0 0 0 1px #ffffffb3;
       }
     }
-    .shuffle { color: var(--snow-pine); font-weight: 550; }
+    .shuffle { color: var(--rc-accent); font-weight: 550; }
     label { font-weight: 550; }
-    output { font-variant-numeric: tabular-nums; color: var(--snow-pine); }
+    output { font-variant-numeric: tabular-nums; color: var(--rc-accent); }
     input {
       display: block;
       width: 100%;
@@ -646,7 +646,7 @@
         margin-top: -4px;
         border-radius: 50%;
         background: white;
-        border: 2px solid var(--snow-pine);
+        border: 2px solid var(--rc-accent);
         box-shadow: 0 1px 3px #19343b33;
       }
     }

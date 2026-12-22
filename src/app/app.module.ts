@@ -17,6 +17,7 @@ import {VaultGateModule} from "./modules/vault/vault-gate.module";
 import {VaultQuickFillWindowComponent} from "./modules/vault/quick-fill/quick-fill-window.component";
 import {SpotlightComponent} from "./share/components/spotlight/spotlight.component";
 import {UnlockOpticalSweepComponent} from "./share/components/unlock-optical-sweep/unlock-optical-sweep.component";
+import {ThemeRailIconComponent} from "./share/theme/icons/theme-rail-icon.component";
 import {ModuleNavOrderService} from "./share/services/module-nav-order.service";
 
 const routers: Routes = [
@@ -74,6 +75,7 @@ const routers: Routes = [
     ShareModule,
     VaultGateModule,
     UnlockOpticalSweepComponent,
+    ThemeRailIconComponent,
     RouterModule.forRoot(routers, {useHash: true})
   ],
   bootstrap: [AppComponent],

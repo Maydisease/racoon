@@ -4,6 +4,7 @@ import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { Subject } from 'rxjs';
 import { renderSafeNewsMarkdown } from '../news-markdown.util';
 import { CodexNewsApi, CodexNewsArticleContext, CodexNewsStreamEvent } from './codex-news.api';
+import { I18nService } from '../../../../share/i18n';
 
 export interface CodexChatMessage {
   id: string;
@@ -42,7 +43,11 @@ export class NewsConversationService implements OnDestroy {
   private listener?: Promise<UnlistenFn>;
   private msgSeq = 0;
 
-  constructor(private sanitizer: DomSanitizer, private zone: NgZone) {}
+  constructor(
+    private sanitizer: DomSanitizer,
+    private zone: NgZone,
+    private i18n: I18nService,
+  ) {}
 
   connect(): Promise<UnlistenFn> {
     return this.listener ??= listen<CodexNewsStreamEvent>('CODEX_NEWS_EVENT', ({ payload }) => {
@@ -81,7 +86,7 @@ export class NewsConversationService implements OnDestroy {
     const answer: CodexChatMessage = { id: `a-${++this.msgSeq}`, role: 'assistant', text: '' };
     session.messages.push({ id: `u-${++this.msgSeq}`, role: 'user', text: question, excerpt }, answer);
     const turn: ReadingTurn = {
-      id: null, answer, activity: '正在阅读报道', parts: new Map(), earlyEvents: [],
+      id: null, answer, activity: this.i18n.t('news.companion.reading'), parts: new Map(), earlyEvents: [],
     };
     session.turn = turn;
     this.changed.next(session);
@@ -114,12 +119,12 @@ export class NewsConversationService implements OnDestroy {
           if (attempt || !/not found|unknown thread|disconnected|断开|退出/i.test(String(err))) throw err;
           this.closeThread(session);
           turn.earlyEvents.length = 0;
-          turn.activity = '正在重新连接';
+          turn.activity = this.i18n.t('news.companion.reconnecting');
           this.changed.next(session);
         }
       }
     } catch (err) {
-      if (session.turn === turn) this.finish(session, 'failed', String(err || '发送失败'));
+      if (session.turn === turn) this.finish(session, 'failed', String(err || this.i18n.t('news.companion.sendFailed')));
     }
   }
 
@@ -154,7 +159,7 @@ export class NewsConversationService implements OnDestroy {
     if (event.kind === 'thread_closed') {
       this.byThread.delete(event.thread_id);
       session.threadId = null;
-      this.finish(session, 'failed', '伴读连接已断开，请重新提问。');
+      this.finish(session, 'failed', this.i18n.t('news.companion.disconnected'));
       return;
     }
     const turn = session.turn;
@@ -172,13 +177,15 @@ export class NewsConversationService implements OnDestroy {
         break;
       case 'reasoning_delta':
         answer.reasoning = (answer.reasoning || '') + (event.text || '');
-        turn.activity = '正在思考';
+        turn.activity = this.i18n.t('news.companion.thinking');
         break;
       case 'delta':
       case 'item_done': {
         // 一轮可以先有进度说明、再有正式答复。完整快照只覆盖同一条消息的增量。
         const done = event.kind === 'item_done';
-        turn.activity = done ? '正在整理回答' : '正在撰写';
+        turn.activity = done
+          ? this.i18n.t('news.companion.organizing')
+          : this.i18n.t('news.companion.writing');
         if (event.text) {
           const id = event.item_id || '';
           const previous = turn.parts.get(id) || '';
@@ -205,9 +212,9 @@ export class NewsConversationService implements OnDestroy {
     const { answer } = session.turn;
     session.turn = null;
     if (status === 'interrupted') {
-      if (!answer.text) this.setText(answer, '（已停止生成）');
+      if (!answer.text) this.setText(answer, this.i18n.t('news.companion.stopped'));
     } else if (error || status === 'failed' || !answer.text) {
-      answer.error = this.serviceMessage(error || '伴读未能完成回答，请重试。');
+      answer.error = this.serviceMessage(error || this.i18n.t('news.companion.failedFallback'));
     }
     this.changed.next(session);
   }
@@ -218,6 +225,6 @@ export class NewsConversationService implements OnDestroy {
   }
 
   private serviceMessage(message: string): string {
-    return message.replace(/codex(?:[ -]+(?:app-server|harness|cli))?/gi, '伴读服务');
+    return message.replace(/codex(?:[ -]+(?:app-server|harness|cli))?/gi, this.i18n.t('news.companion.serviceName'));
   }
 }

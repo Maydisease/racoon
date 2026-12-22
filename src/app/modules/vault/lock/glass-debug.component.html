@@ -3,36 +3,36 @@
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
       <path d="M1 5h3m4 0h7M1 11h7m4 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/>
     </svg>
-    玻璃调试
+    {{ 'vault.glassDebug.launch' | t }}
   </button>
 } @else {
-  <aside aria-label="液态玻璃调试">
+  <aside [attr.aria-label]="'vault.glassDebug.ariaLabel' | t">
     <header>
-      <button type="button" class="close" aria-label="关闭玻璃调试" (click)="open = false">×</button>
-      液态玻璃
+      <button type="button" class="close" [attr.aria-label]="'vault.glassDebug.closeAria' | t" (click)="open = false">×</button>
+      {{ 'vault.glassDebug.title' | t }}
     </header>
     <div class="body">
       <div class="engine">
-        <span>{{ scene.getRenderer() === 'webgl' ? 'WebGL 2' : unavailable ? 'WebGL 不可用 · Canvas' : 'Canvas 2D' }}</span>
+        <span>{{ scene.getRenderer() === 'webgl' ? 'WebGL 2' : unavailable ? ('vault.glassDebug.webglUnavailable' | t) : 'Canvas 2D' }}</span>
         <button type="button" role="switch" [attr.aria-checked]="scene.getRenderer() === 'webgl'" (click)="toggleRenderer()">
           WebGL <i></i>
         </button>
       </div>
       @for (control of controls; track control.key) {
         @if (control.key === 'rim') {
-          <h3><span [style.transform]="'rotate(' + params.angle + 'deg)'">↑</span>边缘光</h3>
+          <h3><span [style.transform]="'rotate(' + params.angle + 'deg)'">↑</span>{{ 'vault.glassDebug.rimLight' | t }}</h3>
         }
         <label>
-          {{ control.label }}
-          <input #slider type="range" [attr.aria-label]="control.label" [min]="control.min" [max]="control.max"
+          {{ control.labelKey | t }}
+          <input #slider type="range" [attr.aria-label]="control.labelKey | t" [min]="control.min" [max]="control.max"
                  [value]="params[control.key]" (input)="change(control.key, slider.valueAsNumber)"
                  [style.--fill]="(params[control.key] - control.min) / (control.max - control.min) * 100 + '%'"/>
           <output>{{ params[control.key] }}{{ control.unit }}</output>
         </label>
       }
-      <button type="button" class="reset" (click)="reset()">恢复默认效果</button>
+      <button type="button" class="reset" (click)="reset()">{{ 'vault.glassDebug.reset' | t }}</button>
       <section>
-        <div>当前参数 · JSON<button type="button" (click)="copy(output)" aria-live="polite">{{ copyLabel }}</button></div>
+        <div>{{ 'vault.glassDebug.currentJson' | t }}<button type="button" (click)="copy(output)" aria-live="polite">{{ copyLabelKey | t }}</button></div>
         <pre #output>{{ json }}</pre>
       </section>
     </div>

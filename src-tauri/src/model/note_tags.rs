@@ -154,7 +154,7 @@ fn list_all_note_tags_grouped_in(
     ensure_note_tags_table(conn);
     let mut stmt = conn
         .prepare("SELECT note_hash, tag, create_time FROM note_tags ORDER BY id ASC")
-        .map_err(|e| format!("查询 note_tags 失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("查询 note_tags 失败: {}", "查詢 note_tags 失敗: {}", "Failed to query note tags: {}", e))?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
@@ -163,7 +163,7 @@ fn list_all_note_tags_grouped_in(
                 row.get::<_, Option<i64>>(2)?,
             ))
         })
-        .map_err(|e| format!("读取 note_tags 失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("读取 note_tags 失败: {}", "讀取 note_tags 失敗: {}", "Failed to read note tags: {}", e))?;
 
     let mut grouped: HashMap<String, (BTreeSet<String>, i64)> = HashMap::new();
     for row in rows.flatten() {
@@ -210,10 +210,10 @@ fn replace_note_tags_synced_in(
     let current: Vec<String> = {
         let mut stmt = conn
             .prepare("SELECT tag FROM note_tags WHERE note_hash = ?1 ORDER BY id ASC")
-            .map_err(|e| format!("查询 note_tags 失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("查询 note_tags 失败: {}", "查詢 note_tags 失敗: {}", "Failed to query note tags: {}", e))?;
         let raw: Vec<String> = stmt
             .query_map(params![clean_hash], |row| row.get::<_, String>(0))
-            .map_err(|e| format!("读取 note_tags 失败: {e}"))?
+            .map_err(|e| crate::tr_fmt!("读取 note_tags 失败: {}", "讀取 note_tags 失敗: {}", "Failed to read note tags: {}", e))?
             .flatten()
             .collect();
         normalize_tags(&raw)
@@ -231,27 +231,27 @@ fn replace_note_tags_synced_in(
 
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开启 note_tags 事务失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("开启 note_tags 事务失败: {}", "開啟 note_tags 交易失敗: {}", "Failed to begin note tags transaction: {}", e))?;
     tx.execute(
         "DELETE FROM note_tags WHERE note_hash = ?1",
         params![clean_hash],
     )
-    .map_err(|e| format!("清理旧 note_tags 失败: {e}"))?;
+    .map_err(|e| crate::tr_fmt!("清理旧 note_tags 失败: {}", "清理舊 note_tags 失敗: {}", "Failed to clear old note tags: {}", e))?;
     if !target.is_empty() {
         let mut insert = tx
             .prepare(
                 "INSERT INTO note_tags (hash, note_hash, tag, create_time) VALUES (?1, ?2, ?3, ?4)",
             )
-            .map_err(|e| format!("准备写入 note_tags 失败: {e}"))?;
+            .map_err(|e| crate::tr_fmt!("准备写入 note_tags 失败: {}", "準備寫入 note_tags 失敗: {}", "Failed to prepare note tags insert: {}", e))?;
         for tag in &target {
             let hash_id = utils::random::get_random_id(None);
             insert
                 .execute(params![hash_id, clean_hash, tag, ts])
-                .map_err(|e| format!("写入 note_tags 失败: {e}"))?;
+                .map_err(|e| crate::tr_fmt!("写入 note_tags 失败: {}", "寫入 note_tags 失敗: {}", "Failed to write note tags: {}", e))?;
         }
     }
     tx.commit()
-        .map_err(|e| format!("提交 note_tags 事务失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("提交 note_tags 事务失败: {}", "提交 note_tags 交易失敗: {}", "Failed to commit note tags transaction: {}", e))?;
     Ok(true)
 }
 
@@ -278,7 +278,7 @@ fn delete_note_tags_synced_in(
             "DELETE FROM note_tags WHERE note_hash = ?1",
             params![clean_hash],
         )
-        .map_err(|e| format!("删除 note_tags 失败: {e}"))?;
+        .map_err(|e| crate::tr_fmt!("删除 note_tags 失败: {}", "刪除 note_tags 失敗: {}", "Failed to delete note tags: {}", e))?;
     Ok(deleted > 0)
 }
 

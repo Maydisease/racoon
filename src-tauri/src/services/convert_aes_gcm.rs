@@ -64,7 +64,12 @@ fn encrypt(
 
     // 检查密钥和 IV 的长度
     if &key_bytes.len() != key_len_eq {
-        let msg = format!("密钥长度必须是 {} 字节", key_len_eq);
+        let msg = crate::tr_fmt!(
+            "密钥长度必须是 {} 字节",
+            "金鑰長度必須是 {} 位元組",
+            "Key length must be {} bytes",
+            key_len_eq
+        );
         return Err(msg);
     }
 
@@ -72,7 +77,12 @@ fn encrypt(
     let iv_bytes = iv.as_bytes();
     println!("iv_bytes.len(): {}", iv_bytes.clone().len());
     if iv_bytes.len() != 12 {
-        return Err("IV 参数必须是 12个字符 (96 bits).".to_string());
+        return Err(crate::tr!(
+            "IV 参数必须是 12个字符 (96 bits).",
+            "IV 參數必須是 12 個字元 (96 bits).",
+            "IV must be 12 characters (96 bits)."
+        )
+        .to_string());
     }
     let nonce = Nonce::from_slice(&iv_bytes);
 
@@ -139,7 +149,12 @@ fn decrypt(
     // 2. IV 处理
     let iv_bytes = iv.as_bytes();
     if iv_bytes.len() != 12 {
-        return Err("IV 参数必须是 12个字符 (96 bits).".to_string());
+        return Err(crate::tr!(
+            "IV 参数必须是 12个字符 (96 bits).",
+            "IV 參數必須是 12 個字元 (96 bits).",
+            "IV must be 12 characters (96 bits)."
+        )
+        .to_string());
     }
     let nonce = Nonce::from_slice(&iv_bytes);
 

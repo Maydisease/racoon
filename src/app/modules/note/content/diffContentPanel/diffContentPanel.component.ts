@@ -5,6 +5,7 @@ import {db, NoteItem} from '../../../../share/services/db.service';
 import {Invoke} from '../../../../share/services/invokeInterface.service';
 import {MarkdownService} from '../../../../share/services/markdown.service';
 import {LiquidGlassScene} from '../../../../share/components/liquidGlass/liquid-glass.component';
+import {I18nService} from '../../../../share/i18n';
 
 export interface DiffContentTargetDataItem {
   id: number;
@@ -44,6 +45,7 @@ export class DiffContentPanelComponent implements OnInit, OnDestroy {
     public listBarService: ListBarService,
     public router: Router,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
     glass: LiquidGlassScene,
   ) {
     // 复用登录/解锁页与图片库同款 WebGL2 磨砂液态玻璃场景参数
@@ -126,7 +128,7 @@ export class DiffContentPanelComponent implements OnInit, OnDestroy {
             id: findItem?.id ?? 0,
             hash: item.hash,
             score: Number((item.score * 100).toFixed(2)),
-            title: findItem?.title || '未命名笔记',
+            title: findItem?.title || this.i18n.t('note.unnamed'),
           };
         })
         .filter((item) => Boolean(item.id) && item.score >= 55)

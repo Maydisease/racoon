@@ -1,4 +1,5 @@
 import {Strength, VaultApi} from "./vault.api";
+import {getIntlLocale} from "../../share/i18n";
 
 export interface PasswordChar {
   ch: string;
@@ -44,9 +45,15 @@ export function avatarColor(text: string): string {
   return `hsl(${avatarHue(text)}, 42%, 40%)`;
 }
 
-const collator = new Intl.Collator('zh-Hans-CN', {numeric: true, sensitivity: 'base'});
+let collatorLocale = '';
+let collator = new Intl.Collator('zh-CN', {numeric: true, sensitivity: 'base'});
 
 export function compareText(a: string, b: string): number {
+  const loc = getIntlLocale();
+  if (loc !== collatorLocale) {
+    collatorLocale = loc;
+    collator = new Intl.Collator(loc, {numeric: true, sensitivity: 'base'});
+  }
   return collator.compare(a, b);
 }
 

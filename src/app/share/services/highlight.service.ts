@@ -1,4 +1,5 @@
 import {Injectable} from '@angular/core';
+import {getIntlLocale, i18nT} from '../i18n';
 
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -123,9 +124,13 @@ function wrapCodeContainerHtml(
   language: string | null,
   sourceLine?: number,
 ): string {
-  const displayLang = (language && DISPLAY_LANG_NAMES[language]) || (language ? language.toUpperCase() : 'Code');
-  const linesBadge = lineCount > 1 ? `<span class="code-head-lines" data-lines="${lineCount} lines"></span>` : '';
+  const displayLang = (language && DISPLAY_LANG_NAMES[language]) || (language ? language.toUpperCase() : i18nT('common.code.plain'));
+  const linesText = escapeCodeHtml(i18nT('common.code.lines', {count: lineCount}));
+  const linesBadge = lineCount > 1 ? `<span class="code-head-lines" data-lines="${linesText}"></span>` : '';
   const srcLineAttr = sourceLine && sourceLine > 0 ? ` data-source-line="${sourceLine}"` : '';
+  const copyCodeAria = escapeCodeHtml(i18nT('common.code.copyCode'));
+  const copyLabel = escapeCodeHtml(i18nT('common.copy'));
+  const copiedLabel = escapeCodeHtml(i18nT('common.copied'));
   const headBar =
     `<div class="code-head-bar">` +
     `<div class="code-head-left" aria-hidden="true">` +
@@ -133,7 +138,7 @@ function wrapCodeContainerHtml(
     `<span class="code-lang-label" data-lang="${escapeCodeHtml(displayLang)}"></span>` +
     linesBadge +
     `</div>` +
-    `<button type="button" class="code-copy-btn" aria-label="复制代码">` +
+    `<button type="button" class="code-copy-btn" aria-label="${copyCodeAria}">` +
     `<svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true">` +
     `<rect x="5.25" y="5.25" width="8.25" height="8.25" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.4"/>` +
     `<path d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>` +
@@ -141,13 +146,16 @@ function wrapCodeContainerHtml(
     `<svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true">` +
     `<path d="M3.25 8.5 6.5 11.75l6.25-6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
     `</svg>` +
-    `<span class="copy-label" data-copy="Copy" data-copied="Copied"></span>` +
+    `<span class="copy-label" data-copy="${copyLabel}" data-copied="${copiedLabel}"></span>` +
     `</button>` +
     `</div>`;
 
   if (!collapsible || lineCount < COLLAPSE_LINE_THRESHOLD) {
     return `<div class="racoon-code-render-container"${srcLineAttr}>${headBar}<pre class="container">${innerHtml}</pre></div>`;
   }
+  const toggleFoldAria = escapeCodeHtml(i18nT('common.code.toggleFold'));
+  const moreLabel = escapeCodeHtml(i18nT('common.code.more'));
+  const lessLabel = escapeCodeHtml(i18nT('common.code.less'));
   return (
     `<div class="racoon-code-render-container is-collapsible is-collapsed" data-code-lines="${lineCount}"${srcLineAttr}>` +
     headBar +
@@ -155,9 +163,9 @@ function wrapCodeContainerHtml(
     `<pre class="container">${innerHtml}</pre>` +
     `<div class="code-collapse-mask" aria-hidden="true"></div>` +
     `</div>` +
-    `<button type="button" class="code-fold-bar" aria-expanded="false" aria-label="展开或收起代码块">` +
+    `<button type="button" class="code-fold-bar" aria-expanded="false" aria-label="${toggleFoldAria}">` +
     `<span class="fold-pill">` +
-    `<span class="fold-label" data-more="more" data-less="less"></span>` +
+    `<span class="fold-label" data-more="${moreLabel}" data-less="${lessLabel}"></span>` +
     `<svg class="fold-chevron" viewBox="0 0 16 16" aria-hidden="true">` +
     `<path d="M4.25 6.25 8 10l3.75-3.75" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
     `</svg>` +
@@ -228,7 +236,7 @@ export class HighlightService {
       if (code.length > MAX_HIGHLIGHT_CHARS) {
         const head = escapeCodeHtml(code.slice(0, MAX_HIGHLIGHT_CHARS));
         const omitted = code.length - MAX_HIGHLIGHT_CHARS;
-        const tailNote = `\n<span class="md-long-omitted">… 已省略超长代码块剩余 ${omitted.toLocaleString('en-US')} 字符（点击「复制全文」或代码块 Copy 可获取原文）</span>`;
+        const tailNote = `\n<span class="md-long-omitted">${escapeCodeHtml(i18nT('common.code.omittedWithHint', {count: omitted.toLocaleString(getIntlLocale())}))}</span>`;
         return {
           html: wrapCodeContainerHtml(`${head}${tailNote}`, collapsible, lineCount, null, sourceLine),
           hasDeferred: false,
@@ -244,7 +252,7 @@ export class HighlightService {
       const limit = Math.min(code.length, MAX_HIGHLIGHT_CHARS);
       const highlighted = this.highlightSnippet(code.slice(0, limit), language);
       const overflow = code.length > limit
-        ? `\n<span class="md-long-omitted">… 已省略超长代码块剩余 ${(code.length - limit).toLocaleString('en-US')} 字符</span>`
+        ? `\n<span class="md-long-omitted">${escapeCodeHtml(i18nT('common.code.omitted', {count: (code.length - limit).toLocaleString(getIntlLocale())}))}</span>`
         : '';
       return {
         html: wrapCodeContainerHtml(`${highlighted}${overflow}`, collapsible, lineCount, language, sourceLine),
@@ -265,7 +273,7 @@ export class HighlightService {
       : code.slice(splitAt);
     const tailEscaped = escapeCodeHtml(tailSlice);
     const overflowNote = code.length > MAX_HIGHLIGHT_CHARS
-      ? `\n<span class="md-long-omitted">… 已省略超长代码块剩余 ${(code.length - MAX_HIGHLIGHT_CHARS).toLocaleString('en-US')} 字符</span>`
+      ? `\n<span class="md-long-omitted">${escapeCodeHtml(i18nT('common.code.omitted', {count: (code.length - MAX_HIGHLIGHT_CHARS).toLocaleString(getIntlLocale())}))}</span>`
       : '';
     const inner = `<span>${headHtml}</span><span class="hljs-deferred-tail" data-hljs-lang="${language}">${tailEscaped}</span>${overflowNote}`;
     return {

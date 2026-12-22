@@ -32,6 +32,51 @@
       'use strict';
 
       let bridgeToken = '';
+      let activeLocale = 'zh-CN';
+      const I18N = {
+        'zh-CN': {
+          pinPrefix: '标记 ',
+          missingKey: '尚未配置高德地图 Key',
+          timeout: '高德地图脚本加载超时，请检查网络或 Key 是否有效',
+          sdkInitFailed: '高德地图 SDK 初始化失败，请确认使用「Web端(JS API)」类型 Key',
+          scriptLoadFailed: '无法加载高德地图脚本（请检查网络与 Key 配置）',
+          loadFailed: '高德地图加载失败',
+          sdkLoadFailed: '高德地图 SDK 加载失败',
+          mapNotReady: '地图未就绪',
+          searchPluginNotReady: '搜索插件未就绪',
+        },
+        'zh-TW': {
+          pinPrefix: '標記 ',
+          missingKey: '尚未設定高德地圖 Key',
+          timeout: '高德地圖腳本載入逾時，請檢查網路或 Key 是否有效',
+          sdkInitFailed: '高德地圖 SDK 初始化失敗，請確認使用「Web端(JS API)」類型 Key',
+          scriptLoadFailed: '無法載入高德地圖腳本（請檢查網路與 Key 設定）',
+          loadFailed: '高德地圖載入失敗',
+          sdkLoadFailed: '高德地圖 SDK 載入失敗',
+          mapNotReady: '地圖未就緒',
+          searchPluginNotReady: '搜尋外掛未就緒',
+        },
+        'en': {
+          pinPrefix: 'Pin ',
+          missingKey: 'AMap API key is not configured',
+          timeout: 'AMap script load timed out. Check your network or API key.',
+          sdkInitFailed: 'AMap SDK initialization failed. Ensure you are using a Web (JS API) key.',
+          scriptLoadFailed: 'Failed to load AMap script (check network and API key).',
+          loadFailed: 'Failed to load AMap',
+          sdkLoadFailed: 'Failed to load AMap SDK',
+          mapNotReady: 'Map is not ready',
+          searchPluginNotReady: 'Search plugin is not ready',
+        },
+      };
+      function tr(k) {
+        return (I18N[activeLocale] && I18N[activeLocale][k]) || I18N['zh-CN'][k] || k;
+      }
+      function setLocale(loc) {
+        if (loc === 'zh-CN' || loc === 'zh-TW' || loc === 'en') {
+          activeLocale = loc;
+          document.documentElement.lang = loc;
+        }
+      }
       let AMapRef = null;
       let map = null;
       let satelliteLayer = null;
@@ -91,7 +136,7 @@
 
       function buildPinHtml(mk, index, active) {
         const color = sanitizeColor(mk.color, '#EF4444');
-        const title = escapeHtml(String(mk.title || ('标记 ' + (index + 1))).slice(0, 18));
+        const title = escapeHtml(String(mk.title || (tr('pinPrefix') + (index + 1))).slice(0, 18));
         const ring = active
           ? 'box-shadow:0 0 0 3px rgba(96,165,250,0.65),0 4px 12px rgba(0,0,0,0.5);'
           : 'box-shadow:0 3px 10px rgba(0,0,0,0.45);';
@@ -120,7 +165,7 @@
       function loadSdk(key, securityJsCode) {
         return new Promise((resolve, reject) => {
           if (!key) {
-            reject(new Error('尚未配置高德地图 Key'));
+            reject(new Error(tr('missingKey')));
             return;
           }
           window._AMapSecurityConfig = securityJsCode ? { securityJsCode: securityJsCode } : {};
@@ -131,7 +176,7 @@
           const cbName = '__racoonAmapSandboxCb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
           const timeoutId = window.setTimeout(() => {
             cleanup();
-            reject(new Error('高德地图脚本加载超时，请检查网络或 Key 是否有效'));
+            reject(new Error(tr('timeout')));
           }, 15000);
           function cleanup() {
             window.clearTimeout(timeoutId);
@@ -142,7 +187,7 @@
             if (window.AMap) {
               resolve(window.AMap);
             } else {
-              reject(new Error('高德地图 SDK 初始化失败，请确认使用「Web端(JS API)」类型 Key'));
+              reject(new Error(tr('sdkInitFailed')));
             }
           };
           const script = document.createElement('script');
@@ -152,7 +197,7 @@
           script.onerror = function () {
             cleanup();
             script.remove();
-            reject(new Error('无法加载高德地图脚本（请检查网络与 Key 配置）'));
+            reject(new Error(tr('scriptLoadFailed')));
           };
           document.head.appendChild(script);
         });
@@ -361,6 +406,7 @@
 
       function applyState(st) {
         if (!map || !AMapRef || !st) return;
+        if (st.locale) setLocale(st.locale);
         editing = Boolean(st.editing);
         drawTool = st.drawTool || 'pan';
         applyStyleAndLayers(st.mapStyle, st.showTraffic);
@@ -400,6 +446,7 @@
 
       async function handleInit(payload) {
         try {
+          if (payload.locale) setLocale(payload.locale);
           destroyMap();
           const AMap = await loadSdk(payload.key, payload.securityJsCode || '');
           AMapRef = AMap;
@@ -441,7 +488,7 @@
           post('ready', {});
           void loadPlugins(['AMap.PlaceSearch', 'AMap.Geocoder']);
         } catch (err) {
-          post('error', { message: String((err && err.message) || err || '高德地图加载失败') });
+          post('error', { message: String((err && err.message) || err || tr('loadFailed')) });
         }
       }
 
@@ -449,12 +496,12 @@
         const reqId = payload.reqId;
         const q = String(payload.query || '').trim();
         if (!q || !AMapRef || !map) {
-          post('search_result', { reqId, items: [], error: '地图未就绪' });
+          post('search_result', { reqId, items: [], error: tr('mapNotReady') });
           return;
         }
         await loadPlugins(['AMap.PlaceSearch', 'AMap.Geocoder']);
         if (!AMapRef.PlaceSearch) {
-          post('search_result', { reqId, items: [], error: '搜索插件未就绪' });
+          post('search_result', { reqId, items: [], error: tr('searchPluginNotReady') });
           return;
         }
         if (!placeSearch) {
@@ -502,10 +549,11 @@
 
       async function handleProbe(payload) {
         try {
+          if (payload.locale) setLocale(payload.locale);
           await loadSdk(payload.key, payload.securityJsCode || '');
           post('probe_ok', {});
         } catch (err) {
-          post('error', { message: String((err && err.message) || err || '高德地图 SDK 加载失败') });
+          post('error', { message: String((err && err.message) || err || tr('sdkLoadFailed')) });
         }
       }
 

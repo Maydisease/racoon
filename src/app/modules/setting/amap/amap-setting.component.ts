@@ -1,45 +1,49 @@
 import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
 import {shell} from '@tauri-apps/api';
 import {AmapService} from '../../whiteboard/amap.service';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-amap-setting',
   template: `
+    @if (initializing) {
+      <racoon-loader mode="page" [label]="'setting.amap.loading' | t" />
+    } @else {
     <div class="amap-set-card">
       <div class="amap-set-head">
         <div>
-          <div class="amap-set-title">高德地图（白板地图节点）</div>
+          <div class="amap-set-title">{{ 'setting.amap.title' | t }}</div>
           <div class="amap-set-sub">
-            为白板中的「高德地图」节点配置个人开发者 Key，支持在地图上标点、绘制路线与区域并自动随白板持久化保存。
+            {{ 'setting.amap.sub' | t }}
           </div>
         </div>
-        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openConsole()">
-          高德开放平台 ↗
+        <button data-setting="setting.amap.openConsole" type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openConsole()">
+          {{ 'setting.amap.openConsole' | t }}
         </button>
       </div>
 
       <div class="amap-guide">
-        <div>1. 登录高德开放平台 → 应用管理 → 创建新应用 → 添加 Key</div>
-        <div>2. 服务平台务必选择 <strong>Web端(JS API)</strong>（个人开发者免费使用）</div>
-        <div>3. 复制生成的 <strong>Key</strong> 与 <strong>安全密钥</strong>（安全密钥用于地点搜索和点击标点自动识别地名）</div>
+        <div>{{ 'setting.amap.guide1' | t }}</div>
+        <div>{{ 'setting.amap.guide2Prefix' | t }}<strong>{{ 'setting.amap.guide2Strong' | t }}</strong>{{ 'setting.amap.guide2Suffix' | t }}</div>
+        <div>{{ 'setting.amap.guide3Prefix' | t }}<strong>Key</strong>{{ 'setting.amap.guide3And' | t }}<strong>{{ 'setting.amap.guide3Secret' | t }}</strong>{{ 'setting.amap.guide3Suffix' | t }}</div>
       </div>
 
-      <div class="amap-field">
-        <label class="amap-label">Web 端 (JS API) Key</label>
+      <div data-setting="setting.amap.keyLabel" class="amap-field">
+        <label class="amap-label">{{ 'setting.amap.keyLabel' | t }}</label>
         <input
           type="text"
           class="amap-input"
-          placeholder="请输入高德 Web端(JS API) Key"
+          [placeholder]="'setting.amap.keyPlaceholder' | t"
           [(ngModel)]="key"
         />
       </div>
 
-      <div class="amap-field">
-        <label class="amap-label">安全密钥（securityJsCode，推荐填写）</label>
+      <div data-setting="setting.amap.secretLabel" class="amap-field">
+        <label class="amap-label">{{ 'setting.amap.secretLabel' | t }}</label>
         <input
           type="text"
           class="amap-input"
-          placeholder="请输入安全密钥"
+          [placeholder]="'setting.amap.secretPlaceholder' | t"
           [(ngModel)]="securityJsCode"
         />
       </div>
@@ -51,19 +55,21 @@ import {AmapService} from '../../whiteboard/amap.service';
           variant="button"
           tone="primary"
           [disabled]="saving"
+          [busy]="saving"
           (click)="save()"
         >
-          {{ saving ? '保存中…' : '保存配置' }}
+          {{ 'setting.amap.save' | t }}
         </button>
-        <button
+        <button data-setting="setting.amap.testSdk"
           type="button"
           racoonGlass
           variant="button"
           tone="default"
           [disabled]="testing || !key.trim()"
+          [busy]="testing"
           (click)="testConnection()"
         >
-          {{ testing ? '验证中…' : '测试加载 SDK' }}
+          {{ 'setting.amap.testSdk' | t }}
         </button>
       </div>
 
@@ -71,6 +77,7 @@ import {AmapService} from '../../whiteboard/amap.service';
         <div class="amap-msg" [class.error]="isError">{{ message }}</div>
       }
     </div>
+    }
   `,
   styles: [`
     .amap-set-card {
@@ -162,6 +169,7 @@ import {AmapService} from '../../whiteboard/amap.service';
 export class AmapSettingComponent implements OnInit {
   key = '';
   securityJsCode = '';
+  initializing = true;
   saving = false;
   testing = false;
   message = '';
@@ -170,13 +178,21 @@ export class AmapSettingComponent implements OnInit {
   constructor(
     private amapService: AmapService,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   async ngOnInit(): Promise<void> {
-    const cfg = await this.amapService.ensureConfig();
-    this.key = cfg.key;
-    this.securityJsCode = cfg.securityJsCode;
-    this.cdr.markForCheck();
+    try {
+      const cfg = await this.amapService.ensureConfig();
+      this.key = cfg.key;
+      this.securityJsCode = cfg.securityJsCode;
+    } catch (err) {
+      this.message = String(err || this.i18n.t('setting.amap.loadFailed'));
+      this.isError = true;
+    } finally {
+      this.initializing = false;
+      this.cdr.markForCheck();
+    }
   }
 
   openConsole(): void {
@@ -192,10 +208,10 @@ export class AmapSettingComponent implements OnInit {
     this.cdr.markForCheck();
     try {
       await this.amapService.saveConfig(this.key, this.securityJsCode);
-      this.message = this.key.trim() ? '高德地图配置已保存' : '已清空高德地图 Key';
+      this.message = this.i18n.t(this.key.trim() ? 'setting.amap.saved' : 'setting.amap.cleared');
       this.isError = false;
     } catch (err: any) {
-      this.message = String(err?.message || err || '保存失败');
+      this.message = String(err?.message || err || this.i18n.t('setting.amap.saveFailed'));
       this.isError = true;
     } finally {
       this.saving = false;
@@ -211,10 +227,10 @@ export class AmapSettingComponent implements OnInit {
     try {
       await this.amapService.saveConfig(this.key, this.securityJsCode);
       await this.amapService.probeSdk();
-      this.message = '高德地图 JS API 2.0 沙箱加载成功，白板地图节点已就绪';
+      this.message = this.i18n.t('setting.amap.sdkOk');
       this.isError = false;
     } catch (err: any) {
-      this.message = String(err?.message || err || 'SDK 加载失败');
+      this.message = String(err?.message || err || this.i18n.t('setting.amap.sdkFailed'));
       this.isError = true;
     } finally {
       this.testing = false;

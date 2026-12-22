@@ -13,6 +13,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import {WhiteboardApi} from '../whiteboard.api';
+import {I18nService} from '../../../share/i18n';
 import {
   PdfDocumentMeta,
   PdfOutlineEntry,
@@ -50,13 +51,13 @@ const STAGE_PAD_X = 24;
       (wheel)="$event.stopPropagation()"
       (dblclick)="$event.stopPropagation()"
       (contextmenu)="$event.stopPropagation()"
-      aria-label="PDF 阅读器抽屉"
+      [attr.aria-label]="'whiteboard.pdfDrawer.aria' | t"
     >
       <!-- 左侧拖拽调宽手柄（双击恢复默认宽度） -->
       <div
         class="pdf-resize-handle"
         [class.is-active]="isResizing"
-        title="拖动调节阅读器宽度（双击恢复默认）"
+        [attr.title]="'whiteboard.pdfDrawer.resizeTip' | t"
         (pointerdown)="onResizePointerDown($event)"
         (dblclick)="resetDrawerWidth()"
       ></div>
@@ -79,9 +80,9 @@ const STAGE_PAD_X = 24;
                 size="xs"
                 class="pdf-icon-btn"
                 [active]="outlineOpen"
-                title="目录"
+                [attr.title]="'whiteboard.pdfDrawer.outline' | t"
                 (click)="outlineOpen = !outlineOpen"
-                aria-label="目录"
+                [attr.aria-label]="'whiteboard.pdfDrawer.outline' | t"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
                   <path d="M2.5 4h11M2.5 8h8M2.5 12h9.5"/>
@@ -99,9 +100,9 @@ const STAGE_PAD_X = 24;
                 spotlightTone="subtle"
                 class="pdf-mini-btn"
                 [disabled]="currentPage <= 1"
-                title="上一页"
+                [attr.title]="'whiteboard.pdfDrawer.prevPage' | t"
                 (click)="stepPage(-1)"
-                aria-label="上一页"
+                [attr.aria-label]="'whiteboard.pdfDrawer.prevPage' | t"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M10 3.5 5.5 8 10 12.5"/>
@@ -116,7 +117,7 @@ const STAGE_PAD_X = 24;
                 (input)="pageInputText = $any($event.target).value"
                 (keydown.enter)="commitPageInput($event)"
                 (blur)="commitPageInput()"
-                aria-label="当前页码"
+                [attr.aria-label]="'whiteboard.pdfDrawer.currentPageAria' | t"
               />
               <span class="pdf-page-total">/ {{ pageCount }}</span>
               <button
@@ -128,9 +129,9 @@ const STAGE_PAD_X = 24;
                 spotlightTone="subtle"
                 class="pdf-mini-btn"
                 [disabled]="currentPage >= pageCount"
-                title="下一页"
+                [attr.title]="'whiteboard.pdfDrawer.nextPage' | t"
                 (click)="stepPage(1)"
-                aria-label="下一页"
+                [attr.aria-label]="'whiteboard.pdfDrawer.nextPage' | t"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M6 3.5 10.5 8 6 12.5"/>
@@ -147,9 +148,9 @@ const STAGE_PAD_X = 24;
                 size="xs"
                 spotlightTone="subtle"
                 class="pdf-mini-btn"
-                title="缩小"
+                [attr.title]="'whiteboard.pdfDrawer.zoomOut' | t"
                 (click)="adjustZoom(-0.15)"
-                aria-label="缩小"
+                [attr.aria-label]="'whiteboard.pdfDrawer.zoomOut' | t"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
                   <path d="M3.5 8h9"/>
@@ -163,7 +164,7 @@ const STAGE_PAD_X = 24;
                 size="xs"
                 spotlightTone="subtle"
                 class="pdf-zoom-val"
-                title="点击恢复适应宽度 (100%)"
+                [attr.title]="'whiteboard.pdfDrawer.resetZoomTip' | t"
                 (click)="resetZoom()"
               >{{ zoomPercent }}%</button>
               <button
@@ -174,9 +175,9 @@ const STAGE_PAD_X = 24;
                 size="xs"
                 spotlightTone="subtle"
                 class="pdf-mini-btn"
-                title="放大"
+                [attr.title]="'whiteboard.pdfDrawer.zoomIn' | t"
                 (click)="adjustZoom(0.15)"
-                aria-label="放大"
+                [attr.aria-label]="'whiteboard.pdfDrawer.zoomIn' | t"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
                   <path d="M8 3.5v9M3.5 8h9"/>
@@ -191,9 +192,9 @@ const STAGE_PAD_X = 24;
               tone="default"
               size="xs"
               class="pdf-icon-btn"
-              title="系统 QuickLook 预览"
+              [attr.title]="'whiteboard.pdfDrawer.quicklookTip' | t"
               (click)="openQuickLook()"
-              aria-label="QuickLook 预览"
+              [attr.aria-label]="'whiteboard.pdfDrawer.quicklookTip' | t"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
                 <path d="M1.5 8s2.5-4.2 6.5-4.2S14.5 8 14.5 8s-2.5 4.2-6.5 4.2S1.5 8 1.5 8Z"/>
@@ -208,9 +209,9 @@ const STAGE_PAD_X = 24;
               tone="default"
               size="xs"
               class="pdf-icon-btn"
-              title="使用外部默认应用打开"
+              [attr.title]="'whiteboard.pdfDrawer.openExternalTip' | t"
               (click)="openExternal()"
-              aria-label="外部打开"
+              [attr.aria-label]="'whiteboard.pdfDrawer.openExternalAria' | t"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5M9.5 2.5h4v4M13.3 2.7 7.4 8.6"/>
@@ -224,9 +225,9 @@ const STAGE_PAD_X = 24;
               tone="subtle"
               size="xs"
               class="pdf-icon-btn close"
-              title="关闭阅读器 (Esc)"
+              [attr.title]="'whiteboard.pdfDrawer.closeTip' | t"
               (click)="close.emit()"
-              aria-label="关闭阅读器"
+              [attr.aria-label]="'whiteboard.pdfDrawer.closeAria' | t"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                 <path d="M4 4l8 8M12 4l-8 8"/>
@@ -239,8 +240,8 @@ const STAGE_PAD_X = 24;
         @if (outlineOpen && outline.length > 0) {
           <div class="pdf-outline-popover">
             <div class="pdf-outline-head">
-              <span>文档目录</span>
-              <span class="pdf-outline-cnt">{{ outline.length }} 项</span>
+              <span>{{ 'whiteboard.pdfDrawer.outlineTitle' | t }}</span>
+              <span class="pdf-outline-cnt">{{ 'whiteboard.itemCount' | t:{count: outline.length} }}</span>
             </div>
             <div class="pdf-outline-list">
               @for (item of outline; track $index) {
@@ -264,16 +265,16 @@ const STAGE_PAD_X = 24;
           @if (loading) {
             <div class="pdf-state">
               <div class="pdf-spinner"></div>
-              <span>正在解析 PDF…</span>
+              <span>{{ 'whiteboard.pdfDrawer.loading' | t }}</span>
             </div>
           } @else if (errorMsg) {
             <div class="pdf-state is-error">
               <span>{{ errorMsg }}</span>
-              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">重试</button>
+              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">{{ 'common.retry' | t }}</button>
             </div>
           } @else if (pageCount === 0) {
             <div class="pdf-state">
-              <span>该 PDF 不包含可显示的页面</span>
+              <span>{{ 'whiteboard.pdfDrawer.empty' | t }}</span>
             </div>
           } @else {
             <div #spacerRef class="pdf-canvas-spacer" [style.height.px]="totalHeight" [style.min-width.px]="contentMinWidth">
@@ -287,7 +288,7 @@ const STAGE_PAD_X = 24;
                   <img
                     class="pdf-page-img"
                     [src]="slot.src"
-                    [alt]="'第 ' + slot.page + ' 页'"
+                    [alt]="'whiteboard.pdfDrawer.pageAlt' | t:{page: slot.page}"
                     decoding="async"
                     loading="eager"
                     draggable="false"
@@ -752,6 +753,7 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     private api: WhiteboardApi,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {
     this.drawerWidth = this.readSavedWidth();
   }
@@ -885,7 +887,7 @@ export class WhiteboardPdfDrawerComponent implements OnChanges, OnDestroy {
     } catch (err) {
       if (seq !== this.loadSeq) return;
       this.loading = false;
-      this.errorMsg = typeof err === 'string' ? err : '无法解析该 PDF 文档';
+      this.errorMsg = typeof err === 'string' ? err : this.i18n.t('whiteboard.pdfDrawer.parseFailed');
       this.cdr.markForCheck();
     }
   }

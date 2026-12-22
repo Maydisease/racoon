@@ -24,6 +24,8 @@ import {
   paginateBroadsheet,
 } from '../../engine/pretext-broadsheet.engine';
 import { NewsTemplateContext } from '../news-template.types';
+import { I18nService } from '../../../../../share/i18n';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'racoon-times-broadsheet',
@@ -52,12 +54,20 @@ export class TimesBroadsheetTemplateComponent implements OnChanges, AfterViewIni
   private ro: ResizeObserver | null = null;
   private layoutSeq = 0;
   private lastSignature = '';
+  private localeSub?: Subscription;
 
   constructor(
     private hostRef: ElementRef<HTMLElement>,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
-  ) {}
+    private i18n: I18nService,
+  ) {
+    this.localeSub = this.i18n.locale$.subscribe(() => {
+      if (!this.ctx) return;
+      this.runLayoutNow();
+      this.cdr.markForCheck();
+    });
+  }
 
   get stageWidth(): number {
     return Math.round(BROADSHEET_W * this.paperScale);
@@ -97,6 +107,7 @@ export class TimesBroadsheetTemplateComponent implements OnChanges, AfterViewIni
   }
 
   ngOnDestroy(): void {
+    this.localeSub?.unsubscribe();
     if (this.ro) {
       this.ro.disconnect();
       this.ro = null;
@@ -182,9 +193,9 @@ export class TimesBroadsheetTemplateComponent implements OnChanges, AfterViewIni
 
       const imageSrc = this.ctx.getCoverUrl(item) || '';
       const credit = item.cover_ai
-        ? '（AI 编辑插画）'
+        ? this.i18n.t('news.broadsheet.aiCredit')
         : item.source
-          ? `（${item.source} 供图）`
+          ? this.i18n.t('news.broadsheet.photoCredit', { source: item.source })
           : '';
       const capText = cleanDesc
         ? cleanDesc.length > 36
@@ -194,14 +205,16 @@ export class TimesBroadsheetTemplateComponent implements OnChanges, AfterViewIni
       const caption = imageSrc ? `${capText}${credit}` : '';
 
       const category =
-        (item.tags && item.tags[0]) || item.source || (idx === 0 ? '头版要闻' : '综合新闻');
+        (item.tags && item.tags[0]) ||
+        item.source ||
+        this.i18n.t(idx === 0 ? 'news.waterfall.catLead' : 'news.waterfall.catGeneral');
 
       return {
         id: `${item.id}-${idx}`,
         priority: 1000 - idx,
         category: category.slice(0, 24),
         kind: 'article',
-        title: (item.title || '未命名报道').slice(0, 220),
+        title: (item.title || this.i18n.t('news.waterfall.untitled')).slice(0, 220),
         subtitle: subtitle.slice(0, 260),
         imageSrc,
         caption: caption.slice(0, 360),

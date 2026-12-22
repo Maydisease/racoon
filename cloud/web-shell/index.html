@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -11,8 +11,9 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-  <title>Racoon · 零知识云端工作台</title>
-    <link rel="stylesheet" href="/app.css?v=2.44.0" />
+  <title>Racoon · Zero-Knowledge Cloud Workspace</title>
+    <link rel="stylesheet" href="/app.css?v=2.45.0" />
+    <script src="/i18n.js?v=2.45.0"></script>
 </head>
 <body>
   <!-- ==================== LOCK SCREEN (Matching Desktop vault/lock) ==================== -->
@@ -29,16 +30,16 @@
       </div>
 
       <h1 class="lock-title">Racoon Cloud</h1>
-      <p class="lock-lead">端到端零知识加密工作台 · 纯内存解密</p>
+      <p class="lock-lead" data-i18n="lock.lead">End-to-end zero-knowledge workspace · In-memory decryption</p>
 
       <div id="healthPill" class="health-pill">
         <span id="healthDot" class="h-dot"></span>
-        <span id="healthText">正在连接 Cloudflare 私有节点…</span>
+        <span id="healthText" data-i18n="lock.connecting">Connecting to private Cloudflare node…</span>
       </div>
 
       <div id="uninitBox" class="r-alert warn hidden" style="text-align:left;width:100%;margin-bottom:10px;">
-        <div>
-          云端节点已就绪，但尚未在 Mac 桌面端初始化加密密钥。请先打开 Mac 端「偏好设置 → 通用 → 云同步与 Web 版」，设置云同步主密码并完成首次同步后刷新此页。
+        <div data-i18n="lock.uninitWarn">
+          Cloud node is ready, but encryption keys have not been initialized on Mac. Open Racoon on Mac → Settings → General → Cloud Sync &amp; Web, set your master password, run the first sync, then refresh this page.
         </div>
       </div>
 
@@ -54,21 +55,21 @@
             </span>
             <span id="faceIdBtnTxt" class="faceid-label">Face ID</span>
           </button>
-          <div id="faceIdSubHint" class="faceid-hint">硬件通行密钥零知识派生，本地不存明文</div>
+          <div id="faceIdSubHint" class="faceid-hint" data-i18n="lock.faceIdHint">Zero-knowledge hardware passkey derivation · Zero local plaintext</div>
         </div>
 
         <!-- Single Active Method B: Master Password -->
         <form id="unlockForm" class="lock-form hidden" autocomplete="on">
           <input type="text" name="username" value="racoon-cloud" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;" />
           <div class="lock-input-shell">
-            <input id="passInput" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="lock-input" placeholder="输入云同步主密码…" required />
-            <button id="togglePassBtn" type="button" class="lock-eye" title="显示或隐藏密码" onclick="toggleLockPass()">
+            <input id="passInput" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="lock-input" data-i18n-placeholder="lock.passPlaceholder" placeholder="Enter cloud sync master password…" required />
+            <button id="togglePassBtn" type="button" class="lock-eye" data-i18n-title="lock.togglePassTitle" title="Show or hide password" onclick="toggleLockPass()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
               </svg>
             </button>
             <button id="unlockBtn" type="submit" class="lock-go">
-              <span id="unlockBtnTxt">解锁</span>
+              <span id="unlockBtnTxt" data-i18n="lock.unlock">Unlock</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
               </svg>
@@ -76,10 +77,10 @@
           </div>
         </form>
 
-        <!-- "其他方式" Switcher (ONLY shown when other login methods exist) -->
+        <!-- Alternate Sign-In Switcher (ONLY shown when other login methods exist) -->
         <div id="altAuthWrap" class="alt-auth-wrap hidden">
           <button id="altAuthTrigger" type="button" class="alt-auth-trigger" onclick="toggleAltAuthMenu()">
-            <span>其他登录方式</span>
+            <span data-i18n="lock.altAuth">Other sign-in methods</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div id="altAuthList" class="alt-auth-list hidden"></div>
@@ -90,14 +91,20 @@
 
       <div class="lock-foot">
         <div class="lock-chips">
-          <span id="lockCacheChip" class="lock-chip">纯密文本地缓存</span>
+          <span id="lockCacheChip" class="lock-chip" data-i18n="lock.chipCache">Ciphertext-only local cache</span>
           <span class="lock-chip">PBKDF2 + AES-256-GCM</span>
-          <span class="lock-chip">15 分钟自动清零</span>
+          <span class="lock-chip" data-i18n="lock.chipAutoLock">15-min auto-wipe</span>
         </div>
-        <div class="lock-foot-desc">本地仅缓存加密密文，解密密钥仅驻留内存，关闭即销毁。</div>
+        <div class="lock-foot-desc" data-i18n="lock.footDesc">Only ciphertext is cached locally. Decryption keys live in RAM and wipe on close.</div>
+        <div class="lock-lang-bar" role="group" data-i18n-aria="lang.aria" aria-label="Switch language">
+          <button type="button" class="lock-lang-btn" data-lang-mode="system" data-i18n="lang.systemShort" onclick="window.RacoonI18n&&window.RacoonI18n.setMode('system')">Auto</button>
+          <button type="button" class="lock-lang-btn" data-lang-mode="zh-CN" data-i18n="lang.zhCNShort" onclick="window.RacoonI18n&&window.RacoonI18n.setMode('zh-CN')">ZH-CN</button>
+          <button type="button" class="lock-lang-btn" data-lang-mode="zh-TW" data-i18n="lang.zhTWShort" onclick="window.RacoonI18n&&window.RacoonI18n.setMode('zh-TW')">ZH-TW</button>
+          <button type="button" class="lock-lang-btn" data-lang-mode="en" data-i18n="lang.enShort" onclick="window.RacoonI18n&&window.RacoonI18n.setMode('en')">EN</button>
+        </div>
         <button id="pwaLockBtn" type="button" class="pwa-lock-link hidden" onclick="openPwaInstallGuide()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 13v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5"/></svg>
-          <span>添加到主屏幕</span>
+          <span data-i18n="lock.addToHome">Add to Home Screen</span>
         </button>
       </div>
     </div>
@@ -106,8 +113,8 @@
   <!-- ==================== MAIN WORKSPACE (Desktop Rail + Stage) ==================== -->
   <div id="appView" class="app-shell hidden">
     <!-- Left Vertical Icon Rail (Exact clone of Racoon Desktop .module-bar) -->
-    <nav class="module-bar" aria-label="主导航">
-      <button type="button" class="rail-brand" title="查看在线客户端 · 纯内存零知识模式" onclick="openOnlineClientsSheet()">
+    <nav class="module-bar" data-i18n-aria="nav.mainNav" aria-label="Main navigation">
+      <button type="button" class="rail-brand" data-i18n-title="nav.railBrandTitle" title="View online clients · In-memory zero-knowledge mode" onclick="openOnlineClientsSheet()">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M6.5 16.5a4 4 0 0 1-.4-7.98A5.5 5.5 0 0 1 16.8 7a4.2 4.2 0 0 1 1.2 8.23" stroke="#93C5FD" stroke-width="1.7" stroke-linecap="round"/>
           <path d="M12 12v6.5m0 0-2.5-2.3m2.5 2.3 2.5-2.3" stroke="#F39A56" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
@@ -116,7 +123,7 @@
         <span id="railLiveDot" class="rail-live-dot"></span>
       </button>
 
-      <button class="rail-item tone-note active" data-tab="notes" data-label="笔记" onclick="switchTab('notes')">
+      <button class="rail-item tone-note active" data-tab="notes" data-i18n-label="nav.notes" data-label="Notes" onclick="switchTab('notes')">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <rect class="tone-fill" x="5" y="3.5" width="14" height="17" rx="2.8"/>
           <path class="tone-band" d="M5 6.3A2.8 2.8 0 0 1 7.8 3.5h8.4A2.8 2.8 0 0 1 19 6.3V8.2H5V6.3Z"/>
@@ -127,7 +134,7 @@
         <span class="rail-badge" id="cntNotes">0</span>
       </button>
 
-      <button class="rail-item tone-wb" data-tab="whiteboards" data-label="白板" onclick="switchTab('whiteboards')">
+      <button class="rail-item tone-wb" data-tab="whiteboards" data-i18n-label="nav.whiteboards" data-label="Boards" onclick="switchTab('whiteboards')">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <rect class="tone-fill" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/>
           <rect class="tone-stroke" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/>
@@ -138,7 +145,7 @@
         <span class="rail-badge" id="cntWhiteboards">0</span>
       </button>
 
-      <button class="rail-item tone-bookmark" data-tab="bookmarks" data-label="书签" onclick="switchTab('bookmarks')">
+      <button class="rail-item tone-bookmark" data-tab="bookmarks" data-i18n-label="nav.bookmarks" data-label="Bookmarks" onclick="switchTab('bookmarks')">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path class="tone-fill" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/>
           <path class="tone-band" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V7.5H6.25V4.75Z"/>
@@ -148,7 +155,7 @@
         <span class="rail-badge" id="cntBookmarks">0</span>
       </button>
 
-      <button class="rail-item tone-vault" data-tab="vault" data-label="密码库" onclick="switchTab('vault')">
+      <button class="rail-item tone-vault" data-tab="vault" data-i18n-label="nav.vault" data-label="Vault" onclick="switchTab('vault')">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path class="tone-detail" d="M8.25 10.5V7.5a3.75 3.75 0 0 1 7.5 0v3"/>
           <rect class="tone-fill" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/>
@@ -159,7 +166,7 @@
         <span class="rail-badge" id="cntVault">0</span>
       </button>
 
-      <button class="rail-item tone-quota" data-tab="quota" data-label="安全与额度护盾" onclick="switchTab('quota')">
+      <button class="rail-item tone-quota" data-tab="quota" data-i18n-label="nav.quota" data-label="Security & Quota Shield" onclick="switchTab('quota')">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path class="tone-fill" d="M12 3.2 5.2 6.1v5.6c0 4.55 2.95 8.15 6.8 9.25 3.85-1.1 6.8-4.7 6.8-9.25V6.1L12 3.2Z"/>
           <path class="tone-stroke" d="M12 3.2 5.2 6.1v5.6c0 4.55 2.95 8.15 6.8 9.25 3.85-1.1 6.8-4.7 6.8-9.25V6.1L12 3.2Z"/>
@@ -170,23 +177,23 @@
 
       <div class="rail-spacer"></div>
 
-      <span id="revBadge" class="rail-rev mono" title="当前云端同步版本号">#0</span>
+      <span id="revBadge" class="rail-rev mono" data-i18n-title="nav.revBadgeTitle" title="Current cloud sync revision">#0</span>
 
-      <button id="spotlightRailBtn" class="rail-item" data-label="全局快速检索 (⌘K)" onclick="openGlobalSpotlight()">
+      <button id="spotlightRailBtn" class="rail-item" data-i18n-label="nav.globalSearch" data-label="Global Spotlight Search (⌘K)" onclick="openGlobalSpotlight()">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <circle class="tone-stroke" cx="11" cy="11" r="6.8"/>
           <path class="tone-detail" d="m20 20-3.8-3.8"/>
         </svg>
       </button>
 
-      <button id="syncBtn" class="rail-item tone-sync" data-label="刷新增量同步" onclick="syncFromCloud()">
+      <button id="syncBtn" class="rail-item tone-sync" data-i18n-label="nav.refreshSync" data-label="Refresh incremental sync" onclick="syncFromCloud()">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path class="tone-stroke" d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4"/>
           <path class="tone-detail" d="M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/>
         </svg>
       </button>
 
-      <button class="rail-item tone-lock" data-label="立即锁定并清零内存" onclick="lockAndWipe()">
+      <button class="rail-item tone-lock" data-i18n-label="nav.lockAndWipe" data-label="Lock & wipe memory now" onclick="lockAndWipe()">
         <svg class="rail-svg" viewBox="0 0 24 24" aria-hidden="true">
           <path class="tone-detail" d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/>
           <rect class="tone-fill" x="5.25" y="10.5" width="13.5" height="9.25" rx="2.4"/>
@@ -202,27 +209,27 @@
       <div class="mtb-stage">
         <div id="mtbNormalRow" class="mtb-row">
           <div class="mtb-left-slot">
-            <button id="mobileLeftOrb" class="mtb-orb" title="搜索" onclick="onMobileLeftOrb()">
+            <button id="mobileLeftOrb" class="mtb-orb" data-i18n-title="common.search" title="Search" onclick="onMobileLeftOrb()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             </button>
           </div>
           <div class="mtb-center">
-            <div id="mobileTabTitle" class="mtb-title" onclick="scrollMobileListToTop()" title="点击回到顶部">全部笔记</div>
+            <div id="mobileTabTitle" class="mtb-title" onclick="scrollMobileListToTop()" data-i18n-title="nav.backToTop" data-i18n="nav.allNotes" title="Tap to scroll to top">All Notes</div>
             <button id="mobileTabSubBtn" type="button" class="mtb-sub" onclick="onMobileSubClick()">
               <span id="mobileOnlineDot" class="online-dot" aria-hidden="true"></span>
-              <span id="mobileTabSubText">在线 · 0 条</span>
+              <span id="mobileTabSubText" data-i18n="nav.onlineZero">Online · 0 items</span>
             </button>
           </div>
           <div id="mobileRightPill" class="mtb-right-pill">
-            <button id="mobileScrollAddBtn" type="button" class="mtb-pill-btn mtb-scroll-add" title="新建" aria-label="新建" onclick="mobileQuickAdd()">
+            <button id="mobileScrollAddBtn" type="button" class="mtb-pill-btn mtb-scroll-add" data-i18n-title="common.new" data-i18n-aria="common.new" title="New" aria-label="New" onclick="mobileQuickAdd()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <span id="mobileScrollAddSep" class="mtb-pill-sep mtb-scroll-add-sep" aria-hidden="true"></span>
-            <button id="mobileSettingsOrb" type="button" class="mtb-pill-btn" title="设置与云端额度" aria-label="设置" onclick="toggleMobileSettings()">
+            <button id="mobileSettingsOrb" type="button" class="mtb-pill-btn" data-i18n-title="nav.settingsAndQuota" data-i18n-aria="nav.settings" title="Settings & Cloud Quota" aria-label="Settings" onclick="toggleMobileSettings()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
             </button>
             <span class="mtb-pill-sep" aria-hidden="true"></span>
-            <button id="mobileMoreOrb" type="button" class="mtb-pill-btn" title="更多操作" aria-label="更多操作" onclick="openMobileMoreSheet()">
+            <button id="mobileMoreOrb" type="button" class="mtb-pill-btn" data-i18n-title="common.moreActions" data-i18n-aria="common.moreActions" title="More actions" aria-label="More actions" onclick="openMobileMoreSheet()">
               <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>
             </button>
           </div>
@@ -230,12 +237,12 @@
         <div id="mtbSearchRow" class="mtb-search-row">
           <div class="mtb-search-pill">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input id="mobileQuickSearch" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" placeholder="搜索…" oninput="onMobileQuickSearch(this.value)" onkeydown="if(event.key==='Enter'){this.blur();closeMobileSearch(false);}else if(event.key==='Escape'){closeMobileSearch(true);}" />
+            <input id="mobileQuickSearch" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" data-i18n-placeholder="common.searchEllipsis" placeholder="Search…" oninput="onMobileQuickSearch(this.value)" onkeydown="if(event.key==='Enter'){this.blur();closeMobileSearch(false);}else if(event.key==='Escape'){closeMobileSearch(true);}" />
             <button id="mobileSearchClear" type="button" class="mtb-search-clear hidden" onclick="clearMobileSearchInput()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
-          <button type="button" class="mtb-search-cancel" onclick="closeMobileSearch(true)">取消</button>
+          <button type="button" class="mtb-search-cancel" data-i18n="common.cancel" onclick="closeMobileSearch(true)">Cancel</button>
         </div>
       </div>
     </header>
@@ -244,14 +251,14 @@
     <div class="stage-wrap">
       <div id="stopBanner" class="stop-banner hidden">
         <span id="stopBannerText"></span>
-        <button class="r-btn sm" onclick="switchTab('quota')">查看额度</button>
+        <button class="r-btn sm" data-i18n="nav.viewQuota" onclick="switchTab('quota')">View Quota</button>
       </div>
 
       <div id="liveSyncBanner" class="live-sync-banner hidden">
         <div class="lsb-top">
           <div class="lsb-left">
             <span class="lsb-spin"></span>
-            <span id="liveSyncText">其他设备正在同步…</span>
+            <span id="liveSyncText" data-i18n="nav.syncingOther">Another device is syncing…</span>
           </div>
           <span id="liveSyncPct" class="mono" style="font-weight:600;color:#93C5FD;">0%</span>
         </div>
@@ -265,18 +272,18 @@
           <aside class="notes-sidebar">
             <div class="notes-sb-head">
               <div class="notes-sb-tab">
-                <span>全部笔记</span>
+                <span data-i18n="nav.allNotes">All Notes</span>
                 <span id="notesHeaderCnt" class="nt-cnt">0</span>
               </div>
-              <button class="r-btn primary sm" onclick="createNewNote()" title="新建笔记">
+              <button class="r-btn primary sm" onclick="createNewNote()" data-i18n-title="note.new" title="New Note">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                <span>新建</span>
+                <span data-i18n="common.new">New</span>
               </button>
             </div>
             <div class="notes-sb-search">
               <div class="sb-search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="noteSearch" placeholder="搜索笔记标题或正文…" oninput="debouncedSearch('notes')" />
+                <input id="noteSearch" data-i18n-placeholder="note.searchPlaceholder" placeholder="Search note titles or content…" oninput="debouncedSearch('notes')" />
               </div>
               <div id="notesFilterBar" class="notes-filter-bar"></div>
             </div>
@@ -293,22 +300,22 @@
             <div class="reading-progress-track"><div id="noteReadProgress" class="reading-progress-bar"></div></div>
             <div class="note-info-bar">
               <div class="nib-left">
-                <button class="r-btn sm" id="mobileBackBtn" onclick="closeMobileNote()" style="display:none;">← 列表</button>
+                <button class="r-btn sm" id="mobileBackBtn" data-i18n="note.backToList" onclick="closeMobileNote()" style="display:none;">← List</button>
                 <span id="noteMetaDate" class="mono">—</span>
                 <span class="nib-sep"></span>
-                <span id="noteMetaLen" class="mono">0 字</span>
+                <span id="noteMetaLen" class="mono">0 chars</span>
               </div>
               <div class="nib-right">
                 <div class="seg-toggle">
-                  <button id="modeReadBtn" class="seg-btn active" onclick="setNoteMode('read')">阅读</button>
-                  <button id="modeWysiwygBtn" class="seg-btn" onclick="setNoteMode('wysiwyg')">所见</button>
-                  <button id="modeEditBtn" class="seg-btn" onclick="setNoteMode('monaco')">源码</button>
+                  <button id="modeReadBtn" class="seg-btn active" data-i18n="note.modeRead" onclick="setNoteMode('read')">Read</button>
+                  <button id="modeWysiwygBtn" class="seg-btn" data-i18n="note.modeWysiwyg" onclick="setNoteMode('wysiwyg')">Rich</button>
+                  <button id="modeEditBtn" class="seg-btn" data-i18n="note.modeSource" onclick="setNoteMode('monaco')">Source</button>
                 </div>
-                <button id="noteTocBtn" class="r-btn sm hidden" title="文档大纲目录" onclick="toggleNoteToc()">目录</button>
-                <button id="noteInsertImgBtn" class="r-btn sm" title="插入加密图片 (支持 ⌘V 粘贴)" onclick="triggerNoteImageUpload()">插图</button>
-                <button id="noteDiffBtn" class="diff-chip-btn hidden" title="对比原件差异" onclick="openNoteConflictDiffModal()">对比差异</button>
-                <button id="noteSaveBtn" class="r-btn primary sm" onclick="saveActiveNote()">加密保存</button>
-                <button class="r-icon-btn danger" title="删除笔记" onclick="confirmDeleteNote()">
+                <button id="noteTocBtn" class="r-btn sm hidden" data-i18n-title="note.tocTitle" data-i18n="note.toc" title="Document Outline" onclick="toggleNoteToc()">Outline</button>
+                <button id="noteInsertImgBtn" class="r-btn sm" data-i18n-title="note.insertImgTitle" data-i18n="note.insertImg" title="Insert encrypted image (supports ⌘V paste)" onclick="triggerNoteImageUpload()">Image</button>
+                <button id="noteDiffBtn" class="diff-chip-btn hidden" data-i18n-title="note.diffBtnTitle" data-i18n="note.diffBtn" title="Compare with original" onclick="openNoteConflictDiffModal()">Compare Diff</button>
+                <button id="noteSaveBtn" class="r-btn primary sm" data-i18n="common.encSave" onclick="saveActiveNote()">Encrypt &amp; Save</button>
+                <button class="r-icon-btn danger" data-i18n-title="note.deleteTitle" title="Delete note" onclick="confirmDeleteNote()">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 6h18M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/>
                   </svg>
@@ -316,15 +323,15 @@
               </div>
             </div>
             <div id="noteCollabBar" class="note-collab-bar hidden"></div>
-            <div id="noteTocPopover" class="note-toc-popover hidden" role="dialog" aria-label="文档目录"></div>
+            <div id="noteTocPopover" class="note-toc-popover hidden" role="dialog" data-i18n-aria="note.tocAria" aria-label="Document outline"></div>
             <div id="noteScroll" class="note-scroll" onscroll="onNoteScroll()">
               <div id="noteEmptyState" class="note-empty-state hidden">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="3.5" width="14" height="17" rx="2.8"/><path d="M5 8.2h14M8.5 12h7M8.5 15.5h4.5"/></svg>
-                <div>选择左侧一篇笔记阅读，或点击「新建」开始记录</div>
+                <div data-i18n="note.emptySelect">Select a note on the left, or click "New" to start writing</div>
               </div>
               <div id="noteArticleInner" class="note-article-inner">
                 <div class="note-title-bar">
-                  <input id="noteTitleInp" class="note-title-inp" enterkeyhint="next" placeholder="无标题笔记" />
+                  <input id="noteTitleInp" class="note-title-inp" enterkeyhint="next" data-i18n-placeholder="common.untitledNote" placeholder="Untitled Note" />
                   <div id="noteImgUploadStrip" class="note-img-upload-strip hidden" aria-live="polite"></div>
                 </div>
                 <div id="noteTagStrip" class="note-tag-strip"></div>
@@ -333,31 +340,31 @@
                   <div id="noteWysiwygHost" class="note-wysiwyg-host hidden"></div>
                   <div id="noteMonacoHost" class="note-monaco-host"></div>
                   <!-- Native iOS Keyboard Accessory Bar (Zero-scroll full-width hit targets, docked flush above iOS keyboard) -->
-                  <div id="monacoKbdBar" class="monaco-kbd-bar" role="toolbar" aria-label="编辑快捷栏">
-                    <button type="button" class="mkb-btn" data-mkb="undo" title="撤销" aria-label="撤销">
+                  <div id="monacoKbdBar" class="monaco-kbd-bar" role="toolbar" data-i18n-aria="kbd.toolbarAria" aria-label="Formatting toolbar">
+                    <button type="button" class="mkb-btn" data-mkb="undo" data-i18n-title="kbd.undo" data-i18n-aria="kbd.undo" title="Undo" aria-label="Undo">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
                     </button>
-                    <button type="button" class="mkb-btn" data-mkb="redo" title="重做" aria-label="重做">
+                    <button type="button" class="mkb-btn" data-mkb="redo" data-i18n-title="kbd.redo" data-i18n-aria="kbd.redo" title="Redo" aria-label="Redo">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
                     </button>
                     <span class="mkb-sep" aria-hidden="true"></span>
-                    <button type="button" class="mkb-btn mkb-txt" data-mkb="heading" title="标题 (H1/H2/H3)" aria-label="标题">H</button>
-                    <button type="button" class="mkb-btn mkb-txt" data-mkb="bold" title="加粗" aria-label="加粗"><strong>B</strong></button>
-                    <button type="button" class="mkb-btn" data-mkb="task" title="待办清单" aria-label="待办清单">
+                    <button type="button" class="mkb-btn mkb-txt" data-mkb="heading" data-i18n-title="kbd.headingTitle" data-i18n-aria="kbd.heading" title="Heading (H1/H2/H3)" aria-label="Heading">H</button>
+                    <button type="button" class="mkb-btn mkb-txt" data-mkb="bold" data-i18n-title="kbd.bold" data-i18n-aria="kbd.bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
+                    <button type="button" class="mkb-btn" data-mkb="task" data-i18n-title="kbd.task" data-i18n-aria="kbd.task" title="Task list" aria-label="Task list">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.2 12.2 2.5 2.5 5.1-5.2"/></svg>
                     </button>
-                    <button type="button" class="mkb-btn" data-mkb="bullet" title="无序列表" aria-label="无序列表">
+                    <button type="button" class="mkb-btn" data-mkb="bullet" data-i18n-title="kbd.bullet" data-i18n-aria="kbd.bullet" title="Bullet list" aria-label="Bullet list">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
                     </button>
-                    <button type="button" class="mkb-btn" data-mkb="quote" title="引用块" aria-label="引用块">
+                    <button type="button" class="mkb-btn" data-mkb="quote" data-i18n-title="kbd.quote" data-i18n-aria="kbd.quote" title="Blockquote" aria-label="Blockquote">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12"/><path d="M9 8h11M9 12h11M9 16h7"/></svg>
                     </button>
-                    <button type="button" class="mkb-btn mkb-txt mkb-mono" data-mkb="code" title="代码 / 代码块" aria-label="代码">&lt;/&gt;</button>
-                    <button type="button" class="mkb-btn" data-mkb="image" title="插入图片" aria-label="插入图片">
+                    <button type="button" class="mkb-btn mkb-txt mkb-mono" data-mkb="code" data-i18n-title="kbd.codeTitle" data-i18n-aria="kbd.code" title="Code / Code block" aria-label="Code">&lt;/&gt;</button>
+                    <button type="button" class="mkb-btn" data-mkb="image" data-i18n-title="kbd.image" data-i18n-aria="kbd.image" title="Insert image" aria-label="Insert image">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.3"/><path d="m20.5 15.5-4.8-4.5-6.2 6-2.4-2.2-3.6 3.5"/></svg>
                     </button>
                     <span class="mkb-sep" aria-hidden="true"></span>
-                    <button type="button" class="mkb-done" data-mkb="done" title="收起键盘" aria-label="完成编辑">
+                    <button type="button" class="mkb-done" data-mkb="done" data-i18n-title="kbd.hideKbd" data-i18n-aria="kbd.doneEdit" title="Dismiss keyboard" aria-label="Finish editing">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
                   </div>
@@ -365,32 +372,32 @@
               </div>
             </div>
             <!-- Mobile Note Detail Contextual Floating Liquid Glass Toolbar (Authentic iOS 26 Freeform Style) -->
-            <div class="note-detail-dock-wrap" aria-label="笔记工具栏">
+            <div class="note-detail-dock-wrap" data-i18n-aria="note.toolbarAria" aria-label="Note toolbar">
               <div class="note-detail-dock-inner">
                 <!-- Left Orb: Back to List -->
-                <button id="mNoteBackBtn" type="button" class="note-dock-orb" title="返回列表" aria-label="返回列表" onclick="closeMobileNote()">
+                <button id="mNoteBackBtn" type="button" class="note-dock-orb" data-i18n-title="note.backListTitle" data-i18n-aria="note.backListTitle" title="Back to list" aria-label="Back to list" onclick="closeMobileNote()">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M15.2 18.2 9 12l6.2-6.2"/>
                   </svg>
                 </button>
 
                 <!-- Center Compact Capsule: Read / WYSIWYG / Source Mode Toggle + Trash -->
-                <div class="note-dock-capsule" role="toolbar" aria-label="模式切换与管理">
+                <div class="note-dock-capsule" role="toolbar" data-i18n-aria="note.modeSwitchAria" aria-label="Mode switch & actions">
                   <div class="nd-mode-group is-three-mode">
                     <div id="noteDetailModePill" class="nd-mode-pill" aria-hidden="true"></div>
-                    <button id="mNoteReadBtn" type="button" class="nd-icon-btn active" title="阅读模式" aria-label="阅读模式" onclick="setNoteMode('read')">
+                    <button id="mNoteReadBtn" type="button" class="nd-icon-btn active" data-i18n-title="note.modeReadTitle" data-i18n-aria="note.modeReadTitle" title="Reading Mode" aria-label="Reading Mode" onclick="setNoteMode('read')">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M3.5 6.2A2.2 2.2 0 0 1 5.7 4h4.1A2.2 2.2 0 0 1 12 6.2v13.3a2.4 2.4 0 0 0-2.2-1.2H5.7a2.2 2.2 0 0 1-2.2-2.2V6.2Zm17 0A2.2 2.2 0 0 0 18.3 4h-4.1A2.2 2.2 0 0 0 12 6.2v13.3a2.4 2.4 0 0 1 2.2-1.2h4.1a2.2 2.2 0 0 0 2.2-2.2V6.2Z"/>
                         <path d="M6.5 8.6h2.6M6.5 11.8h2.6M14.9 8.6h2.6M14.9 11.8h2.6"/>
                       </svg>
                     </button>
-                    <button id="mNoteWysiwygBtn" type="button" class="nd-icon-btn" title="所见即所得" aria-label="所见即所得" onclick="setNoteMode('wysiwyg')">
+                    <button id="mNoteWysiwygBtn" type="button" class="nd-icon-btn" data-i18n-title="note.modeWysiwygTitle" data-i18n-aria="note.modeWysiwygTitle" title="WYSIWYG Editor" aria-label="WYSIWYG Editor" onclick="setNoteMode('wysiwyg')">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 3.5 13.7 8.3 18.5 10l-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7L12 3.5Z"/>
                         <path d="M18.2 15.2 19 17.5l2.3.8-2.3.8-.8 2.3-.8-2.3-2.3-.8 2.3-.8.8-2.3Z"/>
                       </svg>
                     </button>
-                    <button id="mNoteEditBtn" type="button" class="nd-icon-btn" title="源码编辑" aria-label="源码编辑" onclick="setNoteMode('monaco')">
+                    <button id="mNoteEditBtn" type="button" class="nd-icon-btn" data-i18n-title="note.modeSourceTitle" data-i18n-aria="note.modeSourceTitle" title="Source Editor" aria-label="Source Editor" onclick="setNoteMode('monaco')">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M16.2 3.8a2.3 2.3 0 0 1 3.3 3.3L9.2 17.4 4.8 18.7l1.3-4.4L16.2 3.8Z"/>
                         <path d="M14.3 5.7l3.3 3.3M13.5 19.5h6"/>
@@ -398,17 +405,17 @@
                     </button>
                   </div>
                   <span class="nd-sep" aria-hidden="true"></span>
-                  <button id="mNoteTocBtn" type="button" class="nd-icon-btn hidden" title="文档目录" aria-label="文档目录" onclick="toggleNoteToc()">
+                  <button id="mNoteTocBtn" type="button" class="nd-icon-btn hidden" data-i18n-title="note.tocAria" data-i18n-aria="note.tocAria" title="Document outline" aria-label="Document outline" onclick="toggleNoteToc()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 6h16M4 12h11M4 18h14"/></svg>
                   </button>
-                  <button id="mNoteImgBtn" type="button" class="nd-icon-btn" title="插入加密图片" aria-label="插入加密图片" onclick="triggerNoteImageUpload()">
+                  <button id="mNoteImgBtn" type="button" class="nd-icon-btn" data-i18n-title="note.insertImgMobile" data-i18n-aria="note.insertImgMobile" title="Insert encrypted image" aria-label="Insert encrypted image" onclick="triggerNoteImageUpload()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
                       <circle cx="9" cy="9.5" r="1.4"/>
                       <path d="m20.5 15.5-4.8-4.5-6.2 6-2.4-2.2-3.6 3.5"/>
                     </svg>
                   </button>
-                  <button id="mNoteDeleteBtn" type="button" class="nd-icon-btn is-del" title="移入回收站" aria-label="移入回收站" onclick="confirmDeleteNote()">
+                  <button id="mNoteDeleteBtn" type="button" class="nd-icon-btn is-del" data-i18n-title="note.moveToTrash" data-i18n-aria="note.moveToTrash" title="Move to Trash" aria-label="Move to Trash" onclick="confirmDeleteNote()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M4.5 7.5h15M9 7.5V5.3A1.3 1.3 0 0 1 10.3 4h3.4A1.3 1.3 0 0 1 15 5.3v2.2M6.4 7.5l.9 11.4a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.9-11.4"/>
                       <path d="M10.2 11.2v5.2M13.8 11.2v5.2"/>
@@ -428,14 +435,14 @@
             <div class="glass-dock">
               <div class="dock-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="bmSearch" placeholder="搜索书签标题或网址…" oninput="debouncedSearch('bookmarks')" />
+                <input id="bmSearch" data-i18n-placeholder="bm.searchPlaceholder" placeholder="Search bookmark titles or URLs…" oninput="debouncedSearch('bookmarks')" />
                 <span class="dock-kbd">/</span>
               </div>
               <div id="bmSpacePills" class="dock-filter-row hidden"></div>
               <div class="dock-sep"></div>
               <button class="dock-pill primary" onclick="openBookmarkModal()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                <span>添加书签</span>
+                <span data-i18n="bm.add">Add Bookmark</span>
               </button>
             </div>
           </div>
@@ -450,29 +457,29 @@
             <div class="glass-dock">
               <div class="dock-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="vaultSearch" placeholder="搜索账号、网址或标签…" oninput="debouncedSearch('vault')" />
+                <input id="vaultSearch" data-i18n-placeholder="vault.searchPlaceholder" placeholder="Search accounts, URLs, or tags…" oninput="debouncedSearch('vault')" />
                 <span class="dock-kbd">/</span>
               </div>
               <div class="dock-sep"></div>
               <div class="dock-filter-row seg-5">
-                <button class="dock-pill active" data-vfilter="all" onclick="setVaultFilter('all')">全部</button>
-                <button class="dock-pill" data-vfilter="fav" onclick="setVaultFilter('fav')">收藏</button>
-                <button class="dock-pill" data-vfilter="totp" onclick="setVaultFilter('totp')"><span class="v-lbl-full">两步验证</span><span class="v-lbl-short">2FA</span></button>
-                <button class="dock-pill" data-vfilter="audit" onclick="setVaultFilter('audit')">安全体检</button>
-                <button class="dock-pill" data-vfilter="trash" onclick="setVaultFilter('trash')">回收站</button>
+                <button class="dock-pill active" data-vfilter="all" data-i18n="common.all" onclick="setVaultFilter('all')">All</button>
+                <button class="dock-pill" data-vfilter="fav" data-i18n="vault.filterFav" onclick="setVaultFilter('fav')">Favorites</button>
+                <button class="dock-pill" data-vfilter="totp" onclick="setVaultFilter('totp')"><span class="v-lbl-full" data-i18n="vault.filterTotp">2FA</span><span class="v-lbl-short">2FA</span></button>
+                <button class="dock-pill" data-vfilter="audit" data-i18n="vault.filterAudit" onclick="setVaultFilter('audit')">Audit</button>
+                <button class="dock-pill" data-vfilter="trash" data-i18n="vault.filterTrash" onclick="setVaultFilter('trash')">Trash</button>
               </div>
               <div class="dock-sep"></div>
               <button class="dock-pill primary" onclick="openVaultModal()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                <span>新建条目</span>
+                <span data-i18n="vault.newEntry">New Entry</span>
               </button>
             </div>
           </div>
           <div id="vaultScroll" class="vault-scroll"></div>
-          <div class="vault-zoom-hud" aria-label="画布缩放">
-            <button class="vzh-btn" title="缩小" onclick="stepVaultZoom(-10)">−</button>
-            <button id="vaultZoomPct" class="vzh-pct" title="重置为 100%" onclick="resetVaultZoom()">100%</button>
-            <button class="vzh-btn" title="放大" onclick="stepVaultZoom(10)">+</button>
+          <div class="vault-zoom-hud" data-i18n-aria="vault.zoomAria" aria-label="Canvas zoom">
+            <button class="vzh-btn" data-i18n-title="vault.zoomOut" title="Zoom out" onclick="stepVaultZoom(-10)">−</button>
+            <button id="vaultZoomPct" class="vzh-pct" data-i18n-title="vault.zoomReset" title="Reset to 100%" onclick="resetVaultZoom()">100%</button>
+            <button class="vzh-btn" data-i18n-title="vault.zoomIn" title="Zoom in" onclick="stepVaultZoom(10)">+</button>
           </div>
         </div>
       </section>
@@ -495,10 +502,10 @@
       <div id="mobileWheelScrim" class="m-wheel-scrim" aria-hidden="true"></div>
       <div class="mobile-dock-inner">
         <!-- New Default: Center Circular Liquid Glass Half-Submerged 360° Rotating Turntable Wheel -->
-        <div id="mobileWheelAnchor" class="m-wheel-anchor" role="navigation" aria-label="移动端玻璃轮盘导航">
+        <div id="mobileWheelAnchor" class="m-wheel-anchor" role="navigation" data-i18n-aria="nav.mobileWheelNav" aria-label="Mobile glass wheel navigation">
           <div id="mobileWheelReadout" class="m-wheel-readout" aria-live="polite">
             <span class="m-wr-dot" aria-hidden="true"></span>
-            <span id="mobileWheelReadoutText">左右旋转选择</span>
+            <span id="mobileWheelReadoutText" data-i18n="nav.wheelPrompt">Turn left or right to select</span>
           </div>
           <div id="mobileWheelFan" class="m-wheel-fan" aria-hidden="true">
             <!-- Stationary 12 o'clock Optical Pointer Beam & Crown Marker (always points straight up) -->
@@ -533,7 +540,7 @@
                   <span class="m-wi-orb">
                     <svg class="rail-svg" viewBox="0 0 24 24"><rect class="tone-fill" x="5" y="3.5" width="14" height="17" rx="2.8"/><path class="tone-band" d="M5 6.3A2.8 2.8 0 0 1 7.8 3.5h8.4A2.8 2.8 0 0 1 19 6.3V8.2H5V6.3Z"/><rect class="tone-stroke" x="5" y="3.5" width="14" height="17" rx="2.8"/><path class="tone-detail" d="M8.5 12h7M8.5 15.5h4.5"/></svg>
                   </span>
-                  <span class="m-wi-lbl">笔记</span>
+                  <span class="m-wi-lbl" data-i18n="nav.notes">Notes</span>
                 </span>
               </div>
               <div class="m-wheel-item tone-wb" data-widx="1" data-tab="whiteboards" style="--wx:-39.6px;--wy:-121.7px;--stagger:18ms;">
@@ -541,7 +548,7 @@
                   <span class="m-wi-orb">
                     <svg class="rail-svg" viewBox="0 0 24 24"><rect class="tone-fill" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/><rect class="tone-stroke" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/><path class="tone-detail" d="M8.5 20h7M12 17v3"/></svg>
                   </span>
-                  <span class="m-wi-lbl">白板</span>
+                  <span class="m-wi-lbl" data-i18n="nav.whiteboards">Boards</span>
                 </span>
               </div>
               <div class="m-wheel-item tone-bookmark" data-widx="2" data-tab="bookmarks" style="--wx:39.6px;--wy:-121.7px;--stagger:36ms;">
@@ -549,7 +556,7 @@
                   <span class="m-wi-orb">
                     <svg class="rail-svg" viewBox="0 0 24 24"><path class="tone-fill" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/><path class="tone-stroke" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/><path class="tone-detail" d="M9.25 9.25h5.5M9.25 12.25h3.5"/></svg>
                   </span>
-                  <span class="m-wi-lbl">书签</span>
+                  <span class="m-wi-lbl" data-i18n="nav.bookmarks">Bookmarks</span>
                 </span>
               </div>
               <div class="m-wheel-item tone-vault" data-widx="3" data-tab="vault" style="--wx:103.6px;--wy:-75.2px;--stagger:54ms;">
@@ -557,12 +564,12 @@
                   <span class="m-wi-orb">
                     <svg class="rail-svg" viewBox="0 0 24 24"><path class="tone-detail" d="M8.25 10.5V7.5a3.75 3.75 0 0 1 7.5 0v3"/><rect class="tone-fill" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/><rect class="tone-stroke" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/><circle class="tone-detail" cx="12" cy="14.65" r="1.05"/></svg>
                   </span>
-                  <span class="m-wi-lbl">密码库</span>
+                  <span class="m-wi-lbl" data-i18n="nav.vault">Vault</span>
                 </span>
               </div>
             </div>
           </div>
-          <button id="mobileWheelOrb" type="button" class="m-wheel-orb tone-note" aria-label="按住并左右旋转切换模块" aria-expanded="false">
+          <button id="mobileWheelOrb" type="button" class="m-wheel-orb tone-note" data-i18n-aria="nav.wheelAria" aria-label="Hold and rotate to switch modules" aria-expanded="false">
             <span class="m-wo-glow" aria-hidden="true"></span>
             <span class="m-wo-grip" aria-hidden="true"></span>
             <span id="mobileWheelOrbIcon" class="m-wo-icon">
@@ -575,26 +582,26 @@
         </div>
 
         <!-- Compact 4-Tab Capsule (toggleable in Settings; Settings lives in top-right gear) -->
-        <nav id="mobileNav" class="mobile-nav" aria-label="移动端导航">
+        <nav id="mobileNav" class="mobile-nav" data-i18n-aria="nav.mobileNav" aria-label="Mobile navigation">
           <div id="mobileTabPill" class="m-tab-pill" aria-hidden="true"></div>
           <button class="m-tab tone-note active" data-tab="notes" onclick="switchTab('notes')">
             <svg class="rail-svg" viewBox="0 0 24 24"><rect class="tone-fill" x="5" y="3.5" width="14" height="17" rx="2.8"/><path class="tone-band" d="M5 6.3A2.8 2.8 0 0 1 7.8 3.5h8.4A2.8 2.8 0 0 1 19 6.3V8.2H5V6.3Z"/><rect class="tone-stroke" x="5" y="3.5" width="14" height="17" rx="2.8"/><path class="tone-detail" d="M8.5 12h7M8.5 15.5h4.5"/></svg>
-            <span>笔记</span>
+            <span data-i18n="nav.notes">Notes</span>
           </button>
           <button class="m-tab tone-wb" data-tab="whiteboards" onclick="switchTab('whiteboards')">
             <svg class="rail-svg" viewBox="0 0 24 24"><rect class="tone-fill" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/><rect class="tone-stroke" x="3.5" y="4.5" width="17" height="12.5" rx="2.5"/><path class="tone-detail" d="M8.5 20h7M12 17v3"/></svg>
-            <span>白板</span>
+            <span data-i18n="nav.whiteboards">Boards</span>
           </button>
           <button class="m-tab tone-bookmark" data-tab="bookmarks" onclick="switchTab('bookmarks')">
             <svg class="rail-svg" viewBox="0 0 24 24"><path class="tone-fill" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/><path class="tone-stroke" d="M6.25 4.75A2.25 2.25 0 0 1 8.5 2.5h7a2.25 2.25 0 0 1 2.25 2.25V20.5L12 16.85 6.25 20.5V4.75Z"/><path class="tone-detail" d="M9.25 9.25h5.5M9.25 12.25h3.5"/></svg>
-            <span>书签</span>
+            <span data-i18n="nav.bookmarks">Bookmarks</span>
           </button>
           <button class="m-tab tone-vault" data-tab="vault" onclick="switchTab('vault')">
             <svg class="rail-svg" viewBox="0 0 24 24"><path class="tone-detail" d="M8.25 10.5V7.5a3.75 3.75 0 0 1 7.5 0v3"/><rect class="tone-fill" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/><rect class="tone-stroke" x="4.75" y="10.5" width="14.5" height="9.5" rx="2.5"/><circle class="tone-detail" cx="12" cy="14.65" r="1.05"/></svg>
-            <span>密码库</span>
+            <span data-i18n="nav.vault">Vault</span>
           </button>
         </nav>
-        <button id="mobileFabBtn" type="button" class="mobile-fab" title="新建" onclick="mobileQuickAdd()">
+        <button id="mobileFabBtn" type="button" class="mobile-fab" data-i18n-title="common.new" title="New" onclick="mobileQuickAdd()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
       </div>
@@ -607,7 +614,7 @@
     <div id="modalBox" class="modal-box"></div>
   </div>
   <div id="imgLightbox" class="img-lightbox hidden" onclick="closeImgLightbox()">
-    <button type="button" class="img-lb-close" title="关闭" onclick="closeImgLightbox()">
+    <button type="button" class="img-lb-close" data-i18n-title="common.close" title="Close" onclick="closeImgLightbox()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
     <img id="imgLightboxEl" alt="" onclick="event.stopPropagation()" />
@@ -615,9 +622,9 @@
   <div id="toast" class="toast hidden"><span class="toast-dot"></span><span id="toastText"></span></div>
   <div id="pwaUpdatePill" class="pwa-update-pill hidden" role="status" aria-live="polite">
     <span class="pwa-upd-dot" aria-hidden="true"></span>
-    <span id="pwaUpdateText">发现云端新版本</span>
-    <button type="button" class="pwa-upd-btn" onclick="applyPwaUpdateNow()">立即更新</button>
-    <button type="button" class="pwa-upd-close" aria-label="稍后" onclick="dismissPwaUpdatePill()">×</button>
+    <span id="pwaUpdateText" data-i18n="pwa.newVersion">New cloud update available</span>
+    <button type="button" class="pwa-upd-btn" data-i18n="pwa.updateNow" onclick="applyPwaUpdateNow()">Update Now</button>
+    <button type="button" class="pwa-upd-close" data-i18n-aria="common.later" aria-label="Later" onclick="dismissPwaUpdatePill()">×</button>
   </div>
   <input id="noteImagePicker" type="file" accept="image/*" multiple class="hidden" onchange="handleNoteImageInput(event)" />
   <div class="ios-haptic-host" aria-hidden="true">
@@ -625,23 +632,23 @@
     <label id="iosHapticLabel" for="iosHapticSwitch"></label>
   </div>
   <div id="spotlightMask" class="spot-mask hidden" onclick="if(event.target===this)closeGlobalSpotlight()">
-    <div class="spot-panel" role="dialog" aria-modal="true" aria-label="全局快速检索">
+    <div class="spot-panel" role="dialog" aria-modal="true" data-i18n-aria="spot.aria" aria-label="Global Spotlight Search">
       <div class="spot-head">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="spotlightInp" class="spot-inp" enterkeyhint="search" autocapitalize="off" autocorrect="off" placeholder="全局检索笔记、白板、书签、密码库…" oninput="onSpotlightInput(this.value)" onkeydown="onSpotlightKeydown(event)" />
+        <input id="spotlightInp" class="spot-inp" enterkeyhint="search" autocapitalize="off" autocorrect="off" data-i18n-placeholder="spot.placeholder" placeholder="Search notes, boards, bookmarks, vault…" oninput="onSpotlightInput(this.value)" onkeydown="onSpotlightKeydown(event)" />
         <span class="spot-kbd">ESC</span>
       </div>
       <div id="spotlightChips" class="spot-chips">
-        <button type="button" class="spot-chip active" data-spot-cat="all" onclick="setSpotlightCat('all')">全部</button>
-        <button type="button" class="spot-chip" data-spot-cat="note" onclick="setSpotlightCat('note')">笔记</button>
-        <button type="button" class="spot-chip" data-spot-cat="board" onclick="setSpotlightCat('board')">白板</button>
-        <button type="button" class="spot-chip" data-spot-cat="bookmark" onclick="setSpotlightCat('bookmark')">书签</button>
-        <button type="button" class="spot-chip" data-spot-cat="vault" onclick="setSpotlightCat('vault')">密码库</button>
+        <button type="button" class="spot-chip active" data-spot-cat="all" data-i18n="common.all" onclick="setSpotlightCat('all')">All</button>
+        <button type="button" class="spot-chip" data-spot-cat="note" data-i18n="nav.notes" onclick="setSpotlightCat('note')">Notes</button>
+        <button type="button" class="spot-chip" data-spot-cat="board" data-i18n="nav.whiteboards" onclick="setSpotlightCat('board')">Boards</button>
+        <button type="button" class="spot-chip" data-spot-cat="bookmark" data-i18n="nav.bookmarks" onclick="setSpotlightCat('bookmark')">Bookmarks</button>
+        <button type="button" class="spot-chip" data-spot-cat="vault" data-i18n="nav.vault" onclick="setSpotlightCat('vault')">Vault</button>
       </div>
       <div id="spotlightList" class="spot-list"></div>
       <div class="spot-foot">
-        <span>↑↓ 选择 · ↵ 打开 · Esc 关闭</span>
-        <span id="spotlightCount" class="mono">0 条结果</span>
+        <span data-i18n="spot.footHint">↑↓ Select · ↵ Open · Esc Close</span>
+        <span id="spotlightCount" class="mono">0 results</span>
       </div>
     </div>
   </div>

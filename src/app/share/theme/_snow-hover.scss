@@ -10,33 +10,30 @@
       background: linear-gradient(transparent 28%, #79aa9e66 39%,
         var(--snow-resize-ink, #47897f) 47% 53%, #79aa9e66 61%, transparent 72%);
     }
-    &[data-dragging="1"] { --snow-resize-ink: var(--snow-pine); }
+    &[data-dragging="1"] { --snow-resize-ink: var(--rc-accent); }
     .srh-line-armed {
-      background: linear-gradient(#74ab9e66, var(--snow-pine), #74ab9e66);
+      background: linear-gradient(#74ab9e66, var(--rc-accent), #74ab9e66);
       box-shadow: none;
     }
   }
 
-  // 编辑器和设置预览共用显色强度。低强度回到纸色，角标始终保持深色字。
+  // 编辑器按块类型提供配色，设置页的 H2 示例沿用标题蓝。低强度时退到浅色纸面。
   // 长文用 div 挂载分节编辑器，整篇和分节都通过内部的滚动容器定位。
   .wysiwyg-scroller .wysiwyg-page :is(.rc-blk-outline, .rc-blk-badge),
   app-note-editor-setting .pv-block-frame {
     --tone: var(--pv-tone-pct, var(--rc-blk-tone-pct, 100%));
-    --frame: color-mix(in srgb, #73a69c var(--tone), #c5d4d1);
-    --wash: color-mix(in srgb, #eaf4ef var(--tone), #fafbf8);
-    --tag: color-mix(in srgb, #c8e8dd var(--tone), #e6efec);
+    --frame: color-mix(in srgb, var(--blk-solid, #60a5fa) var(--tone), #cbd4dc);
+    --wash: color-mix(in srgb, var(--frame) 8%, #fafbf8);
     box-shadow: none;
     &.is-accent {
-      --frame: color-mix(in srgb, var(--snow-key-selected) var(--tone), #91ada7);
-      --wash: color-mix(in srgb, #dfeee8 var(--tone), #f4f8f6);
-      --tag: #bcdfd3;
+      --frame: color-mix(in srgb, var(--blk-solid-hover) var(--tone), #bbc7d1);
+      --wash: color-mix(in srgb, var(--frame) 14%, #fafbf8);
     }
   }
 
   .wysiwyg-scroller .wysiwyg-page .rc-blk-outline,
   app-note-editor-setting .pv-block-frame {
-    border: 1px solid var(--frame);
-    border-radius: 0 8px 8px 8px;
+    border-color: var(--frame);
     background: var(--wash);
     // 这些块自带底色，框在正文上方。保留编辑器计算的圆角和命中区域。
     &.is-flush {
@@ -49,17 +46,14 @@
 
   .wysiwyg-scroller .wysiwyg-page .rc-blk-badge,
   app-note-editor-setting .pv-block-frame .pv-badge {
-    color: var(--snow-key-edge);
-    background: var(--tag);
-    border-radius: 5px 5px 0 0;
-    box-shadow: inset 0 0 0 1px var(--frame);
-    &:hover, &:focus-visible { color: #fff; background: var(--snow-key-pine); }
+    color: var(--blk-badge-ink, #08111f);
+    background: var(--frame);
+    box-shadow: none;
   }
-  app-note-editor-setting .pv-block-frame .pv-badge { left: -1px; }
   app-note-editor-setting .nes-inline-tone .nes-slider {
-    background: linear-gradient(90deg, var(--snow-key-pine) var(--slider-pct), #d4e1df var(--slider-pct));
+    background: linear-gradient(90deg, var(--rc-button-primary) var(--slider-pct), #d4e1df var(--slider-pct));
     &::-webkit-slider-thumb {
-      border-color: var(--snow-key-pine);
+      border-color: var(--rc-button-primary);
       box-shadow: none;
     }
     &::-webkit-slider-thumb:hover { box-shadow: 0 0 0 3px var(--rc-hover); }
@@ -68,16 +62,15 @@
   :is(wysiwyg-editor, .md-section-editor-mount) {
     // 角标需在左侧工具栏的透明鼠标桥接区上方。
     .rc-blk-badge { z-index: 7; }
-    // 保留原 19px 高的点击区域，P 角标收进段落左侧的 14px 留白。
+    // 让 P 的左边与选框共用同一坐标，右边止于正文起点。
     .rc-blk-badge[data-tone="text"] {
-      width: 18px;
+      width: 14px;
       padding: 0;
-      margin-left: -5px;
+      &::before { content: ''; position: absolute; inset: 0 0 0 -4px; }
     }
-    :is(.rc-blk-gutter, .rc-blk-drop-line, .rc-blk-drag-ghost)[data-tone] {
-      --blk-solid: var(--snow-pine);
-      --blk-tint: var(--snow-key-mint);
-      --blk-badge-ink: #fff;
+    .rc-blk-gutter[data-tone] {
+      --gutter-ink: color-mix(in srgb, var(--blk-solid) 50%, var(--blk-badge-ink));
+      .rc-blk-btn:hover, .rc-blk-drag:active, &.is-menu-open .rc-blk-drag { color: var(--gutter-ink); }
     }
     .rc-blk-gutter .rc-blk-btn:focus-visible,
     .rc-blk-badge:focus-visible { outline: 2px solid var(--rc-focus-ring); }
@@ -86,77 +79,77 @@
       background: #ffe7de;
     }
     .rc-blk-drag-ghost .rc-dg-inner {
-      border: 1px solid var(--snow-key-selected);
+      border: 1px solid var(--blk-solid);
       border-radius: 8px;
-      box-shadow: var(--snow-lift);
+      box-shadow: var(--rc-glass-shadow);
     }
     .rc-blk-drop-line, .rc-tbl-drop-line {
-      background: var(--snow-pine);
+      background: var(--blk-solid, var(--rc-accent));
       box-shadow: none;
       &::before, &::after {
-        background: var(--snow-pine);
-        box-shadow: 0 0 0 2px var(--snow-paper);
+        background: var(--blk-solid, var(--rc-accent));
+        box-shadow: 0 0 0 2px var(--rc-bg-panel);
       }
     }
     .rc-trailing-hint {
       color: var(--rc-subtle);
-      &:hover { color: var(--snow-pine); }
+      &:hover { color: var(--rc-accent); }
     }
     .rc-empty-line-add, .rc-tbl-handle, .rc-tbl-grid-btn {
       color: var(--rc-link);
       border-color: #8ab4aa;
       box-shadow: none;
       &:hover, &.is-active, &:focus-visible {
-        background: var(--snow-key-mint);
-        border-color: var(--snow-key-selected);
-        color: var(--snow-key-edge);
+        background: var(--rc-button-selection);
+        border-color: var(--rc-button-selected-border);
+        color: var(--rc-button-edge);
       }
     }
     .rc-tbl-axis-hl, .rc-tg-selection-box:not(.is-clamped) {
-      border: 1px solid var(--snow-key-selected);
+      border: 1px solid var(--rc-button-selected-border);
       background: #28776914;
       box-shadow: none;
     }
     .rc-tg-cell {
-      &.is-in-selection { background: var(--snow-key-mint); }
+      &.is-in-selection { background: var(--rc-button-selection); }
       &.is-occupied { background: #b0d5c9; }
-      &:hover { background: #91c6b6; border-color: var(--snow-key-selected); }
+      &:hover { background: #91c6b6; border-color: var(--rc-button-selected-border); }
     }
-    .rc-tg-dim-val.is-changed, .rc-tg-delta { color: var(--snow-key-edge); }
-    .rc-tg-delta { background: var(--snow-key-mint); }
+    .rc-tg-dim-val.is-changed, .rc-tg-delta { color: var(--rc-button-edge); }
+    .rc-tg-delta { background: var(--rc-button-selection); }
     .rc-tg-tip, .rc-tg-lock:not(.is-clamped) { color: var(--rc-muted); }
-    .rc-tg-dot { background: var(--snow-key-edge); }
-    .rc-tg-knob .rc-tg-knob-core { border-color: var(--snow-key-selected); }
-    .rc-tg-knob:hover .rc-tg-knob-core { border-color: var(--snow-key-edge); }
+    .rc-tg-dot { background: var(--rc-button-edge); }
+    .rc-tg-knob .rc-tg-knob-core { border-color: var(--rc-button-selected-border); }
+    .rc-tg-knob:hover .rc-tg-knob-core { border-color: var(--rc-button-edge); }
   }
 
   .content-wrap .preview.markdown-body {
-    input[type="checkbox"] { accent-color: var(--snow-key-pine); }
+    input[type="checkbox"] { accent-color: var(--rc-button-primary); }
     .rc-pm-code-wrap, .racoon-code-render-container {
       box-shadow: 0 1px 2px #21403b10;
       background: #eef4f2;
     }
-    .rc-pm-code-dot { background: var(--snow-pine); box-shadow: none; }
+    .rc-pm-code-dot { background: var(--rc-accent); box-shadow: none; }
     .rc-pm-code-lang-wrap:hover .rc-pm-code-lang-label,
     .rc-pm-code-copy:hover, .code-copy-btn:hover {
-      color: var(--snow-key-edge);
-      background: var(--snow-key-mint);
+      color: var(--rc-button-edge);
+      background: var(--rc-button-selection);
       border-color: #96bdb2;
     }
   }
 
   // 块菜单、笔记列表等右键菜单在独立的 CDK 浮层中。
   .cdk-overlay-container context-menu .context-menu-container .menu-item.highlighted {
-    background: var(--snow-key-mint);
-    color: var(--snow-key-edge);
+    background: var(--rc-button-selection);
+    color: var(--rc-button-edge);
     .menu-shortcut { color: inherit; }
     &.danger { background: #ffe7de; color: #922f22; }
   }
 
   note-audit-workbench .wb-shell .wb-btn {
     &.primary {
-      background: var(--snow-key-pine);
-      border-color: var(--snow-key-edge);
+      background: var(--rc-button-primary);
+      border-color: var(--rc-button-edge);
       color: #fffef6;
       &:hover:enabled { background: #226e61; }
     }
@@ -167,7 +160,7 @@
   }
   .tf-page.png-icon-page .workbench-main button.stage-drop-prompt:hover {
     background: var(--rc-hover);
-    border-color: var(--snow-key-selected);
-    .prompt-ico { color: var(--snow-pine); }
+    border-color: var(--rc-button-selected-border);
+    .prompt-ico { color: var(--rc-accent); }
   }
 }

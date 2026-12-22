@@ -2,6 +2,7 @@
 // Extracted & upgraded from app.js (v2.30.0 modular web-shell) — zero undeclared globals (AST scope guarded).
 (function (global) {
   'use strict';
+  const _t = (k, p) => (window.RacoonI18n ? window.RacoonI18n.t(k, p) : k);
 
   function createController(deps) {
     const {
@@ -160,7 +161,7 @@
                 remoteObj.yjs_state_b64
               );
               if (merged && (merged.content.trim() || (!payloadObj.content?.trim() && !remoteObj.content?.trim()))) {
-                const mergedTitle = (merged.title || payloadObj.title || remoteObj.title || '无标题笔记').trim();
+                const mergedTitle = (merged.title || payloadObj.title || remoteObj.title || _t('common.untitledNote')).trim();
                 const remoteActuallyChanged =
                   merged.content !== localSnapContent || mergedTitle !== localSnapTitle;
                 payloadObj = {
@@ -219,7 +220,7 @@
             localSnapYjsB64,
             editGen: editMeta?.editGen,
           });
-          if (applied) showToast('已自动合并多端离线修改');
+          if (applied) showToast(_t('sync.mergedMultiDevice'));
         } else if (state.activeNoteHash === entityId) {
           if ($('noteTitleInp') && $('noteTitleInp').value !== payloadObj.title) {
             $('noteTitleInp').value = payloadObj.title;
@@ -227,7 +228,7 @@
           if (typeof setActiveNoteContent === 'function') {
             setActiveNoteContent(payloadObj.content, true);
           }
-          showToast('已自动合并多端离线修改');
+          showToast(_t('sync.mergedMultiDevice'));
         }
       }
       return {
@@ -327,7 +328,7 @@
           if ($('mobileRevBadge')) $('mobileRevBadge').textContent = `#${state.latestRev}`;
           updateMobileHeader();
           if (!silent) {
-            showToast(mergedCount > 0 ? `已补发 ${flushed} 条离线修改（自动合并 ${mergedCount} 处冲突）` : `已自动补发 ${flushed} 条离线修改`);
+            showToast(mergedCount > 0 ? _t('sync.flushedMerged', { flushed, merged: mergedCount }) : _t('sync.flushedSimple', { flushed }));
           }
           void refreshCacheStats();
         }
@@ -357,7 +358,7 @@
         // Fast-path (<5ms): when browser knows it's offline, enqueue straight into encrypted IndexedDB Outbox!
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
-          showToast('已暂存至离线队列，恢复网络后自动同步');
+          showToast(_t('sync.queuedOffline'));
           return;
         }
 
@@ -381,7 +382,7 @@
         } catch (err) {
           if (isOfflinePushError(err)) {
             await enqueueOfflineRecord(entityType, entityId, deleted, updatedAt, ciphertext_b64, baseRev, Boolean(obj?.yjs_state_b64), assetRefs);
-            showToast('已暂存至离线队列，恢复网络后自动同步');
+            showToast(_t('sync.queuedOffline'));
             return;
           }
           throw err;

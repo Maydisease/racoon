@@ -35,8 +35,8 @@
               <button
                 class="avatar"
                 type="button"
-                title="查看详情"
-                [attr.aria-label]="'查看详情：' + lift.item.title"
+                [title]="'vault.action.viewDetail' | t"
+                [attr.aria-label]="'vault.action.viewDetailFor' | t: {title: lift.item.title}"
                 [disabled]="lift.leaving"
                 (click)="$event.detail === 0 && vault.select(lift.item.id)"
               >{{ lift.card.initial }}</button>
@@ -45,7 +45,7 @@
                 <span class="fav"><vault-icon class="fluid filled" name="star"/></span>
               }
               @if (lift.secrets) {
-                <button class="act eye" [title]="lift.revealed ? '隐藏' : '显示明文'" (click)="toggleReveal(lift)">
+                <button class="act eye" [title]="(lift.revealed ? 'vault.action.hide' : 'vault.action.revealPlain') | t" (click)="toggleReveal(lift)">
                   <vault-icon class="fluid" [name]="lift.revealed ? 'eye-off' : 'eye'"/>
                 </button>
               }
@@ -61,11 +61,11 @@
                 @if (row.source; as source) {
                   <span class="lift-actions">
                     @if (source.url) {
-                      <button class="act" title="在浏览器中打开" [popConfirm]="source.confirm" [popConfirmDanger]="false" popConfirmOk="打开" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
+                      <button class="act" [title]="'vault.action.openInBrowser' | t" [popConfirm]="source.confirm" [popConfirmDanger]="false" [popConfirmOk]="'common.open' | t" (popConfirmOpen)="pin($event)" (confirmHandle)="openRow(row)">
                         <vault-icon class="fluid" name="external"/>
                       </button>
                     }
-                    <button class="act" [title]="'复制' + source.copy" (click)="copyRow(lift, row)">
+                    <button class="act" [title]="'vault.action.copyField' | t: {label: source.copy}" (click)="copyRow(lift, row)">
                       <vault-icon class="fluid" name="copy"/>
                     </button>
                   </span>
@@ -79,7 +79,7 @@
     @if (vault.loading) {
       <div class="empty">
         <span class="spinner"></span>
-        <p>正在解密并加载条目…</p>
+        <p>{{ 'vault.canvas.loading' | t }}</p>
       </div>
     } @else if (!vault.visibleItems.length) {
       <div class="empty">
@@ -94,7 +94,7 @@
       <vault-icon class="search-icon" name="search" [size]="14"/>
       <input
         #searchRef
-        placeholder="搜索标题、用户名、网址或字段"
+        [placeholder]="'vault.canvas.searchPlaceholder' | t"
         [value]="searchText"
         (input)="onSearch(searchRef.value)"
         (keydown.escape)="onSearchEscape($event)"
@@ -105,8 +105,8 @@
         <button
           type="button"
           class="clear"
-          title="清空搜索"
-          aria-label="清空搜索"
+          [title]="'vault.canvas.clearSearch' | t"
+          [attr.aria-label]="'vault.canvas.clearSearch' | t"
           (mousedown)="$event.preventDefault()"
           (click)="clearSearch()"
         >
@@ -118,19 +118,19 @@
     </div>
     <span class="scope">{{ title }}<b>{{ vault.loading ? '…' : vault.visibleItems.length }}</b></span>
     @if (isTrash && vault.counts.trash) {
-      <button class="tool danger" [popConfirm]="'永久删除回收站中的全部条目？此操作无法撤销。'" popConfirmOk="清空" (confirmHandle)="vault.emptyTrash()">清空</button>
+      <button class="tool danger" [popConfirm]="'vault.canvas.emptyTrashConfirm' | t" [popConfirmOk]="'common.clear' | t" (confirmHandle)="vault.emptyTrash()">{{ 'common.clear' | t }}</button>
     }
     <button class="tool" [disabled]="!vault.visibleItems.length" (click)="arrange()">
       <vault-icon name="grid" [size]="13"/>
-      整理
+      {{ 'vault.canvas.arrange' | t }}
     </button>
     <button class="tool primary" (click)="create()">
       <vault-icon name="plus" [size]="14"/>
-      新建
+      {{ 'common.create' | t }}
     </button>
     <button #importDock class="import-dock" type="button"
-            [title]="selectedItems.length ? '展开属性面板' : '展开文本导入'"
-            [attr.aria-label]="selectedItems.length ? '展开属性面板' : '展开文本导入'"
+            [title]="(selectedItems.length ? 'vault.canvas.expandSelection' : 'vault.canvas.expandImport') | t"
+            [attr.aria-label]="(selectedItems.length ? 'vault.canvas.expandSelection' : 'vault.canvas.expandImport') | t"
             aria-controls="vault-import-panel" [attr.aria-expanded]="importPanel.open"
             [class.docked]="!importPanel.open" [class.moving]="importPanel.moving"
             [attr.tabindex]="importPanel.open || importPanel.moving ? -1 : 0"
@@ -143,15 +143,15 @@
   <vault-import #importPanel [canvas]="this" [dock]="importDock"/>
 
   <div class="controls">
-    <button [popHover]="'缩小'" (click)="zoomBy(0.8)">
+    <button [popHover]="'vault.canvas.zoomOut' | t" (click)="zoomBy(0.8)">
       <vault-icon name="minus" [size]="14"/>
     </button>
-    <button class="zoom" [popHover]="'缩放到 100%'" (click)="resetZoom()"><span #zoomRef>100%</span></button>
-    <button [popHover]="'放大'" (click)="zoomBy(1.25)">
+    <button class="zoom" [popHover]="'vault.canvas.zoomReset' | t" (click)="resetZoom()"><span #zoomRef>100%</span></button>
+    <button [popHover]="'vault.canvas.zoomIn' | t" (click)="zoomBy(1.25)">
       <vault-icon name="plus" [size]="14"/>
     </button>
     <i></i>
-    <button [popHover]="'适应画布'" (click)="fitView()">
+    <button [popHover]="'vault.canvas.fitView' | t" (click)="fitView()">
       <vault-icon name="maximize" [size]="14"/>
     </button>
     @if (showLandscape) {
@@ -163,18 +163,18 @@
           <circle cx="14" cy="9" r="5.5" fill="#7b91df" opacity=".88"/>
           <circle cx="10" cy="5.5" r="5" fill="#efa46b" opacity=".9"/>
         </svg>
-        底色
+        {{ 'vault.canvas.tint' | t }}
       </button>
     }
   </div>
 
   @if (tintOpen && showLandscape) {
-    <section class="tint-panel" id="vault-tint" aria-label="卡片底色"
+    <section class="tint-panel" id="vault-tint" [attr.aria-label]="'vault.canvas.cardTint' | t"
              (document:pointerdown)="dismissTint($event)"
              (document:keydown.escape)="$event.stopPropagation(); tintOpen = false">
       <header>
-        <strong>卡片底色</strong>
-        <button type="button" aria-label="关闭底色面板" (click)="tintOpen = false">
+        <strong>{{ 'vault.canvas.cardTint' | t }}</strong>
+        <button type="button" [attr.aria-label]="'vault.canvas.closeTintPanel' | t" (click)="tintOpen = false">
           <vault-icon name="close" [size]="11"/>
         </button>
       </header>
@@ -187,17 +187,17 @@
                stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.5 4H3C7 4 8 12 12 12H14M12 10l2 2-2 2M1.5 12H3c1.3 0 2.2-.9 3.1-2M9.7 6C10.5 5 11.1 4 12 4h2M12 2l2 2-2 2"/>
           </svg>
-          换一组
+          {{ 'vault.canvas.shuffleTint' | t }}
         </button>
       </div>
-      <label for="tint-transparency">底色透明度 <output>{{ tint.transparency }}%</output></label>
+      <label for="tint-transparency">{{ 'vault.canvas.tintTransparency' | t }} <output>{{ tint.transparency }}%</output></label>
       <input #tintSlider id="tint-transparency" type="range" min="0" max="100" step="1"
              [value]="tint.transparency" [attr.aria-valuetext]="tint.transparency + '%'"
              (input)="tint.transparency = tintSlider.valueAsNumber" (change)="saveTint()"/>
       <footer>
-        <span>实色</span>
-        <button type="button" (click)="resetTint()">恢复默认</button>
-        <span>全透明</span>
+        <span>{{ 'vault.canvas.solid' | t }}</span>
+        <button type="button" (click)="resetTint()">{{ 'vault.canvas.resetDefault' | t }}</button>
+        <span>{{ 'vault.canvas.fullyTransparent' | t }}</span>
       </footer>
     </section>
   }
@@ -213,29 +213,37 @@
         <div class="confirm-copy">
           @switch (confirm.kind) {
             @case ('trash') {
-              <p class="confirm-lead">确定删除已框选的 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
-              <p class="confirm-sub">包含 {{ batchPreviewNames }}。删除后条目将移入回收站，仍可在左侧“回收站”中恢复。</p>
+              <p class="confirm-lead">{{ 'vault.canvas.batch.trashLeadPre' | t }}<b>{{ confirm.items.length }}</b>{{ 'vault.canvas.batch.trashLeadPost' | t }}</p>
+              <p class="confirm-sub">{{ 'vault.canvas.batch.trashSub' | t: {names: batchPreviewNames} }}</p>
             }
             @case ('deleteForever') {
-              <p class="confirm-lead">确定永久删除这 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
-              <p class="confirm-sub">包含 {{ batchPreviewNames }}。永久删除后密文将被彻底清除，此操作无法撤销。</p>
+              <p class="confirm-lead">{{ 'vault.canvas.batch.deleteForeverLeadPre' | t }}<b>{{ confirm.items.length }}</b>{{ 'vault.canvas.batch.deleteForeverLeadPost' | t }}</p>
+              <p class="confirm-sub">{{ 'vault.canvas.batch.deleteForeverSub' | t: {names: batchPreviewNames} }}</p>
             }
             @case ('restore') {
-              <p class="confirm-lead">确定恢复已选中的 <b>{{ confirm.items.length }}</b> 个条目吗？</p>
-              <p class="confirm-sub">包含 {{ batchPreviewNames }}。恢复后条目将回到密码库。</p>
+              <p class="confirm-lead">{{ 'vault.canvas.batch.restoreLeadPre' | t }}<b>{{ confirm.items.length }}</b>{{ 'vault.canvas.batch.restoreLeadPost' | t }}</p>
+              <p class="confirm-sub">{{ 'vault.canvas.batch.restoreSub' | t: {names: batchPreviewNames} }}</p>
             }
           }
         </div>
       </div>
       <div class="confirm-foot">
-        <button type="button" class="pill-btn" [disabled]="batchBusy" (click)="cancelBatchConfirm()">取消</button>
+        <button type="button" class="pill-btn" [disabled]="batchBusy" (click)="cancelBatchConfirm()">{{ 'common.cancel' | t }}</button>
         @if (confirm.kind === 'restore') {
           <button type="button" class="pill-btn primary" [disabled]="batchBusy" (click)="confirmBatchAction()">
-            {{ batchBusy ? '恢复中…' : '确认恢复（' + confirm.items.length + ' 项）' }}
+            @if (batchBusy) {
+              {{ 'vault.canvas.batch.restoring' | t }}
+            } @else {
+              {{ 'vault.canvas.batch.confirmRestore' | t: {count: confirm.items.length} }}
+            }
           </button>
         } @else {
           <button type="button" class="pill-btn danger" [disabled]="batchBusy" (click)="confirmBatchAction()">
-            {{ batchBusy ? '删除中…' : (confirm.kind === 'deleteForever' ? '永久删除（' : '确认删除（') + confirm.items.length + ' 项）' }}
+            @if (batchBusy) {
+              {{ 'vault.canvas.batch.deleting' | t }}
+            } @else {
+              {{ (confirm.kind === 'deleteForever' ? 'vault.canvas.batch.confirmDeleteForever' : 'vault.canvas.batch.confirmTrash') | t: {count: confirm.items.length} }}
+            }
           </button>
         }
       </div>

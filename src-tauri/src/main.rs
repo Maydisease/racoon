@@ -239,7 +239,9 @@ async fn window_toggle_maximize_prepare_ctrl(
             let _ = tx.send(result);
         });
 
-        let (plan, new_saved, pending) = rx.await.map_err(|_| "主线程调度失败".to_string())??;
+        let (plan, new_saved, pending) = rx
+            .await
+            .map_err(|_| crate::tr!("主线程调度失败", "主執行緒排程失敗", "Main thread dispatch failed").to_string())??;
         *state.saved_frame.lock().unwrap() = new_saved;
         *state.pending_target.lock().unwrap() = pending;
         Ok(plan)
@@ -302,7 +304,8 @@ async fn window_toggle_maximize_commit_ctrl(
             })();
             let _ = tx.send(res);
         });
-        rx.await.map_err(|_| "主线程调度失败".to_string())??;
+        rx.await
+            .map_err(|_| crate::tr!("主线程调度失败", "主執行緒排程失敗", "Main thread dispatch failed").to_string())??;
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -568,6 +571,7 @@ fn main() {
 
         let main_window = app.get_window("MAIN").unwrap();
         controller::appearance::init(&main_window);
+        controller::locale::init(&main_window);
 
         #[cfg(target_os = "macos")]
         {
@@ -785,6 +789,8 @@ fn main() {
             controller::note::note_generate_vector_ctrl,
             controller::appearance::appearance_get_ctrl,
             controller::appearance::appearance_set_ctrl,
+            controller::locale::locale_get_ctrl,
+            controller::locale::locale_set_ctrl,
             controller::config::update_config_ctrl,
             controller::config::get_config_ctrl,
             controller::vault::vault_status,

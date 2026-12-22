@@ -10,6 +10,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import {ShapeNodeData, WhiteboardNode} from '../whiteboard.types';
+import {I18nService} from '../../../share/i18n';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
 
 const SHAPE_PREVIEW_CHUNK = 9000;
@@ -109,7 +110,7 @@ const SHAPE_PREVIEW_CHUNK = 9000;
             [style.color]="node.data.textColor || '#EDF2FA'"
             [style.text-align]="node.data.textAlign || 'center'"
             [value]="node.data.text || ''"
-            placeholder="输入文字..."
+            [placeholder]="'whiteboard.shape.placeholder' | t"
             (mousedown)="$event.stopPropagation()"
             (pointerdown)="$event.stopPropagation()"
             (wheel)="$event.stopPropagation()"
@@ -230,10 +231,12 @@ export class ShapeWidgetComponent implements WhiteboardWidgetComponent<ShapeNode
   private previewLimit = SHAPE_PREVIEW_CHUNK;
   private lastTextRef = '';
 
+  constructor(private i18n: I18nService) {}
+
   get displayText(): string {
     const raw = this.node?.data?.text || '';
     if (raw.length <= this.previewLimit) return raw;
-    return raw.slice(0, this.previewLimit) + '\n…（向下滚动继续加载）';
+    return raw.slice(0, this.previewLimit) + '\n' + this.i18n.t('whiteboard.scrollToLoadMore');
   }
 
   get svgW(): number {

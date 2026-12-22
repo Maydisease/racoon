@@ -38,10 +38,10 @@ export class GlassConfirmPopoverComponent implements OnChanges, OnDestroy {
   @Input() y = 0;
   @Input() anchorRect: GlassPopoverAnchorRect | null = null;
   @Input() preferredPlacement: GlassPopoverPlacement = 'right';
-  @Input() title = '确认执行此操作？';
+  @Input() title = '';
   @Input() message = '';
-  @Input() confirmText = '确认';
-  @Input() cancelText = '取消';
+  @Input() confirmText = '';
+  @Input() cancelText = '';
   @Input() danger = true;
 
   @Output() confirm = new EventEmitter<void>();

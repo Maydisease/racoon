@@ -18,6 +18,7 @@ import {shell} from '@tauri-apps/api';
 import {WhiteboardApi} from '../whiteboard.api';
 import {EmbedNodeData, WhiteboardNode} from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+import {I18nService, i18nT} from '../../../share/i18n';
 
 interface ResolvedEmbed {
   embedUrl: string;
@@ -57,7 +58,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       return {
         embedUrl: `https://player.bilibili.com/player.html?bvid=${bvMatch[1]}&page=${encodeURIComponent(p)}&high_quality=1&autoplay=0`,
         openUrl: parsed.href,
-        badge: 'B站视频',
+        badge: i18nT('whiteboard.embed.bilibiliBadge'),
         host,
         skipProbe: true,
       };
@@ -101,7 +102,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
   return {
     embedUrl: parsed.href,
     openUrl: parsed.href,
-    badge: host === 'localhost' || host === '127.0.0.1' ? '本地预览' : host,
+    badge: host === 'localhost' || host === '127.0.0.1' ? i18nT('whiteboard.embed.localPreviewBadge') : host,
     host,
     skipProbe: false,
   };
@@ -133,7 +134,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
         @if (probing) {
           <div class="wb-emb-state">
             <div class="wb-emb-spinner"></div>
-            <div class="wb-emb-state-txt">正在加载网页预览…</div>
+            <div class="wb-emb-state-txt">{{ 'whiteboard.embed.loading' | t }}</div>
           </div>
         }
 
@@ -149,14 +150,14 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
             <div class="wb-emb-blocked-body">
               <div class="wb-emb-domain-row">
                 <span class="wb-emb-domain-pill">{{ displayHost }}</span>
-                <span class="wb-emb-lock-tag">网站禁止 iframe 内嵌</span>
+                <span class="wb-emb-lock-tag">{{ 'whiteboard.embed.blockedTag' | t }}</span>
               </div>
               <div class="wb-emb-blocked-title">{{ data.title || displayHost }}</div>
               @if (data.description) {
                 <div class="wb-emb-blocked-desc">{{ data.description }}</div>
               } @else {
                 <div class="wb-emb-blocked-desc">
-                  {{ displayHost }} 开启了防内嵌保护（{{ blockedReason }}），不支持在 iframe 中直接渲染，可一键用 Racoon 独立网页小窗完整浏览。
+                  {{ 'whiteboard.embed.blockedDesc' | t:{host: displayHost, reason: blockedReason} }}
                 </div>
               }
               <div
@@ -165,10 +166,10 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
                 (mousedown)="$event.stopPropagation()"
               >
                 <button type="button" class="wb-emb-act primary" (click)="openInAppWindow($event)">
-                  独立小窗打开
+                  {{ 'whiteboard.embed.openInWindow' | t }}
                 </button>
                 <button type="button" class="wb-emb-act" (click)="openExternal($event)">
-                  浏览器打开 ↗
+                  {{ 'whiteboard.embed.openExternal' | t }}
                 </button>
               </div>
             </div>
@@ -191,7 +192,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
               type="button"
               class="wb-emb-fbtn"
               [class.active]="urlBarOpen"
-              title="修改网址"
+              [title]="'whiteboard.embed.editUrlTip' | t"
               (click)="toggleUrlBar($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -203,7 +204,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
             <button
               type="button"
               class="wb-emb-fbtn"
-              title="在 Racoon 独立小窗中打开"
+              [title]="'whiteboard.embed.openInWindowTip' | t"
               (click)="openInAppWindow($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -216,7 +217,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
               <button
                 type="button"
                 class="wb-emb-fbtn"
-                title="重新加载"
+                [title]="'whiteboard.embed.reloadTip' | t"
                 (click)="reloadFrame($event)"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -229,7 +230,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
             <button
               type="button"
               class="wb-emb-fbtn"
-              title="在默认浏览器中打开"
+              [title]="'whiteboard.embed.openBrowserTip' | t"
               (click)="openExternal($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -245,7 +246,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
                 [class.active]="editing"
                 (click)="toggleInteractive($event)"
               >
-                {{ editing ? '完成' : '交互' }}
+                {{ (editing ? 'common.done' : 'whiteboard.embed.interact') | t }}
               </button>
             }
           </div>
@@ -262,13 +263,13 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
             <input
               type="text"
               class="wb-emb-input"
-              placeholder="输入网页 / B站 / YouTube / Figma / localhost 网址…"
+              [placeholder]="'whiteboard.embed.urlPlaceholder' | t"
               [ngModel]="urlInput"
               (ngModelChange)="urlInput = $event"
               (keydown.enter)="applyUrl()"
               (keydown.escape)="urlBarOpen = false"
             />
-            <button type="button" class="wb-emb-go" (click)="applyUrl()">加载</button>
+            <button type="button" class="wb-emb-go" (click)="applyUrl()">{{ 'whiteboard.embed.load' | t }}</button>
           </div>
         }
 
@@ -276,9 +277,9 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
         @if (!hasUrl) {
           <div class="wb-emb-empty">
             <div class="wb-emb-empty-card">
-              <div class="wb-emb-empty-title">嵌入网页 / 视频 / 原型</div>
+              <div class="wb-emb-empty-title">{{ 'whiteboard.embed.emptyTitle' | t }}</div>
               <div class="wb-emb-empty-sub">
-                支持内嵌 B站视频、YouTube、Figma、CodePen、本地 localhost 服务或任意允许内嵌的网页；禁止内嵌的站点会自动转为预览卡片并支持一键独立小窗打开。
+                {{ 'whiteboard.embed.emptySub' | t }}
               </div>
               <div
                 class="wb-emb-empty-row"
@@ -288,7 +289,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
                 <input
                   type="text"
                   class="wb-emb-input"
-                  placeholder="https://www.bilibili.com/video/BV… 或 http://localhost:3000"
+                  [placeholder]="'whiteboard.embed.emptyPlaceholder' | t"
                   [ngModel]="urlInput"
                   (ngModelChange)="urlInput = $event"
                   (keydown.enter)="applyUrl()"
@@ -298,7 +299,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
                   class="wb-emb-go"
                   [disabled]="!urlInput.trim()"
                   (click)="applyUrl()"
-                >嵌入</button>
+                >{{ 'whiteboard.embed.embedBtn' | t }}</button>
               </div>
               @if (urlError) {
                 <div class="wb-emb-err">{{ urlError }}</div>
@@ -702,6 +703,7 @@ export class EmbedWidgetComponent
     private api: WhiteboardApi,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   get data(): EmbedNodeData {
@@ -863,7 +865,7 @@ export class EmbedWidgetComponent
     const raw = this.urlInput.trim();
     const resolved = resolveSmartEmbedUrl(raw);
     if (!resolved) {
-      this.urlError = '请输入有效的 http:// 或 https:// 网址';
+      this.urlError = this.i18n.t('whiteboard.embed.invalidUrl');
       this.cdr.markForCheck();
       return;
     }

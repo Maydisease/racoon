@@ -10,7 +10,7 @@
   aria-modal="false"
   (mousedown)="$event.preventDefault(); $event.stopPropagation()"
 >
-  <!-- 1. 外投影层（独立兄弟层 + operator="out" 镂空内部，避免 filter 阻断毛玻璃模糊，同时不压暗内部采样） -->
+  <!-- 1. Outer drop shadow layer (sibling with operator="out" to avoid blocking backdrop-filter) -->
   <svg
     *ngIf="shapePath"
     class="gcp-shadow"
@@ -35,7 +35,7 @@
     <path [attr.d]="shapePath" fill="#000000" [attr.filter]="'url(#' + shadowFilterId + ')'"/>
   </svg>
 
-  <!-- 2. 一体化毛玻璃主体层（clip-path 由组件原生 DOM 直接写入，保证 WKWebView 30px 实时模糊与尖角无缝一体） -->
+  <!-- 2. Unified frosted glass body layer -->
   <div
     #glassRef
     class="gcp-glass"
@@ -46,7 +46,7 @@
     aria-hidden="true"
   ></div>
 
-  <!-- 3. 一体化连续内外高光描边层（尖角与气泡外框完全贯通，无闭合竖线） -->
+  <!-- 3. Unified inner/outer highlight rim layer -->
   <svg
     *ngIf="shapePath"
     class="gcp-rim"
@@ -79,7 +79,7 @@
     />
   </svg>
 
-  <!-- 4. 内容层 -->
+  <!-- 4. Content layer -->
   <div class="gcp-content">
     <div class="gcp-body">
       <span class="gcp-icon" [class.is-danger]="danger" aria-hidden="true">
@@ -93,7 +93,7 @@
         </svg>
       </span>
       <div class="gcp-text">
-        <div class="gcp-title">{{ title }}</div>
+        <div class="gcp-title">{{ title || ('common.confirmAction' | t) }}</div>
         <div class="gcp-msg" *ngIf="message">{{ message }}</div>
       </div>
     </div>
@@ -103,13 +103,13 @@
         type="button"
         class="gcp-btn gcp-btn-cancel"
         (click)="onCancelClick($event)"
-      >{{ cancelText }}</button>
+      >{{ cancelText || ('common.cancel' | t) }}</button>
       <button
         type="button"
         class="gcp-btn gcp-btn-confirm"
         [class.is-danger]="danger"
         (click)="onConfirmClick($event)"
-      >{{ confirmText }}</button>
+      >{{ confirmText || ('common.confirm' | t) }}</button>
     </div>
   </div>
 </div>

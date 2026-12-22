@@ -1,40 +1,51 @@
 // 描边取自左栏笔记本、白板和书签。色块与底边分开，按下时保留轮廓。
-:root[data-theme="snow"] {
-  --snow-key-pine: #287769;
-  --snow-key-edge: #194e45;
-  --snow-key-ink: #254653;
-  --snow-key-mint: #d7eee6;
-  --snow-key-selected: #38786b;
-  --snow-key-width: 1px;
-  --snow-key-radius: 16px;
+// 绑定至控件契约 [data-control="comic-paper"]，任何声明该控件语言的新皮肤均可直接复用。
+:root[data-control="comic-paper"] {
+  --rc-button-primary: #287769;
+  --rc-button-primary-hover: #226e61;
+  --rc-button-face: #fffefa;
+  --rc-button-hover: #eef7f4;
+  --rc-button-stroke: #607c85;
+  --rc-button-focus: #236c66;
+  --rc-button-selected-hover: #cbe7dc;
+  --rc-button-selected-ink: #155248;
+  --rc-button-disabled-face: #e9eeee;
+  --rc-button-disabled-border: #b9c9cc;
+  --rc-button-edge: #194e45;
+  --rc-button-ink: #254653;
+  --rc-button-selection: #d7eee6;
+  --rc-button-selected-border: #38786b;
+  --rc-button-width: 1px;
+  --rc-button-radius: 16px;
 
   // 保持原组件的四档高度与点击区域，描边向内画。分段按钮共用滑块。
   // 日报工具栏沿用 racoonGlass 的胶囊面和切面追光，与侧栏的「＋」一致。
   .rg-button.rg-interactive:where(:not(.desk-top-btn)), .bm-btn, .bm-tool.bm-tool-primary,
-  vault-canvas .toolbar .tool.primary, .wb-create-cta {
-    --key-face: #fffefa;
-    --key-over: #eef7f4;
-    --key-ink: var(--snow-key-ink);
-    --key-stroke: #607c85;
+  vault-canvas .toolbar .tool.primary, vault-import .compose-actions .primary, .wb-create-cta {
+    --key-face: var(--rc-button-face);
+    --key-over: var(--rc-button-hover);
+    --key-ink: var(--rc-button-ink);
+    --key-stroke: var(--rc-button-stroke);
     --key-foot: var(--key-stroke);
     --key-shine: #fff;
     --key-depth: 2px;
     background: var(--key-face) !important;
     color: var(--key-ink) !important;
     border: 0;
-    border-radius: var(--snow-key-radius);
+    border-radius: var(--rc-button-radius);
     font-weight: 580;
     text-shadow: none;
-    box-shadow: inset 0 0 0 var(--snow-key-width) var(--key-stroke),
+    box-shadow: inset 0 0 0 var(--rc-button-width) var(--key-stroke),
       inset 0 3px var(--key-shine), 0 var(--key-depth) var(--key-foot) !important;
     transition: background-color .12s ease, color .12s ease;
     &.rg-size-xs, &.rg-size-sm { --key-depth: 1px; }
 
-    &.rg-tone-primary, &.bm-btn-primary, &.bm-tool-primary, &.tool.primary, &.wb-create-cta {
-      --key-face: var(--snow-key-pine);
-      --key-over: #226e61;
+    &.rg-tone-primary, &.bm-btn-primary, &.bm-tool-primary, &.tool.primary,
+    &:where(vault-import .primary), &.wb-create-cta {
+      --key-face: var(--rc-button-primary);
+      --key-over: var(--rc-button-primary-hover);
       --key-ink: #fffef6;
-      --key-stroke: var(--snow-key-edge);
+      --key-stroke: var(--rc-button-edge);
       --key-shine: #60a498;
       font-weight: 630;
     }
@@ -62,25 +73,25 @@
       --key-over: #224b5310;
     }
     &.rg-active {
-      --key-face: var(--snow-key-mint);
-      --key-over: #cbe7dc;
-      --key-ink: #155248;
-      --key-stroke: var(--snow-key-selected);
+      --key-face: var(--rc-button-selection);
+      --key-over: var(--rc-button-selected-hover);
+      --key-ink: var(--rc-button-selected-ink);
+      --key-stroke: var(--rc-button-selected-border);
       --key-foot: transparent;
       --key-shine: transparent;
       font-weight: 630;
     }
     &:hover:not(:disabled) { background: var(--key-over) !important; }
-    &:focus-visible { outline: 2px solid #236c66; outline-offset: 3px; }
+    &:focus-visible { outline: 2px solid var(--rc-button-focus); outline-offset: 3px; }
     &:active:not(:disabled) {
       --key-depth: 0px;
       --key-shine: transparent;
       transform: translateY(1px);
     }
     &:disabled {
-      --key-face: #e9eeee;
-      --key-stroke: #b9c9cc;
-      --key-ink: #62767c;
+      --key-face: var(--rc-button-disabled-face);
+      --key-stroke: var(--rc-button-disabled-border);
+      --key-ink: var(--rc-disabled);
       --key-foot: transparent;
       --key-shine: transparent;
       opacity: 1;
@@ -101,13 +112,13 @@
 
   .rg-capsule.rg-segmented {
     background: #e9f0f1;
-    box-shadow: inset 0 0 0 var(--snow-key-width) #afc1c4;
-    border-radius: var(--snow-key-radius);
+    box-shadow: inset 0 0 0 var(--rc-button-width) #afc1c4;
+    border-radius: var(--rc-button-radius);
     &::before, .rg-seg-slider::before { display: none; }
     .rg-seg-slider {
-      border-radius: calc(var(--snow-key-radius) - 3px);
-      background: var(--snow-key-mint);
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-selected);
+      border-radius: calc(var(--rc-button-radius) - 3px);
+      background: var(--rc-button-selection);
+      box-shadow: inset 0 0 0 var(--rc-button-width) var(--rc-button-selected-border);
     }
     > .rg-button.rg-interactive {
       --key-face: transparent;
@@ -116,43 +127,6 @@
       &:focus-visible { outline-offset: -2px; }
       &:active { transform: none; }
     }
-  }
-
-  .set-shell .side-nav-list .side-nav-item.rg-ghost {
-    flex: none;
-    height: clamp(34px,4.4vh,40px);
-    min-height: 0;
-    padding: 0 11px;
-    gap: 10px;
-    border-radius: var(--snow-key-radius);
-    color: #233f47;
-    box-shadow: none;
-    transition: background-color .12s;
-    .nav-desc, .rg-indicator { display: none; }
-    .nav-label { font-size: 13.5px; color: inherit; font-weight: 510; }
-    .nav-ico {
-      width: 23px;
-      height: 23px;
-      background: none !important;
-      box-shadow: none !important;
-      svg { width: 22px; height: 22px; }
-    }
-    .nav-status-dot {
-      margin-left: auto;
-      background: #f4bc60;
-      box-shadow: 0 0 0 1px #996333;
-      &.ok { background: #68bea0; box-shadow: 0 0 0 1px #256454; }
-    }
-    &:hover:not(.active) { background: #fbfefcd9; box-shadow: none; }
-    &.active {
-      background: var(--snow-key-mint);
-      color: #174f45;
-      box-shadow: inset 0 0 0 var(--snow-key-width) var(--snow-key-selected);
-      .nav-label { font-weight: 650; }
-    }
-    &:focus-visible { outline: 2px solid var(--snow-key-edge); outline-offset: -2px; }
-    &:active:not(:disabled) { transform: none; background: #c5e5da; }
-    @media (max-height: 755px) { height: 30px; }
   }
 
   .set-shell .chat-card {
@@ -182,19 +156,5 @@
       box-shadow: inset 2px -2px #21695a;
       transform: translateY(-1px) rotate(-45deg);
     }
-  }
-
-  &.flat-controls {
-    .rg-button.rg-interactive:where(:not(.desk-top-btn)), .rg-segmented .rg-seg-slider, .bm-btn, .bm-tool.bm-tool-primary,
-    vault-canvas .toolbar .tool.primary, .wb-create-cta,
-    .set-shell .side-nav-item.rg-ghost.active {
-      box-shadow: none !important;
-      outline: var(--snow-key-width) solid var(--key-stroke, var(--snow-key-selected));
-      outline-offset: -1px;
-      &:focus-visible { outline: 2px solid var(--snow-key-edge); outline-offset: -2px; }
-    }
-    .rg-capsule.rg-segmented > .rg-button:not(:focus-visible) { outline: 0; }
-    .rg-capsule.rg-segmented > .rg-button.rg-active { background: transparent !important; }
-    .set-shell .side-nav-item.rg-ghost.active { background: var(--snow-key-mint) !important; }
   }
 }

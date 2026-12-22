@@ -1,47 +1,47 @@
 <div class="tf-page">
   <header class="tf-header">
     <div class="tf-head-copy">
-      <h1 class="tf-title">URL Encode</h1>
-      <p class="tf-desc">对 URL 特殊字符进行安全百分号编码或还原解码。</p>
+      <h1 class="tf-title">{{ 'transform.tool.urlEncode.title' | t }}</h1>
+      <p class="tf-desc">{{ 'transform.tool.urlEncode.desc' | t }}</p>
     </div>
     <div class="tf-head-actions" cardSpotlightGroup>
-      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">执行编码</button>
-      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">执行解码</button>
-      <button type="button" racoonGlass variant="button" tone="subtle" size="md" (click)="reverseHandle()">上下互换</button>
+      <button type="button" racoonGlass variant="button" tone="primary" size="md" (click)="runEncodeHandle()">{{ 'transform.common.encode' | t }}</button>
+      <button type="button" racoonGlass variant="button" tone="default" size="md" (click)="runDecodeHandle()">{{ 'transform.common.decode' | t }}</button>
+      <button type="button" racoonGlass variant="button" tone="subtle" size="md" (click)="reverseHandle()">{{ 'transform.common.swap' | t }}</button>
     </div>
   </header>
 
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>输入内容</span>
+        <span>{{ 'transform.common.inputContent' | t }}</span>
         @if (runContentLen) {
-          <span class="tf-badge">{{ runContentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: runContentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor placeholder="输入或粘贴原始 URL / 参数文本，实时进行 URL 编码..." #runEditorRef (change)="runEditorChange()"></easy-editor>
+      <easy-editor [placeholder]="'transform.url.inputPlaceholder' | t" #runEditorRef (change)="runEditorChange()"></easy-editor>
     </div>
   </div>
 
   <div class="tf-pane">
     <div class="tf-pane-head">
       <span class="tf-pane-title">
-        <span>输出内容</span>
+        <span>{{ 'transform.common.outputContent' | t }}</span>
         @if (resultContentLen) {
-          <span class="tf-badge">{{ resultContentLen }} chars</span>
+          <span class="tf-badge">{{ 'transform.common.charsCount' | t: {count: resultContentLen} }}</span>
         }
       </span>
     </div>
     <div class="tf-editor-shell">
-      <easy-editor placeholder="此处输出 URL 编码结果；也可直接粘贴 %XX 编码串反向解码..." #resultEditorRef (change)="resultEditorChange()"></easy-editor>
+      <easy-editor [placeholder]="'transform.url.outputPlaceholder' | t" #resultEditorRef (change)="resultEditorChange()"></easy-editor>
     </div>
   </div>
 
-  @if (resultTips) {
+  @if (resultTipsKey) {
     <div class="tf-status-bar">
-      <span class="tf-status-msg">{{ resultTips }}</span>
+      <span class="tf-status-msg">{{ resultTipsKey | t }}</span>
       <span class="tf-status-time">{{ resultTime | date: 'yyyy-MM-dd HH:mm:ss' }}</span>
     </div>
   }

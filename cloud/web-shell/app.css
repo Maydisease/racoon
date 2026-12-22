@@ -3348,6 +3348,44 @@
     .ios-seg.is-2col {
       display: inline-grid; grid-template-columns: repeat(2, auto); width: fit-content; flex-shrink: 0;
     }
+    .ios-seg.is-4col {
+      display: grid; grid-template-columns: repeat(4, 1fr); width: 100%;
+    }
+    .ios-seg.is-4col .ios-seg-btn {
+      font-size: 12px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lock-lang-bar {
+      display: inline-flex; align-items: center; gap: 3px;
+      margin-top: 12px; padding: 3px; border-radius: 999px;
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(255, 255, 255, .08);
+    }
+    .lock-lang-btn {
+      height: 24px; padding: 0 9px; border: none; border-radius: 999px;
+      background: transparent; color: rgba(203, 213, 225, .64);
+      font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: background .15s ease, color .15s ease;
+    }
+    .lock-lang-btn:hover { color: #F1F5F9; }
+    .lock-lang-btn.active {
+      background: rgba(255, 255, 255, .13); color: #F8FAFC; font-weight: 600;
+    }
+    .q-lang-seg {
+      display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+      border-radius: 10px; background: rgba(13, 16, 23, .65);
+      border: 1px solid rgba(255, 255, 255, .08); flex-shrink: 0;
+    }
+    .q-lang-btn {
+      height: 28px; padding: 0 11px; border: none; border-radius: 7px;
+      background: transparent; color: rgba(203, 213, 225, .72);
+      font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: background .14s ease, color .14s ease;
+    }
+    .q-lang-btn:hover { color: #F8FAFC; }
+    .q-lang-btn.active {
+      background: rgba(59, 130, 246, .24); color: #EFF6FF;
+      box-shadow: inset 0 0 0 1px rgba(96, 165, 250, .42); font-weight: 600;
+    }
     .ios-seg.is-2col .ios-seg-btn {
       padding: 0 12px; white-space: nowrap;
     }
@@ -4212,6 +4250,12 @@
       background: rgba(15, 23, 42, .45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       display: flex; align-items: center; justify-content: center;
       color: #EFF6FF; font-size: 14px; font-weight: 600;
+    }
+    :root[data-locale="zh-TW"] .wbc-stage.is-file-drop::after {
+      content: "放開即可加密上傳圖片到白板";
+    }
+    :root[data-locale="en"] .wbc-stage.is-file-drop::after {
+      content: "Drop to upload encrypted image to whiteboard";
     }
     .wbc-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
     .wbc-svg-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; z-index: 8; overflow: visible; }

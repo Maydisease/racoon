@@ -14,6 +14,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import {NoteItem} from '../../../share/services/db.service';
+import {I18nService} from '../../../share/i18n';
 import {
   buildMergedTextFromHunks,
   computeStructuredDiff,
@@ -129,7 +130,10 @@ export class NoteConflictMergeComponent implements OnChanges, AfterViewInit, OnD
   private ribbonRafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
+  ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     const contentChanged =
@@ -268,7 +272,7 @@ export class NoteConflictMergeComponent implements OnChanges, AfterViewInit, OnD
 
   public get promotedTitlePreview(): string {
     const clean = stripConflictCopySuffix(this.copyNote?.title || '');
-    return clean || '未命名笔记';
+    return clean || this.i18n.t('note.unnamed');
   }
 
   public get filteredCandidateOriginals(): NoteItem[] {
@@ -277,7 +281,7 @@ export class NoteConflictMergeComponent implements OnChanges, AfterViewInit, OnD
     if (!q) return list.slice(0, 80);
     return list
       .filter((n) => {
-        const t = String(n.title || '无标题笔记').toLowerCase();
+        const t = String(n.title || this.i18n.t('note.untitled')).toLowerCase();
         const d = String(n.desc || '').toLowerCase();
         return t.includes(q) || d.includes(q);
       })
@@ -367,24 +371,24 @@ export class NoteConflictMergeComponent implements OnChanges, AfterViewInit, OnD
     const res = this.getHunkResolution(hunk.id);
     switch (res) {
       case 'left':
-        return '已选原件';
+        return this.i18n.t('note.merge.badge.left');
       case 'right':
-        return '已选副本';
+        return this.i18n.t('note.merge.badge.right');
       case 'both_lr':
-        return '原件 + 副本';
+        return this.i18n.t('note.merge.badge.bothLr');
       case 'both_rl':
-        return '副本 + 原件';
+        return this.i18n.t('note.merge.badge.bothRl');
       case 'ignored':
-        return '已忽略';
+        return this.i18n.t('note.merge.badge.ignored');
       case 'custom':
-        return '已手改';
+        return this.i18n.t('note.merge.badge.custom');
       case 'pending':
       default:
         return hunk.kind === 'insert'
-          ? '副本新增'
+          ? this.i18n.t('note.merge.badge.insert')
           : hunk.kind === 'delete'
-            ? '副本删除'
-            : '待决策冲突';
+            ? this.i18n.t('note.merge.badge.delete')
+            : this.i18n.t('note.merge.badge.pending');
     }
   }
 
@@ -916,15 +920,15 @@ export class NoteConflictMergeComponent implements OnChanges, AfterViewInit, OnD
       const acceptTitle =
         gutterRole === 'left'
           ? isAppendLeft
-            ? '追加左侧原件到此块（保留两侧内容）'
+            ? this.i18n.t('note.merge.ribbon.appendLeft')
             : h.leftLines.length === 0
-              ? '采用左侧（不加入副本新增行）'
-              : '采纳左侧原件到此合并块'
+              ? this.i18n.t('note.merge.ribbon.keepLeftEmpty')
+              : this.i18n.t('note.merge.ribbon.acceptLeft')
           : isAppendRight
-            ? '追加右侧副本到此块（保留两侧内容）'
+            ? this.i18n.t('note.merge.ribbon.appendRight')
             : h.rightLines.length === 0
-              ? '采用右侧（删除原件对应行）'
-              : '采纳右侧副本到此合并块';
+              ? this.i18n.t('note.merge.ribbon.keepRightEmpty')
+              : this.i18n.t('note.merge.ribbon.acceptRight');
 
       ribbons.push({
         hunkId: h.id,

@@ -2,6 +2,7 @@ import {Injectable, NgZone} from '@angular/core';
 import {invoke} from '@tauri-apps/api/tauri';
 import {listen, UnlistenFn} from '@tauri-apps/api/event';
 import {open as openExternal} from '@tauri-apps/api/shell';
+import {i18nT} from '../../../share/i18n';
 
 export interface UpdaterConfigView {
   current_version: string;
@@ -120,7 +121,7 @@ export class AppUpdaterService {
       return res;
     } catch (e: any) {
       if (!silent) {
-        this.error = typeof e === 'string' ? e : (e?.message || '检查更新失败');
+        this.error = typeof e === 'string' ? e : (e?.message || i18nT('setting.updater.checkFailed'));
       }
       return null;
     } finally {
@@ -139,12 +140,12 @@ export class AppUpdaterService {
       downloaded_bytes: 0,
       total_bytes: this.checkResult?.size || 0,
       speed_bps: 0,
-      message: '正在准备下载更新…',
+      message: i18nT('setting.updater.preparingDownload'),
     };
     try {
       await invoke<void>('app_update_install');
     } catch (e: any) {
-      this.error = typeof e === 'string' ? e : (e?.message || '更新安装失败');
+      this.error = typeof e === 'string' ? e : (e?.message || i18nT('setting.updater.installFailed'));
       this.installing = false;
       this.progress = null;
     }
@@ -167,7 +168,7 @@ export class AppUpdaterService {
         };
       }
     } catch (e: any) {
-      this.error = typeof e === 'string' ? e : (e?.message || '保存更新配置失败');
+      this.error = typeof e === 'string' ? e : (e?.message || i18nT('setting.updater.saveConfigFailed'));
     } finally {
       this.savingConfig = false;
     }

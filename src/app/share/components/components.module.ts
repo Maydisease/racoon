@@ -22,6 +22,7 @@ import {GlassConfirmPopoverComponent} from "./glassConfirmPopover/glass-confirm-
 import {GlassViewComponent} from "./glassView/glass-view.component";
 import {SidebarResizeHandleComponent} from "./sidebarResizeHandle/sidebar-resize-handle.component";
 import {CdkDrag, CdkDragHandle} from "@angular/cdk/drag-drop";
+import {TPipe} from '../i18n/t.pipe';
 
 @NgModule({
   imports: [
@@ -40,6 +41,7 @@ import {CdkDrag, CdkDragHandle} from "@angular/cdk/drag-drop";
     CdkDragHandle,
     GlassViewComponent,
     SidebarResizeHandleComponent,
+    TPipe,
   ],
   exports: [DialogComponent, ImageLightboxComponent, AuditIconComponent, GlassConfirmPopoverComponent, GlassViewComponent, SidebarResizeHandleComponent, IconComponent, InputComponent, ContextMenuComponent, FileDropComponent, TooltipComponent, ConfirmTooltipComponent, ButtonComponent, EditorComponent, SmallListComponent, TabsComponent, SelectComponent, BaseListComponent, TabsContentDirective],
   declarations: [DialogComponent, ImageLightboxComponent, AuditIconComponent, GlassConfirmPopoverComponent, IconComponent, InputComponent, ContextMenuComponent, FileDropComponent, TooltipComponent, ConfirmTooltipComponent, ButtonComponent, EditorComponent, SmallListComponent, TabsComponent, SelectComponent, BaseListComponent, TabsContentDirective],

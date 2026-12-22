@@ -27,6 +27,7 @@ const WEB_SHELL_IOS_KEYBOARD_JS: &str = include_str!("../../../../cloud/web-shel
 const WEB_SHELL_OFFLINE_SYNC_JS: &str = include_str!("../../../../cloud/web-shell/offline-sync.js");
 const WEB_SHELL_BOOKMARKS_JS: &str = include_str!("../../../../cloud/web-shell/bookmarks-web.js");
 const WEB_SHELL_VAULT_JS: &str = include_str!("../../../../cloud/web-shell/vault-web.js");
+const WEB_SHELL_I18N_JS: &str = include_str!("../../../../cloud/web-shell/i18n.js");
 const WEB_SHELL_APP_JS: &str = include_str!("../../../../cloud/web-shell/app.js");
 const WEB_SHELL_MANIFEST: &str = include_str!("../../../../cloud/web-shell/manifest.webmanifest");
 const WEB_SHELL_SW_JS: &str = include_str!("../../../../cloud/web-shell/sw.js");
@@ -195,7 +196,14 @@ fn build_client() -> Result<Client, String> {
         .timeout(Duration::from_secs(90))
         .user_agent("RacoonCloudDeployer/1.0")
         .build()
-        .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "初始化 HTTP 客户端失败: {}",
+                "初始化 HTTP 用戶端失敗: {}",
+                "Failed to initialize HTTP client: {}",
+                e
+            )
+        })
 }
 
 async fn cf_json_request(
@@ -215,9 +223,19 @@ async fn cf_json_request(
     }
     let resp = req.send().await.map_err(|e| {
         if e.is_timeout() {
-            "连接 api.cloudflare.com 超时，请检查网络或代理设置".to_string()
+            crate::tr!(
+                "连接 api.cloudflare.com 超时，请检查网络或代理设置",
+                "連線 api.cloudflare.com 逾時，請檢查網路或代理設定",
+                "Connection to api.cloudflare.com timed out; please check your network or proxy settings"
+            )
+            .to_string()
         } else {
-            format!("无法连接 Cloudflare API: {e}")
+            crate::tr_fmt!(
+                "无法连接 Cloudflare API: {}",
+                "無法連線 Cloudflare API: {}",
+                "Unable to connect to Cloudflare API: {}",
+                e
+            )
         }
     })?;
     let status = resp.status();
@@ -235,7 +253,7 @@ async fn cf_json_request(
                     let m = e
                         .get("message")
                         .and_then(Value::as_str)
-                        .unwrap_or("未知错误")
+                        .unwrap_or_else(|| crate::tr!("未知错误", "未知錯誤", "Unknown error"))
                         .to_string();
                     (c, m)
                 })
@@ -258,16 +276,36 @@ fn looks_like_global_api_key(token: &str) -> bool {
 pub fn validate_subdomain_label(raw: &str) -> Result<String, String> {
     let label = raw.trim().to_ascii_lowercase();
     if label.is_empty() {
-        return Err("请输入子域名前缀（例如 racoon、vault 或 sync）".to_string());
+        return Err(crate::tr!(
+            "请输入子域名前缀（例如 racoon、vault 或 sync）",
+            "請輸入子網域前綴（例如 racoon、vault 或 sync）",
+            "Please enter a subdomain prefix (e.g., racoon, vault, or sync)"
+        )
+        .to_string());
     }
     if label.len() > 63 {
-        return Err("子域名前缀不能超过 63 个字符".to_string());
+        return Err(crate::tr!(
+            "子域名前缀不能超过 63 个字符",
+            "子網域前綴不可超過 63 個字元",
+            "Subdomain prefix must not exceed 63 characters"
+        )
+        .to_string());
     }
     if label.starts_with('-') || label.ends_with('-') {
-        return Err("子域名前缀不能以连字符「-」开头或结尾".to_string());
+        return Err(crate::tr!(
+            "子域名前缀不能以连字符「-」开头或结尾",
+            "子網域前綴不可由連字號「-」開頭或結尾",
+            "Subdomain prefix cannot start or end with a hyphen (-)"
+        )
+        .to_string());
     }
     if !label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
-        return Err("子域名前缀仅支持小写字母、数字和连字符「-」".to_string());
+        return Err(crate::tr!(
+            "子域名前缀仅支持小写字母、数字和连字符「-」",
+            "子網域前綴僅支援小寫字母、數字與連字號「-」",
+            "Subdomain prefix may only contain lowercase letters, digits, and hyphens (-)"
+        )
+        .to_string());
     }
     Ok(label)
 }
@@ -280,12 +318,19 @@ pub async fn preflight_token(
 ) -> Result<CloudPreflightReport, String> {
     let token = raw_token.trim();
     if token.is_empty() {
-        return Err("请输入 Cloudflare API 令牌".to_string());
+        return Err(crate::tr!(
+            "请输入 Cloudflare API 令牌",
+            "請輸入 Cloudflare API 權杖",
+            "Please enter your Cloudflare API token"
+        )
+        .to_string());
     }
     if looks_like_global_api_key(token) {
-        return Ok(invalid_token_report(
+        return Ok(invalid_token_report(crate::tr!(
             "你输入的是 37 位 Global API Key，请改用更安全的专用 API 令牌（点击上方「前往 Cloudflare 生成专用令牌」一键创建）",
-        ));
+            "您輸入的是 37 位 Global API Key，請改用更安全的專用 API 權杖（點擊上方「前往 Cloudflare 產生專用權杖」一鍵建立）",
+            "You entered a 37-character Global API Key. Please use a scoped API Token instead (click \"Generate Dedicated Token on Cloudflare\" above)"
+        )));
     }
 
     let client = build_client()?;
@@ -300,7 +345,14 @@ pub async fn preflight_token(
         if let Some(arr) = accounts_resp.result.as_array() {
             for item in arr {
                 let id = item.get("id").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                let name = item.get("name").and_then(Value::as_str).unwrap_or("Cloudflare 账户").trim().to_string();
+                let name = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_else(|| {
+                        crate::tr!("Cloudflare 账户", "Cloudflare 帳戶", "Cloudflare Account")
+                    })
+                    .trim()
+                    .to_string();
                 if !id.is_empty() {
                     accounts.push(CfAccountInfo { id, name });
                 }
@@ -344,7 +396,12 @@ pub async fn preflight_token(
             if st == "active" {
                 token_active = true;
             } else {
-                token_err_msg = Some(format!("该令牌当前状态为「{st}」（已过期或被停用），请重新生成"));
+                token_err_msg = Some(crate::tr_fmt!(
+                    "该令牌当前状态为「{}」（已过期或被停用），请重新生成",
+                    "此權杖目前狀態為「{}」（已過期或遭停用），請重新產生",
+                    "This token's status is \"{}\" (expired or disabled); please generate a new one",
+                    st
+                ));
             }
         } else {
             // /accounts already succeeded, so token IS valid even if verify endpoint was restricted.
@@ -361,30 +418,57 @@ pub async fn preflight_token(
                 .and_then(Value::as_str)
                 .map(|s| s.to_string());
             if st != "active" {
-                return Ok(invalid_token_report(&format!(
-                    "该令牌当前状态为「{st}」（已过期或已停用），请重新生成"
+                return Ok(invalid_token_report(&crate::tr_fmt!(
+                    "该令牌当前状态为「{}」（已过期或已停用），请重新生成",
+                    "此權杖目前狀態為「{}」（已過期或已停用），請重新產生",
+                    "This token's status is \"{}\" (expired or disabled); please generate a new one",
+                    st
                 )));
             }
             // Valid User Token, but missing Account Settings: Read!
             let check_token = PreflightCheckItem {
                 id: "token".into(),
-                label: "令牌有效性".into(),
+                label: crate::tr!("令牌有效性", "權杖有效性", "Token Validity").into(),
                 status: "ok".into(),
                 required: true,
-                detail: "令牌处于激活状态".into(),
+                detail: crate::tr!(
+                    "令牌处于激活状态",
+                    "權杖處於啟用狀態",
+                    "Token is active"
+                )
+                .into(),
                 missing_permission: None,
                 action_url: None,
                 action_label: None,
             };
             let check_account = PreflightCheckItem {
                 id: "account".into(),
-                label: "账户识别".into(),
+                label: crate::tr!("账户识别", "帳戶辨識", "Account Detection").into(),
                 status: "error".into(),
                 required: true,
-                detail: "令牌有效，但无法读取你的 Cloudflare 账户列表".into(),
-                missing_permission: Some("账户 → 账户设置 (Account Settings) → 读取 (Read)".into()),
+                detail: crate::tr!(
+                    "令牌有效，但无法读取你的 Cloudflare 账户列表",
+                    "權杖有效，但無法讀取您的 Cloudflare 帳戶清單",
+                    "Token is valid, but cannot list your Cloudflare accounts"
+                )
+                .into(),
+                missing_permission: Some(
+                    crate::tr!(
+                        "账户 → 账户设置 (Account Settings) → 读取 (Read)",
+                        "帳戶 → 帳戶設定 (Account Settings) → 讀取 (Read)",
+                        "Account → Account Settings → Read"
+                    )
+                    .into(),
+                ),
                 action_url: Some(token_template_url()),
-                action_label: Some("一键生成完整权限令牌 ↗".into()),
+                action_label: Some(
+                    crate::tr!(
+                        "一键生成完整权限令牌 ↗",
+                        "一鍵產生完整權限權杖 ↗",
+                        "Generate Full-Permission Token ↗"
+                    )
+                    .into(),
+                ),
             };
             return Ok(CloudPreflightReport {
                 token_valid: true,
@@ -414,11 +498,23 @@ pub async fn preflight_token(
             });
         } else {
             let msg = if accounts_resp.has_code(9109) || accounts_resp.has_code(1000) {
-                "令牌无效、已吊销或存在字符输错（请注意区分数字 0 与大写字母 O、数字 1 与小写字母 l）"
+                crate::tr!(
+                    "令牌无效、已吊销或存在字符输错（请注意区分数字 0 与大写字母 O、数字 1 与小写字母 l）",
+                    "權杖無效、已撤銷或有字元輸入錯誤（請注意區分數字 0 與大寫字母 O、數字 1 與小寫字母 l）",
+                    "Token is invalid, revoked, or mistyped (watch out for 0 vs O and 1 vs l)"
+                )
             } else if is_account_token {
-                "令牌无效、已过期，或缺少「账户设置 (Account Settings): 读取」权限（请确认复制完整）"
+                crate::tr!(
+                    "令牌无效、已过期，或缺少「账户设置 (Account Settings): 读取」权限（请确认复制完整）",
+                    "權杖無效、已過期，或缺少「帳戶設定 (Account Settings): 讀取」權限（請確認完整複製）",
+                    "Token is invalid, expired, or missing \"Account Settings: Read\" permission (make sure you copied it in full)"
+                )
             } else {
-                "令牌无效或已过期，请确认复制完整后重试"
+                crate::tr!(
+                    "令牌无效或已过期，请确认复制完整后重试",
+                    "權杖無效或已過期，請確認完整複製後重試",
+                    "Token is invalid or expired; please copy it in full and retry"
+                )
             };
             return Ok(invalid_token_report(msg));
         }
@@ -426,7 +522,13 @@ pub async fn preflight_token(
 
     if !token_active {
         return Ok(invalid_token_report(
-            token_err_msg.as_deref().unwrap_or("令牌未处于有效状态"),
+            token_err_msg.as_deref().unwrap_or_else(|| {
+                crate::tr!(
+                    "令牌未处于有效状态",
+                    "權杖未處於有效狀態",
+                    "Token is not active"
+                )
+            }),
         ));
     }
 
@@ -468,17 +570,31 @@ pub async fn preflight_token(
     // Check 1: Token & Account
     let exp_hint = token_expires_on
         .as_deref()
-        .map(|s| format!("（有效期至 {}）", s.split('T').next().unwrap_or(s)))
+        .map(|s| {
+            crate::tr_fmt!(
+                "（有效期至 {}）",
+                "（有效期限至 {}）",
+                " (expires {})",
+                s.split('T').next().unwrap_or(s)
+            )
+        })
         .unwrap_or_default();
+    let kind_label = if token_kind == "account" {
+        crate::tr!("账户级", "帳戶級", "Account")
+    } else {
+        crate::tr!("用户级", "使用者級", "User")
+    };
     checks.push(PreflightCheckItem {
         id: "token".into(),
-        label: "令牌与账户".into(),
+        label: crate::tr!("令牌与账户", "權杖與帳戶", "Token & Account").into(),
         status: "ok".into(),
         required: true,
-        detail: format!(
+        detail: crate::tr_fmt!(
             "{} · {} 令牌有效{}",
+            "{} · {} 權杖有效{}",
+            "{} · {} token valid{}",
             chosen_account.name,
-            if token_kind == "account" { "账户级" } else { "用户级" },
+            kind_label,
             exp_hint
         ),
         missing_permission: None,
@@ -519,16 +635,31 @@ pub async fn preflight_token(
 
     if workers_edit_ok {
         let mut detail = if existing_worker {
-            format!("权限正常 · 检测到已有「{WORKER_SCRIPT_NAME}」服务（将平滑更新，不丢数据）")
+            crate::tr_fmt!(
+                "权限正常 · 检测到已有「{}」服务（将平滑更新，不丢数据）",
+                "權限正常 · 偵測到已有「{}」服務（將平滑更新，不遺失資料）",
+                "Permission OK · Existing \"{}\" service found (will update seamlessly without data loss)",
+                WORKER_SCRIPT_NAME
+            )
         } else {
-            "权限正常 · 将自动部署零知识同步 Worker 与在线 Web 版".to_string()
+            crate::tr!(
+                "权限正常 · 将自动部署零知识同步 Worker 与在线 Web 版",
+                "權限正常 · 將自動部署零知識同步 Worker 與線上 Web 版",
+                "Permission OK · Will automatically deploy the zero-knowledge sync Worker and Web app"
+            )
+            .to_string()
         };
         if let Some(ref sub) = workers_subdomain {
-            detail.push_str(&format!(" · 免费子域 {sub}.workers.dev"));
+            detail.push_str(&crate::tr_fmt!(
+                " · 免费子域 {}.workers.dev",
+                " · 免費子網域 {}.workers.dev",
+                " · Free subdomain {}.workers.dev",
+                sub
+            ));
         }
         checks.push(PreflightCheckItem {
             id: "workers".into(),
-            label: "Workers 脚本权限".into(),
+            label: crate::tr!("Workers 脚本权限", "Workers 指令碼權限", "Workers Scripts Permission").into(),
             status: "ok".into(),
             required: true,
             detail,
@@ -538,19 +669,36 @@ pub async fn preflight_token(
         });
     } else {
         let detail = if scripts_resp.success && subdomain_resp.is_auth_denied() {
-            "当前令牌仅有 Workers 只读权限，缺少部署所需的编辑权限".to_string()
+            crate::tr!(
+                "当前令牌仅有 Workers 只读权限，缺少部署所需的编辑权限",
+                "目前權杖僅具備 Workers 唯讀權限，缺少部署所需的編輯權限",
+                "Token only has Workers Read permission; Edit permission is required to deploy"
+            )
+            .to_string()
         } else {
-            "无法访问 Cloudflare Workers，请补充 Workers 脚本编辑权限".to_string()
+            crate::tr!(
+                "无法访问 Cloudflare Workers，请补充 Workers 脚本编辑权限",
+                "無法存取 Cloudflare Workers，請補充 Workers 指令碼編輯權限",
+                "Cannot access Cloudflare Workers; please add Workers Scripts Edit permission"
+            )
+            .to_string()
         };
         checks.push(PreflightCheckItem {
             id: "workers".into(),
-            label: "Workers 脚本权限".into(),
+            label: crate::tr!("Workers 脚本权限", "Workers 指令碼權限", "Workers Scripts Permission").into(),
             status: "error".into(),
             required: true,
             detail,
-            missing_permission: Some("账户 → Workers 脚本 (Workers Scripts) → 编辑 (Edit)".into()),
+            missing_permission: Some(
+                crate::tr!(
+                    "账户 → Workers 脚本 (Workers Scripts) → 编辑 (Edit)",
+                    "帳戶 → Workers 指令碼 (Workers Scripts) → 編輯 (Edit)",
+                    "Account → Workers Scripts → Edit"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("重新生成令牌 ↗".into()),
+            action_label: Some(crate::tr!("重新生成令牌 ↗", "重新產生權杖 ↗", "Regenerate Token ↗").into()),
         });
     }
 
@@ -567,13 +715,23 @@ pub async fn preflight_token(
             }
         }
         let detail = if existing_d1_id.is_some() {
-            format!("权限正常 · 检测到已有「{D1_DATABASE_NAME}」同步库（将直接复用，零数据丢失）")
+            crate::tr_fmt!(
+                "权限正常 · 检测到已有「{}」同步库（将直接复用，零数据丢失）",
+                "權限正常 · 偵測到已有「{}」同步庫（將直接沿用，零資料遺失）",
+                "Permission OK · Existing \"{}\" database found (will reuse directly with zero data loss)",
+                D1_DATABASE_NAME
+            )
         } else {
-            format!("权限正常 · 部署时将自动创建免费 D1 数据库「{D1_DATABASE_NAME}」")
+            crate::tr_fmt!(
+                "权限正常 · 部署时将自动创建免费 D1 数据库「{}」",
+                "權限正常 · 部署時將自動建立免費 D1 資料庫「{}」",
+                "Permission OK · Will create free D1 database \"{}\" during deployment",
+                D1_DATABASE_NAME
+            )
         };
         checks.push(PreflightCheckItem {
             id: "d1".into(),
-            label: "D1 同步数据库".into(),
+            label: crate::tr!("D1 同步数据库", "D1 同步資料庫", "D1 Sync Database").into(),
             status: "ok".into(),
             required: true,
             detail,
@@ -584,13 +742,25 @@ pub async fn preflight_token(
     } else {
         checks.push(PreflightCheckItem {
             id: "d1".into(),
-            label: "D1 同步数据库".into(),
+            label: crate::tr!("D1 同步数据库", "D1 同步資料庫", "D1 Sync Database").into(),
             status: "error".into(),
             required: true,
-            detail: "当前令牌缺少 D1 数据库权限，无法创建或读写加密同步库".to_string(),
-            missing_permission: Some("账户 → D1 → 编辑 (Edit)".into()),
+            detail: crate::tr!(
+                "当前令牌缺少 D1 数据库权限，无法创建或读写加密同步库",
+                "目前權杖缺少 D1 資料庫權限，無法建立或讀寫加密同步庫",
+                "Token is missing D1 database permission; unable to create or access the encrypted sync database"
+            )
+            .to_string(),
+            missing_permission: Some(
+                crate::tr!(
+                    "账户 → D1 → 编辑 (Edit)",
+                    "帳戶 → D1 → 編輯 (Edit)",
+                    "Account → D1 → Edit"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("重新生成令牌 ↗".into()),
+            action_label: Some(crate::tr!("重新生成令牌 ↗", "重新產生權杖 ↗", "Regenerate Token ↗").into()),
         });
     }
 
@@ -606,13 +776,28 @@ pub async fn preflight_token(
                 .any(|b| b.get("name").and_then(Value::as_str) == Some(R2_BUCKET_NAME));
         }
         let detail = if existing_r2 {
-            format!("已开通 · 检测到已有「{R2_BUCKET_NAME}」加密附件桶（将直接复用）")
+            crate::tr_fmt!(
+                "已开通 · 检测到已有「{}」加密附件桶（将直接复用）",
+                "已開通 · 偵測到已有「{}」加密附件儲存貯體（將直接沿用）",
+                "Enabled · Existing \"{}\" encrypted attachment bucket found (will reuse)",
+                R2_BUCKET_NAME
+            )
         } else {
-            format!("已开通 · 部署时将自动创建免费 10GB 加密附件桶「{R2_BUCKET_NAME}」")
+            crate::tr_fmt!(
+                "已开通 · 部署时将自动创建免费 10GB 加密附件桶「{}」",
+                "已開通 · 部署時將自動建立免費 10GB 加密附件儲存貯體「{}」",
+                "Enabled · Will create free 10 GB encrypted attachment bucket \"{}\" during deployment",
+                R2_BUCKET_NAME
+            )
         };
         checks.push(PreflightCheckItem {
             id: "r2".into(),
-            label: "R2 加密附件存储（可选）".into(),
+            label: crate::tr!(
+                "R2 加密附件存储（可选）",
+                "R2 加密附件儲存（選用）",
+                "R2 Encrypted Attachment Storage (Optional)"
+            )
+            .into(),
             status: "ok".into(),
             required: false,
             detail,
@@ -630,24 +815,53 @@ pub async fn preflight_token(
         r2_not_enabled = true;
         checks.push(PreflightCheckItem {
             id: "r2".into(),
-            label: "R2 加密附件存储（可选）".into(),
+            label: crate::tr!(
+                "R2 加密附件存储（可选）",
+                "R2 加密附件儲存（選用）",
+                "R2 Encrypted Attachment Storage (Optional)"
+            )
+            .into(),
             status: "warn".into(),
             required: false,
-            detail: "账户尚未在 Cloudflare 控制台开通 R2（10GB 免费）。可点击去开通以支持笔记图片/白板大图，或先用纯 D1 模式继续".into(),
+            detail: crate::tr!(
+                "账户尚未在 Cloudflare 控制台开通 R2（10GB 免费）。可点击去开通以支持笔记图片/白板大图，或先用纯 D1 模式继续",
+                "帳戶尚未在 Cloudflare 主控台開通 R2（10GB 免費）。可點擊前往開通以支援筆記圖片／白板大圖，或先以純 D1 模式繼續",
+                "R2 (10 GB free) is not yet enabled on your Cloudflare account. Enable it for note/whiteboard images, or continue in D1-only mode"
+            )
+            .into(),
             missing_permission: None,
             action_url: Some(format!("https://dash.cloudflare.com/{aid}/r2/overview")),
-            action_label: Some("去开通 R2 ↗".into()),
+            action_label: Some(crate::tr!("去开通 R2 ↗", "前往開通 R2 ↗", "Enable R2 ↗").into()),
         });
     } else {
         checks.push(PreflightCheckItem {
             id: "r2".into(),
-            label: "R2 加密附件存储（可选）".into(),
+            label: crate::tr!(
+                "R2 加密附件存储（可选）",
+                "R2 加密附件儲存（選用）",
+                "R2 Encrypted Attachment Storage (Optional)"
+            )
+            .into(),
             status: "warn".into(),
             required: false,
-            detail: "令牌未授予 R2 权限。可先用纯 D1 模式部署（支持密码库/书签/纯文字笔记），或补充权限以同步图片附件".into(),
-            missing_permission: Some("账户 → Workers R2 存储 (Workers R2 Storage) → 编辑 (Edit)".into()),
+            detail: crate::tr!(
+                "令牌未授予 R2 权限。可先用纯 D1 模式部署（支持密码库/书签/纯文字笔记），或补充权限以同步图片附件",
+                "權杖未授予 R2 權限。可先以純 D1 模式部署（支援密碼庫／書籤／純文字筆記），或補充權限以同步圖片附件",
+                "Token lacks R2 permission. You can deploy in D1-only mode (Vault/Bookmarks/text notes), or add R2 permission to sync image attachments"
+            )
+            .into(),
+            missing_permission: Some(
+                crate::tr!(
+                    "账户 → Workers R2 存储 (Workers R2 Storage) → 编辑 (Edit)",
+                    "帳戶 → Workers R2 儲存空間 (Workers R2 Storage) → 編輯 (Edit)",
+                    "Account → Workers R2 Storage → Edit"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("补充 R2 权限 ↗".into()),
+            action_label: Some(
+                crate::tr!("补充 R2 权限 ↗", "補充 R2 權限 ↗", "Add R2 Permission ↗").into(),
+            ),
         });
     }
 
@@ -681,36 +895,69 @@ pub async fn preflight_token(
 
     let custom_domain_ready = zones_resp.success && !zones.is_empty() && domains_resp.success;
     if custom_domain_ready {
-        let names = zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>().join("、");
+        let names = zones
+            .iter()
+            .map(|z| z.name.as_str())
+            .collect::<Vec<_>>()
+            .join(crate::tr!("、", "、", ", "));
         checks.push(PreflightCheckItem {
             id: "zones".into(),
-            label: "自定义域名（可选）".into(),
+            label: crate::tr!("自定义域名（可选）", "自訂網域（選用）", "Custom Domain (Optional)").into(),
             status: "ok".into(),
             required: false,
-            detail: format!("已发现 {} 个可用域名（{}），下一步可直接创建子域名并自动签发 SSL", zones.len(), names),
+            detail: crate::tr_fmt!(
+                "已发现 {} 个可用域名（{}），下一步可直接创建子域名并自动签发 SSL",
+                "已發現 {} 個可用網域（{}），下一步可直接建立子網域並自動簽發 SSL",
+                "Found {} available domain(s) ({}); you can create a subdomain with automatic SSL in the next step",
+                zones.len(),
+                names
+            ),
             missing_permission: None,
             action_url: None,
             action_label: None,
         });
     } else if zones_resp.success && !zones.is_empty() && !domains_resp.success {
-        let names = zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>().join("、");
+        let names = zones
+            .iter()
+            .map(|z| z.name.as_str())
+            .collect::<Vec<_>>()
+            .join(crate::tr!("、", "、", ", "));
         checks.push(PreflightCheckItem {
             id: "zones".into(),
-            label: "自定义域名（可选）".into(),
+            label: crate::tr!("自定义域名（可选）", "自訂網域（選用）", "Custom Domain (Optional)").into(),
             status: "warn".into(),
             required: false,
-            detail: format!("已发现域名（{}），但令牌缺少 Workers 自定义域绑定权限，暂将使用 workers.dev", names),
-            missing_permission: Some("账户 → Workers 脚本: 编辑 + 区域 → Workers 路由: 编辑 + DNS: 编辑".into()),
+            detail: crate::tr_fmt!(
+                "已发现域名（{}），但令牌缺少 Workers 自定义域绑定权限，暂将使用 workers.dev",
+                "已發現網域（{}），但權杖缺少 Workers 自訂網域綁定權限，將暫時使用 workers.dev",
+                "Found domain(s) ({}), but token lacks Workers custom domain binding permission; will use workers.dev for now",
+                names
+            ),
+            missing_permission: Some(
+                crate::tr!(
+                    "账户 → Workers 脚本: 编辑 + 区域 → Workers 路由: 编辑 + DNS: 编辑",
+                    "帳戶 → Workers 指令碼: 編輯 + 區域 → Workers 路由: 編輯 + DNS: 編輯",
+                    "Account → Workers Scripts: Edit + Zone → Workers Routes: Edit + DNS: Edit"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("补充域名权限 ↗".into()),
+            action_label: Some(
+                crate::tr!("补充域名权限 ↗", "補充網域權限 ↗", "Add Domain Permissions ↗").into(),
+            ),
         });
     } else if zones_resp.success && zones.is_empty() {
         checks.push(PreflightCheckItem {
             id: "zones".into(),
-            label: "自定义域名（可选）".into(),
+            label: crate::tr!("自定义域名（可选）", "自訂網域（選用）", "Custom Domain (Optional)").into(),
             status: "warn".into(),
             required: false,
-            detail: "当前账户暂无已激活的托管域名，将自动使用免费 *.workers.dev 地址".into(),
+            detail: crate::tr!(
+                "当前账户暂无已激活的托管域名，将自动使用免费 *.workers.dev 地址",
+                "目前帳戶尚無已啟用的託管網域，將自動使用免費 *.workers.dev 位址",
+                "No active managed domains in this account; will automatically use a free *.workers.dev address"
+            )
+            .into(),
             missing_permission: None,
             action_url: None,
             action_label: None,
@@ -718,13 +965,27 @@ pub async fn preflight_token(
     } else {
         checks.push(PreflightCheckItem {
             id: "zones".into(),
-            label: "自定义域名（可选）".into(),
+            label: crate::tr!("自定义域名（可选）", "自訂網域（選用）", "Custom Domain (Optional)").into(),
             status: "warn".into(),
             required: false,
-            detail: "令牌未授予域名列表读取权限，将使用免费 *.workers.dev；如需绑定自有域名请补充区域权限".into(),
-            missing_permission: Some("区域 → 区域 (Zone): 读取 + DNS: 编辑 + Workers 路由: 编辑".into()),
+            detail: crate::tr!(
+                "令牌未授予域名列表读取权限，将使用免费 *.workers.dev；如需绑定自有域名请补充区域权限",
+                "權杖未授予網域清單讀取權限，將使用免費 *.workers.dev；如需綁定自有網域請補充區域權限",
+                "Token lacks Zone Read permission; will use free *.workers.dev. Add Zone permissions to bind a custom domain"
+            )
+            .into(),
+            missing_permission: Some(
+                crate::tr!(
+                    "区域 → 区域 (Zone): 读取 + DNS: 编辑 + Workers 路由: 编辑",
+                    "區域 → 區域 (Zone): 讀取 + DNS: 編輯 + Workers 路由: 編輯",
+                    "Zone → Zone: Read + DNS: Edit + Workers Routes: Edit"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("补充域名权限 ↗".into()),
+            action_label: Some(
+                crate::tr!("补充域名权限 ↗", "補充網域權限 ↗", "Add Domain Permissions ↗").into(),
+            ),
         });
     }
 
@@ -741,10 +1002,20 @@ pub async fn preflight_token(
         if mtls_ok {
             checks.push(PreflightCheckItem {
                 id: "mtls_ssl".into(),
-                label: "设备双向证书 mTLS 权限（可选）".into(),
+                label: crate::tr!(
+                    "设备双向证书 mTLS 权限（可选）",
+                    "裝置雙向憑證 mTLS 權限（選用）",
+                    "Device mTLS Certificate Permission (Optional)"
+                )
+                .into(),
                 status: "ok".into(),
                 required: false,
-                detail: "已具备「SSL 和证书」权限，可直接开启 mTLS 双向认证并签发手机/桌面端证书".into(),
+                detail: crate::tr!(
+                    "已具备「SSL 和证书」权限，可直接开启 mTLS 双向认证并签发手机/桌面端证书",
+                    "已具備「SSL 與憑證」權限，可直接開啟 mTLS 雙向驗證並簽發手機／桌面端憑證",
+                    "\"SSL and Certificates\" permission is available; you can enable mTLS and issue desktop/mobile device certificates"
+                )
+                .into(),
                 missing_permission: None,
                 action_url: None,
                 action_label: None,
@@ -752,13 +1023,32 @@ pub async fn preflight_token(
         } else {
             checks.push(PreflightCheckItem {
                 id: "mtls_ssl".into(),
-                label: "设备双向证书 mTLS 权限（可选）".into(),
+                label: crate::tr!(
+                    "设备双向证书 mTLS 权限（可选）",
+                    "裝置雙向憑證 mTLS 權限（選用）",
+                    "Device mTLS Certificate Permission (Optional)"
+                )
+                .into(),
                 status: "warn".into(),
                 required: false,
-                detail: "缺少「区域 → SSL 和证书 (SSL and Certificates) → 编辑」权限，不影响基础同步，但无法签发 mTLS 设备证书".into(),
-                missing_permission: Some("区域 → SSL 和证书 (SSL and Certificates) → 编辑 (Edit)".into()),
+                detail: crate::tr!(
+                    "缺少「区域 → SSL 和证书 (SSL and Certificates) → 编辑」权限，不影响基础同步，但无法签发 mTLS 设备证书",
+                    "缺少「區域 → SSL 與憑證 (SSL and Certificates) → 編輯」權限，不影響基礎同步，但無法簽發 mTLS 裝置憑證",
+                    "Missing \"Zone → SSL and Certificates → Edit\" permission; core sync works normally, but mTLS device certificates cannot be issued"
+                )
+                .into(),
+                missing_permission: Some(
+                    crate::tr!(
+                        "区域 → SSL 和证书 (SSL and Certificates) → 编辑 (Edit)",
+                        "區域 → SSL 與憑證 (SSL and Certificates) → 編輯 (Edit)",
+                        "Zone → SSL and Certificates → Edit"
+                    )
+                    .into(),
+                ),
                 action_url: Some(tpl_url.clone()),
-                action_label: Some("补充 SSL 权限 ↗".into()),
+                action_label: Some(
+                    crate::tr!("补充 SSL 权限 ↗", "補充 SSL 權限 ↗", "Add SSL Permission ↗").into(),
+                ),
             });
         }
     }
@@ -767,10 +1057,20 @@ pub async fn preflight_token(
     if analytics_ready {
         checks.push(PreflightCheckItem {
             id: "analytics".into(),
-            label: "官方全账号用量统计（GraphQL Analytics）".into(),
+            label: crate::tr!(
+                "官方全账号用量统计（GraphQL Analytics）",
+                "官方全帳號用量統計（GraphQL Analytics）",
+                "Official Account Usage Analytics (GraphQL)"
+            )
+            .into(),
             status: "ok".into(),
             required: false,
-            detail: "已具备「账户分析 (Account Analytics): 读取」权限，止损保护将自动对齐 Cloudflare 后台全账号真实用量".into(),
+            detail: crate::tr!(
+                "已具备「账户分析 (Account Analytics): 读取」权限，止损保护将自动对齐 Cloudflare 后台全账号真实用量",
+                "已具備「帳戶分析 (Account Analytics): 讀取」權限，止損保護將自動對齊 Cloudflare 後台全帳號真實用量",
+                "\"Account Analytics: Read\" permission is available; stop-loss protection will calibrate against official account-wide Cloudflare usage"
+            )
+            .into(),
             missing_permission: None,
             action_url: None,
             action_label: None,
@@ -778,13 +1078,32 @@ pub async fn preflight_token(
     } else {
         checks.push(PreflightCheckItem {
             id: "analytics".into(),
-            label: "官方全账号用量统计（GraphQL Analytics）".into(),
+            label: crate::tr!(
+                "官方全账号用量统计（GraphQL Analytics）",
+                "官方全帳號用量統計（GraphQL Analytics）",
+                "Official Account Usage Analytics (GraphQL)"
+            )
+            .into(),
             status: "warn".into(),
             required: false,
-            detail: "缺少「账户 → 账户分析 (Account Analytics) → 读取」权限，将退回仅统计本应用自身流量；建议补充以避免同账号其他项目导致 R2 超额".into(),
-            missing_permission: Some("账户 → 账户分析 (Account Analytics) → 读取 (Read)".into()),
+            detail: crate::tr!(
+                "缺少「账户 → 账户分析 (Account Analytics) → 读取」权限，将退回仅统计本应用自身流量；建议补充以避免同账号其他项目导致 R2 超额",
+                "缺少「帳戶 → 帳戶分析 (Account Analytics) → 讀取」權限，將退回僅統計本應用自身流量；建議補充以避免同帳號其他專案導致 R2 超額",
+                "Missing \"Account → Account Analytics → Read\" permission; falling back to app-only counters. Recommended to avoid R2 overages from other projects in the same account"
+            )
+            .into(),
+            missing_permission: Some(
+                crate::tr!(
+                    "账户 → 账户分析 (Account Analytics) → 读取 (Read)",
+                    "帳戶 → 帳戶分析 (Account Analytics) → 讀取 (Read)",
+                    "Account → Account Analytics → Read"
+                )
+                .into(),
+            ),
             action_url: Some(tpl_url.clone()),
-            action_label: Some("补充统计权限 ↗".into()),
+            action_label: Some(
+                crate::tr!("补充统计权限 ↗", "補充統計權限 ↗", "Add Analytics Permission ↗").into(),
+            ),
         });
     }
 
@@ -802,13 +1121,25 @@ pub async fn preflight_token(
     if workers_edit_ok && d1_ok && !custom_domain_ready && workers_subdomain.is_none() {
         checks.push(PreflightCheckItem {
             id: "subdomain_missing".into(),
-            label: "可用访问地址".into(),
+            label: crate::tr!("可用访问地址", "可用存取位址", "Available Endpoint URL").into(),
             status: "error".into(),
             required: true,
-            detail: "当前既没有可用的自定义域名，也未在 Cloudflare 开通免费 workers.dev 子域，请先任选其一".into(),
+            detail: crate::tr!(
+                "当前既没有可用的自定义域名，也未在 Cloudflare 开通免费 workers.dev 子域，请先任选其一",
+                "目前既無可用的自訂網域，也未在 Cloudflare 開通免費 workers.dev 子網域，請先擇一設定",
+                "Neither a custom domain nor a free workers.dev subdomain is configured; please set up one of them first"
+            )
+            .into(),
             missing_permission: None,
             action_url: Some(format!("https://dash.cloudflare.com/{aid}/workers-and-pages")),
-            action_label: Some("去开通免费 workers.dev ↗".into()),
+            action_label: Some(
+                crate::tr!(
+                    "去开通免费 workers.dev ↗",
+                    "前往開通免費 workers.dev ↗",
+                    "Enable Free workers.dev ↗"
+                )
+                .into(),
+            ),
         });
     }
 
@@ -858,13 +1189,20 @@ fn invalid_token_report(msg: &str) -> CloudPreflightReport {
         can_deploy: false,
         checks: vec![PreflightCheckItem {
             id: "token".into(),
-            label: "令牌有效性".into(),
+            label: crate::tr!("令牌有效性", "權杖有效性", "Token Validity").into(),
             status: "error".into(),
             required: true,
             detail: msg.to_string(),
             missing_permission: None,
             action_url: Some(token_template_url()),
-            action_label: Some("前往 Cloudflare 生成专用令牌 ↗".into()),
+            action_label: Some(
+                crate::tr!(
+                    "前往 Cloudflare 生成专用令牌 ↗",
+                    "前往 Cloudflare 產生專用權杖 ↗",
+                    "Generate Dedicated Token on Cloudflare ↗"
+                )
+                .into(),
+            ),
         }],
         existing: ExistingDeploymentInfo {
             worker_exists: false,
@@ -920,14 +1258,24 @@ pub async fn check_subdomain_availability(
                         return Ok(SubdomainCheckResult {
                             fqdn,
                             status: "reusable".into(),
-                            detail: "该子域名已绑定到你的 Racoon 云端服务，部署时将直接复用".into(),
+                            detail: crate::tr!(
+                                "该子域名已绑定到你的 Racoon 云端服务，部署时将直接复用",
+                                "此子網域已綁定至您的 Racoon 雲端服務，部署時將直接沿用",
+                                "This subdomain is already bound to your Racoon Cloud service and will be reused"
+                            )
+                            .into(),
                             existing_record_types: vec!["WORKER".into()],
                         });
                     } else {
                         return Ok(SubdomainCheckResult {
                             fqdn,
                             status: "conflict".into(),
-                            detail: format!("该子域名已被另一个 Worker「{svc}」占用，请换一个前缀"),
+                            detail: crate::tr_fmt!(
+                                "该子域名已被另一个 Worker「{}」占用，请换一个前缀",
+                                "此子網域已被另一個 Worker「{}」佔用，請更換前綴",
+                                "This subdomain is already used by another Worker \"{}\"; please choose a different prefix",
+                                svc
+                            ),
                             existing_record_types: vec!["WORKER".into()],
                         });
                     }
@@ -949,7 +1297,12 @@ pub async fn check_subdomain_availability(
         return Ok(SubdomainCheckResult {
             fqdn,
             status: "error".into(),
-            detail: "无法查询该域名的 DNS 记录（请确认令牌包含「区域 → DNS: 读取/编辑」）".into(),
+            detail: crate::tr!(
+                "无法查询该域名的 DNS 记录（请确认令牌包含「区域 → DNS: 读取/编辑」）",
+                "無法查詢此網域的 DNS 記錄（請確認權杖包含「區域 → DNS: 讀取／編輯」）",
+                "Unable to query DNS records for this domain (ensure token has \"Zone → DNS: Read/Edit\")"
+            )
+            .into(),
             existing_record_types: vec![],
         });
     }
@@ -968,15 +1321,22 @@ pub async fn check_subdomain_availability(
         Ok(SubdomainCheckResult {
             fqdn,
             status: "available".into(),
-            detail: "该子域名空闲可用，部署时将自动创建 DNS 解析并签发 HTTPS 证书".into(),
+            detail: crate::tr!(
+                "该子域名空闲可用，部署时将自动创建 DNS 解析并签发 HTTPS 证书",
+                "此子網域空閒可用，部署時將自動建立 DNS 解析並簽發 HTTPS 憑證",
+                "Subdomain is available; DNS records and HTTPS certificate will be provisioned automatically"
+            )
+            .into(),
             existing_record_types: vec![],
         })
     } else {
         Ok(SubdomainCheckResult {
             fqdn,
             status: "conflict".into(),
-            detail: format!(
+            detail: crate::tr_fmt!(
                 "该子域名已存在其他解析记录（{}），为防止误覆盖现有站点，请换一个前缀",
+                "此子網域已存在其他解析記錄（{}），為避免誤覆蓋現有網站，請更換前綴",
+                "Subdomain already has existing DNS records ({}); choose another prefix to avoid overwriting your site",
                 types.join(" / ")
             ),
             existing_record_types: types,
@@ -1008,11 +1368,29 @@ fn emit_step(
 fn friendly_cf_write_error(step_name: &str, needed_perm: &str, resp: &CfRawResp) -> String {
     let (code, msg) = resp.first_error();
     if resp.is_auth_denied() || code == 10000 || code == 9109 {
-        format!("{step_name}失败：权限不足（请确认令牌已授予「{needed_perm}」的编辑权限，而非只读）")
+        crate::tr_fmt!(
+            "{}失败：权限不足（请确认令牌已授予「{}」的编辑权限，而非只读）",
+            "{}失敗：權限不足（請確認權杖已授予「{}」的編輯權限，而非唯讀）",
+            "{} failed: insufficient permissions (ensure your token has Edit permission for \"{}\", not Read-only)",
+            step_name,
+            needed_perm
+        )
     } else if code == 10042 {
-        format!("{step_name}失败：当前 Cloudflare 账户尚未开通 R2 存储，请先在控制台开通或改用纯 D1 模式")
+        crate::tr_fmt!(
+            "{}失败：当前 Cloudflare 账户尚未开通 R2 存储，请先在控制台开通或改用纯 D1 模式",
+            "{}失敗：目前 Cloudflare 帳戶尚未開通 R2 儲存空間，請先在主控台開通或改用純 D1 模式",
+            "{} failed: R2 storage is not enabled on this Cloudflare account; enable R2 in the dashboard or switch to D1-only mode",
+            step_name
+        )
     } else {
-        format!("{step_name}失败（{code}）：{msg}")
+        crate::tr_fmt!(
+            "{}失败（{}）：{}",
+            "{}失敗（{}）：{}",
+            "{} failed ({}): {}",
+            step_name,
+            code,
+            msg
+        )
     }
 }
 
@@ -1050,6 +1428,7 @@ fn collect_bundled_web_assets() -> Vec<StaticAssetFile> {
         make_static_asset("/offline-sync.js", "application/javascript; charset=utf-8", WEB_SHELL_OFFLINE_SYNC_JS.as_bytes().to_vec()),
         make_static_asset("/bookmarks-web.js", "application/javascript; charset=utf-8", WEB_SHELL_BOOKMARKS_JS.as_bytes().to_vec()),
         make_static_asset("/vault-web.js", "application/javascript; charset=utf-8", WEB_SHELL_VAULT_JS.as_bytes().to_vec()),
+        make_static_asset("/i18n.js", "application/javascript; charset=utf-8", WEB_SHELL_I18N_JS.as_bytes().to_vec()),
         make_static_asset("/app.js", "application/javascript; charset=utf-8", WEB_SHELL_APP_JS.as_bytes().to_vec()),
         make_static_asset("/manifest.webmanifest", "application/manifest+json; charset=utf-8", WEB_SHELL_MANIFEST.as_bytes().to_vec()),
         make_static_asset("/sw.js", "application/javascript; charset=utf-8", WEB_SHELL_SW_JS.as_bytes().to_vec()),
@@ -1096,8 +1475,16 @@ async fn upload_static_assets(
 
     if !session_resp.success {
         return Err(friendly_cf_write_error(
-            "初始化静态资源上传会话",
-            "Workers 脚本 (Edit)",
+            crate::tr!(
+                "初始化静态资源上传会话",
+                "初始化靜態資源上傳工作階段",
+                "Initialize static asset upload session"
+            ),
+            crate::tr!(
+                "Workers 脚本 (Edit)",
+                "Workers 指令碼 (Edit)",
+                "Workers Scripts (Edit)"
+            ),
             &session_resp,
         ));
     }
@@ -1106,7 +1493,14 @@ async fn upload_static_assets(
         .result
         .get("jwt")
         .and_then(Value::as_str)
-        .ok_or_else(|| "Cloudflare 未返回资源上传凭证 (jwt)".to_string())?
+        .ok_or_else(|| {
+            crate::tr!(
+                "Cloudflare 未返回资源上传凭证 (jwt)",
+                "Cloudflare 未回傳資源上傳憑證 (jwt)",
+                "Cloudflare did not return an asset upload token (jwt)"
+            )
+            .to_string()
+        })?
         .to_string();
 
     let buckets = session_resp
@@ -1136,7 +1530,14 @@ async fn upload_static_assets(
                     let part = Part::text(b64)
                         .file_name(h.to_string())
                         .mime_str(&file.mime)
-                        .map_err(|e| format!("构造静态资源分片失败: {e}"))?;
+                        .map_err(|e| {
+                            crate::tr_fmt!(
+                                "构造静态资源分片失败: {}",
+                                "建構靜態資源分片失敗: {}",
+                                "Failed to build static asset multipart chunk: {}",
+                                e
+                            )
+                        })?;
                     form = form.part(h.to_string(), part);
                     added += 1;
                 }
@@ -1151,13 +1552,26 @@ async fn upload_static_assets(
             .multipart(form)
             .send()
             .await
-            .map_err(|e| format!("上传 Web 静态资源失败: {e}"))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "上传 Web 静态资源失败: {}",
+                    "上傳 Web 靜態資源失敗: {}",
+                    "Failed to upload Web static assets: {}",
+                    e
+                )
+            })?;
         let status = resp.status();
         let body_text = resp.text().await.unwrap_or_default();
         let parsed: Value = serde_json::from_str(&body_text).unwrap_or_else(|_| json!({}));
         let ok = parsed.get("success").and_then(Value::as_bool).unwrap_or(status.is_success());
         if !ok {
-            return Err(format!("上传 Web 静态资源失败（HTTP {}）: {}", status.as_u16(), body_text));
+            return Err(crate::tr_fmt!(
+                "上传 Web 静态资源失败（HTTP {}）: {}",
+                "上傳 Web 靜態資源失敗（HTTP {}）: {}",
+                "Failed to upload Web static assets (HTTP {}): {}",
+                status.as_u16(),
+                body_text
+            ));
         }
         if let Some(next_jwt) = parsed.pointer("/result/jwt").and_then(Value::as_str) {
             completion_jwt = next_jwt.to_string();
@@ -1187,11 +1601,23 @@ pub async fn deploy_one_click(
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         })
-        .ok_or_else(|| "请先输入 Cloudflare API 令牌".to_string())?;
+        .ok_or_else(|| {
+            crate::tr!(
+                "请先输入 Cloudflare API 令牌",
+                "請先輸入 Cloudflare API 權杖",
+                "Please enter your Cloudflare API token first"
+            )
+            .to_string()
+        })?;
 
     let aid = req.account_id.trim();
     if aid.is_empty() {
-        return Err("缺少 Cloudflare Account ID，请先完成第一步权限检测".to_string());
+        return Err(crate::tr!(
+            "缺少 Cloudflare Account ID，请先完成第一步权限检测",
+            "缺少 Cloudflare Account ID，請先完成第一步權限檢測",
+            "Missing Cloudflare Account ID; please complete Step 1 preflight check first"
+        )
+        .to_string());
     }
 
     let use_custom_domain = req.domain_mode == "custom";
@@ -1201,7 +1627,14 @@ pub async fn deploy_one_click(
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| "请先选择一个托管域名".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!(
+                    "请先选择一个托管域名",
+                    "請先選擇一個託管網域",
+                    "Please select a managed domain first"
+                )
+                .to_string()
+            })?;
         let label = validate_subdomain_label(req.subdomain.as_deref().unwrap_or("racoon"))?;
         Some(format!("{label}.{zname}"))
     } else {
@@ -1211,7 +1644,23 @@ pub async fn deploy_one_click(
     let client = build_client()?;
 
     // ========== Step 1: Create or reuse D1 database ==========
-    emit_step(app, 1, "d1_create", "准备 D1 加密同步库", "running", "正在检查并准备 D1 数据库…");
+    let step1_label = crate::tr!(
+        "准备 D1 加密同步库",
+        "準備 D1 加密同步庫",
+        "Prepare D1 Encrypted Sync Database"
+    );
+    emit_step(
+        app,
+        1,
+        "d1_create",
+        step1_label,
+        "running",
+        crate::tr!(
+            "正在检查并准备 D1 数据库…",
+            "正在檢查並準備 D1 資料庫…",
+            "Checking and preparing D1 database…"
+        ),
+    );
     let list_d1 = cf_json_request(
         &client,
         &token,
@@ -1221,8 +1670,12 @@ pub async fn deploy_one_click(
     )
     .await?;
     if !list_d1.success {
-        let msg = friendly_cf_write_error("读取 D1 数据库", "D1", &list_d1);
-        emit_step(app, 1, "d1_create", "准备 D1 加密同步库", "error", &msg);
+        let msg = friendly_cf_write_error(
+            crate::tr!("读取 D1 数据库", "讀取 D1 資料庫", "Read D1 database"),
+            "D1",
+            &list_d1,
+        );
+        emit_step(app, 1, "d1_create", step1_label, "error", &msg);
         return Err(msg);
     }
 
@@ -1246,8 +1699,12 @@ pub async fn deploy_one_click(
         )
         .await?;
         if !created.success {
-            let msg = friendly_cf_write_error("创建 D1 数据库", "D1", &created);
-            emit_step(app, 1, "d1_create", "准备 D1 加密同步库", "error", &msg);
+            let msg = friendly_cf_write_error(
+                crate::tr!("创建 D1 数据库", "建立 D1 資料庫", "Create D1 database"),
+                "D1",
+                &created,
+            );
+            emit_step(app, 1, "d1_create", step1_label, "error", &msg);
             return Err(msg);
         }
         d1_id = created
@@ -1256,7 +1713,14 @@ pub async fn deploy_one_click(
             .and_then(Value::as_str)
             .map(str::to_string);
     }
-    let d1_id = d1_id.ok_or_else(|| "未能获取 D1 数据库 UUID".to_string())?;
+    let d1_id = d1_id.ok_or_else(|| {
+        crate::tr!(
+            "未能获取 D1 数据库 UUID",
+            "未能取得 D1 資料庫 UUID",
+            "Failed to obtain D1 database UUID"
+        )
+        .to_string()
+    })?;
 
     // Also provision/reuse isolated D1 database for AI News Briefing (`racoon-news` -> `NEWS_DB`).
     // Completely separate from `racoon-sync`; failures here degrade gracefully without blocking core sync.
@@ -1303,21 +1767,41 @@ pub async fn deploy_one_click(
     }
 
     let d1_step_detail = if news_d1_id.is_some() {
-        format!("D1 同步库「{D1_DATABASE_NAME}」与独立新闻库「{NEWS_D1_DATABASE_NAME}」均已就绪")
+        crate::tr_fmt!(
+            "D1 同步库「{}」与独立新闻库「{}」均已就绪",
+            "D1 同步庫「{}」與獨立新聞庫「{}」均已就緒",
+            "D1 sync database \"{}\" and isolated news database \"{}\" are ready",
+            D1_DATABASE_NAME,
+            NEWS_D1_DATABASE_NAME
+        )
     } else {
-        format!("D1 数据库「{D1_DATABASE_NAME}」已就绪")
+        crate::tr_fmt!(
+            "D1 数据库「{}」已就绪",
+            "D1 資料庫「{}」已就緒",
+            "D1 database \"{}\" is ready",
+            D1_DATABASE_NAME
+        )
     };
-    emit_step(
-        app,
-        1,
-        "d1_create",
-        "准备 D1 加密同步库",
-        "done",
-        d1_step_detail,
-    );
+    emit_step(app, 1, "d1_create", step1_label, "done", d1_step_detail);
 
     // ========== Step 2: Initialize idempotent D1 schema ==========
-    emit_step(app, 2, "d1_schema", "初始化同步数据表", "running", "正在初始化密文同步表与索引…");
+    let step2_label = crate::tr!(
+        "初始化同步数据表",
+        "初始化同步資料表",
+        "Initialize Sync Schema"
+    );
+    emit_step(
+        app,
+        2,
+        "d1_schema",
+        step2_label,
+        "running",
+        crate::tr!(
+            "正在初始化密文同步表与索引…",
+            "正在初始化密文同步表與索引…",
+            "Initializing encrypted sync tables and indexes…"
+        ),
+    );
     for raw_stmt in D1_SCHEMA_SQL.split(';') {
         let stmt = raw_stmt
             .lines()
@@ -1337,16 +1821,47 @@ pub async fn deploy_one_click(
         )
         .await?;
         if !q_resp.success {
-            let msg = friendly_cf_write_error("初始化 D1 表结构", "D1", &q_resp);
-            emit_step(app, 2, "d1_schema", "初始化同步数据表", "error", &msg);
+            let msg = friendly_cf_write_error(
+                crate::tr!("初始化 D1 表结构", "初始化 D1 資料表結構", "Initialize D1 schema"),
+                "D1",
+                &q_resp,
+            );
+            emit_step(app, 2, "d1_schema", step2_label, "error", &msg);
             return Err(msg);
         }
     }
-    emit_step(app, 2, "d1_schema", "初始化同步数据表", "done", "密文表 sync_records 与密钥槽表已就绪");
+    emit_step(
+        app,
+        2,
+        "d1_schema",
+        step2_label,
+        "done",
+        crate::tr!(
+            "密文表 sync_records 与密钥槽表已就绪",
+            "密文表 sync_records 與金鑰槽表已就緒",
+            "Encrypted sync_records and keyslot tables are ready"
+        ),
+    );
 
     // ========== Step 3: Create or reuse R2 bucket (optional) ==========
+    let step3_label = crate::tr!(
+        "准备 R2 加密附件桶",
+        "準備 R2 加密附件儲存貯體",
+        "Prepare R2 Encrypted Attachment Bucket"
+    );
     if req.use_r2 {
-        emit_step(app, 3, "r2_bucket", "准备 R2 加密附件桶", "running", "正在检查并准备 R2 存储桶…");
+        emit_step(
+            app,
+            3,
+            "r2_bucket",
+            step3_label,
+            "running",
+            crate::tr!(
+                "正在检查并准备 R2 存储桶…",
+                "正在檢查並準備 R2 儲存貯體…",
+                "Checking and preparing R2 bucket…"
+            ),
+        );
         let r2_create = cf_json_request(
             &client,
             &token,
@@ -1357,29 +1872,65 @@ pub async fn deploy_one_click(
         .await?;
         // 409 Conflict or error code 10004 means bucket already exists in this account — idempotent OK!
         if !r2_create.success && r2_create.status != StatusCode::CONFLICT && !r2_create.has_code(10004) {
-            let msg = friendly_cf_write_error("创建 R2 存储桶", "Workers R2 存储", &r2_create);
-            emit_step(app, 3, "r2_bucket", "准备 R2 加密附件桶", "error", &msg);
+            let msg = friendly_cf_write_error(
+                crate::tr!("创建 R2 存储桶", "建立 R2 儲存貯體", "Create R2 bucket"),
+                crate::tr!("Workers R2 存储", "Workers R2 儲存空間", "Workers R2 Storage"),
+                &r2_create,
+            );
+            emit_step(app, 3, "r2_bucket", step3_label, "error", &msg);
             return Err(msg);
         }
         emit_step(
             app,
             3,
             "r2_bucket",
-            "准备 R2 加密附件桶",
+            step3_label,
             "done",
-            format!("R2 存储桶「{R2_BUCKET_NAME}」已就绪"),
+            crate::tr_fmt!(
+                "R2 存储桶「{}」已就绪",
+                "R2 儲存貯體「{}」已就緒",
+                "R2 bucket \"{}\" is ready",
+                R2_BUCKET_NAME
+            ),
         );
     } else {
-        emit_step(app, 3, "r2_bucket", "准备 R2 加密附件桶", "skipped", "已选择纯 D1 模式，跳过 R2 附件桶");
+        emit_step(
+            app,
+            3,
+            "r2_bucket",
+            step3_label,
+            "skipped",
+            crate::tr!(
+                "已选择纯 D1 模式，跳过 R2 附件桶",
+                "已選擇純 D1 模式，略過 R2 附件儲存貯體",
+                "D1-only mode selected; skipping R2 bucket"
+            ),
+        );
     }
 
     // ========== Step 4: Upload Web static assets via Direct Upload API ==========
-    emit_step(app, 4, "assets_upload", "上传在线 Web 前端资源", "running", "正在增量上传 Web 静态资源…");
+    let step4_label = crate::tr!(
+        "上传在线 Web 前端资源",
+        "上傳線上 Web 前端資源",
+        "Upload Web App Static Assets"
+    );
+    emit_step(
+        app,
+        4,
+        "assets_upload",
+        step4_label,
+        "running",
+        crate::tr!(
+            "正在增量上传 Web 静态资源…",
+            "正在增量上傳 Web 靜態資源…",
+            "Uploading Web static assets incrementally…"
+        ),
+    );
     let assets = collect_bundled_web_assets();
     let completion_jwt = match upload_static_assets(&client, &token, aid, &assets).await {
         Ok(jwt) => jwt,
         Err(msg) => {
-            emit_step(app, 4, "assets_upload", "上传在线 Web 前端资源", "error", &msg);
+            emit_step(app, 4, "assets_upload", step4_label, "error", &msg);
             return Err(msg);
         }
     };
@@ -1387,13 +1938,34 @@ pub async fn deploy_one_click(
         app,
         4,
         "assets_upload",
-        "上传在线 Web 前端资源",
+        step4_label,
         "done",
-        format!("已上传 {} 个静态文件", assets.len()),
+        crate::tr_fmt!(
+            "已上传 {} 个静态文件",
+            "已上傳 {} 個靜態檔案",
+            "Uploaded {} static asset files",
+            assets.len()
+        ),
     );
 
     // ========== Step 5: Deploy Worker script + bindings (incl. SQLite Durable Object CollabRoom) ==========
-    emit_step(app, 5, "worker_deploy", "部署零知识同步 Worker", "running", "正在部署 Worker 并绑定 D1 / R2 / 实时协同房间…");
+    let step5_label = crate::tr!(
+        "部署零知识同步 Worker",
+        "部署零知識同步 Worker",
+        "Deploy Zero-Knowledge Sync Worker"
+    );
+    emit_step(
+        app,
+        5,
+        "worker_deploy",
+        step5_label,
+        "running",
+        crate::tr!(
+            "正在部署 Worker 并绑定 D1 / R2 / 实时协同房间…",
+            "正在部署 Worker 並綁定 D1 / R2 / 即時協同房間…",
+            "Deploying Worker and binding D1, R2, and real-time collaboration rooms…"
+        ),
+    );
     let bootstrap_token = if existing_cfg.bootstrap_token.len() >= 32 {
         existing_cfg.bootstrap_token.clone()
     } else {
@@ -1480,14 +2052,28 @@ pub async fn deploy_one_click(
                     "metadata",
                     Part::text(meta.to_string())
                         .mime_str("application/json")
-                        .map_err(|e| format!("构造 metadata 失败: {e}"))?,
+                        .map_err(|e| {
+                            crate::tr_fmt!(
+                                "构造 metadata 失败: {}",
+                                "建構 metadata 失敗: {}",
+                                "Failed to build Worker metadata part: {}",
+                                e
+                            )
+                        })?,
                 )
                 .part(
                     "worker.mjs",
                     Part::text(WORKER_MJS.to_string())
                         .file_name("worker.mjs")
                         .mime_str("application/javascript+module")
-                        .map_err(|e| format!("构造 Worker 模块失败: {e}"))?,
+                        .map_err(|e| {
+                            crate::tr_fmt!(
+                                "构造 Worker 模块失败: {}",
+                                "建構 Worker 模組失敗: {}",
+                                "Failed to build Worker module part: {}",
+                                e
+                            )
+                        })?,
                 );
             let deploy_http = client_ref
                 .put(&deploy_url)
@@ -1495,7 +2081,14 @@ pub async fn deploy_one_click(
                 .multipart(form)
                 .send()
                 .await
-                .map_err(|e| format!("上传 Worker 失败: {e}"))?;
+                .map_err(|e| {
+                    crate::tr_fmt!(
+                        "上传 Worker 失败: {}",
+                        "上傳 Worker 失敗: {}",
+                        "Failed to upload Worker: {}",
+                        e
+                    )
+                })?;
             let deploy_status = deploy_http.status();
             let deploy_body = deploy_http.text().await.unwrap_or_default();
             let deploy_val: Value = serde_json::from_str(&deploy_body).unwrap_or_else(|_| json!({}));
@@ -1511,7 +2104,12 @@ pub async fn deploy_one_click(
                         .map(|e| {
                             (
                                 e.get("code").and_then(Value::as_i64).unwrap_or(0),
-                                e.get("message").and_then(Value::as_str).unwrap_or("未知错误").to_string(),
+                                e.get("message")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or_else(|| {
+                                        crate::tr!("未知错误", "未知錯誤", "Unknown error")
+                                    })
+                                    .to_string(),
                             )
                         })
                         .collect()
@@ -1542,8 +2140,12 @@ pub async fn deploy_one_click(
         }
     }
     if !deploy_resp.success {
-        let msg = friendly_cf_write_error("部署 Worker", "Workers 脚本", &deploy_resp);
-        emit_step(app, 5, "worker_deploy", "部署零知识同步 Worker", "error", &msg);
+        let msg = friendly_cf_write_error(
+            crate::tr!("部署 Worker", "部署 Worker", "Deploy Worker"),
+            crate::tr!("Workers 脚本", "Workers 指令碼", "Workers Scripts"),
+            &deploy_resp,
+        );
+        emit_step(app, 5, "worker_deploy", step5_label, "error", &msg);
         return Err(msg);
     }
 
@@ -1576,27 +2178,50 @@ pub async fn deploy_one_click(
         app,
         5,
         "worker_deploy",
-        "部署零知识同步 Worker",
+        step5_label,
         "done",
-        format!("Worker「{WORKER_SCRIPT_NAME}」部署成功"),
+        crate::tr_fmt!(
+            "Worker「{}」部署成功",
+            "Worker「{}」部署成功",
+            "Worker \"{}\" deployed successfully",
+            WORKER_SCRIPT_NAME
+        ),
     );
 
     // ========== Step 6: Bind custom subdomain (if selected) & verify health ==========
+    let step6_bind_label = crate::tr!(
+        "绑定子域名并验证连通",
+        "綁定子網域並驗證連線",
+        "Bind Subdomain & Verify Health"
+    );
+    let step6_verify_label = crate::tr!(
+        "验证云端节点连通性",
+        "驗證雲端節點連線",
+        "Verify Cloud Endpoint Health"
+    );
     let endpoint_url = if let Some(ref fqdn) = custom_fqdn {
         emit_step(
             app,
             6,
             "domain_and_health",
-            "绑定子域名并验证连通",
+            step6_bind_label,
             "running",
-            format!("正在创建子域名 {fqdn} 并签发 HTTPS 证书…"),
+            crate::tr_fmt!(
+                "正在创建子域名 {} 并签发 HTTPS 证书…",
+                "正在建立子網域 {} 並簽發 HTTPS 憑證…",
+                "Provisioning subdomain {} and issuing HTTPS certificate…",
+                fqdn
+            ),
         );
         let zone_id = req
             .zone_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| "缺少域名 Zone ID".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!("缺少域名 Zone ID", "缺少網域 Zone ID", "Missing domain Zone ID")
+                    .to_string()
+            })?;
         let dom_resp = cf_json_request(
             &client,
             &token,
@@ -1613,11 +2238,15 @@ pub async fn deploy_one_click(
         .await?;
         if !dom_resp.success {
             let msg = friendly_cf_write_error(
-                "绑定自定义子域名",
-                "Workers 脚本 + Workers 路由 + DNS",
+                crate::tr!("绑定自定义子域名", "綁定自訂子網域", "Bind custom subdomain"),
+                crate::tr!(
+                    "Workers 脚本 + Workers 路由 + DNS",
+                    "Workers 指令碼 + Workers 路由 + DNS",
+                    "Workers Scripts + Workers Routes + DNS"
+                ),
                 &dom_resp,
             );
-            emit_step(app, 6, "domain_and_health", "绑定子域名并验证连通", "error", &msg);
+            emit_step(app, 6, "domain_and_health", step6_bind_label, "error", &msg);
             return Err(msg);
         }
         format!("https://{fqdn}")
@@ -1626,16 +2255,27 @@ pub async fn deploy_one_click(
             app,
             6,
             "domain_and_health",
-            "验证云端节点连通性",
+            step6_verify_label,
             "running",
-            "正在检测 workers.dev 健康接口…",
+            crate::tr!(
+                "正在检测 workers.dev 健康接口…",
+                "正在檢測 workers.dev 健康端點…",
+                "Checking workers.dev health endpoint…"
+            ),
         );
         let sub = req
             .workers_subdomain
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| "缺少 workers.dev 子域名称".to_string())?;
+            .ok_or_else(|| {
+                crate::tr!(
+                    "缺少 workers.dev 子域名称",
+                    "缺少 workers.dev 子網域名稱",
+                    "Missing workers.dev subdomain name"
+                )
+                .to_string()
+            })?;
         format!("https://{WORKER_SCRIPT_NAME}.{sub}.workers.dev")
     };
 
@@ -1648,9 +2288,14 @@ pub async fn deploy_one_click(
             app,
             6,
             "domain_and_health",
-            "绑定子域名并验证连通",
+            step6_bind_label,
             "running",
-            &format!("正在等待 {fqdn} 全球 DNS 生效（避免触发本地 DNS 负缓存）…"),
+            crate::tr_fmt!(
+                "正在等待 {} 全球 DNS 生效（避免触发本地 DNS 负缓存）…",
+                "正在等待 {} 全球 DNS 生效（避免觸發本機 DNS 負快取）…",
+                "Waiting for {} global DNS propagation (to avoid local negative DNS caching)…",
+                fqdn
+            ),
         );
         wait_for_cf_doh_record(&client, fqdn).await;
         tokio::time::sleep(Duration::from_millis(1800)).await;
@@ -1666,17 +2311,29 @@ pub async fn deploy_one_click(
         if let Ok(report) = check_endpoint_health(&endpoint_url).await {
             if report.ok {
                 health_ok = true;
-                health_note = format!(
+                let storage_mode = if report.has_r2 {
+                    "D1 + R2"
+                } else {
+                    crate::tr!("纯 D1", "純 D1", "D1-only")
+                };
+                health_note = crate::tr_fmt!(
                     "节点连通正常（v{}，{}）",
+                    "節點連線正常（v{}，{}）",
+                    "Endpoint healthy (v{}, {})",
                     report.version.as_deref().unwrap_or(BUNDLED_CLOUD_VERSION),
-                    if report.has_r2 { "D1 + R2" } else { "纯 D1" }
+                    storage_mode
                 );
                 break;
             }
         }
     }
     if !health_ok {
-        health_note = "已部署成功！新子域名的全球 HTTPS 证书正在签发，通常 15–30 秒内生效，可稍后点击测试连接".to_string();
+        health_note = crate::tr!(
+            "已部署成功！新子域名的全球 HTTPS 证书正在签发，通常 15–30 秒内生效，可稍后点击测试连接",
+            "已部署成功！新子網域的全球 HTTPS 憑證正在簽發，通常 15–30 秒內生效，可稍後點擊測試連線",
+            "Deployed successfully! Global HTTPS certificate for the new subdomain is being issued (typically ready within 15–30 seconds); test the connection shortly"
+        )
+        .to_string();
     }
 
     let mut stored = existing_cfg;
@@ -1703,7 +2360,7 @@ pub async fn deploy_one_click(
     stored.last_deployed_at = Some(create_timestamp());
     save_stored_config(&stored)?;
 
-    emit_step(app, 6, "domain_and_health", "绑定子域名并验证连通", "done", &health_note);
+    emit_step(app, 6, "domain_and_health", step6_bind_label, "done", &health_note);
 
     Ok(CloudDeployResult {
         endpoint_url,
@@ -1755,11 +2412,21 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
     let base = endpoint_url.trim().trim_end_matches('/');
     #[cfg(not(test))]
     if !base.starts_with("https://") {
-        return Err("请输入以 https:// 开头的有效云端地址".to_string());
+        return Err(crate::tr!(
+            "请输入以 https:// 开头的有效云端地址",
+            "請輸入以 https:// 開頭的有效雲端位址",
+            "Please enter a valid cloud URL starting with https://"
+        )
+        .to_string());
     }
     #[cfg(test)]
     if !base.starts_with("https://") && !base.starts_with("http://") {
-        return Err("请输入以 https:// 开头的有效云端地址".to_string());
+        return Err(crate::tr!(
+            "请输入以 https:// 开头的有效云端地址",
+            "請輸入以 https:// 開頭的有效雲端位址",
+            "Please enter a valid cloud URL starting with https://"
+        )
+        .to_string());
     }
     let stored = load_stored_config();
     let is_configured_node = stored.endpoint_url.trim().trim_end_matches('/') == base;
@@ -1780,10 +2447,15 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
             req = req.header("X-Bootstrap-Token", stored.bootstrap_token.trim());
         }
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("无法连接到 {base}: {e}"))?;
+    let resp = req.send().await.map_err(|e| {
+        crate::tr_fmt!(
+            "无法连接到 {}: {}",
+            "無法連線至 {}: {}",
+            "Unable to connect to {}: {}",
+            base,
+            e
+        )
+    })?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     let val: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({}));
@@ -1799,9 +2471,20 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let message = if let Some(detail) = server_err {
-            format!("连接校验失败（HTTP {}）：{}", status.as_u16(), detail)
+            crate::tr_fmt!(
+                "连接校验失败（HTTP {}）：{}",
+                "連線驗證失敗（HTTP {}）：{}",
+                "Connection check failed (HTTP {}): {}",
+                status.as_u16(),
+                detail
+            )
         } else {
-            format!("该地址未返回 Racoon Cloud 健康响应（HTTP {}）", status.as_u16())
+            crate::tr_fmt!(
+                "该地址未返回 Racoon Cloud 健康响应（HTTP {}）",
+                "此位址未回傳 Racoon Cloud 健康回應（HTTP {}）",
+                "Endpoint did not return a valid Racoon Cloud health response (HTTP {})",
+                status.as_u16()
+            )
         };
         return Ok(CloudHealthReport {
             ok: false,
@@ -1822,7 +2505,12 @@ pub async fn check_endpoint_health(endpoint_url: &str) -> Result<CloudHealthRepo
         news_enabled: val.get("news_enabled").and_then(Value::as_bool).unwrap_or(false),
         initialized: val.get("initialized").and_then(Value::as_bool).unwrap_or(false),
         latest_rev: val.get("latest_rev").and_then(Value::as_u64).unwrap_or(0),
-        message: "云端节点连接正常".to_string(),
+        message: crate::tr!(
+            "云端节点连接正常",
+            "雲端節點連線正常",
+            "Cloud endpoint connected"
+        )
+        .to_string(),
     })
 }
 
@@ -1936,7 +2624,12 @@ fn graphql_has_auth_error(val: &Value) -> Option<String> {
             || lower.contains("authentication")
         {
             return Some(if msg.is_empty() {
-                "缺少 Account Analytics:Read 权限".to_string()
+                crate::tr!(
+                    "缺少 Account Analytics:Read 权限",
+                    "缺少 Account Analytics:Read 權限",
+                    "Missing Account Analytics:Read permission"
+                )
+                .to_string()
             } else {
                 msg.to_string()
             });
@@ -2010,7 +2703,13 @@ fn parse_official_account_usage_graphql(
         let err_msg = val
             .pointer("/errors/0/message")
             .and_then(Value::as_str)
-            .unwrap_or("Cloudflare GraphQL 未返回账户用量数据");
+            .unwrap_or_else(|| {
+                crate::tr!(
+                    "Cloudflare GraphQL 未返回账户用量数据",
+                    "Cloudflare GraphQL 未回傳帳戶用量資料",
+                    "Cloudflare GraphQL did not return account usage data"
+                )
+            });
         return Err(OfficialUsageError::Transport(err_msg.to_string()));
     };
 
@@ -2178,7 +2877,12 @@ pub async fn fetch_official_account_usage(
     let aid = account_id.trim();
     if tok.is_empty() || aid.is_empty() {
         return Err(OfficialUsageError::Transport(
-            "缺少 Cloudflare 令牌或账户 ID".to_string(),
+            crate::tr!(
+                "缺少 Cloudflare 令牌或账户 ID",
+                "缺少 Cloudflare 權杖或帳戶 ID",
+                "Missing Cloudflare token or Account ID"
+            )
+            .to_string(),
         ));
     }
 
@@ -2254,24 +2958,42 @@ pub async fn fetch_official_account_usage(
         }))
         .send()
         .await
-        .map_err(|e| OfficialUsageError::Transport(format!("请求 Cloudflare GraphQL 失败: {e}")))?;
+        .map_err(|e| {
+            OfficialUsageError::Transport(crate::tr_fmt!(
+                "请求 Cloudflare GraphQL 失败: {}",
+                "請求 Cloudflare GraphQL 失敗: {}",
+                "Cloudflare GraphQL request failed: {}",
+                e
+            ))
+        })?;
 
     let st = resp.status();
     if st == StatusCode::UNAUTHORIZED || st == StatusCode::FORBIDDEN {
         return Err(OfficialUsageError::PermissionDenied(
-            "当前令牌缺少 Account Analytics:Read 权限".to_string(),
+            crate::tr!(
+                "当前令牌缺少 Account Analytics:Read 权限",
+                "目前權杖缺少 Account Analytics:Read 權限",
+                "Token is missing Account Analytics:Read permission"
+            )
+            .to_string(),
         ));
     }
-    let val: Value = resp
-        .json()
-        .await
-        .map_err(|e| OfficialUsageError::Transport(format!("解析 GraphQL 响应失败: {e}")))?;
+    let val: Value = resp.json().await.map_err(|e| {
+        OfficialUsageError::Transport(crate::tr_fmt!(
+            "解析 GraphQL 响应失败: {}",
+            "解析 GraphQL 回應失敗: {}",
+            "Failed to parse GraphQL response: {}",
+            e
+        ))
+    })?;
     if !st.is_success() {
         if let Some(auth_msg) = graphql_has_auth_error(&val) {
             return Err(OfficialUsageError::PermissionDenied(auth_msg));
         }
-        return Err(OfficialUsageError::Transport(format!(
+        return Err(OfficialUsageError::Transport(crate::tr_fmt!(
             "Cloudflare GraphQL 返回 HTTP {}",
+            "Cloudflare GraphQL 回傳 HTTP {}",
+            "Cloudflare GraphQL returned HTTP {}",
             st.as_u16()
         )));
     }

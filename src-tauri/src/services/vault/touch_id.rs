@@ -23,10 +23,38 @@ fn error_for(code: i64) -> VaultError {
     match code {
         LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => VaultError::TouchIdCancelled,
         LA_USER_FALLBACK => VaultError::TouchIdFallback,
-        LA_AUTHENTICATION_FAILED => VaultError::TouchIdUnavailable("未能识别指纹，请重试或使用主密码".into()),
-        LA_LOCKOUT => VaultError::TouchIdUnavailable("Touch ID 已被系统暂时锁定，请使用主密码解锁".into()),
-        LA_NOT_ENROLLED | LA_PASSCODE_NOT_SET => VaultError::TouchIdUnavailable("这台 Mac 尚未录入指纹".into()),
-        LA_NOT_AVAILABLE => VaultError::TouchIdUnavailable("Touch ID 当前不可用".into()),
+        LA_AUTHENTICATION_FAILED => VaultError::TouchIdUnavailable(
+            crate::tr!(
+                "未能识别指纹，请重试或使用主密码",
+                "無法辨識指紋，請重試或使用主密碼",
+                "Fingerprint not recognized. Please try again or use your master password."
+            )
+            .into(),
+        ),
+        LA_LOCKOUT => VaultError::TouchIdUnavailable(
+            crate::tr!(
+                "Touch ID 已被系统暂时锁定，请使用主密码解锁",
+                "Touch ID 已被系統暫時鎖定，請使用主密碼解鎖",
+                "Touch ID is temporarily locked by the system. Please unlock with your master password."
+            )
+            .into(),
+        ),
+        LA_NOT_ENROLLED | LA_PASSCODE_NOT_SET => VaultError::TouchIdUnavailable(
+            crate::tr!(
+                "这台 Mac 尚未录入指纹",
+                "這台 Mac 尚未登錄指紋",
+                "No fingerprints are enrolled on this Mac."
+            )
+            .into(),
+        ),
+        LA_NOT_AVAILABLE => VaultError::TouchIdUnavailable(
+            crate::tr!(
+                "Touch ID 当前不可用",
+                "Touch ID 目前無法使用",
+                "Touch ID is currently unavailable."
+            )
+            .into(),
+        ),
         other => VaultError::internal(format!("LocalAuthentication error {other}")),
     }
 }
@@ -138,18 +166,52 @@ pub fn available() -> bool {
 }
 
 pub fn authenticate(reason: &str) -> VaultResult<Vec<u8>> {
-    imp::authenticate(reason, "使用主密码").map_err(error_for)
+    imp::authenticate(
+        reason,
+        crate::tr!("使用主密码", "使用主密碼", "Use Master Password"),
+    )
+    .map_err(error_for)
 }
 
 /// Prompts macOS LocalAuthentication (Touch ID) to confirm a sensitive action (no password fallback button).
 pub fn verify_owner(reason: &str) -> Result<(), String> {
     imp::authenticate(reason, "").map(|_| ()).map_err(|code| match code {
-        LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => "已取消 Touch ID 验证".to_string(),
-        LA_AUTHENTICATION_FAILED => "Touch ID 指纹验证未通过，已中止操作".to_string(),
-        LA_LOCKOUT => "Touch ID 已被系统暂时锁定，请先在系统解锁后再试".to_string(),
-        LA_NOT_ENROLLED | LA_PASSCODE_NOT_SET => "当前 Mac 尚未录入指纹".to_string(),
-        LA_NOT_AVAILABLE => "Touch ID 当前不可用".to_string(),
-        other => format!("Touch ID 验证失败（错误码 {other}）"),
+        LA_USER_CANCEL | LA_SYSTEM_CANCEL | LA_APP_CANCEL => crate::tr!(
+            "已取消 Touch ID 验证",
+            "已取消 Touch ID 驗證",
+            "Touch ID verification cancelled"
+        )
+        .to_string(),
+        LA_AUTHENTICATION_FAILED => crate::tr!(
+            "Touch ID 指纹验证未通过，已中止操作",
+            "Touch ID 指紋驗證未通過，已中止操作",
+            "Touch ID verification failed. Action aborted."
+        )
+        .to_string(),
+        LA_LOCKOUT => crate::tr!(
+            "Touch ID 已被系统暂时锁定，请先在系统解锁后再试",
+            "Touch ID 已被系統暫時鎖定，請先在系統解鎖後再試",
+            "Touch ID is temporarily locked. Unlock your Mac in system settings and try again."
+        )
+        .to_string(),
+        LA_NOT_ENROLLED | LA_PASSCODE_NOT_SET => crate::tr!(
+            "当前 Mac 尚未录入指纹",
+            "目前 Mac 尚未登錄指紋",
+            "No fingerprints are enrolled on this Mac"
+        )
+        .to_string(),
+        LA_NOT_AVAILABLE => crate::tr!(
+            "Touch ID 当前不可用",
+            "Touch ID 目前無法使用",
+            "Touch ID is currently unavailable"
+        )
+        .to_string(),
+        other => crate::tr_fmt!(
+            "Touch ID 验证失败（错误码 {}）",
+            "Touch ID 驗證失敗（錯誤碼 {}）",
+            "Touch ID verification failed (code {})",
+            other
+        ),
     })
 }
 

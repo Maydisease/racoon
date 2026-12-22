@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import { markdownToPmJson } from './md-to-pm';
+import { i18nT } from '../i18n';
 
 export const WYSIWYG_REMOTE_PATCH_META = 'racoonWysiwygRemotePatch';
 
@@ -867,7 +868,7 @@ function buildCollabDecorations(
               if (peer.status === 'typing') {
                 const stEl = document.createElement('span');
                 stEl.className = 'rc-pct-state';
-                stEl.textContent = '输入中';
+                stEl.textContent = i18nT('common.wysiwyg.typing');
                 tag.appendChild(stEl);
               }
               wrap.appendChild(tag);

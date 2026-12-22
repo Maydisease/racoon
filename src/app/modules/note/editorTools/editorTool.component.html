@@ -5,13 +5,13 @@
   <div class="wrap">
     <div
       class="action heading"
-      [popHover]="this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_SET_HEADING_1_TEXT).desc"
+      [popHover]="'note.shortcut.NOTE.EDIT.SET_HEADING_1_TEXT' | t"
       [cdkMenuTriggerFor]="menu"
     >
       <span>h1</span>
     </div>
     <div
-      [popHover]="config.tooltip"
+      [popHover]="config.tooltipKey | t"
       class="action"
       *ngFor="let config of configList"
       (click)="config.handle()"
@@ -23,7 +23,7 @@
   <div class="wrap">
     <div
       class="action clear-hover fullscreen"
-      [popHover]="this.SHORTCUT_CONF.get(SHORTCUT_CONF_ENUM.NOTE_EDIT_CHANGE_FULLSCREEN_MODE).desc"
+      [popHover]="'note.shortcut.NOTE.EDIT.CHANGE_FULLSCREEN_MODE' | t"
       (click)="fullscreenHandle()"
     >
       <easy-icon

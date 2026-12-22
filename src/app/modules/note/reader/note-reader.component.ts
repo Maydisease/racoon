@@ -48,7 +48,7 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
   public activeDoc: ReaderDocument | null = null;
   public readerMeta: MarkdownReaderMeta | null = null;
   public isSaving = false;
-  public returnLabel = '返回应用';
+  public returnLabelKey = 'note.reader.backApp';
 
   public tocItems: MarkdownTocList = [];
   public visibleTocTicks: MarkdownTocItem[] = [];
@@ -117,12 +117,12 @@ export class NoteReaderComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.returnLabel = this.readerService.getReturnLabel();
+    this.returnLabelKey = this.readerService.getReturnLabelKey();
 
     this.subs.add(
       this.readerService.docs$.subscribe((docs) => {
         this.docs = docs;
-        this.returnLabel = this.readerService.getReturnLabel();
+        this.returnLabelKey = this.readerService.getReturnLabelKey();
         this.syncActiveDoc();
       }),
     );

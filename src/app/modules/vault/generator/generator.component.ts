@@ -2,6 +2,7 @@ import {Component, EventEmitter, OnInit, Output} from '@angular/core';
 import {GeneratorOptions, Strength, toVaultError, VaultApi} from "../vault.api";
 import {VaultService} from "../vault.service";
 import {PasswordChar, splitChars} from "../vault.util";
+import {TranslationKey} from "../../../share/i18n";
 
 type ToggleKey = 'uppercase' | 'lowercase' | 'digits' | 'symbols' | 'exclude_ambiguous';
 
@@ -19,12 +20,12 @@ export class VaultGeneratorComponent implements OnInit {
   public strength: Strength | null = null;
   public error = '';
 
-  public readonly toggles: { key: ToggleKey, label: string }[] = [
+  public readonly toggles: { key: ToggleKey, label?: string, labelKey?: TranslationKey }[] = [
     {key: 'uppercase', label: 'A-Z'},
     {key: 'lowercase', label: 'a-z'},
     {key: 'digits', label: '0-9'},
     {key: 'symbols', label: '!@#'},
-    {key: 'exclude_ambiguous', label: '排除易混字符'},
+    {key: 'exclude_ambiguous', labelKey: 'vault.generator.excludeAmbiguous'},
   ];
 
   private sequence = 0;

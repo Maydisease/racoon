@@ -1,5 +1,6 @@
 import {Injectable} from '@angular/core';
 import {invoke} from '@tauri-apps/api/tauri';
+import {i18nT, TranslationKey} from '../../share/i18n';
 
 export type BookmarkColorKey =
   | 'sky'
@@ -117,30 +118,64 @@ export interface FaviconDoneEvent {
   totalOrigins: number;
 }
 
-export const BOOKMARK_COLOR_OPTIONS: { key: BookmarkColorKey; label: string; hex: string }[] = [
-  {key: 'sky', label: '天青', hex: '#38BDF8'},
-  {key: 'violet', label: '薰衣草', hex: '#A78BFA'},
-  {key: 'emerald', label: '薄荷', hex: '#34D399'},
-  {key: 'orange', label: '暖橙', hex: '#F39A56'},
-  {key: 'rose', label: '珊瑚粉', hex: '#F2849E'},
-  {key: 'amber', label: '琥珀金', hex: '#ECC468'},
-  {key: 'cyan', label: '冰川青', hex: '#22D3EE'},
-  {key: 'slate', label: '岩灰', hex: '#94A3B8'},
+export interface BookmarkColorOption {
+  key: BookmarkColorKey;
+  labelKey: TranslationKey;
+  readonly label: string;
+  hex: string;
+}
+
+export interface BookmarkIconOption {
+  key: BookmarkIconKey;
+  labelKey: TranslationKey;
+  readonly label: string;
+}
+
+function makeColorOption(key: BookmarkColorKey, labelKey: TranslationKey, hex: string): BookmarkColorOption {
+  return {
+    key,
+    labelKey,
+    hex,
+    get label(): string {
+      return i18nT(labelKey);
+    },
+  };
+}
+
+function makeIconOption(key: BookmarkIconKey, labelKey: TranslationKey): BookmarkIconOption {
+  return {
+    key,
+    labelKey,
+    get label(): string {
+      return i18nT(labelKey);
+    },
+  };
+}
+
+export const BOOKMARK_COLOR_OPTIONS: BookmarkColorOption[] = [
+  makeColorOption('sky', 'bookmark.color.sky', '#38BDF8'),
+  makeColorOption('violet', 'bookmark.color.violet', '#A78BFA'),
+  makeColorOption('emerald', 'bookmark.color.emerald', '#34D399'),
+  makeColorOption('orange', 'bookmark.color.orange', '#F39A56'),
+  makeColorOption('rose', 'bookmark.color.rose', '#F2849E'),
+  makeColorOption('amber', 'bookmark.color.amber', '#ECC468'),
+  makeColorOption('cyan', 'bookmark.color.cyan', '#22D3EE'),
+  makeColorOption('slate', 'bookmark.color.slate', '#94A3B8'),
 ];
 
-export const BOOKMARK_ICON_OPTIONS: { key: BookmarkIconKey; label: string }[] = [
-  {key: 'inbox', label: '收件箱'},
-  {key: 'bolt', label: '高频'},
-  {key: 'code', label: '开发'},
-  {key: 'spark', label: '灵感'},
-  {key: 'bookmark', label: '书签'},
-  {key: 'star', label: '精选'},
-  {key: 'globe', label: '网页'},
-  {key: 'book', label: '阅读'},
-  {key: 'tool', label: '工具'},
-  {key: 'palette', label: '设计'},
-  {key: 'folder', label: '合集'},
-  {key: 'heart', label: '收藏'},
+export const BOOKMARK_ICON_OPTIONS: BookmarkIconOption[] = [
+  makeIconOption('inbox', 'bookmark.icon.inbox'),
+  makeIconOption('bolt', 'bookmark.icon.bolt'),
+  makeIconOption('code', 'bookmark.icon.code'),
+  makeIconOption('spark', 'bookmark.icon.spark'),
+  makeIconOption('bookmark', 'bookmark.icon.bookmark'),
+  makeIconOption('star', 'bookmark.icon.star'),
+  makeIconOption('globe', 'bookmark.icon.globe'),
+  makeIconOption('book', 'bookmark.icon.book'),
+  makeIconOption('tool', 'bookmark.icon.tool'),
+  makeIconOption('palette', 'bookmark.icon.palette'),
+  makeIconOption('folder', 'bookmark.icon.folder'),
+  makeIconOption('heart', 'bookmark.icon.heart'),
 ];
 
 @Injectable({providedIn: 'root'})

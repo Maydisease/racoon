@@ -481,7 +481,10 @@ app-root {
   font-family: "codicon"!important;
 }
 
+@import "app/share/theme/settings-tree";
+@import "app/share/theme/vault-glass";
 @import "app/share/theme/snow";
+@import "app/share/theme/note-variants";
 @import "app/share/theme/snow-notes";
 @import "app/share/theme/snow-buttons";
 @import "app/share/theme/snow-lock";

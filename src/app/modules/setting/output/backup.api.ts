@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/tauri';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/api/dialog';
 import { CloudSyncRunReport } from '../cloudSync/cloud-sync.api';
+import { i18nT } from '../../../share/i18n';
 
 export const EVENT_BACKUP_UPDATED = 'FULL_BACKUP_UPDATED';
 
@@ -166,7 +167,7 @@ export const BackupApi = {
       directory: true,
       multiple: false,
       defaultPath: defaultPath || undefined,
-      title: '选择完整备份存储目录',
+      title: i18nT('setting.backup.dialog.pickDir'),
     });
     return typeof selected === 'string' && selected.trim() ? selected.trim() : null;
   },
@@ -174,8 +175,8 @@ export const BackupApi = {
   async pickExportDestination(defaultName: string): Promise<string | null> {
     const dest = await saveDialog({
       defaultPath: defaultName,
-      title: '导出 Racoon 完整加密备份包',
-      filters: [{ name: 'Racoon 完整备份包', extensions: ['racoonbak'] }],
+      title: i18nT('setting.backup.dialog.exportTitle'),
+      filters: [{ name: i18nT('setting.backup.dialog.filterName'), extensions: ['racoonbak'] }],
     });
     return typeof dest === 'string' && dest.trim() ? dest.trim() : null;
   },
@@ -184,8 +185,8 @@ export const BackupApi = {
     const selected = await openDialog({
       directory: false,
       multiple: false,
-      title: '选择外部 Racoon 完整备份包 (.racoonbak)',
-      filters: [{ name: 'Racoon 完整备份包', extensions: ['racoonbak'] }],
+      title: i18nT('setting.backup.dialog.importTitle'),
+      filters: [{ name: i18nT('setting.backup.dialog.filterName'), extensions: ['racoonbak'] }],
     });
     return typeof selected === 'string' && selected.trim() ? selected.trim() : null;
   },

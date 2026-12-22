@@ -2,9 +2,12 @@
   if (window.__RACOON_AUTOFILL_INSTALLED__) return;
   window.__RACOON_AUTOFILL_INSTALLED__ = true;
 
-  const USER_HINT_RE = /(user|login|account|email|mail|phone|mobile|tel|member|uid|nick|用户名|登录名|账号|帐号|手机号|邮箱)/i;
-  const EXCLUDE_USER_RE = /(search|query|keyword|captcha|vcode|verify|sms|otp|totp|code|搜索|查询|验证码|图形码|动态码)/i;
-  const OTP_HINT_RE = /(otp|totp|2fa|mfa|auth.?code|one-time-code|verify|动态码|谷歌验证|身份验证|验证码)/i;
+  const i18n = globalThis.RacoonExtI18n;
+  const t = (key, params) => i18n.t(key, params);
+
+  const USER_HINT_RE = i18n.PATTERNS.userHint;
+  const EXCLUDE_USER_RE = i18n.PATTERNS.excludeUser;
+  const OTP_HINT_RE = i18n.PATTERNS.otpHint;
 
   let activeInput = null;
   let activePair = null; // { usernameEl, passwordEl, otpEl }
@@ -230,13 +233,13 @@
       try {
         chrome.runtime.sendMessage(payload, (resp) => {
           if (chrome.runtime.lastError) {
-            resolve({ok: false, code: 'ext_error', message: '扩展通信中断，请刷新页面'});
+            resolve({ok: false, code: 'ext_error', message: t('content.commBroken')});
             return;
           }
-          resolve(resp || {ok: false, code: 'no_response', message: '无响应'});
+          resolve(resp || {ok: false, code: 'no_response', message: t('content.noResponse')});
         });
       } catch {
-        resolve({ok: false, code: 'ext_error', message: '扩展已更新，请刷新页面'});
+        resolve({ok: false, code: 'ext_error', message: t('content.extUpdated')});
       }
     });
   }
@@ -295,7 +298,7 @@
     badgeBtn = document.createElement('button');
     badgeBtn.type = 'button';
     badgeBtn.className = 'rc-badge';
-    badgeBtn.title = 'Racoon 密码库 · 原生指纹快填';
+    badgeBtn.title = t('content.badgeTitle');
     badgeBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 1 1 4 0v3h-4V7Zm3 9.72V18a1 1 0 1 1-2 0v-1.28a1.75 1.75 0 1 1 2 0Z"/></svg>`;
     badgeBtn.addEventListener('mousedown', (e) => {
       e.preventDefault();
@@ -477,7 +480,7 @@
     }
 
     if (!resp.ok) {
-      showTip(resp.message || '未连接到 Racoon 客户端');
+      showTip(resp.message || t('content.disconnected'));
       return;
     }
 

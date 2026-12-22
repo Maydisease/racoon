@@ -108,7 +108,7 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
     let mut guard = state
         .active_shortcut
         .lock()
-        .map_err(|_| "快捷键状态锁异常".to_string())?;
+        .map_err(|_| crate::tr!("快捷键状态锁异常", "快捷鍵狀態鎖異常", "Shortcut lock error").to_string())?;
 
     let mut gsm = app.global_shortcut_manager();
     if let Some(prev) = guard.take() {
@@ -118,7 +118,7 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
     if let Some(acc) = next {
         let trimmed = acc.trim();
         if trimmed.is_empty() {
-            return Err("快捷键不能为空".to_string());
+            return Err(crate::tr!("快捷键不能为空", "快捷鍵不能為空", "Shortcut cannot be empty").to_string());
         }
         let app_clone = app.clone();
         gsm.register(trimmed, move || {
@@ -129,7 +129,15 @@ fn apply_shortcut_registration(app: &AppHandle, next: Option<&str>) -> Result<()
                 }
             });
         })
-        .map_err(|e| format!("注册全局快捷键「{}」失败（可能已被其他应用占用）: {}", trimmed, e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "注册全局快捷键「{}」失败（可能已被其他应用占用）: {}",
+                "註冊全域快捷鍵「{}」失敗（可能已被其他應用程式佔用）: {}",
+                "Failed to register global shortcut \"{}\" (it may already be in use by another app): {}",
+                trimmed,
+                e
+            )
+        })?;
         *guard = Some(trimmed.to_string());
     }
 
@@ -175,7 +183,12 @@ pub fn spawn_quick_sticky_window(
         if let Some(main_win) = app.get_window("MAIN") {
             restore_and_focus_main_window(&main_win);
         }
-        return Err("应用已锁定，请先在主窗口解锁".to_string());
+        return Err(crate::tr!(
+            "应用已锁定，请先在主窗口解锁",
+            "應用程式已鎖定，請先在主視窗解鎖",
+            "App is locked. Please unlock in the main window first."
+        )
+        .to_string());
     }
 
     let id = node_id
@@ -200,7 +213,7 @@ pub fn spawn_quick_sticky_window(
 
     let url = format!("/index.html#/quick-sticky/{}?color={}", id, chosen_color);
     let win = WindowBuilder::new(app, &label, WindowUrl::App(url.into()))
-        .title("随手便签")
+        .title(crate::tr!("随手便签", "隨手便籤", "Quick Sticky"))
         .decorations(false)
         .transparent(true)
         .resizable(true)
@@ -210,7 +223,14 @@ pub fn spawn_quick_sticky_window(
         .skip_taskbar(true)
         .visible(false)
         .build()
-        .map_err(|e| format!("创建原生小便签窗口失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "创建原生小便签窗口失败: {}",
+                "建立原生小便籤視窗失敗: {}",
+                "Failed to create sticky note window: {}",
+                e
+            )
+        })?;
 
     configure_native_floating_sticky(&win, step);
     Ok(id)
@@ -381,7 +401,14 @@ pub fn focus_floating_window(window: &Window) {
 pub fn set_floating_always_on_top(window: &Window, pinned: bool) -> Result<(), String> {
     window
         .set_always_on_top(pinned)
-        .map_err(|e| format!("切换置顶状态失败: {}", e))?;
+        .map_err(|e| {
+            crate::tr_fmt!(
+                "切换置顶状态失败: {}",
+                "切換置頂狀態失敗: {}",
+                "Failed to toggle always-on-top: {}",
+                e
+            )
+        })?;
     #[cfg(target_os = "macos")]
     {
         let win = window.clone();
@@ -410,7 +437,7 @@ pub fn open_main_window(
     preview_name: Option<String>,
 ) -> Result<(), String> {
     let Some(main_win) = app.get_window("MAIN") else {
-        return Err("主窗口不存在".to_string());
+        return Err(crate::tr!("主窗口不存在", "主視窗不存在", "Main window does not exist").to_string());
     };
     restore_and_focus_main_window(&main_win);
     if open_sticky_board || preview_asset_id.is_some() {

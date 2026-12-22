@@ -1,0 +1,81 @@
+:root[data-vault-canvas="snow-glass"] .vault-app {
+  vault-canvas .lift {
+    // 保持与 drawCard 一致的 4px 留缝、标题中心和首行位置。
+    --raise: 1;
+    left: calc((var(--l) + 120) * var(--vu) - 116 * var(--u));
+    top: calc((var(--t) - var(--raise) + var(--h) / 2) * var(--vu) - (var(--h) / 2 - 4) * var(--u));
+    width: calc(232 * var(--u));
+    min-height: calc((var(--h) - 8) * var(--u));
+    padding-bottom: 0;
+    border-radius: calc(var(--card-radius, 13) * var(--u));
+    color: var(--rc-vault-title);
+    box-shadow: var(--rc-floating-shadow);
+    &.selected { outline: 1px solid rgb(var(--rc-vault-selection)); outline-offset: 1px; }
+    &:has(.vault-card-glass) { box-shadow: none; }
+    .vault-card-glass {
+      --rc-ink-rgb: 248,255,253;
+      --rc-dim-rgb: 239,255,251;
+      border-radius: inherit;
+      color: inherit;
+      box-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px #29435109,
+        0 0 0 .5px rgba(32,61,75,calc(.149 * var(--card-border)));
+      min-height: inherit;
+      &::after {
+        opacity: 1;
+        padding: 0;
+        background: var(--card-light) center / 100% 100% no-repeat;
+        -webkit-mask: none;
+        mask: none;
+      }
+      .glass-content {
+        background: linear-gradient(145deg, #ffffff9c, #ffffff45 48%, #e4f4f418);
+        background-color: var(--lift-tint, transparent);
+        border-radius: inherit;
+        height: auto;
+        min-height: inherit;
+      }
+    }
+    .head {
+      box-sizing: border-box;
+      height: calc(34 * var(--u));
+      padding: calc(6 * var(--u)) calc(8 * var(--u)) 0;
+      &:last-child { padding-top: 0; }
+    }
+    .avatar {
+      width: calc(20 * var(--u));
+      height: calc(20 * var(--u));
+      margin: 0 calc(10 * var(--u)) 0 var(--u);
+      border-radius: calc(7 * var(--u));
+      background: var(--rc-vault-badge);
+      color: var(--rc-vault-badge-ink);
+      font-weight: 500;
+      &:hover, &:focus-visible { color: var(--rc-accent); background: #17695d24; }
+      &:focus-visible { outline-color: var(--rc-accent); }
+    }
+    .title {
+      font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+      font-weight: 600;
+      text-overflow: ellipsis;
+    }
+    .fav { color: var(--rc-vault-star); }
+    .label { margin-left: calc(8 * var(--u)); }
+    .value { padding-right: calc(8 * var(--u)); color: var(--rc-vault-value); }
+    .label, .row.dim .value { color: var(--rc-vault-label); }
+    .row:last-child { padding-bottom: calc(9 * var(--u)); }
+    .row:focus-within .lift-actions { opacity: 1; }
+    .act {
+      color: var(--rc-accent);
+      background: #fff;
+      border-color: #26535536;
+      // 换眼睛图标时保持按钮为命中目标，避免 WebKit 漏发 pointerleave。
+      vault-icon, vault-icon * { pointer-events: none; }
+      &.eye { background: transparent; border-color: transparent; }
+      &:hover, &:focus-visible {
+        color: #fff;
+        background: var(--rc-accent);
+        border-color: var(--rc-accent);
+        opacity: 1;
+      }
+    }
+  }
+}

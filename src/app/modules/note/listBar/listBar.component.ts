@@ -27,6 +27,7 @@ import {
 } from "../../../share/utils/conflict-diff.util";
 import {ConflictMergeResolvePayload} from "../conflictMerge/note-conflict-merge.component";
 import {AiGateService} from "../../../share/services/ai-gate.service";
+import {I18nService} from "../../../share/i18n";
 
 interface TabListItem {
   label: string;
@@ -127,54 +128,58 @@ export class ListBarComponent implements OnInit, OnDestroy {
     },
   ]
 
-  public noteListContextMenuConfig: MenuDataItem[] = [
-    {
-      label: "Move To Trash",
-      iconName: "delete",
-      action: "DELETE_NOTE",
-      handle: async () => {
-        if (!this.contextSelectedNoteItem?.id) return;
-        await this.moveNoteToTrash(this.contextSelectedNoteItem.id);
-      }
-    },
-    {
-      label: "Edit Note Title",
-      iconName: "edit-1",
-      action: "EDIT_TITLE",
-      handle: async () => {
-        this.openRenameTempState();
-      }
-    },
-  ];
-
-  public deleteNoteListContextMenuConfig: MenuDataItem[] = [
-    {
-      label: "Restore",
-      iconName: "reload",
-      action: "RESTORE_NOTE",
-      handle: async () => {
-        const noteId = this.contextSelectedNoteItem!.id!;
-        const restoredNote = await db.get('note', noteId);
-        await db.update('note', noteId, {
-          isDelete: false,
-        });
-        if (restoredNote) {
-          void this.noteAuditService.recordNoteFeedback(restoredNote, 'restored');
-          this.noteIndexCollab.publishRestore({ ...restoredNote, isDelete: false, updateDate: Date.now() });
+  get noteListContextMenuConfig(): MenuDataItem[] {
+    return [
+      {
+        label: this.i18n.t('note.menu.moveToTrash'),
+        iconName: "delete",
+        action: "DELETE_NOTE",
+        handle: async () => {
+          if (!this.contextSelectedNoteItem?.id) return;
+          await this.moveNoteToTrash(this.contextSelectedNoteItem.id);
         }
-        this.listBarService.getNoteList();
-      }
-    },
-    {
-      label: "Delete Note",
-      iconName: "delete",
-      action: "DELETE_NOTE",
-      handle: async () => {
-        if (!this.contextSelectedNoteItem?.id) return;
-        await this.permanentlyDeleteNote(this.contextSelectedNoteItem.id);
-      }
-    },
-  ]
+      },
+      {
+        label: this.i18n.t('note.menu.editTitle'),
+        iconName: "edit-1",
+        action: "EDIT_TITLE",
+        handle: async () => {
+          this.openRenameTempState();
+        }
+      },
+    ];
+  }
+
+  get deleteNoteListContextMenuConfig(): MenuDataItem[] {
+    return [
+      {
+        label: this.i18n.t('note.menu.restore'),
+        iconName: "reload",
+        action: "RESTORE_NOTE",
+        handle: async () => {
+          const noteId = this.contextSelectedNoteItem!.id!;
+          const restoredNote = await db.get('note', noteId);
+          await db.update('note', noteId, {
+            isDelete: false,
+          });
+          if (restoredNote) {
+            void this.noteAuditService.recordNoteFeedback(restoredNote, 'restored');
+            this.noteIndexCollab.publishRestore({ ...restoredNote, isDelete: false, updateDate: Date.now() });
+          }
+          this.listBarService.getNoteList();
+        }
+      },
+      {
+        label: this.i18n.t('note.menu.deletePerm'),
+        iconName: "delete",
+        action: "DELETE_NOTE",
+        handle: async () => {
+          if (!this.contextSelectedNoteItem?.id) return;
+          await this.permanentlyDeleteNote(this.contextSelectedNoteItem.id);
+        }
+      },
+    ];
+  }
 
   private async moveNoteToTrash(noteId: number) {
     const targetNote = await db.get('note', noteId);
@@ -191,7 +196,10 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   private async permanentlyDeleteNote(noteId: number) {
-    const confirm = await dialog.confirm("Are you sure you want to delete this note?", "Tips");
+    const confirm = await dialog.confirm(
+      this.i18n.t('note.confirm.deletePermMsg'),
+      this.i18n.t('note.confirm.tipsTitle'),
+    );
     if (!confirm) {
       return;
     }
@@ -364,7 +372,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    const ok = await this.aiGate.ensureEnabled(this.i18n.t('note.auditDock.gateFeature'));
     if (!ok) {
       return;
     }
@@ -376,7 +384,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
   async quickStartAuditScan(event: MouseEvent) {
     event.stopPropagation();
-    const ok = await this.aiGate.ensureEnabled('笔记 AI 清理');
+    const ok = await this.aiGate.ensureEnabled(this.i18n.t('note.auditDock.gateFeature'));
     if (!ok) {
       return;
     }
@@ -424,6 +432,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private activationScheduler: NoteActivationScheduler,
     public sidebarLayout: SidebarLayoutService,
+    private i18n: I18nService,
   ) {
   }
 
@@ -774,7 +783,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
       if (seq !== this.noteConflictReqSeq || !this.noteConflictModalOpen) {
         return;
       }
-      this.noteConflictError = err?.message || '加载冲突差异失败';
+      this.noteConflictError = err?.message || this.i18n.t('note.conflict.loadErr');
     } finally {
       if (seq === this.noteConflictReqSeq) {
         this.noteConflictLoading = false;
@@ -799,7 +808,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
       }
     } catch (err: any) {
       if (seq === this.noteConflictReqSeq) {
-        this.noteConflictError = err?.message || '切换对比原件失败';
+        this.noteConflictError = err?.message || this.i18n.t('note.conflict.switchOrigErr');
       }
     } finally {
       if (seq === this.noteConflictReqSeq) {
@@ -835,7 +844,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     try {
       const now = Date.now();
       if (req.action === 'promote_copy') {
-        const cleanTitle = stripConflictCopySuffix(copyNote.title || '') || '未命名笔记';
+        const cleanTitle = stripConflictCopySuffix(copyNote.title || '') || this.i18n.t('note.unnamed');
         const content = copyNote.content || '';
         const yjsStateB64 = advanceOfflineNoteYjsState(
           copyNote.yjsStateB64,
@@ -927,7 +936,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
         });
       }
     } catch (err: any) {
-      this.noteConflictError = err?.message || '处理冲突副本失败，请稍后重试';
+      this.noteConflictError = err?.message || this.i18n.t('note.conflict.resolveErr');
     } finally {
       this.noteConflictResolving = false;
       this.cdr.markForCheck();

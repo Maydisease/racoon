@@ -1,11 +1,11 @@
 <div class="bk-root">
   @if (loading) {
-    <div class="bk-card bk-loading">正在加载备份数据…</div>
+    <racoon-loader mode="page" [label]="'setting.backup.loading' | t" />
   } @else if (loadError) {
     <div class="bk-card">
       <div class="callout error">{{ loadError }}</div>
       <div>
-        <button type="button" racoonGlass variant="button" tone="default" (click)="refreshAll()">重试</button>
+        <button type="button" racoonGlass variant="button" tone="default" (click)="refreshAll()">{{ 'common.retry' | t }}</button>
       </div>
     </div>
   } @else if (overview) {
@@ -21,10 +21,11 @@
             variant="button"
             tone="primary"
             size="sm"
-            [disabled]="resolvingAlert"
+            [disabled]="!!resolvingAlert"
+            [busy]="resolvingAlert === 'override_cloud'"
             (click)="resolveSafetyAlert('override_cloud')"
           >
-            {{ resolvingAlert ? '处理中…' : '以本地覆盖云端' }}
+            {{ 'setting.backup.overrideCloud' | t }}
           </button>
           @if (alert.kind !== 'cloud_reset') {
             <button
@@ -33,10 +34,11 @@
               variant="button"
               tone="default"
               size="sm"
-              [disabled]="resolvingAlert"
+              [disabled]="!!resolvingAlert"
+              [busy]="resolvingAlert === 'approve_once'"
               (click)="resolveSafetyAlert('approve_once')"
             >
-              允许本次同步
+              {{ 'setting.backup.approveOnce' | t }}
             </button>
           }
           <button
@@ -45,10 +47,11 @@
             variant="button"
             tone="ghost"
             size="sm"
-            [disabled]="resolvingAlert"
+            [disabled]="!!resolvingAlert"
+            [busy]="resolvingAlert === 'dismiss'"
             (click)="resolveSafetyAlert('dismiss')"
           >
-            忽略
+            {{ 'setting.backup.ignore' | t }}
           </button>
         </div>
       </div>
@@ -58,7 +61,7 @@
       <div class="callout ok banner-row">
         <span>✓ {{ bannerOk }}</span>
         @if (lastRestoreCompleted) {
-          <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="reloadWindow()">刷新界面</button>
+          <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="reloadWindow()">{{ 'setting.backup.reloadUi' | t }}</button>
         }
       </div>
     }
@@ -70,29 +73,25 @@
     <div class="bk-card">
       <div class="hero-top">
         <div class="hero-title-group">
-          <span class="card-title">完整备份</span>
+          <span class="card-title">{{ 'setting.backup.title' | t }}</span>
           <span class="hero-size mono">{{ formatBytes(overview.live_stats.total_logical_bytes) }}</span>
         </div>
         <div class="hero-actions" cardSpotlightGroup>
-          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="importingBundle" (click)="importBundle()">
-            {{ importingBundle ? '导入中…' : '导入' }}
+          <button data-setting="setting.search.importBackup" type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="importingBundle" [busy]="importingBundle" (click)="importBundle()">
+            {{ 'common.import' | t }}
           </button>
-          <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openBackupDir()">打开目录</button>
-          <button
+          <button data-setting="setting.backup.openDir" type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="openBackupDir()">{{ 'setting.backup.openDir' | t }}</button>
+          <button data-setting="setting.backup.backupNow"
             type="button"
             racoonGlass
             variant="button"
             tone="primary"
             size="sm"
             [disabled]="creatingBackup"
+            [busy]="creatingBackup"
             (click)="createBackupNow()"
           >
-            @if (creatingBackup) {
-              <span class="mini-spin"></span>
-              备份中…
-            } @else {
-              立即备份
-            }
+            {{ 'setting.backup.backupNow' | t }}
           </button>
         </div>
       </div>
@@ -106,10 +105,10 @@
             </svg>
           </div>
           <div class="mod-body">
-            <div class="mod-label">笔记</div>
-            <div class="mod-val">{{ overview.live_stats.note_count }} <span class="mod-unit">篇</span></div>
+            <div class="mod-label">{{ 'setting.backup.mod.note' | t }}</div>
+            <div class="mod-val">{{ overview.live_stats.note_count }} <span class="mod-unit">{{ 'setting.backup.unit.note' | t }}</span></div>
             @if (overview.live_stats.note_asset_count > 0) {
-              <div class="mod-sub">{{ overview.live_stats.note_asset_count }} 附件</div>
+              <div class="mod-sub">{{ 'setting.backup.assetCount' | t:{ count: overview.live_stats.note_asset_count } }}</div>
             }
           </div>
         </div>
@@ -123,10 +122,10 @@
             </svg>
           </div>
           <div class="mod-body">
-            <div class="mod-label">白板</div>
-            <div class="mod-val">{{ overview.live_stats.whiteboard_count }} <span class="mod-unit">块</span></div>
+            <div class="mod-label">{{ 'setting.backup.mod.whiteboard' | t }}</div>
+            <div class="mod-val">{{ overview.live_stats.whiteboard_count }} <span class="mod-unit">{{ 'setting.backup.unit.whiteboard' | t }}</span></div>
             @if (overview.live_stats.whiteboard_asset_count > 0) {
-              <div class="mod-sub">{{ overview.live_stats.whiteboard_asset_count }} 附件</div>
+              <div class="mod-sub">{{ 'setting.backup.assetCount' | t:{ count: overview.live_stats.whiteboard_asset_count } }}</div>
             }
           </div>
         </div>
@@ -138,8 +137,8 @@
             </svg>
           </div>
           <div class="mod-body">
-            <div class="mod-label">书签</div>
-            <div class="mod-val">{{ overview.live_stats.bookmark_count }} <span class="mod-unit">条</span></div>
+            <div class="mod-label">{{ 'setting.backup.mod.bookmark' | t }}</div>
+            <div class="mod-val">{{ overview.live_stats.bookmark_count }} <span class="mod-unit">{{ 'setting.backup.unit.item' | t }}</span></div>
           </div>
         </div>
 
@@ -152,25 +151,25 @@
             </svg>
           </div>
           <div class="mod-body">
-            <div class="mod-label">密码库</div>
-            <div class="mod-val">{{ overview.live_stats.vault_item_count }} <span class="mod-unit">条</span></div>
+            <div class="mod-label">{{ 'setting.backup.mod.vault' | t }}</div>
+            <div class="mod-val">{{ overview.live_stats.vault_item_count }} <span class="mod-unit">{{ 'setting.backup.unit.item' | t }}</span></div>
           </div>
         </div>
       </div>
 
-      <div class="path-bar">
-        <span class="path-label">位置</span>
+      <div data-setting="setting.search.backupDir" class="path-bar">
+        <span class="path-label">{{ 'setting.backup.location' | t }}</span>
         <span class="path-val mono" [title]="overview.effective_backup_dir">{{ overview.effective_backup_dir }}</span>
-        <button type="button" class="link-btn" (click)="chooseCustomBackupDir()">更改</button>
+        <button type="button" class="link-btn" (click)="chooseCustomBackupDir()">{{ 'setting.backup.changeDir' | t }}</button>
         @if (overview.config.custom_dir) {
-          <button type="button" class="link-btn muted" (click)="resetBackupDirToDefault()">默认</button>
+          <button type="button" class="link-btn muted" (click)="resetBackupDirToDefault()">{{ 'setting.backup.defaultDir' | t }}</button>
         }
       </div>
     </div>
 
     <!-- ==================== 卡片 2：自动保护（两个简洁开关，即切即存） ==================== -->
     <div class="bk-card switch-card">
-      <button
+      <button data-setting="setting.backup.autoTitle"
         type="button"
         role="switch"
         [attr.aria-checked]="autoEnabled"
@@ -179,8 +178,8 @@
         (click)="toggleAutoBackup()"
       >
         <div class="sw-copy">
-          <div class="sw-title">自动备份</div>
-          <div class="sw-sub">数据变更并稳定后自动保留历史版本</div>
+          <div class="sw-title">{{ 'setting.backup.autoTitle' | t }} @if (togglingAuto) { <racoon-loader [label]="'setting.backup.savingSetting' | t" /> }</div>
+          <div class="sw-sub">{{ 'setting.backup.autoSub' | t }}</div>
         </div>
         <span class="pill-switch" [class.on]="autoEnabled">
           <span class="pill-knob"></span>
@@ -190,7 +189,7 @@
       @if (cloudEnabled) {
         <div class="row-divider"></div>
 
-        <button
+        <button data-setting="setting.backup.guardTitle"
           type="button"
           role="switch"
           [attr.aria-checked]="guardEnabled"
@@ -199,8 +198,8 @@
           (click)="toggleSafetyGuard()"
         >
           <div class="sw-copy">
-            <div class="sw-title">同步异常保护</div>
-            <div class="sw-sub">云端批量删除或异常重置时自动暂停，保护本地数据</div>
+            <div class="sw-title">{{ 'setting.backup.guardTitle' | t }} @if (togglingGuard) { <racoon-loader [label]="'setting.backup.savingSetting' | t" /> }</div>
+            <div class="sw-sub">{{ 'setting.backup.guardSub' | t }}</div>
           </div>
           <span class="pill-switch" [class.on]="guardEnabled">
             <span class="pill-knob"></span>
@@ -211,24 +210,24 @@
 
     <!-- ==================== 卡片 3：统一备份历史（前后台自动融合本地与容灾留档） ==================== -->
     <div class="bk-card">
-      <div class="list-head-wrap">
+      <div data-setting="setting.backup.historyTitle" class="list-head-wrap">
         <div class="list-head">
-          <span class="card-title">备份历史</span>
+          <span class="card-title">{{ 'setting.backup.historyTitle' | t }}</span>
           <span class="list-meta mono">
-            {{ unifiedSnapshots.length }} 份@if (overview.total_backup_disk_bytes > 0) { · 占用 {{ formatBytes(overview.total_backup_disk_bytes) }}}
+            {{ 'setting.backup.historyCount' | t:{ count: unifiedSnapshots.length } }}@if (overview.total_backup_disk_bytes > 0) { · {{ 'setting.backup.historyDisk' | t:{ size: formatBytes(overview.total_backup_disk_bytes) } }}}
           </span>
         </div>
         <div class="list-sub">
           @if (cloudR2SnapshotsReady) {
-            本机备份可导出保存，云端备份换设备也能找回，恢复后所有设备自动同步。
+            {{ 'setting.backup.historySubCloud' | t }}
           } @else {
-            当前仅备份在这台电脑；开启云同步后会自动多备一份到云端，换设备也能找回。
+            {{ 'setting.backup.historySubLocal' | t }}
           }
         </div>
       </div>
 
       @if (unifiedSnapshots.length === 0) {
-        <div class="empty-state">暂无备份，点击上方「立即备份」创建第一份完整加密备份。</div>
+        <div class="empty-state">{{ 'setting.backup.empty' | t }}</div>
       } @else {
         <div class="snap-list">
           @for (item of visibleSnapshots; track item.key) {
@@ -236,19 +235,19 @@
               <div class="snap-info">
                 <div class="snap-top">
                   <span class="snap-time">{{ formatTime(item.createdAtMs) }}</span>
-                  <span class="badge sm" [ngClass]="item.badgeClass">{{ item.badgeLabel }}</span>
+                  <span class="badge sm" [ngClass]="item.badgeClass">{{ item.badgeLabelKey | t }}</span>
                   @if (item.note) {
                     <span class="snap-note">{{ item.note }}</span>
                   }
                 </div>
                 <div class="snap-sub">
-                  <span>笔记 {{ item.stats.note }}</span>
+                  <span>{{ 'setting.backup.statNote' | t:{ count: item.stats.note } }}</span>
                   <span class="sep">·</span>
-                  <span>白板 {{ item.stats.whiteboard }}</span>
+                  <span>{{ 'setting.backup.statWb' | t:{ count: item.stats.whiteboard } }}</span>
                   <span class="sep">·</span>
-                  <span>书签 {{ item.stats.bookmark }}</span>
+                  <span>{{ 'setting.backup.statBm' | t:{ count: item.stats.bookmark } }}</span>
                   <span class="sep">·</span>
-                  <span>密码 {{ item.stats.vault }}</span>
+                  <span>{{ 'setting.backup.statVault' | t:{ count: item.stats.vault } }}</span>
                   @if (item.logicalBytes !== null) {
                     <span class="sep">·</span>
                     <span class="mono">{{ formatBytes(item.logicalBytes) }}</span>
@@ -265,9 +264,10 @@
                     tone="ghost"
                     size="sm"
                     [disabled]="exportingKey === item.key"
+                    [busy]="exportingKey === item.key"
                     (click)="exportBackup(item)"
                   >
-                    {{ exportingKey === item.key ? '导出中…' : '导出' }}
+                    {{ 'common.export' | t }}
                   </button>
                 }
                 <button
@@ -278,7 +278,7 @@
                   size="sm"
                   (click)="openRestoreModal(item)"
                 >
-                  恢复
+                  {{ 'setting.backup.restore' | t }}
                 </button>
                 @if (confirmDeleteKey !== item.key) {
                   <button
@@ -290,7 +290,7 @@
                     class="bk-danger-ghost"
                     (click)="confirmDeleteKey = item.key"
                   >
-                    删除
+                    {{ 'common.delete' | t }}
                   </button>
                 } @else {
                   <button
@@ -300,9 +300,10 @@
                     tone="danger"
                     size="sm"
                     [disabled]="deletingKey === item.key"
+                    [busy]="deletingKey === item.key"
                     (click)="deleteBackup(item)"
                   >
-                    {{ deletingKey === item.key ? '…' : '确认' }}
+                    {{ 'common.confirm' | t }}
                   </button>
                   <button
                     type="button"
@@ -312,7 +313,7 @@
                     size="sm"
                     (click)="confirmDeleteKey = ''"
                   >
-                    取消
+                    {{ 'common.cancel' | t }}
                   </button>
                 }
               </div>
@@ -341,9 +342,9 @@
               >
                 <path d="M6 4l4 4-4 4"/>
               </svg>
-              <span>{{ showAllSnapshots ? '收起历史备份' : ('展开其余 ' + hiddenSnapshotCount + ' 份备份') }}</span>
+              <span>{{ showAllSnapshots ? ('setting.backup.collapseHistory' | t) : ('setting.backup.expandMore' | t:{ count: hiddenSnapshotCount }) }}</span>
             </span>
-            <span class="sct-hint">{{ showAllSnapshots ? ('仅展示最近 ' + snapshotPreviewLimit + ' 份') : ('共 ' + unifiedSnapshots.length + ' 份') }}</span>
+            <span class="sct-hint">{{ showAllSnapshots ? ('setting.backup.showingRecent' | t:{ count: snapshotPreviewLimit }) : ('setting.backup.totalCount' | t:{ count: unifiedSnapshots.length }) }}</span>
           </button>
         }
       }
@@ -354,9 +355,9 @@
       <div class="bk-card legacy-card">
         <button type="button" class="legacy-toggle" (click)="showLegacyBins = !showLegacyBins">
           <span class="lt-title">
-            {{ overview.legacy_bin_files.length }} 个旧版 .bin 文件（{{ formatBytes(overview.legacy_bin_total_bytes) }}）
+            {{ 'setting.backup.legacyTitle' | t:{ count: overview.legacy_bin_files.length, size: formatBytes(overview.legacy_bin_total_bytes) } }}
           </span>
-          <span class="lt-arrow">{{ showLegacyBins ? '收起' : '清理' }}</span>
+          <span class="lt-arrow">{{ (showLegacyBins ? 'common.collapse' : 'setting.backup.legacyClean') | t }}</span>
         </button>
 
         @if (showLegacyBins) {
@@ -373,9 +374,10 @@
                   size="sm"
                   class="bk-danger-ghost"
                   [disabled]="deletingLegacyName === item.filename"
+                  [busy]="deletingLegacyName === item.filename"
                   (click)="deleteLegacyBin(item.filename)"
                 >
-                  删除
+                  {{ 'common.delete' | t }}
                 </button>
               </div>
             }
@@ -392,35 +394,35 @@
     <div class="bk-modal" (click)="$event.stopPropagation()">
       <div class="modal-head">
         <div>
-          <div class="modal-title">恢复此备份</div>
+          <div class="modal-title">{{ 'setting.backup.modalTitle' | t }}</div>
           <div class="modal-sub">{{ formatTime(target.createdAtMs) }}</div>
         </div>
         <button type="button" class="modal-close" (click)="closeRestoreModal()" [disabled]="restoring">✕</button>
       </div>
 
       <div class="compare-grid">
-        <div class="cg-head">数据</div>
-        <div class="cg-head">当前</div>
-        <div class="cg-head">恢复后</div>
+        <div class="cg-head">{{ 'setting.backup.colData' | t }}</div>
+        <div class="cg-head">{{ 'setting.backup.colCurrent' | t }}</div>
+        <div class="cg-head">{{ 'setting.backup.colAfter' | t }}</div>
 
-        <div class="cg-k">笔记</div>
+        <div class="cg-k">{{ 'setting.backup.mod.note' | t }}</div>
         <div class="cg-v mono">{{ overview?.live_stats?.note_count ?? 0 }}</div>
         <div class="cg-v mono hi">{{ target.stats.note }}</div>
 
-        <div class="cg-k">白板</div>
+        <div class="cg-k">{{ 'setting.backup.mod.whiteboard' | t }}</div>
         <div class="cg-v mono">{{ overview?.live_stats?.whiteboard_count ?? 0 }}</div>
         <div class="cg-v mono hi">{{ target.stats.whiteboard }}</div>
 
-        <div class="cg-k">书签</div>
+        <div class="cg-k">{{ 'setting.backup.mod.bookmark' | t }}</div>
         <div class="cg-v mono">{{ overview?.live_stats?.bookmark_count ?? 0 }}</div>
         <div class="cg-v mono hi">{{ target.stats.bookmark }}</div>
 
-        <div class="cg-k">密码库</div>
+        <div class="cg-k">{{ 'setting.backup.mod.vault' | t }}</div>
         <div class="cg-v mono">{{ overview?.live_stats?.vault_item_count ?? 0 }}</div>
         <div class="cg-v mono hi">{{ target.stats.vault }}</div>
 
         @if (target.stats.assets !== null) {
-          <div class="cg-k">附件</div>
+          <div class="cg-k">{{ 'setting.backup.mod.assets' | t }}</div>
           <div class="cg-v mono">{{ totalLiveAssets }}</div>
           <div class="cg-v mono hi">{{ target.stats.assets }}</div>
         }
@@ -429,7 +431,7 @@
       <div class="modal-options">
         <label class="chk-row">
           <input type="checkbox" [(ngModel)]="restoreCreateSafety" [disabled]="restoring" />
-          <span>恢复前先自动备份当前数据</span>
+          <span>{{ 'setting.backup.safetyCheckbox' | t }}</span>
         </label>
       </div>
 
@@ -438,14 +440,9 @@
       }
 
       <div class="modal-footer" cardSpotlightGroup>
-        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="restoring" (click)="closeRestoreModal()">取消</button>
-        <button type="button" racoonGlass variant="button" tone="primary" size="sm" [disabled]="restoring" (click)="confirmRestore()">
-          @if (restoring) {
-            <span class="mini-spin"></span>
-            恢复中…
-          } @else {
-            确认恢复
-          }
+        <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [disabled]="restoring" (click)="closeRestoreModal()">{{ 'common.cancel' | t }}</button>
+        <button type="button" racoonGlass variant="button" tone="primary" size="sm" [disabled]="restoring" [busy]="restoring" (click)="confirmRestore()">
+          {{ 'setting.backup.confirmRestore' | t }}
         </button>
       </div>
     </div>

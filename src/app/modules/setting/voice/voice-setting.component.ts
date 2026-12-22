@@ -9,21 +9,25 @@ import {
   formatVoiceBytes,
   formatVoiceDuration,
 } from '../../whiteboard/voice.service';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-voice-setting',
   template: `
+    @if (initializing) {
+      <racoon-loader mode="page" [label]="'setting.voice.loading' | t" />
+    } @else {
     <div class="vs-wrap">
       <!-- Engine & Options -->
       <div class="vs-card">
-        <div class="vs-sec-head">
-          <span class="vs-sec-label">语音引擎</span>
-          <span class="vs-sec-hint">全离线本地转写，可随时切换对比</span>
+        <div data-setting="setting.voice.engineHeading" class="vs-sec-head">
+          <span class="vs-sec-label">{{ 'setting.voice.engineHeading' | t }} @if (pendingSaves) { <racoon-loader [label]="'setting.voice.savingConfig' | t" /> }</span>
+          <span class="vs-sec-hint">{{ 'setting.voice.engineHint' | t }}</span>
         </div>
 
         <div class="vs-engines">
           <!-- Engine 1: Apple SpeechAnalyzer -->
-          <div
+          <div data-setting="setting.search.appleSpeech"
             class="vs-engine"
             [class.active]="engine === 'apple_speech'"
             (click)="selectEngine('apple_speech')"
@@ -32,11 +36,11 @@ import {
               <span class="vs-radio" [class.checked]="engine === 'apple_speech'"></span>
               <span class="vs-eng-title">Apple Speech</span>
               <span class="vs-badge" [class.ready]="status?.apple?.installed">
-                {{ status?.apple?.installed ? '已就绪' : (status?.apple?.speechAnalyzerAvailable ? '按需' : '内置') }}
+                {{ (status?.apple?.installed ? 'setting.voice.badgeReady' : (status?.apple?.speechAnalyzerAvailable ? 'setting.voice.badgeOnDemand' : 'setting.voice.badgeBuiltin')) | t }}
               </span>
             </div>
 
-            <div class="vs-eng-sub">macOS 26 原生 · 零体积</div>
+            <div class="vs-eng-sub">{{ 'setting.voice.appleSub' | t }}</div>
 
             <div class="vs-eng-actions" (click)="$event.stopPropagation()">
               <racoon-glass variant="capsule" [segmented]="true" class="vs-seg" cardSpotlightGroup>
@@ -49,7 +53,7 @@ import {
                   spotlightTone="subtle"
                   [active]="locale === 'zh-CN'"
                   (click)="selectLocale('zh-CN')"
-                >普通话</button>
+                >{{ 'setting.voice.langMandarin' | t }}</button>
                 <button
                   type="button"
                   racoonGlass
@@ -70,27 +74,28 @@ import {
                   tone="default"
                   size="xs"
                   [disabled]="installingApple"
+                  [busy]="installingApple"
                   (click)="installAppleAsset()"
-                >{{ installingApple ? '准备中…' : '预装' }}</button>
+                >{{ 'setting.voice.preinstall' | t }}</button>
               }
             </div>
           </div>
 
           <!-- Engine 2: SenseVoice Live 250ms -->
-          <div
+          <div data-setting="setting.voice.sensevoiceTitle"
             class="vs-engine"
             [class.active]="engine === 'sherpa_sensevoice'"
             (click)="selectEngine('sherpa_sensevoice')"
           >
             <div class="vs-eng-head">
               <span class="vs-radio" [class.checked]="engine === 'sherpa_sensevoice'"></span>
-              <span class="vs-eng-title">SenseVoice 极速</span>
+              <span class="vs-eng-title">{{ 'setting.voice.sensevoiceTitle' | t }}</span>
               <span class="vs-badge" [class.ready]="status?.sensevoice?.ready">
-                {{ status?.sensevoice?.ready ? formatBytes(status?.sensevoice?.diskBytes || 0) : '未下载' }}
+                {{ status?.sensevoice?.ready ? formatBytes(status?.sensevoice?.diskBytes || 0) : ('setting.voice.badgeNotDownloaded' | t) }}
               </span>
             </div>
 
-            <div class="vs-eng-sub">250ms 滑窗 · 自动标点</div>
+            <div class="vs-eng-sub">{{ 'setting.voice.sensevoiceSub' | t }}</div>
 
             @if (isDownloadingTarget('sensevoice')) {
               <div class="vs-prog" (click)="$event.stopPropagation()">
@@ -98,8 +103,9 @@ import {
                   <div class="vs-prog-fill" [style.width.%]="downloadProgress.percent"></div>
                 </div>
                 <div class="vs-prog-row">
+                  @if (downloadProgress.percent === 0) { <racoon-loader [label]="'setting.voice.preparingDownload' | t" /> }
                   <span>{{ downloadProgress.percent.toFixed(0) }}%</span>
-                  <button type="button" class="vs-link danger" (click)="cancelDownload()">取消</button>
+                  <button type="button" class="vs-link danger" (click)="cancelDownload()">{{ 'common.cancel' | t }}</button>
                 </div>
               </div>
             } @else {
@@ -113,7 +119,7 @@ import {
                     size="xs"
                     [disabled]="downloading"
                     (click)="downloadSensevoice()"
-                  >下载 (~228 MB)</button>
+                  >{{ 'setting.voice.downloadSize' | t:{ size: 228 } }}</button>
                 } @else {
                   <racoon-glass variant="capsule" [segmented]="true" class="vs-seg" cardSpotlightGroup>
                     <button
@@ -125,7 +131,7 @@ import {
                       spotlightTone="subtle"
                       [active]="locale === 'zh-CN'"
                       (click)="selectLocale('zh-CN')"
-                    >中英</button>
+                    >{{ 'setting.voice.langZhEn' | t }}</button>
                     <button
                       type="button"
                       racoonGlass
@@ -137,27 +143,27 @@ import {
                       (click)="selectLocale('en-US')"
                     >EN</button>
                   </racoon-glass>
-                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" (click)="deleteSensevoice()">删除</button>
+                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" [busy]="deletingModel === 'sensevoice'" [disabled]="deletingModel === 'sensevoice'" (click)="deleteSensevoice()">{{ 'common.delete' | t }}</button>
                 }
               </div>
             }
           </div>
 
           <!-- Engine 3: Paraformer Bilingual -->
-          <div
+          <div data-setting="setting.voice.paraformerTitle"
             class="vs-engine"
             [class.active]="engine === 'sherpa_paraformer'"
             (click)="selectEngine('sherpa_paraformer')"
           >
             <div class="vs-eng-head">
               <span class="vs-radio" [class.checked]="engine === 'sherpa_paraformer'"></span>
-              <span class="vs-eng-title">Paraformer 流式</span>
+              <span class="vs-eng-title">{{ 'setting.voice.paraformerTitle' | t }}</span>
               <span class="vs-badge" [class.ready]="status?.paraformer?.ready">
-                {{ status?.paraformer?.ready ? formatBytes(status?.paraformer?.diskBytes || 0) : '未下载' }}
+                {{ status?.paraformer?.ready ? formatBytes(status?.paraformer?.diskBytes || 0) : ('setting.voice.badgeNotDownloaded' | t) }}
               </span>
             </div>
 
-            <div class="vs-eng-sub">600ms 块流式 · 中英双语</div>
+            <div class="vs-eng-sub">{{ 'setting.voice.paraformerSub' | t }}</div>
 
             @if (isDownloadingTarget('sherpa_paraformer')) {
               <div class="vs-prog" (click)="$event.stopPropagation()">
@@ -165,8 +171,9 @@ import {
                   <div class="vs-prog-fill" [style.width.%]="downloadProgress.percent"></div>
                 </div>
                 <div class="vs-prog-row">
+                  @if (downloadProgress.percent === 0) { <racoon-loader [label]="'setting.voice.preparingDownload' | t" /> }
                   <span>{{ downloadProgress.percent.toFixed(0) }}%</span>
-                  <button type="button" class="vs-link danger" (click)="cancelDownload()">取消</button>
+                  <button type="button" class="vs-link danger" (click)="cancelDownload()">{{ 'common.cancel' | t }}</button>
                 </div>
               </div>
             } @else {
@@ -180,10 +187,10 @@ import {
                     size="xs"
                     [disabled]="downloading"
                     (click)="downloadParaformer()"
-                  >下载 (~226 MB)</button>
+                  >{{ 'setting.voice.downloadSize' | t:{ size: 226 } }}</button>
                 } @else {
-                  <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="openModelDir()">目录</button>
-                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" (click)="deleteParaformer()">删除</button>
+                  <button type="button" racoonGlass variant="button" tone="subtle" size="xs" (click)="openModelDir()">{{ 'setting.voice.openDir' | t }}</button>
+                  <button type="button" racoonGlass variant="button" tone="danger" size="xs" [busy]="deletingModel === 'paraformer'" [disabled]="deletingModel === 'paraformer'" (click)="deleteParaformer()">{{ 'common.delete' | t }}</button>
                 }
               </div>
             }
@@ -192,10 +199,10 @@ import {
 
         <!-- Stop-time SenseVoice Polish (only shown when using Apple or Paraformer and SenseVoice is ready) -->
         @if (engine !== 'sherpa_sensevoice' && status?.sensevoice?.ready) {
-          <div class="vs-row">
+          <div data-setting="setting.voice.refineTitle" class="vs-row">
             <div class="vs-row-info">
-              <span class="vs-row-label">停止时用 SenseVoice 精修</span>
-              <span class="vs-row-hint">仅在结束录音瞬间 0.1s 补全标点与纠错，不影响说话时的流畅度</span>
+              <span class="vs-row-label">{{ 'setting.voice.refineTitle' | t }}</span>
+              <span class="vs-row-hint">{{ 'setting.voice.refineHint' | t }}</span>
             </div>
             <label class="vs-switch">
               <input
@@ -209,10 +216,10 @@ import {
         }
 
         <!-- Audio Retention Switch -->
-        <div class="vs-row">
+        <div data-setting="setting.voice.saveAudioTitle" class="vs-row">
           <div class="vs-row-info">
-            <span class="vs-row-label">保留原音回放</span>
-            <span class="vs-row-hint">录音后在便签底部附带 .m4a 语音条，方便回听与随看板备份</span>
+            <span class="vs-row-label">{{ 'setting.voice.saveAudioTitle' | t }}</span>
+            <span class="vs-row-hint">{{ 'setting.voice.saveAudioHint' | t }}</span>
           </div>
           <label class="vs-switch">
             <input type="checkbox" [checked]="saveAudio" (change)="onToggleSaveAudio($event)" />
@@ -226,10 +233,10 @@ import {
       </div>
 
       <!-- Compact Live Test -->
-      <div class="vs-card">
+      <div data-setting="setting.voice.testHeading" class="vs-card">
         <div class="vs-test-head">
           <div class="vs-test-left">
-            <span class="vs-sec-label">试说测试</span>
+            <span class="vs-sec-label">{{ 'setting.voice.testHeading' | t }}</span>
             <span class="vs-engine-chip">{{ activeEngineLabel }}</span>
           </div>
           <div class="vs-test-right">
@@ -247,10 +254,11 @@ import {
               [tone]="testing ? 'danger' : 'primary'"
               size="sm"
               [disabled]="refining"
+              [busy]="refining"
               (click)="toggleTestRecording()"
             >
               <span class="vs-mic-dot" [class.pulse]="testing"></span>
-              <span>{{ refining ? '精修中…' : (testing ? ('停止 · ' + formatDur(testElapsedMs)) : '开始试说') }}</span>
+              <span>{{ testing ? ('setting.voice.stopTest' | t:{ dur: formatDur(testElapsedMs) }) : ('setting.voice.startTest' | t) }}</span>
             </button>
           </div>
         </div>
@@ -259,11 +267,12 @@ import {
           @if (testConfirmed || testPartial) {
             <span>{{ testConfirmed }}</span><span class="vs-partial">{{ testPartial }}</span>
           } @else {
-            <span>点击「开始试说」实时转写，可切换上方引擎直接对比出字速度与准确度…</span>
+            <span>{{ 'setting.voice.testPlaceholder' | t }}</span>
           }
         </div>
       </div>
     </div>
+    }
   `,
   styles: [`
     :host {
@@ -621,6 +630,9 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
   saveAudio = true;
   sensevoiceRefine = true;
 
+  initializing = true;
+  pendingSaves = 0;
+  deletingModel: 'paraformer' | 'sensevoice' | null = null;
   downloading = false;
   downloadingTarget: string | null = null;
   installingApple = false;
@@ -651,18 +663,20 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
     private voice: VoiceService,
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   get activeEngineLabel(): string {
     if (this.engine === 'sherpa_sensevoice') {
-      return `SenseVoice 极速 · ${this.locale === 'en-US' ? 'English' : '中英'}`;
+      const lang = this.locale === 'en-US' ? 'English' : this.i18n.t('setting.voice.langZhEn');
+      return `${this.i18n.t('setting.voice.sensevoiceTitle')} · ${lang}`;
     }
     const base =
       this.engine === 'sherpa_paraformer'
-        ? 'Paraformer 流式'
-        : `Apple Speech · ${this.locale === 'en-US' ? 'English' : '普通话'}`;
+        ? this.i18n.t('setting.voice.paraformerTitle')
+        : `Apple Speech · ${this.locale === 'en-US' ? 'English' : this.i18n.t('setting.voice.langMandarin')}`;
     return this.sensevoiceRefine && this.status?.sensevoice?.ready
-      ? `${base} + 停止精修`
+      ? this.i18n.t('setting.voice.withRefineSuffix', {base})
       : base;
   }
 
@@ -680,6 +694,8 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     await this.refreshStatus();
+    this.initializing = false;
+    this.cdr.markForCheck();
     void this.voice.prewarm().catch(() => {});
     this.unlistenLive = await this.voice.onLiveUpdate((ev) => {
       this.zone.run(() => this.handleLiveUpdate(ev));
@@ -727,11 +743,11 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
       this.testing = false;
     }
     if (next === 'sherpa_sensevoice' && !this.status?.sensevoice?.ready) {
-      this.setMsg('请先下载 SenseVoice 模型', true);
+      this.setMsg(this.i18n.t('setting.voice.needSensevoice'), true);
       return;
     }
     if (next === 'sherpa_paraformer' && !this.status?.paraformer?.ready) {
-      this.setMsg('请先下载 Paraformer 模型', true);
+      this.setMsg(this.i18n.t('setting.voice.needParaformer'), true);
       return;
     }
     this.engine = next;
@@ -755,12 +771,16 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
   }
 
   private async persistConfig(): Promise<void> {
+    this.pendingSaves++;
     try {
       await this.voice.setConfig(this.engine, this.locale, this.saveAudio, this.sensevoiceRefine);
       this.message = '';
       await this.refreshStatus();
     } catch (err) {
-      this.setMsg(`保存失败：${err}`, true);
+      this.setMsg(this.i18n.t('setting.voice.saveFailed', {err: String(err)}), true);
+    } finally {
+      this.pendingSaves--;
+      this.cdr.markForCheck();
     }
   }
 
@@ -785,7 +805,7 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
       this.engine = 'sherpa_paraformer';
       await this.voice.setConfig(this.engine, this.locale, this.saveAudio, this.sensevoiceRefine);
       await this.refreshStatus();
-      this.setMsg('Paraformer 已就绪并切换为当前引擎', false);
+      this.setMsg(this.i18n.t('setting.voice.paraformerReady'), false);
     } catch (err) {
       this.downloading = false;
       this.downloadingTarget = null;
@@ -815,7 +835,7 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
       this.engine = 'sherpa_sensevoice';
       await this.voice.setConfig(this.engine, this.locale, this.saveAudio, this.sensevoiceRefine);
       await this.refreshStatus();
-      this.setMsg('SenseVoice 极速流式已就绪并切换为当前引擎', false);
+      this.setMsg(this.i18n.t('setting.voice.sensevoiceReady'), false);
     } catch (err) {
       this.downloading = false;
       this.downloadingTarget = null;
@@ -833,6 +853,7 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
   }
 
   async deleteParaformer(): Promise<void> {
+    this.deletingModel = 'paraformer';
     try {
       await this.voice.deleteParaformer();
       if (this.engine === 'sherpa_paraformer') {
@@ -840,13 +861,17 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
         await this.voice.setConfig(this.engine, this.locale, this.saveAudio, this.sensevoiceRefine);
       }
       await this.refreshStatus();
-      this.setMsg('已删除 Paraformer 模型', false);
+      this.setMsg(this.i18n.t('setting.voice.paraformerDeleted'), false);
     } catch (err) {
       this.setMsg(String(err), true);
+    } finally {
+      this.deletingModel = null;
+      this.cdr.markForCheck();
     }
   }
 
   async deleteSensevoice(): Promise<void> {
+    this.deletingModel = 'sensevoice';
     try {
       await this.voice.deleteSensevoice();
       if (this.engine === 'sherpa_sensevoice') {
@@ -854,9 +879,12 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
         await this.voice.setConfig(this.engine, this.locale, this.saveAudio, this.sensevoiceRefine);
       }
       await this.refreshStatus();
-      this.setMsg('已删除 SenseVoice 模型', false);
+      this.setMsg(this.i18n.t('setting.voice.sensevoiceDeleted'), false);
     } catch (err) {
       this.setMsg(String(err), true);
+    } finally {
+      this.deletingModel = null;
+      this.cdr.markForCheck();
     }
   }
 
@@ -876,7 +904,7 @@ export class VoiceSettingComponent implements OnInit, OnDestroy {
     try {
       await this.voice.installAppleAsset(this.locale);
       await this.refreshStatus();
-      this.setMsg('系统语音模型已就绪', false);
+      this.setMsg(this.i18n.t('setting.voice.appleReady'), false);
     } catch (err) {
       this.setMsg(String(err), true);
     } finally {

@@ -17,37 +17,41 @@ import {
   NoteAuditWeights,
   TRAIT_META,
 } from '../../note/audit/note-audit.types';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-note-audit-setting',
   template: `
+    @if (initializing) {
+      <racoon-loader mode="page" [label]="'setting.noteAudit.loading' | t" />
+    } @else {
     <div class="na-set-wrap">
       <!-- 顶部标题卡 -->
       <div class="na-card na-head-card">
         <div class="na-head-row">
           <div>
-            <div class="na-title">笔记 AI 体检与质量评分标准</div>
+            <div class="na-title">{{ 'setting.noteAudit.title' | t }}</div>
             <div class="na-sub">
-              面向个人技术/工作笔记设计：拖动下方滑杆自定义你对各维度的重视程度。修改滑杆或阈值后，已检测笔记的分数与清理清单会<strong>瞬间本地重算，零额外 Token 消耗</strong>。
+              {{ 'setting.noteAudit.subPrefix' | t }}<strong>{{ 'setting.noteAudit.subStrong' | t }}</strong>{{ 'setting.noteAudit.subSuffix' | t }}
             </div>
           </div>
           <div class="na-head-right" cardSpotlightGroup>
             @if (llmConfigured) {
-              <span class="na-status ok">模型已就绪 · {{ llmModel }}</span>
+              <span class="na-status ok">{{ 'setting.noteAudit.modelReady' | t:{ model: llmModel } }}</span>
             } @else {
               <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="goToLlmTab.emit()">
-                先配置大模型 ↗
+                {{ 'setting.noteAudit.configLlmFirst' | t }}
               </button>
             }
-            <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="openAuditWorkbench()">
+            <button data-setting="setting.noteAudit.openWorkbench" type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="openAuditWorkbench()">
               <audit-icon name="sparkle" [size]="13"></audit-icon>
-              <span>前往 AI 清理工作台 →</span>
+              <span>{{ 'setting.noteAudit.openWorkbench' | t }}</span>
             </button>
           </div>
         </div>
 
         <!-- 一键预设 -->
-        <div class="na-presets" cardSpotlightGroup>
+        <div data-setting="setting.search.auditPresets" class="na-presets" cardSpotlightGroup>
           @for (preset of presets; track preset.id) {
             <button
               type="button"
@@ -58,8 +62,8 @@ import {
               [active]="isPresetActive(preset)"
               (click)="applyPreset(preset)"
             >
-              <span class="p-name">{{ preset.name }}</span>
-              <span class="p-desc">{{ preset.desc }}</span>
+              <span class="p-name">{{ presetName(preset) }}</span>
+              <span class="p-desc">{{ presetDesc(preset) }}</span>
             </button>
           }
         </div>
@@ -67,67 +71,81 @@ import {
 
       <!-- 一体化核心卡：评分维度权重（滑杆） × 清理习惯多维雷达画像 -->
       <div class="na-card na-unified-card">
-        <div class="na-sec-head">
+        <div data-setting="setting.noteAudit.radarTitle" class="na-sec-head">
           <div>
             <div class="na-sec-title-row">
-              <span class="na-sec-title">评分维度权重与清理习惯画像</span>
+              <span class="na-sec-title">{{ 'setting.noteAudit.radarTitle' | t }}</span>
               @if (workerStatus.running) {
                 <span class="na-fusion-pill running">
-                  <i class="pulse-dot"></i>
-                  {{ workerStatus.currentTask || '后台静默学习中…' }}
+                  <racoon-loader [label]="'setting.noteAudit.synthesizingLoader' | t" />
+                  {{ workerStatus.currentTask || ('setting.noteAudit.workerDefault' | t) }}
                 </span>
               } @else if (!settings.enableHabitLearning) {
-                <span class="na-fusion-pill muted">习惯融合已关闭</span>
+                <span class="na-fusion-pill muted">{{ 'setting.noteAudit.fusionDisabled' | t }}</span>
               } @else if (habit.source === 'ai') {
                 <span class="na-fusion-pill active">
                   <audit-icon name="sparkle" [size]="12"></audit-icon>
-                  AI 已归纳 · 融合 {{ habit.confidence }}%
+                  {{ 'setting.noteAudit.fusionAi' | t:{ pct: habit.confidence } }}
                 </span>
               } @else if (habit.confidence > 0) {
                 <span class="na-fusion-pill active">
-                  本地统计 · 融合 {{ habit.confidence }}%
+                  {{ 'setting.noteAudit.fusionLocal' | t:{ pct: habit.confidence } }}
                 </span>
               } @else {
-                <span class="na-fusion-pill">待积累样本 · 当前按滑杆评定</span>
+                <span class="na-fusion-pill">{{ 'setting.noteAudit.fusionPending' | t }}</span>
               }
             </div>
-            <div class="na-sec-sub">
-              拖动滑杆即时重算；日常删笔记/保护/恢复会在<strong>后台静默由大模型补评并归纳习惯</strong>，不干扰前台操作。
-              已学习 <strong>{{ habit.totalSamples }}</strong> 次（清理 {{ habit.deletedCount }} · 保护 {{ habit.protectedCount }} · 恢复 {{ habit.restoredCount }}）。
-            </div>
+            <div class="na-sec-sub">{{ 'setting.noteAudit.radarSub' | t }}</div>
+            @if (habit.totalSamples > 0) {
+              <div class="na-learned-bar">
+                <span class="lb-total">{{ 'setting.noteAudit.learnedTotal' | t:{ count: habit.totalSamples } }}</span>
+                <span class="lb-dot"></span>
+                <span>{{ 'setting.noteAudit.learnedCleaned' | t:{ count: habit.deletedCount } }}</span>
+                <span class="lb-dot"></span>
+                <span>{{ 'setting.noteAudit.learnedProtected' | t:{ count: habit.protectedCount } }}</span>
+                <span class="lb-dot"></span>
+                <span>{{ 'setting.noteAudit.learnedRestored' | t:{ count: habit.restoredCount } }}</span>
+              </div>
+            }
           </div>
           <div class="na-habit-btns" cardSpotlightGroup>
-            @if (feedback.length && llmConfigured) {
-              <button
-                type="button"
-                racoonGlass
-                variant="button"
-                tone="primary"
-                size="sm"
-                [disabled]="workerStatus.running"
-                (click)="triggerAiSynthesis()"
-              >
-                <audit-icon name="sparkle" [size]="12"></audit-icon>
-                <span>{{ workerStatus.running ? '后台归纳中…' : 'AI 立即归纳' }}</span>
+            <div class="na-habit-btns-group">
+              @if (feedback.length && llmConfigured) {
+                <button
+                  type="button"
+                  racoonGlass
+                  variant="button"
+                  tone="primary"
+                  size="sm"
+                  [disabled]="workerStatus.running"
+                  (click)="triggerAiSynthesis()"
+                >
+                  <audit-icon name="sparkle" [size]="12"></audit-icon>
+                  <span>{{ (workerStatus.running ? 'setting.noteAudit.synthesizingBtn' : 'setting.noteAudit.synthNowBtn') | t }}</span>
+                </button>
+              }
+              <button data-setting="setting.search.auditLogs" type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showLogs" (click)="showLogs = !showLogs">
+                {{ showLogs ? ('setting.noteAudit.hideLogs' | t) : ('setting.noteAudit.showLogs' | t:{ count: habitLogs.length }) }}
               </button>
-            }
-            <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showLogs" (click)="showLogs = !showLogs">
-              {{ showLogs ? '收起日志' : '观测日志 (' + habitLogs.length + ')' }}
-            </button>
-            @if (feedback.length) {
-              <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showHistory" (click)="showHistory = !showHistory">
-                {{ showHistory ? '收起样本' : '样本 (' + feedback.length + ')' }}
-              </button>
-              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="clearHabits()">重置</button>
-            }
-            <button type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="resetDefaults()">恢复默认</button>
+              @if (feedback.length) {
+                <button type="button" racoonGlass variant="button" tone="subtle" size="sm" [active]="showHistory" (click)="showHistory = !showHistory">
+                  {{ showHistory ? ('setting.noteAudit.hideSamples' | t) : ('setting.noteAudit.showSamples' | t:{ count: feedback.length }) }}
+                </button>
+              }
+            </div>
+            <div class="na-habit-btns-util">
+              @if (feedback.length) {
+                <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="clearHabits()">{{ 'common.reset' | t }}</button>
+              }
+              <button data-setting="setting.noteAudit.resetDefaults" type="button" racoonGlass variant="button" tone="subtle" size="sm" (click)="resetDefaults()">{{ 'setting.noteAudit.resetDefaults' | t }}</button>
+            </div>
           </div>
         </div>
 
         <!-- 左：六边形双层多维雷达  |  右：6 维可拖动交互滑杆 -->
         <div class="na-radar-layout">
           <div class="na-radar-box">
-            <svg class="na-radar-svg" viewBox="0 0 300 264" fill="none" aria-label="六维权重与清理习惯雷达图">
+            <svg class="na-radar-svg" viewBox="0 0 300 264" fill="none" [attr.aria-label]="'setting.noteAudit.radarAria' | t">
               <defs>
                 <radialGradient id="na-radar-bg" cx="50%" cy="50%" r="50%">
                   <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.16" />
@@ -224,7 +242,7 @@ import {
                   (mouseenter)="hoveredDim = axis.key"
                   (mouseleave)="hoveredDim = null"
                 >
-                  {{ axis.shortLabel }}
+                  {{ shortDimLabel(axis.key) }}
                 </text>
               }
             </svg>
@@ -232,11 +250,11 @@ import {
             <div class="na-radar-legend">
               <span class="lg-item">
                 <i class="lg-swatch slider"></i>
-                手动滑杆权重
+                {{ 'setting.noteAudit.legendSlider' | t }}
               </span>
               <span class="lg-item">
                 <i class="lg-swatch habit"></i>
-                {{ habit.totalSamples > 0 ? '实测清理习惯' : '习惯画像（待学习）' }}
+                {{ (habit.totalSamples > 0 ? 'setting.noteAudit.legendHabit' : 'setting.noteAudit.legendHabitEmpty') | t }}
               </span>
             </div>
           </div>
@@ -244,7 +262,7 @@ import {
           <!-- 右侧：6 维双轨明细（手动权重滑杆 + 实测清理习惯进度条 + 单行说明） -->
           <div class="na-habit-bars">
             @for (dim of dimensions; track dim.key) {
-              <div
+              <div [attr.data-setting]="'setting.noteAudit.dim.' + dim.key + '.short'"
                 class="na-hb-row"
                 [class.hovered]="hoveredDim === dim.key"
                 (mouseenter)="hoveredDim = dim.key"
@@ -254,20 +272,20 @@ import {
                   <div class="hb-name-wrap">
                     <span class="hb-dot" [style.background]="dim.color"></span>
                     <span class="hb-name">{{ shortDimLabel(dim.key) }}</span>
-                    <span class="na-sl-badge">{{ dim.badge }}</span>
+                    <span class="na-sl-badge">{{ dimBadge(dim.key, dim.badge) }}</span>
                   </div>
                   <div class="hb-nums">
                     <span
                       class="hb-eff"
-                      [title]="'手动权重与清理习惯融合后，最终参与文章评定的生效权重'"
-                    >生效 {{ effectiveWeights[dim.key] }}</span>
-                    <span class="hb-pct">占比 {{ weightPercent(dim.key) }}%</span>
+                      [title]="'setting.noteAudit.effectiveTooltip' | t"
+                    >{{ 'setting.noteAudit.effectiveVal' | t:{ val: effectiveWeights[dim.key] } }}</span>
+                    <span class="hb-pct">{{ 'setting.noteAudit.sharePct' | t:{ pct: weightPercent(dim.key) } }}</span>
                   </div>
                 </div>
 
                 <!-- 第一条线：人为手动调整权重（可拖动滑杆） -->
-                <div class="hb-dual-line">
-                  <span class="dual-tag manual">手动</span>
+                <div class="hb-dual-line" [style.--accent]="dim.color">
+                  <span class="dual-tag manual">{{ 'setting.noteAudit.tagManual' | t }}</span>
                   <div class="dual-track">
                     <input
                       type="range"
@@ -275,18 +293,17 @@ import {
                       max="100"
                       step="5"
                       class="na-range"
-                      [style.--accent]="dim.color"
                       [style.--pct]="settings.weights[dim.key] + '%'"
                       [ngModel]="settings.weights[dim.key]"
                       (ngModelChange)="onWeightChange(dim.key, $event)"
                     />
                   </div>
-                  <strong class="dual-num" [style.color]="dim.color">{{ settings.weights[dim.key] }}</strong>
+                  <strong class="dual-num">{{ settings.weights[dim.key] }}</strong>
                 </div>
 
                 <!-- 第二条线：历史操作习得的清理习惯画像（对比进度条） -->
                 <div class="hb-dual-line habit-line">
-                  <span class="dual-tag habit">习惯</span>
+                  <span class="dual-tag habit">{{ 'setting.noteAudit.tagHabit' | t }}</span>
                   <div class="dual-track">
                     <div class="habit-bar-track" [class.is-empty]="habit.totalSamples === 0">
                       <div
@@ -302,7 +319,7 @@ import {
                   }
                 </div>
 
-                <div class="hb-desc" [title]="dim.desc">{{ dim.desc }}</div>
+                <div class="hb-desc" [title]="dimDesc(dim.key, dim.desc)">{{ dimDesc(dim.key, dim.desc) }}</div>
               </div>
             }
           </div>
@@ -314,7 +331,7 @@ import {
             <div class="ps-head">
               <span class="ps-badge">
                 <audit-icon name="sparkle" [size]="12"></audit-icon>
-                AI 后台归纳结论
+                {{ 'setting.noteAudit.personaBadge' | t }}
               </span>
               @if (habit.aiModel) {
                 <span class="ps-meta">{{ habit.aiModel }} · {{ formatRelativeTime(habit.aiUpdatedAt) }}</span>
@@ -325,7 +342,7 @@ import {
             }
             @if (habit.personaRules) {
               <div class="ps-rules">
-                <span class="ps-rules-label">注入后续体检的专属准则：</span>{{ habit.personaRules }}
+                <span class="ps-rules-label">{{ 'setting.noteAudit.personaRulesLabel' | t }}</span>{{ habit.personaRules }}
               </div>
             }
           </div>
@@ -337,14 +354,14 @@ import {
             <div class="tb-head">
               <span class="tb-title">
                 <audit-icon name="target" [size]="13"></audit-icon>
-                内容形态偏好（特征级加减分，防大类一刀切误伤）
+                {{ 'setting.noteAudit.traitHeading' | t }}
               </span>
-              <span class="tb-tip">点击特征右侧 × 可停用该条偏置</span>
+              <span class="tb-tip">{{ 'setting.noteAudit.traitTip' | t }}</span>
             </div>
 
             @if (positiveTraitChips.length || habit.keepTraits.length) {
               <div class="tb-row">
-                <span class="tb-label keep">偏爱保留</span>
+                <span class="tb-label keep">{{ 'setting.noteAudit.traitKeep' | t }}</span>
                 <div class="tb-chips">
                   @for (t of positiveTraitChips; track t.key) {
                     <span class="t-chip keep" [class.muted]="t.muted" [title]="t.desc">
@@ -354,10 +371,10 @@ import {
                       <button
                         type="button"
                         class="t-toggle"
-                        [title]="t.muted ? '恢复此特征加分' : '停用此特征加分'"
+                        [title]="(t.muted ? 'setting.noteAudit.traitRestoreBoost' : 'setting.noteAudit.traitMuteBoost') | t"
                         (click)="toggleTraitMute(t.key, !t.muted)"
                       >
-                        {{ t.muted ? '恢复' : '×' }}
+                        {{ t.muted ? ('setting.noteAudit.traitRestoreBtn' | t) : '×' }}
                       </button>
                     </span>
                   }
@@ -373,7 +390,7 @@ import {
 
             @if (negativeTraitChips.length || habit.cleanTraits.length) {
               <div class="tb-row">
-                <span class="tb-label clean">倾向清理</span>
+                <span class="tb-label clean">{{ 'setting.noteAudit.traitClean' | t }}</span>
                 <div class="tb-chips">
                   @for (t of negativeTraitChips; track t.key) {
                     <span class="t-chip clean" [class.muted]="t.muted" [title]="t.desc">
@@ -383,10 +400,10 @@ import {
                       <button
                         type="button"
                         class="t-toggle"
-                        [title]="t.muted ? '恢复此特征扣分' : '停用此特征扣分'"
+                        [title]="(t.muted ? 'setting.noteAudit.traitRestorePenalty' : 'setting.noteAudit.traitMutePenalty') | t"
                         (click)="toggleTraitMute(t.key, !t.muted)"
                       >
-                        {{ t.muted ? '恢复' : '×' }}
+                        {{ t.muted ? ('setting.noteAudit.traitRestoreBtn' | t) : '×' }}
                       </button>
                     </span>
                   }
@@ -410,7 +427,7 @@ import {
           </div>
         } @else {
           <div class="na-empty-habit">
-            暂无操作样本。你在日常删笔记、点「豁免保护」或从回收站恢复后，后台静默队列会自动脱敏补评并调用大模型归纳你的 6 维习惯画像（过程可在上方「观测日志」实时查看）。
+            {{ 'setting.noteAudit.emptyHabit' | t }}
           </div>
         }
 
@@ -423,12 +440,12 @@ import {
             <div class="na-rec-text">
               <div class="na-rec-title">
                 <audit-icon name="sparkle" [size]="13"></audit-icon>
-                <span>发现更贴合你习惯的滑杆权重建议</span>
+                <span>{{ 'setting.noteAudit.recTitle' | t }}</span>
               </div>
               <div class="na-rec-desc">{{ habit.recommendationReason }}</div>
             </div>
             <button type="button" racoonGlass variant="button" tone="primary" size="sm" (click)="applyRecommendedWeights(rec)">
-              一键对齐滑杆
+              {{ 'setting.noteAudit.applyRec' | t }}
             </button>
           </div>
         }
@@ -437,15 +454,15 @@ import {
         @if (showLogs) {
           <div class="na-log-panel">
             <div class="log-panel-head">
-              <span>后台静默学习观测日志（最近 {{ habitLogs.length }} 条）</span>
+              <span>{{ 'setting.noteAudit.logHead' | t:{ count: habitLogs.length } }}</span>
               @if (workerStatus.running) {
-                <span class="log-live">● 正在后台执行（队列 {{ workerStatus.pendingCount }}）</span>
+                <span class="log-live">{{ 'setting.noteAudit.logRunning' | t:{ count: workerStatus.pendingCount } }}</span>
               } @else {
-                <span class="log-idle">● 后台空闲</span>
+                <span class="log-idle">{{ 'setting.noteAudit.logIdle' | t }}</span>
               }
             </div>
             @if (!habitLogs.length) {
-              <div class="log-empty">暂无后台执行记录。删除、保护或恢复一篇笔记后，这里会实时记录每一次脱敏补评与 AI 归纳的耗时和结论。</div>
+              <div class="log-empty">{{ 'setting.noteAudit.logEmpty' | t }}</div>
             } @else {
               <div class="log-list">
                 @for (log of habitLogs; track log.id) {
@@ -484,12 +501,12 @@ import {
                   {{ evalStatusLabel(item.evalStatus) }}
                 </span>
                 <span class="fb-cat">{{ catLabel(item.category) }}</span>
-                <span class="fb-title">{{ item.titleHint || '未命名笔记' }}</span>
-                <span class="fb-meta">{{ item.charCount }} 字</span>
+                <span class="fb-title">{{ item.titleHint || ('setting.noteAudit.untitledNote' | t) }}</span>
+                <span class="fb-meta">{{ 'setting.noteAudit.charCount' | t:{ count: item.charCount } }}</span>
                 <button
                   type="button"
                   class="fb-del"
-                  title="移除这条样本"
+                  [title]="'setting.noteAudit.removeSampleTitle' | t"
                   (click)="removeFeedback(item.id)"
                 >×</button>
               </div>
@@ -502,34 +519,34 @@ import {
       <div class="na-card">
         <div class="na-sec-head">
           <div>
-            <div class="na-sec-title">垃圾清理与分档阈值</div>
-            <div class="na-sec-sub">综合分低于「清理线」将被标记为疑似空废/垃圾候选，供你人工复核后移入回收站。</div>
+            <div class="na-sec-title">{{ 'setting.noteAudit.thresholdTitle' | t }}</div>
+            <div class="na-sec-sub">{{ 'setting.noteAudit.thresholdSub' | t }}</div>
           </div>
           <div class="na-live-counts">
-            <span class="lc cleanup">疑似清理 {{ tierStats.cleanup }}</span>
-            <span class="lc review">待整理 {{ tierStats.review }}</span>
-            <span class="lc keep">保留 {{ tierStats.keep }}</span>
-            <span class="lc protect">保护 {{ tierStats.protected }}</span>
+            <span class="lc cleanup">{{ 'setting.noteAudit.tierCleanup' | t:{ count: tierStats.cleanup } }}</span>
+            <span class="lc review">{{ 'setting.noteAudit.tierReview' | t:{ count: tierStats.review } }}</span>
+            <span class="lc keep">{{ 'setting.noteAudit.tierKeep' | t:{ count: tierStats.keep } }}</span>
+            <span class="lc protect">{{ 'setting.noteAudit.tierProtect' | t:{ count: tierStats.protected } }}</span>
           </div>
         </div>
 
         <div class="na-band-bar">
           <div class="band cleanup" [style.width.%]="settings.cleanupThreshold">
-            <span>垃圾 &lt;{{ settings.cleanupThreshold }}</span>
+            <span>{{ 'setting.noteAudit.bandCleanup' | t:{ val: settings.cleanupThreshold } }}</span>
           </div>
           <div class="band review" [style.width.%]="settings.keepThreshold - settings.cleanupThreshold">
-            <span>待整理</span>
+            <span>{{ 'setting.noteAudit.bandReview' | t }}</span>
           </div>
           <div class="band keep" [style.width.%]="100 - settings.keepThreshold">
-            <span>优质 ≥{{ settings.keepThreshold }}</span>
+            <span>{{ 'setting.noteAudit.bandKeep' | t:{ val: settings.keepThreshold } }}</span>
           </div>
         </div>
 
         <div class="na-threshold-grid">
-          <div class="na-th-item">
+          <div data-setting="setting.noteAudit.cleanupLine" class="na-th-item">
             <div class="na-th-head">
-              <span>疑似垃圾清理线</span>
-              <strong class="c-rose">&lt; {{ settings.cleanupThreshold }} 分</strong>
+              <span>{{ 'setting.noteAudit.cleanupLine' | t }}</span>
+              <strong class="c-rose">{{ 'setting.noteAudit.scoreLt' | t:{ val: settings.cleanupThreshold } }}</strong>
             </div>
             <input
               type="range"
@@ -543,10 +560,10 @@ import {
               (ngModelChange)="onThresholdChange('cleanupThreshold', $event)"
             />
           </div>
-          <div class="na-th-item">
+          <div data-setting="setting.noteAudit.keepLine" class="na-th-item">
             <div class="na-th-head">
-              <span>优质保留线</span>
-              <strong class="c-mint">≥ {{ settings.keepThreshold }} 分</strong>
+              <span>{{ 'setting.noteAudit.keepLine' | t }}</span>
+              <strong class="c-mint">{{ 'setting.noteAudit.scoreGe' | t:{ val: settings.keepThreshold } }}</strong>
             </div>
             <input
               type="range"
@@ -565,15 +582,15 @@ import {
 
       <!-- 防误删底线保护与隐私开关 -->
       <div class="na-card">
-        <div class="na-sec-title">底线硬保护与隐私策略</div>
+        <div class="na-sec-title">{{ 'setting.noteAudit.safetyTitle' | t }}</div>
         <div class="na-toggles">
-          <label class="na-toggle-row">
+          <label data-setting="setting.noteAudit.protectCredTitle" class="na-toggle-row">
             <div class="t-info">
               <div class="t-name">
                 <span class="t-ic amber"><audit-icon name="lock" [size]="13"></audit-icon></span>
-                <span>凭证与敏感资产硬保护（一票否决防误删）</span>
+                <span>{{ 'setting.noteAudit.protectCredTitle' | t }}</span>
               </div>
-              <div class="t-desc">命中账号、密码、API Key、私钥、服务器连接信息时直接锁分保护，无论内容多短绝不判为垃圾。</div>
+              <div class="t-desc">{{ 'setting.noteAudit.protectCredDesc' | t }}</div>
             </div>
             <input
               type="checkbox"
@@ -583,13 +600,13 @@ import {
             />
           </label>
 
-          <label class="na-toggle-row">
+          <label data-setting="setting.noteAudit.protectSnippetTitle" class="na-toggle-row">
             <div class="t-info">
               <div class="t-name">
                 <span class="t-ic sky"><audit-icon name="bolt" [size]="13"></audit-icon></span>
-                <span>简短命令与代码片段豁免</span>
+                <span>{{ 'setting.noteAudit.protectSnippetTitle' | t }}</span>
               </div>
-              <div class="t-desc">包含 Shell 命令、SQL、Docker/Nginx 配置或代码块时，免除短篇幅低分惩罚。</div>
+              <div class="t-desc">{{ 'setting.noteAudit.protectSnippetDesc' | t }}</div>
             </div>
             <input
               type="checkbox"
@@ -599,13 +616,13 @@ import {
             />
           </label>
 
-          <label class="na-toggle-row">
+          <label data-setting="setting.noteAudit.redactTitle" class="na-toggle-row">
             <div class="t-info">
               <div class="t-name">
                 <span class="t-ic mint"><audit-icon name="shield" [size]="13"></audit-icon></span>
-                <span>发送云端模型前本地敏感脱敏</span>
+                <span>{{ 'setting.noteAudit.redactTitle' | t }}</span>
               </div>
-              <div class="t-desc">纯凭据短笔记 0 Token 本地直接保护（绝不上传）；混合笔记自动把密码/密钥替换为 [REDACTED_SECRET] 后再送 AI。</div>
+              <div class="t-desc">{{ 'setting.noteAudit.redactDesc' | t }}</div>
             </div>
             <input
               type="checkbox"
@@ -615,13 +632,13 @@ import {
             />
           </label>
 
-          <label class="na-toggle-row">
+          <label data-setting="setting.noteAudit.habitTitle" class="na-toggle-row">
             <div class="t-info">
               <div class="t-name">
                 <span class="t-ic violet"><audit-icon name="brain" [size]="13"></audit-icon></span>
-                <span>越用越聪明 · 学习我的清理与保护习惯</span>
+                <span>{{ 'setting.noteAudit.habitTitle' | t }}</span>
               </div>
-              <div class="t-desc">记录你删除、豁免保护和从回收站恢复的笔记特征（自动脱敏），动态校准分类偏好并作为 AI 评估参考。</div>
+              <div class="t-desc">{{ 'setting.noteAudit.habitDesc' | t }}</div>
             </div>
             <input
               type="checkbox"
@@ -633,6 +650,7 @@ import {
         </div>
       </div>
     </div>
+    }
   `,
   styles: [`
     :host {
@@ -648,20 +666,25 @@ import {
       color: var(--rc-ink, #E2E8F0);
     }
     .na-card {
-      padding: 18px 20px;
+      padding: 20px 22px;
       border-radius: 14px;
       background: var(--rc-settings-card, rgba(var(--rc-ink-rgb), .035));
       box-shadow: var(--rc-settings-shadow, none);
       border: 1px solid var(--rc-border);
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 18px;
     }
     .na-head-row {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 14px;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      > div:first-child {
+        flex: 1 1 300px;
+        min-width: 0;
+      }
     }
     .na-title {
       font-size: 15.5px;
@@ -671,7 +694,7 @@ import {
     }
     .na-sub {
       font-size: 12.5px;
-      line-height: 1.55;
+      line-height: 1.65;
       color: rgba(var(--rc-dim-rgb, 203, 213, 225), .68);
       strong { color: var(--rc-link, #93C5FD); font-weight: 500; }
     }
@@ -701,11 +724,11 @@ import {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 4px;
-      padding: 11px 13px;
+      gap: 6px;
+      padding: 13px 15px;
       text-align: left;
       .p-name { font-size: 12.5px; font-weight: 600; color: var(--rc-ink, #E8EEF7); }
-      .p-desc { font-size: 11px; line-height: 1.4; color: rgba(var(--rc-dim-rgb, 168, 180, 198), .78); }
+      .p-desc { font-size: 11.5px; line-height: 1.55; color: rgba(var(--rc-dim-rgb, 168, 180, 198), .78); }
       &.rg-active {
         .p-name { color: var(--rc-ink, #FFFFFF); }
         .p-desc { color: rgba(var(--rc-dim-rgb, 226, 234, 246), .78); }
@@ -715,18 +738,54 @@ import {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      > div:first-child {
+        flex: 1 1 340px;
+        min-width: 0;
+      }
+    }
+    .na-unified-card > .na-sec-head {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+      > div:first-child {
+        flex: none;
+      }
     }
     .na-sec-title {
-      font-size: 14px;
+      font-size: 14.5px;
       font-weight: 600;
+      letter-spacing: -0.01em;
       color: var(--rc-ink, #F1F5F9);
     }
     .na-sec-sub {
-      font-size: 12px;
+      font-size: 12.5px;
+      line-height: 1.65;
       color: rgba(var(--rc-dim-rgb, 148, 163, 184), .82);
-      margin-top: 3px;
-      strong { color: var(--rc-ink, #E2E8F0); }
+      margin-top: 6px;
+      strong { color: var(--rc-ink, #E2E8F0); font-weight: 500; }
+    }
+    .na-learned-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+      color: rgba(var(--rc-dim-rgb, 148, 163, 184), .76);
+      .lb-total {
+        color: var(--rc-ink, #E2E8F0);
+        font-weight: 500;
+      }
+      .lb-dot {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: rgba(var(--rc-dim-rgb, 148, 163, 184), .42);
+      }
     }
     .na-ghost-btn {
       display: inline-flex;
@@ -985,24 +1044,12 @@ import {
       }
       &.running {
         color: var(--rc-link, #BAE6FD);
-        background: rgba(14, 165, 233, .18);
-        border-color: rgba(56, 189, 248, .44);
+        background: transparent;
+        border-color: transparent;
       }
       &.muted {
         color: rgba(var(--rc-dim-rgb, 148, 163, 184), .75);
       }
-      .pulse-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #38BDF8;
-        box-shadow: 0 0 8px rgba(56, 189, 248, .9);
-        animation: na-bg-pulse 1.3s ease-in-out infinite;
-      }
-    }
-    @keyframes na-bg-pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: .45; transform: scale(.75); }
     }
     .na-persona-box {
       padding: 12px 14px;
@@ -1307,6 +1354,7 @@ import {
       text-align: right;
       font-size: 11.5px;
       font-variant-numeric: tabular-nums;
+      color: var(--accent);
       &.habit-num {
         color: var(--rc-violet, #C4B5FD);
         font-weight: 600;
@@ -1346,7 +1394,20 @@ import {
     }
     .na-habit-btns {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+    }
+    .na-habit-btns-group,
+    .na-habit-btns-util {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
+    }
+    .na-habit-btns-util {
+      margin-left: auto;
     }
     .na-insights {
       display: flex;
@@ -1556,15 +1617,6 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
   readonly radarCy = 132;
   readonly radarRadius = 82;
 
-  private readonly shortLabels: Record<keyof NoteAuditWeights, string> = {
-    irreplaceability: '不可替代',
-    reusability: '实操复用',
-    signal: '信息有效',
-    longevity: '长期保鲜',
-    redundancy: '唯一性',
-    activity: '翻看热度',
-  };
-
   settings: NoteAuditSettings = createDefaultAuditSettings();
   habit: HabitProfile = createEmptyHabitProfile(createDefaultAuditSettings().weights);
   feedback: NoteAuditFeedbackRecord[] = [];
@@ -1584,7 +1636,6 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
 
   readonly radarAxes: Array<{
     key: keyof NoteAuditWeights;
-    shortLabel: string;
     color: string;
     outerX: number;
     outerY: number;
@@ -1604,18 +1655,6 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
       idx === 0 || idx === 3 ? 'middle' : idx === 1 || idx === 2 ? 'start' : 'end';
     return {
       key: dim.key,
-      shortLabel:
-        dim.key === 'irreplaceability'
-          ? '不可替代'
-          : dim.key === 'reusability'
-          ? '实操复用'
-          : dim.key === 'signal'
-          ? '信息有效'
-          : dim.key === 'longevity'
-          ? '长期保鲜'
-          : dim.key === 'redundancy'
-          ? '唯一性'
-          : '翻看热度',
       color: dim.color,
       outerX,
       outerY,
@@ -1655,7 +1694,31 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
   }
 
   shortDimLabel(key: keyof NoteAuditWeights): string {
-    return this.shortLabels[key];
+    return this.i18n.t(`setting.noteAudit.dim.${key}.short`);
+  }
+
+  dimBadge(key: keyof NoteAuditWeights, fallback: string): string {
+    const k = `setting.noteAudit.dim.${key}.badge`;
+    const res = this.i18n.t(k);
+    return res === k ? fallback : res;
+  }
+
+  dimDesc(key: keyof NoteAuditWeights, fallback: string): string {
+    const k = `setting.noteAudit.dim.${key}.desc`;
+    const res = this.i18n.t(k);
+    return res === k ? fallback : res;
+  }
+
+  presetName(preset: AuditPreset): string {
+    const k = `setting.noteAudit.preset.${preset.id}.name`;
+    const res = this.i18n.t(k);
+    return res === k ? preset.name : res;
+  }
+
+  presetDesc(preset: AuditPreset): string {
+    const k = `setting.noteAudit.preset.${preset.id}.desc`;
+    const res = this.i18n.t(k);
+    return res === k ? preset.desc : res;
   }
 
   habitDimValue(key: keyof NoteAuditWeights): number {
@@ -1692,7 +1755,8 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
   constructor(
     private auditService: NoteAuditService,
     private router: Router,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   openAuditWorkbench(): void {
@@ -1722,14 +1786,20 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
     return Object.entries(raw)
       .filter(([, bias]) => (positive ? bias > 0 : bias < 0))
       .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-      .map(([key, bias]) => ({
-        key,
-        bias,
-        muted: mutedSet.has(key),
-        label: TRAIT_META[key]?.label || key,
-        icon: TRAIT_META[key]?.icon || 'tag',
-        desc: TRAIT_META[key]?.desc || '',
-      }));
+      .map(([key, bias]) => {
+        const labelKey = `setting.noteAudit.trait.${key}.label`;
+        const descKey = `setting.noteAudit.trait.${key}.desc`;
+        const labelVal = this.i18n.t(labelKey);
+        const descVal = this.i18n.t(descKey);
+        return {
+          key,
+          bias,
+          muted: mutedSet.has(key),
+          label: labelVal === labelKey ? (TRAIT_META[key]?.label || key) : labelVal,
+          icon: TRAIT_META[key]?.icon || 'tag',
+          desc: descVal === descKey ? (TRAIT_META[key]?.desc || '') : descVal,
+        };
+      });
   }
 
   async toggleTraitMute(traitKey: string, muted: boolean): Promise<void> {
@@ -1737,8 +1807,13 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  initializing = true;
+
   ngOnInit(): void {
-    void this.auditService.ensureInitialized();
+    void this.auditService.ensureInitialized().then(() => this.auditService.refreshState()).finally(() => {
+      this.initializing = false;
+      this.cdr.markForCheck();
+    });
     this.subs.add(
       this.auditService.settings$.subscribe((s) => {
         this.settings = {
@@ -1889,14 +1964,16 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
   }
 
   actionLabel(act: string): string {
-    if (act === 'deleted') return '清理';
-    if (act === 'protected') return '保护';
-    if (act === 'restored') return '恢复';
+    if (act === 'deleted') return this.i18n.t('setting.noteAudit.action.deleted');
+    if (act === 'protected') return this.i18n.t('setting.noteAudit.action.protected');
+    if (act === 'restored') return this.i18n.t('setting.noteAudit.action.restored');
     return act;
   }
 
   catLabel(cat: string): string {
-    return CATEGORY_META[cat]?.label || cat;
+    const k = `setting.noteAudit.cat.${cat}`;
+    const res = this.i18n.t(k);
+    return res === k ? (CATEGORY_META[cat]?.label || cat) : res;
   }
 
   async triggerAiSynthesis(): Promise<void> {
@@ -1905,17 +1982,17 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
     try {
       await this.auditService.triggerHabitSynthesis();
     } catch (e: any) {
-      this.synthError = String(e?.message || e || '触发 AI 归纳失败');
+      this.synthError = String(e?.message || e || this.i18n.t('setting.noteAudit.synthFailed'));
     } finally {
       this.cdr.markForCheck();
     }
   }
 
   evalStatusLabel(status?: string): string {
-    if (status === 'llm') return 'AI 评估';
-    if (status === 'pending' || status === 'analyzing') return '分析中';
-    if (status === 'failed') return '失败';
-    return '本地';
+    if (status === 'llm') return this.i18n.t('setting.noteAudit.eval.llm');
+    if (status === 'pending' || status === 'analyzing') return this.i18n.t('setting.noteAudit.eval.analyzing');
+    if (status === 'failed') return this.i18n.t('setting.noteAudit.eval.failed');
+    return this.i18n.t('setting.noteAudit.eval.local');
   }
 
   formatDuration(ms: number): string {
@@ -1926,10 +2003,10 @@ export class NoteAuditSettingComponent implements OnInit, OnDestroy {
   formatRelativeTime(ts?: number | null): string {
     if (!ts) return '';
     const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-    if (diffSec < 60) return '刚刚';
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
-    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
-    return `${Math.floor(diffSec / 86400)} 天前`;
+    if (diffSec < 60) return this.i18n.t('setting.noteAudit.timeJustNow');
+    if (diffSec < 3600) return this.i18n.t('setting.noteAudit.timeMinsAgo', {n: Math.floor(diffSec / 60)});
+    if (diffSec < 86400) return this.i18n.t('setting.noteAudit.timeHoursAgo', {n: Math.floor(diffSec / 3600)});
+    return this.i18n.t('setting.noteAudit.timeDaysAgo', {n: Math.floor(diffSec / 86400)});
   }
 
   async removeFeedback(id: number): Promise<void> {

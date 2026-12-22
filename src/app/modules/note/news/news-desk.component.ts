@@ -32,6 +32,7 @@ import { PaperBurnTransitionComponent } from './transition/paper-burn-transition
 import { NewsScrollbarComponent } from './news-scrollbar.component';
 import { NewsCodexPanelComponent } from './codex-panel/news-codex-panel.component';
 import { AiGateService } from '../../../share/services/ai-gate.service';
+import { getIntlLocale, I18nService } from '../../../share/i18n';
 
 export type NewsTransitionPhase = 'idle' | 'to-detail' | 'to-list';
 
@@ -101,13 +102,15 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   passage?: { text: string; x: number; y: number };
   toastText = '';
 
-  readonly dislikeReasons = [
-    { label: '太简略，缺少原文细节', value: '精编过于简略，丢失了原文的关键细节、数字或原话，后续请在合规范围内更忠实地保留原文信息脉络' },
-    { label: 'AI 味太重 / 复读太多', value: '摘要与正文复读，或 AI 腔点评与八股套话过多；后续请克制加戏，忠实还原原文内容与细节' },
-    { label: '不关注此话题', value: '不关注该话题，减少同类推送' },
-    { label: '内容太水 / 广告感重', value: '内容质量不高或像水文/广告' },
-    { label: '与近期报道重复', value: '与近期其他报道内容重复' },
-  ];
+  get dislikeReasons(): ReadonlyArray<{ label: string; value: string }> {
+    return [
+      { label: this.i18n.t('news.dislike.tooBrief'), value: '精编过于简略，丢失了原文的关键细节、数字或原话，后续请在合规范围内更忠实地保留原文信息脉络' },
+      { label: this.i18n.t('news.dislike.aiTone'), value: '摘要与正文复读，或 AI 腔点评与八股套话过多；后续请克制加戏，忠实还原原文内容与细节' },
+      { label: this.i18n.t('news.dislike.offTopic'), value: '不关注该话题，减少同类推送' },
+      { label: this.i18n.t('news.dislike.lowQuality'), value: '内容质量不高或像水文/广告' },
+      { label: this.i18n.t('news.dislike.duplicate'), value: '与近期其他报道内容重复' },
+    ];
+  }
 
   private subs = new Subscription();
   private toastTimer: any = null;
@@ -127,6 +130,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     private router: Router,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
+    private i18n: I18nService,
   ) {}
 
   ngOnInit(): void {
@@ -200,6 +204,12 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       }),
     );
 
+    this.subs.add(
+      this.i18n.locale$.subscribe(() => {
+        this.cdr.markForCheck();
+      }),
+    );
+
     void this.newsService.enterDesk();
   }
 
@@ -237,11 +247,20 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
 
   get issueNumber(): string {
     const baseDate = this.getItemDayKey({ published_at: Date.now() } as LocalNewsItem).replace(/-/g, '');
-    return `第 ${baseDate} 期`;
+    return this.i18n.t('news.issue.number', { date: baseDate });
   }
 
   get mastheadDateLine(): string {
     const d = new Date();
+    const loc = this.i18n.current;
+    if (loc === 'en') {
+      return new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      }).format(d);
+    }
     const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
     return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekdays[d.getDay()]}`;
   }
@@ -256,7 +275,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       unreadCount: this.unreadCount,
       issueNumber: this.issueNumber,
       dateLine: this.mastheadDateLine,
-      editionInfo: '第 1 版 要闻',
+      editionInfo: this.i18n.t('news.issue.editionInfo'),
       dislikeMenuId: this.dislikeMenuId,
       dislikeReasons: this.dislikeReasons,
       getCoverUrl: (item) => this.getCoverUrl(item),
@@ -295,13 +314,16 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (!ts) return '';
     const diff = Date.now() - ts;
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return '刚刚';
-    if (mins < 60) return `${mins}分钟前`;
+    if (mins < 1) return this.i18n.t('news.time.justNow');
+    if (mins < 60) return this.i18n.t('news.time.minsAgo', { n: mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}小时前`;
+    if (hours < 24) return this.i18n.t('news.time.hoursAgo', { n: hours });
     const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}天前`;
+    if (days < 7) return this.i18n.t('news.time.daysAgo', { n: days });
     const d = new Date(ts);
+    if (this.i18n.current === 'en') {
+      return new Intl.DateTimeFormat(getIntlLocale(), { month: 'short', day: 'numeric' }).format(d);
+    }
     return `${d.getMonth() + 1}月${d.getDate()}日`;
   }
 
@@ -309,6 +331,10 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (!ts) return '';
     const d = new Date(ts);
     const pad = (n: number) => String(n).padStart(2, '0');
+    if (this.i18n.current === 'en') {
+      const md = new Intl.DateTimeFormat(getIntlLocale(), { month: 'short', day: 'numeric' }).format(d);
+      return `${md}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
     return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
@@ -323,7 +349,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   async toggleCodexPanel(): Promise<void> {
     if (!this.isDetailResting) return;
     if (!this.codexPanelOpen) {
-      const ok = await this.aiGate.ensureEnabled('日报伴读');
+      const ok = await this.aiGate.ensureEnabled(this.i18n.t('news.companion.title'));
       if (!ok || !this.isDetailResting) return;
     }
     this.endReaderResize?.();
@@ -358,7 +384,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     else style.setProperty('--reader-preferred', `${next}px`);
     const grip = this.readerGrip.nativeElement;
     grip.setAttribute('aria-valuenow', String(Math.round((next - min) * 100 / (max - min))));
-    grip.setAttribute('aria-valuetext', `${Math.round(next)} 像素`);
+    grip.setAttribute('aria-valuetext', this.i18n.t('news.detail.resizeValueText', { px: Math.round(next) }));
   }
 
   beginReaderResize(event: PointerEvent): void {
@@ -860,7 +886,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (wasActive) {
       this.closeArticle(ev);
     }
-    this.showToast('已隐藏，并同步负向偏好给 AI');
+    this.showToast(this.i18n.t('news.toast.disliked'));
   }
 
   async saveToNote(item: LocalNewsItem, ev?: MouseEvent, openAfter = false): Promise<void> {
@@ -870,10 +896,10 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     try {
       const id = await this.newsService.saveAsNote(item, openAfter);
       if (id !== null) {
-        this.showToast(openAfter ? '已转存并打开笔记' : '已转存到本地笔记库');
+        this.showToast(this.i18n.t(openAfter ? 'news.toast.savedAndOpened' : 'news.toast.savedToNotes'));
       }
     } catch {
-      this.showToast('转存笔记失败');
+      this.showToast(this.i18n.t('news.toast.saveFailed'));
     } finally {
       this.savingNoteId = null;
       this.cdr.markForCheck();

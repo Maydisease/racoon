@@ -9,6 +9,7 @@ import {
   SimpleChanges,
 } from '@angular/core';
 import {db, NoteItem} from '../../../share/services/db.service';
+import {I18nService} from '../../../share/i18n';
 import {NoteRefNodeData, WhiteboardNode, WhiteboardNotePreviewRequest} from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
 
@@ -63,9 +64,9 @@ function buildBoundedPreviewMarkdown(raw: string): string {
                 [active]="true"
               ></markdown-component>
             } @else if (loading) {
-              <div class="note-sheet-placeholder">正在加载…</div>
+              <div class="note-sheet-placeholder">{{ 'whiteboard.noteRef.loading' | t }}</div>
             } @else {
-              <div class="note-sheet-placeholder">空白笔记</div>
+              <div class="note-sheet-placeholder">{{ 'whiteboard.noteDrawer.emptyNote' | t }}</div>
             }
           </div>
           <div class="note-sheet-fade" aria-hidden="true"></div>
@@ -82,20 +83,20 @@ function buildBoundedPreviewMarkdown(raw: string): string {
             <button
               type="button"
               class="note-pill-primary"
-              title="在右侧抽屉打开全文预览"
+              [title]="'whiteboard.noteRef.readTip' | t"
               (click)="openInDrawer($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M2.5 3.5h4a1.8 1.8 0 0 1 1.5.8 1.8 1.8 0 0 1 1.5-.8h4v9h-4a1.8 1.8 0 0 0-1.5.8 1.8 1.8 0 0 0-1.5-.8h-4v-9Z"/>
                 <path d="M8 4.3v9"/>
               </svg>
-              <span>阅读</span>
+              <span>{{ 'whiteboard.noteRef.read' | t }}</span>
             </button>
             <span class="note-pill-sep"></span>
             <button
               type="button"
               class="note-pill-ico"
-              title="更换关联笔记"
+              [title]="'whiteboard.inspector.changeLinkedNote' | t"
               (click)="onPickNote($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -106,7 +107,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
             <button
               type="button"
               class="note-pill-ico"
-              title="前往原笔记编辑"
+              [title]="'whiteboard.noteRef.openNoteTip' | t"
               (click)="onOpenNote($event)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -124,7 +125,7 @@ function buildBoundedPreviewMarkdown(raw: string): string {
             (pointerdown)="$event.stopPropagation()"
             (mousedown)="$event.stopPropagation()"
             (click)="onPickNote($event)"
-          >选择关联笔记…</button>
+          >{{ 'whiteboard.noteRef.chooseNote' | t }}</button>
         </div>
       }
     </div>
@@ -337,7 +338,10 @@ export class NoteRefWidgetComponent implements WhiteboardWidgetComponent<NoteRef
   private syncedKey = '';
   private loadSeq = 0;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
+  ) {}
 
   get data(): NoteRefNodeData {
     return this.node.data;
@@ -348,7 +352,7 @@ export class NoteRefWidgetComponent implements WhiteboardWidgetComponent<NoteRef
   }
 
   get displayTitle(): string {
-    return this.liveTitle || this.data?.title || '未命名笔记';
+    return this.liveTitle || this.data?.title || this.i18n.t('whiteboard.untitledNote');
   }
 
   ngOnChanges(_changes: SimpleChanges): void {

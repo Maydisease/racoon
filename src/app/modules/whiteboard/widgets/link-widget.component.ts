@@ -14,7 +14,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
           <button
             type="button"
             class="link-open-btn"
-            title="在浏览器中打开"
+            [attr.title]="'whiteboard.link.openBrowserTip' | t"
             (mousedown)="$event.stopPropagation()"
             (pointerdown)="$event.stopPropagation()"
             (click)="openUrl($event)"
@@ -24,8 +24,8 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
             </svg>
           </button>
         </div>
-        <div class="link-title">{{ node.data.title || domain || '未命名链接' }}</div>
-        <div class="link-url">{{ node.data.url || '双击填写网址…' }}</div>
+        <div class="link-title">{{ node.data.title || domain || ('whiteboard.link.untitled' | t) }}</div>
+        <div class="link-url">{{ node.data.url || ('whiteboard.link.emptyUrlHint' | t) }}</div>
         <div class="link-note" *ngIf="node.data.note">{{ node.data.note }}</div>
       </div>
 
@@ -39,7 +39,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
           <input
             class="link-input"
             type="text"
-            placeholder="标题"
+            [placeholder]="'whiteboard.link.titlePlaceholder' | t"
             [value]="node.data.title || ''"
             (input)="dataChange.emit({title: $any($event.target).value})"
           />
@@ -53,12 +53,12 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
           <input
             class="link-input"
             type="text"
-            placeholder="简短备注（可选）"
+            [placeholder]="'whiteboard.link.notePlaceholder' | t"
             [value]="node.data.note || ''"
             (input)="dataChange.emit({note: $any($event.target).value})"
           />
           <div class="link-edit-foot">
-            <button type="button" class="link-done-btn" (click)="editingChange.emit(false)">完成</button>
+            <button type="button" class="link-done-btn" (click)="editingChange.emit(false)">{{ 'common.done' | t }}</button>
           </div>
         </div>
       </ng-template>

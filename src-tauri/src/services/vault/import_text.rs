@@ -933,10 +933,18 @@ fn matches_accepted(existing: &AcceptedRecord, candidate: &Verified) -> bool {
 impl Job {
     pub(super) fn validate_text(text: &str) -> VaultResult<()> {
         if text.trim().is_empty() {
-            return Err(VaultError::invalid("请输入要整理的文本"));
+            return Err(VaultError::invalid(crate::tr!(
+                "请输入要整理的文本",
+                "請輸入要整理的文字",
+                "Please enter text to organize"
+            )));
         }
         if text.len() > MAX_SOURCE_BYTES {
-            return Err(VaultError::invalid("文本超出 512 KB 上限，请分段粘贴"));
+            return Err(VaultError::invalid(crate::tr!(
+                "文本超出 512 KB 上限，请分段粘贴",
+                "文字超出 512 KB 上限，請分段貼上",
+                "Text exceeds the 512 KB limit. Please paste in smaller sections."
+            )));
         }
         Ok(())
     }
@@ -990,7 +998,11 @@ impl Job {
             return Err(VaultError::ImportExpired);
         }
         if self.in_flight {
-            return Err(VaultError::invalid("当前批次正在整理"));
+            return Err(VaultError::invalid(crate::tr!(
+                "当前批次正在整理",
+                "目前批次正在整理中",
+                "Current batch is still being processed"
+            )));
         }
         if self.windows.is_empty() {
             if let Some(review) = review {

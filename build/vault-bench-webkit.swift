@@ -100,7 +100,7 @@ final class Harness: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         webView.load(URLRequest(url: URL(string: option("url", "http://localhost:4200/#/vault"))!))
         let snapshot = option("snapshot", "")
         if !snapshot.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(option("delay", "5")) ?? 5)) {
+            self.whenReady {
                 if !option("scroll", "").isEmpty {
                     self.scroll(option("scroll", ""))
                 }
@@ -137,6 +137,26 @@ final class Harness: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         DispatchQueue.main.asyncAfter(deadline: .now() + (Double(option("timeout", "120")) ?? 120)) {
             print("{\"error\":\"timeout\"}")
             exit(2)
+        }
+    }
+
+    // Optional readiness predicate for UI suites. Plain benchmark runs keep their original delay.
+    private func whenReady(_ start: @escaping () -> Void) {
+        let predicate = option("ready", "")
+        let schedule = {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(option("delay", "5")) ?? 5), execute: start)
+        }
+        if predicate.isEmpty {
+            schedule()
+            return
+        }
+        // The harness-wide timeout bounds polling even if navigation never completes.
+        webView.evaluateJavaScript(predicate) { value, _ in
+            if value as? Bool == true {
+                schedule()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.whenReady(start) }
+            }
         }
     }
 

@@ -1,37 +1,41 @@
 import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
 import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
+import {I18nService} from '../../../share/i18n';
 
 @Component({
   selector: 'app-quick-sticky-setting',
   template: `
+    @if (initializing) {
+      <racoon-loader mode="page" [label]="'setting.quickSticky.loading' | t" />
+    } @else {
     <div class="qs-set-card">
-      <div class="qs-set-head">
+      <div data-setting="setting.quickSticky.title" class="qs-set-head">
         <div>
-          <div class="qs-set-title">桌面快捷小便签</div>
+          <div class="qs-set-title">{{ 'setting.quickSticky.title' | t }}</div>
           <div class="qs-set-sub">
-            应用运行期间，在任意桌面或应用内按下快捷键即可呼出无边框原生小便签；输入内容自动保存为白板「便签白板」中的独立节点。
+            {{ 'setting.quickSticky.sub' | t }}
           </div>
         </div>
         <label class="qs-switch">
-          <input type="checkbox" [checked]="enabled" (change)="onToggleEnabled($event)" />
+          <input type="checkbox" [checked]="enabled" [disabled]="saving" (change)="onToggleEnabled($event)" />
           <span class="qs-switch-track"></span>
         </label>
       </div>
 
-      <div class="qs-set-row">
-        <div class="qs-set-label">全局呼出快捷键</div>
+      <div data-setting="setting.quickSticky.shortcutLabel" class="qs-set-row">
+        <div class="qs-set-label">{{ 'setting.quickSticky.shortcutLabel' | t }} @if (saving) { <racoon-loader [label]="'setting.quickSticky.savingShortcut' | t" /> }</div>
         <div class="qs-set-controls" cardSpotlightGroup>
           <button
             type="button"
             class="qs-recorder"
             [class.recording]="recording"
-            [disabled]="!enabled"
+            [disabled]="!enabled || saving"
             (click)="startRecording()"
             (keydown)="onRecordKeyDown($event)"
             (blur)="recording = false"
           >
             @if (recording) {
-              <span class="qs-rec-hint">请直接按下组合键（需含 ⌥ / ⌘ / ⌃）…</span>
+              <span class="qs-rec-hint">{{ 'setting.quickSticky.recordHint' | t }}</span>
             } @else {
               <span class="qs-rec-val">{{ displayShortcut }}</span>
               <span class="qs-rec-raw">{{ shortcut }}</span>
@@ -45,15 +49,16 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
             tone="subtle"
             [disabled]="saving"
             (click)="resetDefault()"
-          >恢复默认</button>
+          >{{ 'setting.quickSticky.resetDefault' | t }}</button>
 
-          <button
+          <button data-setting="setting.quickSticky.testSpawn"
             type="button"
             racoonGlass
             variant="button"
             tone="primary"
+            [busy]="spawning" [disabled]="spawning"
             (click)="testSpawn()"
-          >立即呼出测试</button>
+          >{{ 'setting.quickSticky.testSpawn' | t }}</button>
         </div>
       </div>
 
@@ -61,6 +66,7 @@ import {WhiteboardApi} from '../../whiteboard/whiteboard.api';
         <div class="qs-set-msg" [class.error]="isError">{{ message }}</div>
       }
     </div>
+    }
   `,
   styles: [`
     .qs-set-card {
@@ -226,12 +232,15 @@ export class QuickStickySettingComponent implements OnInit {
   shortcut = 'Option+Shift+N';
   recording = false;
   saving = false;
+  initializing = true;
+  spawning = false;
   message = '';
   isError = false;
 
   constructor(
     private api: WhiteboardApi,
     private cdr: ChangeDetectorRef,
+    private readonly i18n: I18nService,
   ) {}
 
   get displayShortcut(): string {
@@ -257,6 +266,7 @@ export class QuickStickySettingComponent implements OnInit {
     } catch {
       // keep defaults
     } finally {
+      this.initializing = false;
       this.cdr.markForCheck();
     }
   }
@@ -295,14 +305,14 @@ export class QuickStickySettingComponent implements OnInit {
     if (event.metaKey) mods.push('Command');
 
     if (!mods.some((m) => m === 'Option' || m === 'Command' || m === 'Control')) {
-      this.message = '全局快捷键请至少包含 ⌥ (Option)、⌘ (Command) 或 ⌃ (Control)';
+      this.message = this.i18n.t('setting.quickSticky.needModifier');
       this.isError = true;
       return;
     }
 
     const mainKey = this.codeToAcceleratorKey(event.code, event.key);
     if (!mainKey) {
-      this.message = '暂不支持该按键，请改用字母、数字、空格或功能键';
+      this.message = this.i18n.t('setting.quickSticky.unsupportedKey');
       this.isError = true;
       return;
     }
@@ -332,11 +342,14 @@ export class QuickStickySettingComponent implements OnInit {
   }
 
   async testSpawn(): Promise<void> {
+    this.spawning = true;
     try {
       await this.api.spawnQuickSticky();
     } catch (err) {
-      this.message = `呼出失败：${String(err)}`;
+      this.message = this.i18n.t('setting.quickSticky.spawnFailed', {err: String(err)});
       this.isError = true;
+    } finally {
+      this.spawning = false;
       this.cdr.markForCheck();
     }
   }
@@ -351,11 +364,11 @@ export class QuickStickySettingComponent implements OnInit {
       this.enabled = saved.enabled;
       this.shortcut = saved.shortcut;
       this.message = enabled
-        ? `已启用全局快捷键 ${this.displayShortcut}`
-        : '已停用全局快捷键呼出';
+        ? this.i18n.t('setting.quickSticky.enabledMsg', {shortcut: this.displayShortcut})
+        : this.i18n.t('setting.quickSticky.disabledMsg');
       this.isError = false;
     } catch (err) {
-      this.message = String(err || '快捷键保存失败');
+      this.message = String(err || this.i18n.t('setting.quickSticky.saveFailed'));
       this.isError = true;
     } finally {
       this.saving = false;

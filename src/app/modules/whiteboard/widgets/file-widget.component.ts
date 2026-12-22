@@ -2,6 +2,7 @@ import {ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Inp
 import {WhiteboardApi} from '../whiteboard.api';
 import {FileNodeData, WhiteboardNode, WhiteboardPdfOpenRequest} from '../whiteboard.types';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
+import {I18nService, i18nT} from '../../../share/i18n';
 
 export function resolveFileAccent(ext: string, isDir?: boolean): string {
   if (isDir) return '#5CB8F6';
@@ -19,7 +20,7 @@ export function resolveFileAccent(ext: string, isDir?: boolean): string {
 }
 
 export function formatFileSize(bytes: number, isDir?: boolean): string {
-  if (isDir) return '文件夹';
+  if (isDir) return i18nT('whiteboard.folder');
   if (!bytes || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -47,7 +48,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
             <img
               class="pdf-mini-cover"
               [src]="pdfPreviewUrl"
-              [alt]="node.data.name || 'PDF 预览'"
+              [alt]="node.data.name || ('whiteboard.file.pdfPreviewAlt' | t)"
               decoding="async"
               loading="lazy"
               draggable="false"
@@ -77,7 +78,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
                     type="button"
                     class="pdf-step-btn"
                     [disabled]="miniPage <= 1"
-                    title="上一页"
+                    [title]="'whiteboard.pdfDrawer.prevPage' | t"
                     (click)="stepMiniPage(-1, $event)"
                   >‹</button>
                   <span class="pdf-step-txt">{{ miniPage }}/{{ displayPageCount }}</span>
@@ -85,7 +86,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
                     type="button"
                     class="pdf-step-btn"
                     [disabled]="miniPage >= displayPageCount"
-                    title="下一页"
+                    [title]="'whiteboard.pdfDrawer.nextPage' | t"
                     (click)="stepMiniPage(1, $event)"
                   >›</button>
                   <span class="pdf-bar-sep"></span>
@@ -93,20 +94,20 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
                 <button
                   type="button"
                   class="pdf-open-pill"
-                  title="在右侧抽屉打开完整阅读器"
+                  [title]="'whiteboard.file.openDrawerTip' | t"
                   (click)="openInDrawer($event)"
                 >
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M2.5 3.5h4a1.8 1.8 0 0 1 1.5.8 1.8 1.8 0 0 1 1.5-.8h4v9h-4a1.8 1.8 0 0 0-1.5.8 1.8 1.8 0 0 0-1.5-.8h-4v-9Z"/>
                     <path d="M8 4.3v9"/>
                   </svg>
-                  <span>阅读</span>
+                  <span>{{ 'whiteboard.noteRef.read' | t }}</span>
                 </button>
                 <span class="pdf-bar-sep"></span>
                 <button
                   type="button"
                   class="pdf-bar-ico"
-                  title="系统 QuickLook 预览"
+                  [title]="'whiteboard.pdfDrawer.quicklookTip' | t"
                   (click)="quicklook($event)"
                 >
                   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -117,7 +118,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
                 <button
                   type="button"
                   class="pdf-bar-ico"
-                  title="使用默认应用打开"
+                  [title]="'whiteboard.ctx.fileOpenDefault' | t"
                   (click)="openFile($event, false)"
                 >
                   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -129,12 +130,12 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           </div>
 
           <div class="pdf-mini-caption">
-            <span class="pdf-cap-name" [title]="node.data.name || '未命名 PDF'">
-              {{ node.data.name || '未命名 PDF' }}
+            <span class="pdf-cap-name" [title]="node.data.name || ('whiteboard.untitledPdf' | t)">
+              {{ node.data.name || ('whiteboard.untitledPdf' | t) }}
             </span>
             @if (displayPageCount > 0) {
               <span class="pdf-cap-pages">
-                {{ miniPage > 1 ? miniPage + '/' + displayPageCount : displayPageCount + ' 页' }}
+                {{ miniPage > 1 ? miniPage + '/' + displayPageCount : ('whiteboard.file.pagesCount' | t:{count: displayPageCount}) }}
               </span>
             }
           </div>
@@ -158,8 +159,8 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           </div>
 
           <div class="file-meta">
-            <div class="file-name" [title]="node.data.name || '未命名文件'">
-              {{ node.data.name || '未命名文件' }}
+            <div class="file-name" [title]="node.data.name || ('whiteboard.untitledFile' | t)">
+              {{ node.data.name || ('whiteboard.untitledFile' | t) }}
             </div>
             <div class="file-sub">
               <span class="file-size">{{ sizeLabel }}</span>
@@ -180,7 +181,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           <button
             type="button"
             class="file-act-btn primary"
-            title="使用 macOS 原生 QuickLook 预览（双击卡片也可触发）"
+            [title]="'whiteboard.file.quicklookBtnTip' | t"
             (click)="quicklook($event)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -192,18 +193,18 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           <button
             type="button"
             class="file-act-btn"
-            title="使用默认应用打开"
+            [title]="'whiteboard.ctx.fileOpenDefault' | t"
             (click)="openFile($event, false)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M6.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5M9.5 2.5h4v4M13.3 2.7 7.4 8.6" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>打开</span>
+            <span>{{ 'common.open' | t }}</span>
           </button>
           <button
             type="button"
             class="file-act-btn icon-only"
-            title="在 Finder 中显示"
+            [title]="'whiteboard.inspector.revealInFinder' | t"
             (click)="openFile($event, true)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -224,7 +225,7 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           <input
             class="file-input"
             type="text"
-            placeholder="显示名称"
+            [placeholder]="'whiteboard.file.namePlaceholder' | t"
             [value]="node.data.name || ''"
             (input)="dataChange.emit({name: $any($event.target).value})"
           />
@@ -238,12 +239,12 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
           <input
             class="file-input"
             type="text"
-            placeholder="文件说明（可选）"
+            [placeholder]="'whiteboard.file.notePlaceholder' | t"
             [value]="node.data.note || ''"
             (input)="dataChange.emit({note: $any($event.target).value})"
           />
           <div class="file-edit-foot">
-            <button type="button" class="file-done-btn" (click)="editingChange.emit(false)">完成</button>
+            <button type="button" class="file-done-btn" (click)="editingChange.emit(false)">{{ 'common.done' | t }}</button>
           </div>
         </div>
       </ng-template>
@@ -722,6 +723,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
   constructor(
     private api: WhiteboardApi,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -797,7 +799,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
       nodeId: this.node.id,
       assetId: this.node.data.assetId,
       path: this.node.data.path,
-      name: this.node.data.name || '未命名 PDF',
+      name: this.node.data.name || this.i18n.t('whiteboard.untitledPdf'),
       page: this.miniPage || this.node.data.lastPage || 1,
     });
   }
@@ -818,13 +820,16 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
   }
 
   get sizeLabel(): string {
+    this.i18n.locale();
     return formatFileSize(this.node?.data?.size || 0, this.node?.data?.isDir);
   }
 
   get parentDir(): string {
     const p = (this.node?.data?.path || '').trim();
     if (!p) {
-      return this.node?.data?.assetId ? '已存入白板附件' : '未设置路径';
+      return this.node?.data?.assetId
+        ? this.i18n.t('whiteboard.file.savedInBoard')
+        : this.i18n.t('whiteboard.file.noPath');
     }
     const parts = p.split('/').filter(Boolean);
     if (parts.length <= 1) return '/';
@@ -847,7 +852,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
     const p = (this.node?.data?.path || '').trim();
     const aid = (this.node?.data?.assetId || '').trim();
     if (!p && !aid) {
-      this.errorMsg = '尚未设置文件路径';
+      this.errorMsg = this.i18n.t('whiteboard.file.pathUnsetError');
       return;
     }
     this.errorMsg = '';
@@ -858,7 +863,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
         await this.api.quicklookAsset(aid, this.node?.data?.name || undefined);
       }
     } catch (err) {
-      this.errorMsg = typeof err === 'string' ? err : '文件不存在或无法预览';
+      this.errorMsg = typeof err === 'string' ? err : this.i18n.t('whiteboard.file.previewError');
     }
   }
 
@@ -867,7 +872,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
     const p = (this.node?.data?.path || '').trim();
     const aid = (this.node?.data?.assetId || '').trim();
     if (!p && !aid) {
-      this.errorMsg = '尚未设置文件路径';
+      this.errorMsg = this.i18n.t('whiteboard.file.pathUnsetError');
       return;
     }
     this.errorMsg = '';
@@ -878,7 +883,7 @@ export class FileWidgetComponent implements WhiteboardWidgetComponent<FileNodeDa
         await this.api.openAsset(aid, this.node?.data?.name || undefined, revealInFinder);
       }
     } catch (err) {
-      this.errorMsg = typeof err === 'string' ? err : '无法打开文件';
+      this.errorMsg = typeof err === 'string' ? err : this.i18n.t('whiteboard.file.openError');
     }
   }
 

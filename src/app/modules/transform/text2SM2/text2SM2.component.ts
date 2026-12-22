@@ -1,6 +1,7 @@
 import {Component, ViewChild} from '@angular/core';
 import {Invoke} from "../../../share/services/invokeInterface.service";
 import {EASY_EDITOR_USE_STATE, EditorComponent} from "../../../share/components/editor/editor.component";
+import {I18nService} from "../../../share/i18n";
 
 @Component({
   selector: 'text-2-sm2',
@@ -21,6 +22,8 @@ export class Text2SM2Component {
     {name: "base64", code: "base64"},
   ]
 
+  constructor(private readonly i18n: I18nService) {}
+
   outputFormatChangeHandle({code}: any) {
     this.currentFormatType = code;
   }
@@ -33,8 +36,8 @@ export class Text2SM2Component {
         const {sk, pk} = response;
         this.skOutputContentEditRef?.update(sk);
         this.pkOutputContentEditRef?.update(pk);
-        this.skOutputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "生成私钥成功");
-        this.pkOutputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, "生成公钥成功");
+        this.skOutputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.sm2.skGenerated'));
+        this.pkOutputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.sm2.pkGenerated'));
       }
     });
   }
@@ -48,7 +51,7 @@ export class Text2SM2Component {
     }).then(async ([err, response]) => {
       if (!err && response.content) {
         this.outputContentEditRef.update(response.content);
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, '加密成功');
+        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.common.encryptSuccess'));
       } else if (err) {
         this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `code:${err.code} | ${err.message}`);
       }
@@ -64,7 +67,7 @@ export class Text2SM2Component {
     }).then(async ([err, response]) => {
       if (!err && response.content) {
         this.outputContentEditRef.update(response.content);
-        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, '解密成功');
+        this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.SUCCESS, this.i18n.t('transform.common.decryptSuccess'));
       } else if (err) {
         this.outputContentEditRef.updateUseState(EASY_EDITOR_USE_STATE.FAIL, `code:${err.code} | ${err.message}`);
       }

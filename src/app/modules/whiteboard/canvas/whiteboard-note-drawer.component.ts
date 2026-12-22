@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import {clipboard} from '@tauri-apps/api';
 import {db, NoteItem} from '../../../share/services/db.service';
+import {I18nService} from '../../../share/i18n';
 import {WhiteboardNotePreviewRequest} from '../whiteboard.types';
 
 const STORAGE_DRAWER_WIDTH_KEY = 'racoon.wb.noteDrawerWidth';
@@ -35,13 +36,13 @@ const MIN_DRAWER_WIDTH = 380;
       (wheel)="$event.stopPropagation()"
       (dblclick)="$event.stopPropagation()"
       (contextmenu)="$event.stopPropagation()"
-      aria-label="笔记预览抽屉"
+      [attr.aria-label]="'whiteboard.noteDrawer.aria' | t"
     >
       <!-- 左侧拖拽调宽手柄（双击恢复默认宽度） -->
       <div
         class="note-resize-handle"
         [class.is-active]="isResizing"
-        title="拖动调节预览抽屉宽度（双击恢复默认）"
+        [attr.title]="'whiteboard.noteDrawer.resizeTip' | t"
         (pointerdown)="onResizePointerDown($event)"
         (dblclick)="resetDrawerWidth()"
       ></div>
@@ -64,20 +65,20 @@ const MIN_DRAWER_WIDTH = 380;
                 size="xs"
                 class="note-act-pill"
                 [class.is-copied]="copied"
-                title="复制整篇 Markdown 原文"
+                [attr.title]="'whiteboard.noteDrawer.copyMdTip' | t"
                 (click)="copyMarkdown()"
               >
                 @if (copied) {
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3.2 8.4 6.5 11.7l6.3-6.5"/>
                   </svg>
-                  <span>已复制</span>
+                  <span>{{ 'common.copied' | t }}</span>
                 } @else {
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
                     <rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.6"/>
                     <path d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5" stroke-linecap="round"/>
                   </svg>
-                  <span>复制</span>
+                  <span>{{ 'common.copy' | t }}</span>
                 }
               </button>
             }
@@ -89,9 +90,9 @@ const MIN_DRAWER_WIDTH = 380;
               tone="default"
               size="xs"
               class="note-icon-btn"
-              title="刷新笔记最新内容"
+              [attr.title]="'whiteboard.noteDrawer.refreshTip' | t"
               (click)="reloadCurrent()"
-              aria-label="刷新"
+              [attr.aria-label]="'common.refresh' | t"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M13 8a5 5 0 1 1-1.35-3.42M13 3.2v2.7h-2.7"/>
@@ -105,10 +106,10 @@ const MIN_DRAWER_WIDTH = 380;
               tone="primary"
               size="xs"
               class="note-act-pill"
-              title="前往笔记模块打开并编辑"
+              [attr.title]="'whiteboard.noteDrawer.openInNoteTip' | t"
               (click)="openInNoteModule()"
             >
-              <span>原笔记</span>
+              <span>{{ 'whiteboard.noteDrawer.openInNote' | t }}</span>
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9.5 3h3.5v3.5M12.8 3.2 7.2 8.8"/>
                 <path d="M11.8 9.2v2.6a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 11.8V5.4a1.2 1.2 0 0 1 1.2-1.2h2.6"/>
@@ -122,9 +123,9 @@ const MIN_DRAWER_WIDTH = 380;
               tone="subtle"
               size="xs"
               class="note-icon-btn close"
-              title="关闭预览 (Esc)"
+              [attr.title]="'whiteboard.noteDrawer.closeTip' | t"
               (click)="close.emit()"
-              aria-label="关闭预览"
+              [attr.aria-label]="'whiteboard.noteDrawer.closeAria' | t"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                 <path d="M4 4l8 8M12 4l-8 8"/>
@@ -138,24 +139,24 @@ const MIN_DRAWER_WIDTH = 380;
           @if (loading) {
             <div class="note-state">
               <div class="note-spinner"></div>
-              <span>正在加载笔记…</span>
+              <span>{{ 'whiteboard.noteDrawer.loading' | t }}</span>
             </div>
           } @else if (errorMsg) {
             <div class="note-state is-error">
               <span>{{ errorMsg }}</span>
-              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">重试</button>
+              <button type="button" racoonGlass variant="button" tone="danger" size="sm" (click)="reloadCurrent()">{{ 'common.retry' | t }}</button>
             </div>
           } @else if (note) {
             <article class="note-drawer-article">
               <div class="note-article-head">
-                <h1 class="note-article-title">{{ note.title || '未命名笔记' }}</h1>
+                <h1 class="note-article-title">{{ note.title || ('whiteboard.untitledNote' | t) }}</h1>
                 <div class="note-article-meta">
                   @if (note.id) {
                     <span class="meta-chip">ID #{{ note.id }}</span>
                   }
                   @if (note.updateDate) {
                     <span class="meta-dot"></span>
-                    <span>更新于 {{ formatDateTime(note.updateDate) }}</span>
+                    <span>{{ 'whiteboard.noteDrawer.updatedAt' | t:{time: formatDateTime(note.updateDate)} }}</span>
                   }
                   @if (charCountLabel) {
                     <span class="meta-dot"></span>
@@ -167,7 +168,7 @@ const MIN_DRAWER_WIDTH = 380;
               <markdown-component
                 class="note-drawer-md"
                 [markdown]="note.content || ''"
-                [title]="note.title || '未命名笔记'"
+                [title]="note.title || ('whiteboard.untitledNote' | t)"
                 [noteId]="note.id"
                 [noteItem]="note"
                 [readonlyNote]="true"
@@ -498,6 +499,7 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
   constructor(
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
+    private i18n: I18nService,
   ) {
     try {
       const saved = Number(localStorage.getItem(STORAGE_DRAWER_WIDTH_KEY) || 0);
@@ -510,14 +512,18 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
   }
 
   get displayTitle(): string {
-    return this.note?.title || this.renderedRequest?.title || this.request?.title || '笔记预览';
+    return this.note?.title || this.renderedRequest?.title || this.request?.title || this.i18n.t('whiteboard.noteDrawer.fallbackTitle');
   }
 
   get charCountLabel(): string {
     const len = (this.note?.content || '').trim().length;
-    if (!len) return '空白笔记';
-    if (len >= 10_000) return `${(len / 10_000).toFixed(1)} 万字`;
-    return `${len.toLocaleString('en-US')} 字`;
+    if (!len) return this.i18n.t('whiteboard.noteDrawer.emptyNote');
+    if (this.i18n.locale() === 'en') {
+      if (len >= 1000) return this.i18n.t('whiteboard.noteDrawer.charCountTenK', {count: (len / 1000).toFixed(1)});
+      return this.i18n.t('whiteboard.noteDrawer.charCountShort', {count: len.toLocaleString('en-US')});
+    }
+    if (len >= 10_000) return this.i18n.t('whiteboard.noteDrawer.charCountTenK', {count: (len / 10_000).toFixed(1)});
+    return this.i18n.t('whiteboard.noteDrawer.charCountShort', {count: len.toLocaleString('en-US')});
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -582,7 +588,7 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
       if (seq !== this.loadSeq) return;
       if (!found) {
         this.note = null;
-        this.errorMsg = '未找到该引用笔记，可能已被删除或移除';
+        this.errorMsg = this.i18n.t('whiteboard.noteDrawer.notFound');
       } else {
         this.note = found;
         const vp = this.viewportRef?.nativeElement;
@@ -591,7 +597,7 @@ export class WhiteboardNoteDrawerComponent implements OnChanges, OnDestroy {
     } catch (err: any) {
       if (seq !== this.loadSeq) return;
       this.note = null;
-      this.errorMsg = err?.message || '加载笔记失败';
+      this.errorMsg = err?.message || this.i18n.t('whiteboard.noteDrawer.loadFailed');
     } finally {
       if (seq === this.loadSeq) {
         this.loading = false;

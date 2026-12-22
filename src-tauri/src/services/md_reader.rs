@@ -327,23 +327,54 @@ pub fn take_pending_payloads(app: &AppHandle) -> MdReaderBatchResult {
 pub fn read_markdown_file(path_str: &str) -> Result<MdReaderFilePayload, String> {
     let path = PathBuf::from(path_str);
     if !is_markdown_path(&path) {
-        return Err(format!("仅支持读取 Markdown 文档（.md/.markdown/.mdx）：{}", path_str));
+        return Err(crate::tr_fmt!(
+            "仅支持读取 Markdown 文档（.md/.markdown/.mdx）：{}",
+            "僅支援讀取 Markdown 文件（.md/.markdown/.mdx）：{}",
+            "Only Markdown documents (.md/.markdown/.mdx) are supported: {}",
+            path_str
+        ));
     }
     if !path.exists() {
-        return Err(format!("文件不存在：{}", path_str));
+        return Err(crate::tr_fmt!(
+            "文件不存在：{}",
+            "檔案不存在：{}",
+            "File not found: {}",
+            path_str
+        ));
     }
     if !path.is_file() {
-        return Err(format!("目标不是文件：{}", path_str));
+        return Err(crate::tr_fmt!(
+            "目标不是文件：{}",
+            "目標不是檔案：{}",
+            "Target is not a file: {}",
+            path_str
+        ));
     }
-    let meta = fs::metadata(&path).map_err(|e| format!("读取文件信息失败：{}", e))?;
+    let meta = fs::metadata(&path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取文件信息失败：{}",
+            "讀取檔案資訊失敗：{}",
+            "Failed to read file metadata: {}",
+            e
+        )
+    })?;
     if meta.len() > MAX_MARKDOWN_BYTES {
-        return Err(format!(
+        return Err(crate::tr_fmt!(
             "文件体积超过 50 MB（当前 {:.1} MB），暂不支持在阅读器中打开",
+            "檔案大小超過 50 MB（目前 {:.1} MB），暫不支援在閱讀器中開啟",
+            "File size exceeds 50 MB ({:.1} MB) and cannot be opened in the reader",
             meta.len() as f64 / (1024.0 * 1024.0)
         ));
     }
 
-    let bytes = fs::read(&path).map_err(|e| format!("读取 Markdown 文件失败：{}", e))?;
+    let bytes = fs::read(&path).map_err(|e| {
+        crate::tr_fmt!(
+            "读取 Markdown 文件失败：{}",
+            "讀取 Markdown 檔案失敗：{}",
+            "Failed to read Markdown file: {}",
+            e
+        )
+    })?;
     let mut content = String::from_utf8(bytes)
         .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
     if let Some(stripped) = content.strip_prefix('\u{feff}') {
@@ -420,7 +451,7 @@ fn guess_image_mime(path: &Path) -> Option<&'static str> {
 pub fn read_local_image_asset(base_dir: &str, raw_src: &str) -> Result<MdReaderAssetPayload, String> {
     let trimmed = raw_src.trim();
     if trimmed.is_empty() {
-        return Err("图片路径为空".to_string());
+        return Err(crate::tr!("图片路径为空", "圖片路徑為空", "Image path is empty").to_string());
     }
     // Strip query string / fragment
     let without_frag = trimmed.split('#').next().unwrap_or(trimmed);
@@ -429,34 +460,84 @@ pub fn read_local_image_asset(base_dir: &str, raw_src: &str) -> Result<MdReaderA
 
     let trimmed_base = base_dir.trim();
     if trimmed_base.is_empty() {
-        return Err("缺少文档目录，无法解析相对图片路径".to_string());
+        return Err(crate::tr!(
+            "缺少文档目录，无法解析相对图片路径",
+            "缺少文件目錄，無法解析相對圖片路徑",
+            "Missing document directory; cannot resolve relative image path"
+        )
+        .to_string());
     }
     if decoded.starts_with("file://") || Path::new(&decoded).is_absolute() {
-        return Err("出于安全考虑，仅支持读取文档所在目录内的相对路径图片".to_string());
+        return Err(crate::tr!(
+            "出于安全考虑，仅支持读取文档所在目录内的相对路径图片",
+            "基於安全考量，僅支援讀取文件所在目錄內的相對路徑圖片",
+            "For security, only relative image paths inside the document directory are allowed"
+        )
+        .to_string());
     }
     let canonical_base = Path::new(trimmed_base)
         .canonicalize()
-        .map_err(|_| "文档目录无效".to_string())?;
+        .map_err(|_| crate::tr!("文档目录无效", "文件目錄無效", "Invalid document directory").to_string())?;
     let candidate = canonical_base.join(&decoded);
-    let canonical = candidate
-        .canonicalize()
-        .map_err(|_| format!("找不到本地图片：{}", decoded))?;
+    let canonical = candidate.canonicalize().map_err(|_| {
+        crate::tr_fmt!(
+            "找不到本地图片：{}",
+            "找不到本機圖片：{}",
+            "Local image not found: {}",
+            decoded
+        )
+    })?;
     if !canonical.starts_with(&canonical_base) {
-        return Err("拒绝读取文档目录之外的本地文件".to_string());
+        return Err(crate::tr!(
+            "拒绝读取文档目录之外的本地文件",
+            "拒絕讀取文件目錄之外的本機檔案",
+            "Access denied for files outside the document directory"
+        )
+        .to_string());
     }
     if !canonical.is_file() {
-        return Err(format!("找不到本地图片：{}", decoded));
+        return Err(crate::tr_fmt!(
+            "找不到本地图片：{}",
+            "找不到本機圖片：{}",
+            "Local image not found: {}",
+            decoded
+        ));
     }
 
-    let mime = guess_image_mime(&canonical)
-        .ok_or_else(|| format!("不支持的图片格式：{}", canonical.display()))?;
+    let mime = guess_image_mime(&canonical).ok_or_else(|| {
+        crate::tr_fmt!(
+            "不支持的图片格式：{}",
+            "不支援的圖片格式：{}",
+            "Unsupported image format: {}",
+            canonical.display()
+        )
+    })?;
 
-    let meta = fs::metadata(&canonical).map_err(|e| format!("读取图片信息失败：{}", e))?;
+    let meta = fs::metadata(&canonical).map_err(|e| {
+        crate::tr_fmt!(
+            "读取图片信息失败：{}",
+            "讀取圖片資訊失敗：{}",
+            "Failed to read image metadata: {}",
+            e
+        )
+    })?;
     if meta.len() > MAX_IMAGE_BYTES {
-        return Err("图片体积超过 25 MB".to_string());
+        return Err(crate::tr!(
+            "图片体积超过 25 MB",
+            "圖片大小超過 25 MB",
+            "Image size exceeds 25 MB"
+        )
+        .to_string());
     }
 
-    let bytes = fs::read(&canonical).map_err(|e| format!("读取本地图片失败：{}", e))?;
+    let bytes = fs::read(&canonical).map_err(|e| {
+        crate::tr_fmt!(
+            "读取本地图片失败：{}",
+            "讀取本機圖片失敗：{}",
+            "Failed to read local image: {}",
+            e
+        )
+    })?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let data_url = format!("data:{};base64,{}", mime, b64);
     let file_name = canonical
@@ -476,19 +557,26 @@ pub fn read_local_image_asset(base_dir: &str, raw_src: &str) -> Result<MdReaderA
 pub fn reveal_in_finder(path_str: &str) -> Result<(), String> {
     let canonical = Path::new(path_str.trim())
         .canonicalize()
-        .map_err(|_| "文件不存在".to_string())?;
+        .map_err(|_| crate::tr!("文件不存在", "檔案不存在", "File not found").to_string())?;
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("/usr/bin/open")
             .arg("-R")
             .arg(&canonical)
             .spawn()
-            .map_err(|e| format!("无法在 Finder 中打开：{}", e))?;
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "无法在 Finder 中打开：{}",
+                    "無法在 Finder 中開啟：{}",
+                    "Failed to reveal in Finder: {}",
+                    e
+                )
+            })?;
         Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {
-        Err("当前平台暂不支持".to_string())
+        Err(crate::tr!("当前平台暂不支持", "目前平台暫不支援", "Not supported on this platform").to_string())
     }
 }
 
@@ -731,7 +819,12 @@ mod macos_default_app {
         unsafe {
             let cf_bid = cf_string(&target_bundle_id);
             if cf_bid.is_null() {
-                return Err("创建 Bundle ID 字符串失败".to_string());
+                return Err(crate::tr!(
+                    "创建 Bundle ID 字符串失败",
+                    "建立 Bundle ID 字串失敗",
+                    "Failed to create Bundle ID string"
+                )
+                .to_string());
             }
             let mut last_err = 0i32;
             let mut any_ok = false;
@@ -751,8 +844,10 @@ mod macos_default_app {
             CFRelease(cf_bid);
 
             if !any_ok {
-                return Err(format!(
+                return Err(crate::tr_fmt!(
                     "设置系统默认 Markdown 打开方式失败（OSStatus={}）。请先通过打包安装 racoon.app 后再试。",
+                    "設定系統預設 Markdown 開啟方式失敗（OSStatus={}）。請先透過封裝安裝 racoon.app 後再試。",
+                    "Failed to set default Markdown handler (OSStatus={}). Please install the packaged racoon.app and try again.",
                     last_err
                 ));
             }
@@ -761,7 +856,12 @@ mod macos_default_app {
         let mut next = get_status(fallback_bundle_id);
         if !status.is_bundled_app {
             next.message = Some(
-                "已向 macOS Launch Services 写入默认关联；完整双击体验需运行打包后的 racoon.app。".to_string()
+                crate::tr!(
+                    "已向 macOS Launch Services 写入默认关联；完整双击体验需运行打包后的 racoon.app。",
+                    "已向 macOS Launch Services 寫入預設關聯；完整雙擊體驗需執行封裝後的 racoon.app。",
+                    "Default association written to macOS Launch Services; full double-click support requires the packaged racoon.app."
+                )
+                .to_string(),
             );
         }
         Ok(next)
@@ -781,7 +881,7 @@ pub fn get_default_app_status(app: &AppHandle) -> MdDefaultAppStatus {
             bundle_id: fallback_id,
             current_handler: None,
             is_default: false,
-            message: Some("仅支持 macOS".to_string()),
+            message: Some(crate::tr!("仅支持 macOS", "僅支援 macOS", "macOS only").to_string()),
         }
     }
 }
@@ -795,7 +895,7 @@ pub fn set_default_app(app: &AppHandle) -> Result<MdDefaultAppStatus, String> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = fallback_id;
-        Err("仅支持 macOS".to_string())
+        Err(crate::tr!("仅支持 macOS", "僅支援 macOS", "macOS only").to_string())
     }
 }
 

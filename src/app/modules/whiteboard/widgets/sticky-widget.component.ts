@@ -18,6 +18,7 @@ import {
   WhiteboardNode,
 } from '../whiteboard.types';
 import {WhiteboardAssetService} from '../whiteboard-asset.service';
+import {I18nService} from '../../../share/i18n';
 import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
 
 const STICKY_PREVIEW_CHUNK = 9000;
@@ -52,7 +53,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
             [style.font-size.px]="node.data.fontSize || 15"
             [style.text-align]="node.data.textAlign || 'left'"
             [value]="node.data.text || ''"
-            placeholder="输入便签内容..."
+            [placeholder]="'whiteboard.sticky.placeholder' | t"
             (mousedown)="$event.stopPropagation()"
             (pointerdown)="$event.stopPropagation()"
             (wheel)="$event.stopPropagation()"
@@ -96,13 +97,13 @@ const STICKY_PREVIEW_CHUNK = 9000;
         <div
           *ngFor="let att of attachments; let i = index; trackBy: trackByAtt"
           class="sticky-thumb"
-          [attr.title]="att.name || '图片附件'"
+          [attr.title]="att.name || ('whiteboard.imageAttachment' | t)"
         >
           <img
             *ngIf="thumbUrls.get(att.assetId) as src; else thumbLoadingTpl"
             class="sticky-thumb-img"
             [src]="src"
-            [alt]="att.name || '图片附件'"
+            [alt]="att.name || ('whiteboard.imageAttachment' | t)"
             decoding="async"
             draggable="false"
           />
@@ -113,7 +114,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
           <button
             type="button"
             class="sticky-thumb-zoom"
-            title="灯箱查看原图"
+            [attr.title]="'whiteboard.qs.zoomAttachmentTip' | t"
             (click)="onZoomAttachment(att, $event)"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -127,7 +128,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
             *ngIf="selected || editing"
             type="button"
             class="sticky-thumb-del"
-            title="移除图片"
+            [attr.title]="'whiteboard.qs.removeAttachmentTip' | t"
             (click)="onRemoveAttachment(i, $event)"
           >
             <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -408,6 +409,7 @@ export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNo
   constructor(
     private assets: WhiteboardAssetService,
     private cdr: ChangeDetectorRef,
+    private i18n: I18nService,
   ) {}
 
   get attachments(): StickyAttachment[] {
@@ -423,10 +425,10 @@ export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNo
   get displayText(): string {
     const raw = this.node?.data?.text;
     if (!raw) {
-      return (this.attachments.length > 0 || this.voiceClips.length > 0) ? '' : '双击输入便签...';
+      return (this.attachments.length > 0 || this.voiceClips.length > 0) ? '' : this.i18n.t('whiteboard.sticky.emptyHint');
     }
     if (raw.length <= this.previewLimit) return raw;
-    return raw.slice(0, this.previewLimit) + '\n…（向下滚动继续加载）';
+    return raw.slice(0, this.previewLimit) + '\n' + this.i18n.t('whiteboard.scrollToLoadMore');
   }
 
   get palette() {
@@ -515,7 +517,7 @@ export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNo
       try {
         const name = file.name && file.name !== 'image.png'
           ? file.name
-          : `便签图片-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`;
+          : `${this.i18n.t('whiteboard.stickyImagePrefix')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`;
         const saved = await this.assets.saveBlob(file, name);
         this.thumbUrls.set(saved.assetId, saved.url);
         next.push({
@@ -542,7 +544,7 @@ export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNo
       this.previewImage.emit({
         assetId: att.assetId,
         url,
-        name: att.name || '便签图片',
+        name: att.name || this.i18n.t('whiteboard.stickyImagePrefix'),
       });
     } catch (err) {
       console.error('[StickyWidget] open lightbox failed:', err);
