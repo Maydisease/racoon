@@ -453,9 +453,9 @@ function stickyFlatFill(key?: string): string {
 function nodeLodFill(n: WhiteboardNode, surface?: string): string {
   if (surface && n.type !== 'sticky' && n.type !== 'frame' && n.type !== 'shape' && n.type !== 'text') return surface;
   switch (n.type) {
-    case 'sticky': return stickyFlatFill(n.data?.color);
+    case 'sticky': return n.data?.fill === 'transparent' ? 'transparent' : (n.data?.fill || stickyFlatFill(n.data?.color));
     case 'frame': return n.data?.tint || 'rgba(148,163,184,0.08)';
-    case 'shape': return n.data?.fill || 'rgba(56,139,253,0.22)';
+    case 'shape': return n.data?.fill === 'transparent' ? 'transparent' : (n.data?.fill || 'rgba(56,139,253,0.22)');
     case 'image': return '#2A2E39';
     case 'markdown': return '#222630';
     case 'note_ref': return '#272529';
@@ -467,7 +467,7 @@ function nodeLodFill(n: WhiteboardNode, surface?: string): string {
     case 'table': return '#1B2029';
     case 'timeline': return '#1B202B';
     case 'embed': return '#171C26';
-    case 'text': return 'transparent';
+    case 'text': return n.data?.fill && n.data.fill !== 'transparent' ? n.data.fill : 'transparent';
     default: return '#252831';
   }
 }
@@ -475,11 +475,14 @@ function nodeLodFill(n: WhiteboardNode, surface?: string): string {
 function nodeLodStroke(n: WhiteboardNode): string {
   switch (n.type) {
     case 'sticky': {
+      if (n.data?.stroke === 'transparent') return 'transparent';
+      if (n.data?.stroke) return n.data.stroke;
       const pal = STICKY_PALETTES[(n.data?.color as StickyColorKey) || 'amber'];
       return pal ? pal.border : 'rgba(245,198,86,0.34)';
     }
     case 'frame': return n.data?.border || 'rgba(148,163,184,0.32)';
-    case 'shape': return n.data?.stroke || '#5CB8F6';
+    case 'shape': return n.data?.stroke === 'transparent' ? 'transparent' : (n.data?.stroke || '#5CB8F6');
+    case 'text': return n.data?.stroke && n.data.stroke !== 'transparent' ? n.data.stroke : 'transparent';
     case 'note_ref': return 'rgba(243,154,86,0.42)';
     case 'markdown': return 'rgba(92,184,246,0.32)';
     case 'checklist': return 'rgba(74,210,162,0.32)';

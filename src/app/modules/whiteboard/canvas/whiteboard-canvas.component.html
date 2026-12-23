@@ -262,7 +262,7 @@
           @if (p.x !== null && p.y !== null) {
             <div
               class="wb-peer-cursor"
-              [style.transform]="'translate3d(' + p.x + 'px,' + p.y + 'px,0) scale(' + peerCursorScale + ')'"
+              [style.transform]="'translate(' + p.x + 'px,' + p.y + 'px) scale(' + peerCursorScale + ')'"
             >
               <svg class="wb-peer-arrow" viewBox="0 0 20 20" fill="none">
                 <path
@@ -800,8 +800,264 @@
       (mousedown)="$event.stopPropagation()"
     >
       @if (singleSelectedNode; as node) {
-        <!-- 1. Color Swatch Trigger (hover opens palette popover) -->
-        @if (node.type !== 'image' && node.type !== 'note_ref' && node.type !== 'map' && node.type !== 'table' && node.type !== 'embed') {
+        <!-- 1. Color Controls: 3 distinct triggers (Foreground F / Background Circle / Border Frame) for shape, text & sticky -->
+        @if (hasThreeColorControls(node)) {
+          <!-- 1a. Foreground (Text Color) — Bold Cutout F (Rainbow F when text has mixed colors) -->
+          @if (getNodeFgState(node); as fg) {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-fg')"
+              (pointerleave)="onDockMenuLeave('insp-fg')"
+            >
+              <button
+                #fgConfirm="popConfirm"
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-fg'"
+                [popConfirm]="''"
+                [popConfirmDanger]="false"
+                [popHover]="'whiteboard.inspector.fgColor' | t"
+                (confirmHandle)="confirmFgOverwrite()"
+                (popConfirmOpen)="onFgConfirmOpenChange($event, fgConfirm)"
+                (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                (click)="toggleDockMenu('insp-fg', $event)"
+              >
+                <svg class="wb-insp-fg-svg" viewBox="0 0 20 20" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="wbFgRainbow" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#F43F5E"/>
+                      <stop offset="28%" stop-color="#F59E0B"/>
+                      <stop offset="54%" stop-color="#10B981"/>
+                      <stop offset="78%" stop-color="#3B82F6"/>
+                      <stop offset="100%" stop-color="#A855F7"/>
+                    </linearGradient>
+                  </defs>
+                  @if (fg.badgeMode !== 'none') {
+                    <rect
+                      x="1.8"
+                      y="1.8"
+                      width="16.4"
+                      height="16.4"
+                      rx="4.6"
+                      [attr.fill]="fg.badgeMode === 'light' ? 'rgba(248, 250, 252, 0.94)' : 'rgba(22, 28, 40, 0.88)'"
+                      [attr.stroke]="fg.badgeMode === 'light' ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.22)'"
+                      stroke-width="0.7"
+                    />
+                    <path
+                      d="M6.4 4.4 H14.5 V7.2 H9.4 V9.3 H13.6 V11.9 H9.4 V15.7 H6.4 Z"
+                      [attr.fill]="fg.color"
+                    />
+                  } @else {
+                    <path
+                      d="M4.8 2.8 H15.4 V6.0 H8.6 V8.8 H14.1 V11.9 H8.6 V17.2 H4.8 Z"
+                      [attr.fill]="fg.isMixed ? 'url(#wbFgRainbow)' : fg.color"
+                      stroke="rgba(var(--rc-ink-rgb), .22)"
+                      stroke-width="0.65"
+                      stroke-linejoin="round"
+                    />
+                  }
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-fg'"
+              >
+                <div
+                  class="wb-insp-popover"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  <div class="wb-insp-swatch-row">
+                    @for (c of nodeTextColors; track c) {
+                      <button
+                        type="button"
+                        class="wb-swatch"
+                        [class.is-light-swatch]="c === '#FFFFFF'"
+                        [class.is-low-contrast]="isColorLowContrast(c, 2.2)"
+                        [style.background]="c"
+                        [class.active]="isFgSwatchActive(node, c)"
+                        (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                        (click)="onPickNodeFgColor(node, c, $event, fgConfirm)"
+                      ></button>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- 1b. Background Color — Solid Circle (Slashed Circle when None) -->
+          @if (getNodeBgDisplay(node); as bg) {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-bg')"
+              (pointerleave)="onDockMenuLeave('insp-bg')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-bg'"
+                [popHover]="'whiteboard.inspector.bgColor' | t"
+                (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                (click)="toggleDockMenu('insp-bg', $event)"
+              >
+                <svg class="wb-insp-bg-svg" viewBox="0 0 20 20" aria-hidden="true">
+                  @if (bg.isNone) {
+                    <circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.45"/>
+                    <path d="M5.4 14.6 14.6 5.4" stroke="#F43F5E" stroke-width="1.75" stroke-linecap="round"/>
+                  } @else {
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="6.8"
+                      [attr.fill]="bg.color"
+                      [attr.stroke]="bg.lowContrast ? 'rgba(var(--rc-ink-rgb), .52)' : 'rgba(var(--rc-ink-rgb), .24)'"
+                      [attr.stroke-width]="bg.lowContrast ? 1.3 : 1.1"
+                    />
+                  }
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-bg'"
+              >
+                <div
+                  class="wb-insp-popover"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  <div class="wb-insp-swatch-row">
+                    <button
+                      type="button"
+                      class="wb-swatch is-none"
+                      [class.active]="bg.isNone"
+                      [popHover]="'whiteboard.inspector.noBg' | t"
+                      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                      (click)="onPickNodeBgColor(node, 'transparent')"
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3.5 12.5 12.5 3.5" stroke="#F43F5E" stroke-width="1.7" stroke-linecap="round"/>
+                      </svg>
+                    </button>
+                    @if (node.type === 'sticky') {
+                      @for (p of stickyPaletteList; track p.key) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [style.background]="p.swatch"
+                          [class.active]="!bg.isNone && !asSticky(node).fill && asSticky(node).color === p.key"
+                          [popHover]="p.labelKey | t"
+                          (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                          (click)="onPickStickyBgPreset(node, p.key)"
+                        ></button>
+                      }
+                    } @else {
+                      @for (f of nodeFillColors; track f.value) {
+                        <button
+                          type="button"
+                          class="wb-swatch"
+                          [class.is-light-swatch]="f.swatch === '#F8FAFC'"
+                          [class.is-low-contrast]="isColorLowContrast(f.swatch, 2.2)"
+                          [style.background]="f.swatch"
+                          [class.active]="isBgSwatchActive(node, f.value)"
+                          [popHover]="f.labelKey | t"
+                          (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                          (click)="onPickNodeBgColor(node, f.value)"
+                        ></button>
+                      }
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- 1c. Border Color — Bold Hollow Frame (Slashed Frame when None; reserves border width!) -->
+          @if (getNodeBorderDisplay(node); as bd) {
+            <div
+              class="wb-insp-pop-wrap"
+              (pointerenter)="onDockMenuEnter('insp-border')"
+              (pointerleave)="onDockMenuLeave('insp-border')"
+            >
+              <button
+                type="button"
+                class="wb-insp-ico-btn has-pop"
+                [class.active]="openDockMenu === 'insp-border'"
+                [popHover]="'whiteboard.inspector.borderColor' | t"
+                (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                (click)="toggleDockMenu('insp-border', $event)"
+              >
+                <svg class="wb-insp-border-svg" viewBox="0 0 20 20" aria-hidden="true">
+                  @if (bd.isNone) {
+                    <rect x="3.8" y="3.8" width="12.4" height="12.4" rx="2.8" fill="none" stroke="currentColor" stroke-width="2.7" opacity="0.34"/>
+                    <path d="M4.8 15.2 15.2 4.8" stroke="#F43F5E" stroke-width="1.75" stroke-linecap="round"/>
+                  } @else {
+                    <rect
+                      x="3.8"
+                      y="3.8"
+                      width="12.4"
+                      height="12.4"
+                      rx="2.8"
+                      fill="none"
+                      [attr.stroke]="bd.lowContrast ? 'rgba(var(--rc-ink-rgb), .52)' : 'rgba(var(--rc-ink-rgb), .22)'"
+                      stroke-width="3.7"
+                    />
+                    <rect x="3.8" y="3.8" width="12.4" height="12.4" rx="2.8" fill="none" [attr.stroke]="bd.color" stroke-width="2.9"/>
+                  }
+                </svg>
+                <span class="wb-pop-dot"></span>
+              </button>
+
+              <div
+                class="wb-pop-anchor"
+                [class.bottom-center]="inspectorPos.top >= 150"
+                [class.top-center]="inspectorPos.top < 150"
+                [class.is-open]="openDockMenu === 'insp-border'"
+              >
+                <div
+                  class="wb-insp-popover"
+                  [class.from-bottom-center]="inspectorPos.top >= 150"
+                  [class.from-top-center]="inspectorPos.top < 150"
+                >
+                  <div class="wb-insp-swatch-row">
+                    <button
+                      type="button"
+                      class="wb-swatch is-border-swatch is-none"
+                      [class.active]="bd.isNone"
+                      [popHover]="'whiteboard.inspector.noBorder' | t"
+                      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                      (click)="onPickNodeBorderColor(node, 'transparent')"
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3.5 12.5 12.5 3.5" stroke="#F43F5E" stroke-width="1.7" stroke-linecap="round"/>
+                      </svg>
+                    </button>
+                    @for (bc of nodeBorderColors; track bc) {
+                      <button
+                        type="button"
+                        class="wb-swatch is-border-swatch"
+                        [class.is-low-contrast]="isColorLowContrast(bc, 2.2)"
+                        [style.border-color]="bc"
+                        [class.active]="isBorderSwatchActive(node, bc)"
+                        (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+                        (click)="onPickNodeBorderColor(node, bc)"
+                      ></button>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+          <span class="wb-insp-sep"></span>
+        } @else if (node.type !== 'image' && node.type !== 'note_ref' && node.type !== 'map' && node.type !== 'table' && node.type !== 'embed') {
           <div
             class="wb-insp-pop-wrap"
             (pointerenter)="onDockMenuEnter('insp-color')"
@@ -830,41 +1086,6 @@
               >
                 <div class="wb-insp-swatch-row">
                   @switch (node.type) {
-                    @case ('sticky') {
-                      @for (p of stickyPaletteList; track p.key) {
-                        <button
-                          type="button"
-                          class="wb-swatch"
-                          [style.background]="p.swatch"
-                          [class.active]="asSticky(node).color === p.key"
-                          [attr.title]="p.labelKey | t"
-                          (click)="patchNodeData(node.id, {color: p.key})"
-                        ></button>
-                      }
-                    }
-                    @case ('text') {
-                      @for (c of textColors; track c) {
-                        <button
-                          type="button"
-                          class="wb-swatch"
-                          [style.background]="c"
-                          [class.active]="asText(node).color === c"
-                          (click)="patchNodeData(node.id, {color: c})"
-                        ></button>
-                      }
-                    }
-                    @case ('shape') {
-                      @for (sw of shapeSwatches; track sw.labelKey) {
-                        <button
-                          type="button"
-                          class="wb-swatch"
-                          [style.background]="sw.stroke"
-                          [class.active]="asShape(node).stroke === sw.stroke"
-                          [attr.title]="sw.labelKey | t"
-                          (click)="patchNodeData(node.id, {fill: sw.fill, stroke: sw.stroke})"
-                        ></button>
-                      }
-                    }
                     @case ('frame') {
                       @for (fp of framePalettes; track fp.labelKey) {
                         <button
@@ -1069,6 +1290,8 @@
                 type="button"
                 class="wb-insp-ico-btn has-pop"
                 [class.active]="openDockMenu === 'insp-style'"
+                [popHover]="'whiteboard.inspector.shapeStyle' | t"
+                (mousedown)="$event.preventDefault(); $event.stopPropagation()"
                 (click)="toggleDockMenu('insp-style', $event)"
               >
                 <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
@@ -1084,35 +1307,71 @@
                 [class.is-open]="openDockMenu === 'insp-style'"
               >
                 <div
-                  class="wb-insp-popover col"
+                  class="wb-insp-popover col wb-shape-popover"
                   [class.from-bottom-center]="inspectorPos.top >= 150"
                   [class.from-top-center]="inspectorPos.top < 150"
                 >
-                  <div class="wb-insp-stepper">
+                  <div class="wb-shape-grid" role="group" [attr.aria-label]="'whiteboard.inspector.shapeStyle' | t">
                     @for (opt of shapeOptions; track opt.kind) {
                       <button
                         type="button"
-                        class="wb-insp-btn"
+                        class="wb-shape-btn"
                         [class.active]="asShape(node).shape === opt.kind"
-                        [attr.title]="opt.labelKey | t"
+                        [popHover]="opt.labelKey | t"
+                        [attr.aria-label]="opt.labelKey | t"
+                        (mousedown)="$event.preventDefault(); $event.stopPropagation()"
                         (click)="patchNodeData(node.id, {shape: opt.kind})"
-                      >{{ opt.shortLabelKey | t }}</button>
+                      >
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                          @switch (opt.kind) {
+                            @case ('rounded') {
+                              <rect x="2.5" y="4" width="13" height="10" rx="3.2"/>
+                            }
+                            @case ('rect') {
+                              <rect x="2.5" y="4" width="13" height="10" rx="0.8"/>
+                            }
+                            @case ('ellipse') {
+                              <ellipse cx="9" cy="9" rx="6.5" ry="4.8"/>
+                            }
+                            @case ('diamond') {
+                              <path d="M9 3 15.6 9 9 15 2.4 9Z"/>
+                            }
+                            @case ('pill') {
+                              <rect x="2.2" y="4.6" width="13.6" height="8.8" rx="4.4"/>
+                            }
+                          }
+                        </svg>
+                      </button>
                     }
                   </div>
                   <div class="wb-insp-row-sep"></div>
-                  <div class="wb-insp-stepper">
+                  <div class="wb-stroke-grid">
                     <button
                       type="button"
-                      class="wb-insp-btn"
+                      class="wb-stroke-btn"
                       [class.active]="asShape(node).strokeStyle !== 'dashed'"
+                      [popHover]="'whiteboard.inspector.solidBorder' | t"
+                      [attr.aria-label]="'whiteboard.inspector.solidBorder' | t"
+                      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
                       (click)="patchNodeData(node.id, {strokeStyle: 'solid'})"
-                    >{{ 'whiteboard.inspector.solidBorder' | t }}</button>
+                    >
+                      <svg viewBox="0 0 36 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 6h28"/>
+                      </svg>
+                    </button>
                     <button
                       type="button"
-                      class="wb-insp-btn"
+                      class="wb-stroke-btn"
                       [class.active]="asShape(node).strokeStyle === 'dashed'"
+                      [popHover]="'whiteboard.inspector.dashedBorder' | t"
+                      [attr.aria-label]="'whiteboard.inspector.dashedBorder' | t"
+                      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
                       (click)="patchNodeData(node.id, {strokeStyle: 'dashed'})"
-                    >{{ 'whiteboard.inspector.dashedBorder' | t }}</button>
+                    >
+                      <svg viewBox="0 0 36 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-dasharray="5 4" aria-hidden="true">
+                        <path d="M4 6h28"/>
+                      </svg>
+                    </button>
                   </div>
                 </div>
               </div>

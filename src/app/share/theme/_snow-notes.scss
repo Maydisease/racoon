@@ -1,9 +1,16 @@
 // Optional layers stay outside the news transition's measured paper canvas.
 :root[data-theme="snow"] {
   --rc-note-link: #365458;
-  --rc-note-active-ink: #164e4d;
-  --rc-note-active-face: linear-gradient(125deg,#e1f0ed,#d6e9e6);
-  --rc-note-active-shadow: inset 0 1px #fff9, 0 0 0 .5px #306f693b, 0 2px 4px #34504f0d;
+  --rc-note-link-hover: #ffffff78;
+  --rc-note-active-ink: #0f2f2c;
+  --rc-note-active-icon: #2d7a6e;
+  --rc-note-active-chevron: #5b7c7a;
+  --rc-note-active-face: linear-gradient(180deg, #ffffff 0%, #f9fcfb 100%);
+  --rc-note-active-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 .5px #1f4b4917,
+    0 1px 3px -1px #183a3d24,
+    0 6px 14px -6px #22484b36;
   --rc-note-empty: #53666e;
   --rc-note-keycap: #fbfdfda8;
   --rc-news-date: #52666a;

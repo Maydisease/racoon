@@ -2,7 +2,8 @@ import {ThemeService} from '../../../share/theme/theme.service';
 import {ChangeDetectorRef, Component, ElementRef, HostListener, Injectable, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
 import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
-import {CONTENT_MODE, NoteService} from "../note.service";
+import {DAILY_TAB_ID, NoteTabsService} from '../tabs/note-tabs.service';
+import {NoteService} from "../note.service";
 import {db, ImageConfigItem, NoteItem} from "../../../share/services/db.service";
 import {MenuDataItem} from "../../../share/components/contextMenu/contextMenu.component";
 import {LIST_BAR_STATUS, LIST_DATA_TYPE, ListBarService} from "./listBar.service";
@@ -16,7 +17,6 @@ import {AppService} from "../../../app.service";
 import {hasBlockingOverlay, isEditableKeyboardEvent} from "../../../share/utils/keyboard.util";
 import {NoteAuditService} from "../audit/note-audit.service";
 import {NoteIndexCollabService} from "../shared/note-index-collab.service";
-import {NoteActivationScheduler} from "../shared/note-activation.scheduler";
 import {SidebarLayoutService} from "../../../share/services/sidebar-layout.service";
 import {MarkdownService} from "../../../share/services/markdown.service";
 import {advanceOfflineNoteYjsState} from "../../../share/services/collab";
@@ -58,7 +58,13 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
   @ViewChild('addNameWrapInputRef') addNameWrapInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('listCtxTrigger') listCtxTrigger?: CdkContextMenuTrigger;
+  @ViewChild('noteListWrap') noteListWrap?: ElementRef<HTMLElement>;
   @ViewChildren('noteItemRef') noteItemRef?: QueryList<ElementRef>;
+
+  public readonly DAILY_TAB_ID = DAILY_TAB_ID;
+  public locatedNoteId: number | null = null;
+  private locateRafId = 0;
+  private locatePulseTimer: any = null;
 
   private initialRenderLimit = 24;
   private fullListExpanded = false;
@@ -122,7 +128,6 @@ export class ListBarComponent implements OnInit, OnDestroy {
       showCount: true,
       handle: (value: LIST_DATA_TYPE) => {
         this.listBarService.getNoteList();
-        this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_PREVIEW);
         this.router.navigate(['/note'])
       }
     },
@@ -131,6 +136,20 @@ export class ListBarComponent implements OnInit, OnDestroy {
   get noteListContextMenuConfig(): MenuDataItem[] {
     return [
       {
+        label: this.i18n.t('note.tab.open'),
+        iconName: 'plus',
+        action: 'OPEN_TAB',
+        handle: () => this.contextSelectedNoteItem && this.tabs.open(this.contextSelectedNoteItem),
+      },
+      {
+        label: this.i18n.t(this.tabs.atLimit ? 'note.tab.limit' : 'note.tab.openSplit'),
+        iconName: 'layout',
+        action: 'SPLIT_TAB',
+        disabled: !this.tabs.canSplit(this.contextSelectedNoteItem?.id),
+        handle: () => this.contextSelectedNoteItem && this.tabs.split(this.contextSelectedNoteItem),
+      },
+      {
+        divider: true,
         label: this.i18n.t('note.menu.moveToTrash'),
         iconName: "delete",
         action: "DELETE_NOTE",
@@ -308,6 +327,14 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   onAuditDockEnter() {
+    if (this.locateRafId) {
+      cancelAnimationFrame(this.locateRafId);
+      this.locateRafId = 0;
+    }
+    if (this.locatePulseTimer) {
+      clearTimeout(this.locatePulseTimer);
+      this.locatePulseTimer = null;
+    }
     if (this.auditDockLeaveTimer) {
       clearTimeout(this.auditDockLeaveTimer);
       this.auditDockLeaveTimer = null;
@@ -319,6 +346,14 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   onAuditDockLeave() {
+    if (this.locateRafId) {
+      cancelAnimationFrame(this.locateRafId);
+      this.locateRafId = 0;
+    }
+    if (this.locatePulseTimer) {
+      clearTimeout(this.locatePulseTimer);
+      this.locatePulseTimer = null;
+    }
     if (this.auditDockLeaveTimer) {
       clearTimeout(this.auditDockLeaveTimer);
       this.auditDockLeaveTimer = null;
@@ -351,7 +386,15 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
   async openAuditTab() {
     if (this.isAuditRoute) {
-      if (this.auditDockLeaveTimer) {
+      if (this.locateRafId) {
+      cancelAnimationFrame(this.locateRafId);
+      this.locateRafId = 0;
+    }
+    if (this.locatePulseTimer) {
+      clearTimeout(this.locatePulseTimer);
+      this.locatePulseTimer = null;
+    }
+    if (this.auditDockLeaveTimer) {
         clearTimeout(this.auditDockLeaveTimer);
         this.auditDockLeaveTimer = null;
       }
@@ -423,6 +466,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     public appService: AppService,
     public activeRoute: ActivatedRoute,
     public noteService: NoteService,
+    public tabs: NoteTabsService,
     public listBarService: ListBarService,
     public asyncNoteToMainThreadService: AsyncNoteToMainThreadService,
     private noteAuditService: NoteAuditService,
@@ -430,7 +474,6 @@ export class ListBarComponent implements OnInit, OnDestroy {
     private noteIndexCollab: NoteIndexCollabService,
     private markdownService: MarkdownService,
     private cdr: ChangeDetectorRef,
-    private activationScheduler: NoteActivationScheduler,
     public sidebarLayout: SidebarLayoutService,
     private i18n: I18nService,
   ) {
@@ -624,6 +667,16 @@ export class ListBarComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       })
     );
+    this.auditSubs.add(
+      this.tabs.revealSidebar.subscribe(({id, pulse}) => {
+        this.scrollNoteIntoView(id, pulse);
+      })
+    );
+    this.auditSubs.add(
+      this.listBarService.goToNoteItemEvent.subscribe((id) => {
+        if (id) this.scrollNoteIntoView(id, true);
+      })
+    );
     this.auditInitTimer = setTimeout(() => {
       void this.noteAuditService.ensureInitialized();
     }, 650);
@@ -637,6 +690,14 @@ export class ListBarComponent implements OnInit, OnDestroy {
     if (this.auditInitTimer) {
       clearTimeout(this.auditInitTimer);
       this.auditInitTimer = null;
+    }
+    if (this.locateRafId) {
+      cancelAnimationFrame(this.locateRafId);
+      this.locateRafId = 0;
+    }
+    if (this.locatePulseTimer) {
+      clearTimeout(this.locatePulseTimer);
+      this.locatePulseTimer = null;
     }
     if (this.auditDockLeaveTimer) {
       clearTimeout(this.auditDockLeaveTimer);
@@ -669,20 +730,89 @@ export class ListBarComponent implements OnInit, OnDestroy {
     return item.id;
   }
 
-  noteItemClickHandle(item: NoteItem) {
-    if (this.auditDockHovered) {
-      this.auditDockHovered = false;
+  onDailyLinkPointerDown(event: PointerEvent) {
+    if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL || this.addNameMode) {
+      return;
     }
-    if (item.id) {
-      this.activationScheduler.markListItemClick(item.id, item.title || '');
+    this.tabs.beginDrag(event, {
+      id: DAILY_TAB_ID,
+      title: this.i18n.t('note.sidebar.dailyLink'),
+      source: 'list',
+    });
+  }
+
+  onDailyLinkClick(event: MouseEvent) {
+    if (event.shiftKey && this.tabs.canSplit(DAILY_TAB_ID)) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.tabs.split(
+        {id: DAILY_TAB_ID, title: this.i18n.t('note.sidebar.dailyLink')},
+        'right',
+        undefined,
+        'list',
+      );
     }
-    if (item.id && location.href.indexOf(`#/note/${item.id}`) == -1) {
-      // 如果是激活了垃圾篓面板的话，那么将不进行下面的更新note操作
-      if (this.listBarService.activeTab === LIST_DATA_TYPE.DEL) {
-        return;
+  }
+
+  onNoteItemPointerDown(event: PointerEvent, item: NoteItem) {
+    if (!item.id || this.listBarService.activeTab === LIST_DATA_TYPE.DEL || this.addNameMode) {
+      return;
+    }
+    if ((event.target as HTMLElement | null)?.closest('.conflict-diff-pill')) {
+      return;
+    }
+    this.tabs.beginDrag(event, {id: item.id, title: item.title || '', source: 'list'});
+  }
+
+  private scrollNoteIntoView(noteId: number, pulse = true) {
+    if (!noteId || this.listBarService.activeTab === LIST_DATA_TYPE.DEL) return;
+    if (!this.fullListExpanded) {
+      this.fullListExpanded = true;
+      this.cdr.detectChanges();
+    }
+    if (this.locateRafId) {
+      cancelAnimationFrame(this.locateRafId);
+      this.locateRafId = 0;
+    }
+    this.locateRafId = requestAnimationFrame(() => {
+      this.locateRafId = 0;
+      const wrap = this.noteListWrap?.nativeElement;
+      const el = document.getElementById('listBarDateItemId_' + noteId);
+      if (!wrap || !el) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const itemRect = el.getBoundingClientRect();
+      const visibleTop = wrapRect.top + 38;
+      const visibleBottom = wrapRect.bottom - 12;
+      if (itemRect.top < visibleTop || itemRect.bottom > visibleBottom) {
+        const delta = itemRect.top - (wrapRect.top + Math.max(46, wrapRect.height * 0.34));
+        const nextTop = Math.max(0, wrap.scrollTop + delta);
+        const behavior: ScrollBehavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        wrap.scrollTo({top: nextTop, behavior});
       }
-      this.noteService.updateNoteVisitDate(item.id);
-    }
+      if (pulse) {
+        if (this.locatePulseTimer) {
+          clearTimeout(this.locatePulseTimer);
+          this.locatePulseTimer = null;
+        }
+        this.locatedNoteId = null;
+        this.cdr.detectChanges();
+        this.locateRafId = requestAnimationFrame(() => {
+          this.locateRafId = 0;
+          this.locatedNoteId = noteId;
+          this.cdr.markForCheck();
+          this.locatePulseTimer = setTimeout(() => {
+            this.locatedNoteId = null;
+            this.locatePulseTimer = null;
+            this.cdr.markForCheck();
+          }, 560);
+        });
+      }
+    });
+  }
+
+  noteItemClickHandle(item: NoteItem, event: MouseEvent) {
+    this.auditDockHovered = false;
+    this.tabs.openFromList(item, event);
   }
 
   async cleanTrashHandle() {

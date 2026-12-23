@@ -14,6 +14,9 @@ use crate::model::bookmark::{
     self, BookmarkBoard, BookmarkCategory, BookmarkImportReport, BookmarkItem, BookmarkSpace,
     ChromeProfileInfo, PendingFaviconOrigin,
 };
+use crate::services::bookmark_import::{
+    self, BookmarkImportBatch, BookmarkImportEngineInfo,
+};
 use crate::services::cloud_sync::scheduler::notify_local_change;
 
 static FAVICON_QUEUE_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -880,4 +883,50 @@ pub async fn bookmark_start_favicon_queue(
         total_origins,
         propagated_items,
     })
+}
+
+#[derive(Clone, Serialize)]
+struct BookmarkImportProgressPayload {
+    job_id: String,
+    generated: usize,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn bookmark_text_import_engine_info() -> Result<BookmarkImportEngineInfo, String> {
+    Ok(bookmark_import::engine_info())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn bookmark_text_import_start(
+    job_id: String,
+    text: String,
+    categories: Vec<String>,
+) -> Result<(), String> {
+    bookmark_import::start_job(&job_id, text, categories)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn bookmark_text_import_advance(
+    app: AppHandle,
+    job_id: String,
+    revision: u32,
+    review_id: Option<usize>,
+) -> Result<BookmarkImportBatch, String> {
+    let emit_job_id = job_id.clone();
+    bookmark_import::advance_job(&job_id, revision, review_id, move |generated| {
+        let _ = app.emit_all(
+            "BOOKMARK_IMPORT_PROGRESS",
+            BookmarkImportProgressPayload {
+                job_id: emit_job_id.clone(),
+                generated,
+            },
+        );
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn bookmark_text_import_cancel(job_id: String) -> Result<(), String> {
+    bookmark_import::cancel_job(&job_id);
+    Ok(())
 }

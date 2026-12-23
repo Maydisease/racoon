@@ -57,12 +57,33 @@ body.racoon-sidebar-resizing * {
   -webkit-user-select: none !important;
 }
 
-/* 窗口未激活或处于后台隐藏态时，统一暂停所有常驻 CSS 动效，避免空转占用 GPU/CPU */
+body.rc-note-dragging,
+body.rc-note-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+body.rc-note-dragging .column note-content,
+body.rc-note-dragging .column racoon-news-desk {
+  pointer-events: none !important;
+}
+
+/* 窗口未激活或处于后台隐藏态时，统一暂停所有常驻 CSS 动效，避免空转占用 GPU/CPU；
+   锁屏界面只要未最小化就保持运行，避免弹出系统钥匙串/Touch ID 框时动画卡住。 */
 html.rc-window-inactive,
 html.rc-window-inactive *,
 html.rc-window-inactive *::before,
 html.rc-window-inactive *::after {
   animation-play-state: paused !important;
+}
+
+html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized),
+html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *,
+html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *::before,
+html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *::after,
+html.rc-window-inactive .glass-confirm-popover {
+  animation-play-state: running !important;
 }
 
 button, input, textarea, select {

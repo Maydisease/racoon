@@ -244,8 +244,32 @@
           </div>
         }
       </div>
+
+      <!-- 6. Text AI Import Dock (matches Vault's floating circular text-import trigger) -->
+      <button
+        #importDock
+        class="bm-import-dock"
+        type="button"
+        [title]="'bookmark.textImport.expandTip' | t"
+        [attr.aria-label]="'bookmark.textImport.expandTip' | t"
+        aria-controls="bm-import-panel"
+        [attr.aria-expanded]="importPanel.open"
+        [class.docked]="!importPanel.open"
+        [class.moving]="importPanel.moving"
+        [attr.tabindex]="importPanel.open || importPanel.moving ? -1 : 0"
+        [attr.aria-hidden]="importPanel.open || importPanel.moving ? 'true' : null"
+        (click)="closeDropdown(); importPanel.togglePanel()"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6M13 3v5h5m-5-5 5 5v2M8 12h4m-4 4h2"/>
+          <path d="M18 12v9m-4-4 4 4 4-4"/>
+        </svg>
+      </button>
     </div>
   </div>
+
+  <!-- Floating AI text-import drawer -->
+  <bookmark-import #importPanel [dock]="importDock"/>
 
   <!-- Main content: category card masonry -->
   <main class="bm-board-wrap" #boardWrap cardSpotlightGroup spotlightRow=".bm-row" [spotlightDisabled]="!!catDrag">

@@ -1,0 +1,87 @@
+<div class="tab-bar" data-tauri-drag-region [class.clear-offset]="clearOffset" cdkOverlayOrigin #origin="cdkOverlayOrigin">
+  <div class="strip" #strip role="tablist" [class.drop-end]="tabs.tabDropAtEnd"
+       [attr.aria-label]="'note.tab.list' | t" data-tauri-drag-region>
+    @if (tabs.active?.daily && !tabs.isDailyInTabs) {
+      <div class="daily" role="tab" aria-selected="true">{{ 'note.sidebar.dailyLink' | t }}</div>
+    }
+    @for (tab of tabs.tabs; track tab.id) {
+      <div class="tab" [class.selected]="tab === tabs.active" [class.grouped]="tab.group"
+           [class.is-daily]="tab.daily"
+           [class.in-view]="tab.group && tab.group === tabs.active?.group"
+           [class.before]="tabs.tabDrop?.tabId === tab.id && !tabs.tabDrop?.after"
+           [class.after]="tabs.tabDrop?.tabId === tab.id && !!tabs.tabDrop?.after"
+           [attr.data-tab-id]="tab.id"
+           [title]="tab.daily ? ('note.sidebar.dailyLink' | t) : (tab.title || ('note.untitled' | t))"
+           [cdkContextMenuTriggerFor]="tabMenu" [cdkContextMenuTriggerData]="{tab: tab}"
+           (pointerdown)="startDrag($event, tab)" (click)="clickTab(tab, $event)"
+           [class.dragging]="tabs.dragging?.source === 'tab' && tabs.dragging?.id === tab.id"
+           (mousedown)="$event.button === 1 && $event.preventDefault()"
+           (auxclick)="$event.button === 1 && tabs.close(tab)">
+        <button type="button" class="label" role="tab" [attr.aria-selected]="tab === tabs.active"
+                [tabIndex]="tab === tabs.active || (!tabs.active && $first) ? 0 : -1"
+                (keydown.arrowleft)="step(-1, true)"
+                (keydown.arrowright)="step(1, true)" (keydown.delete)="tabs.close(tab)">
+          @if (tab.daily) {
+            <svg viewBox="0 0 22 22"><path d="M5.5 6H2.7v10q0 2.5 2.4 2.5h12q2.2 0 2.2-2.3V3.5H6v12.4q0 2.6-1.8 2.4"/><path d="M9 7h7.2M9 10.5h3v4H9zM14.5 11h1.8m-1.8 3.5h1.8"/></svg>
+          } @else if (tab.group) {
+            <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M8 3v10"/></svg>
+          } @else {
+            <svg viewBox="0 0 16 16"><path d="M9 2H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6L9 2Zm0 0v4h4M6 8.5h4M6 11h3"/></svg>
+          }
+          <span>{{ tab.daily ? ('note.sidebar.dailyLink' | t) : (tab.title || ('note.untitled' | t)) }}</span>
+        </button>
+        <button type="button" class="close" [attr.aria-label]="'note.tab.close' | t"
+                [title]="('note.tab.close' | t) + '  ⌘W'" (click)="$event.stopPropagation(); tabs.close(tab)">
+          <svg viewBox="0 0 16 16"><path d="M4 4l8 8m0-8-8 8"/></svg>
+        </button>
+      </div>
+    }
+  </div>
+  <div class="space" data-tauri-drag-region></div>
+  @if (tabs.active) {
+    <button type="button" class="tool split" [class.active]="tabs.panes.length > 1"
+            [title]="('note.tab.addSplit' | t) + '  ⌘⌥N'" [attr.aria-label]="'note.tab.addSplit' | t" (click)="show('split')">
+      <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M8 3v10"/></svg>
+      @if (tabs.panes.length > 1) { <span>{{ tabs.panes.length }}</span> }
+    </button>
+  }
+  <button type="button" class="tool list" [title]="'note.tab.list' | t" [attr.aria-label]="'note.tab.list' | t"
+          (click)="show('list')">
+    <svg viewBox="0 0 16 16"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>
+  </button>
+</div>
+<ng-template #tabMenu let-tab="tab">
+  <context-menu [menuData]="menu(tab)"/>
+</ng-template>
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayPositions]="[{originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetX: -8, offsetY: 4}]"
+  [cdkConnectedOverlayHasBackdrop]="true" cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+  [cdkConnectedOverlayOpen]="!!picker" (backdropClick)="picker = undefined" (detach)="picker = undefined">
+  <div class="tab-picker" racoonGlass variant="card" [frosted]="true" [spotlight]="false">
+    <div class="picker-heading">
+      {{ (picker === 'split' ? 'note.tab.addSplit' : picker === 'list' ? 'note.tab.list' : 'note.tab.new') | t }}
+      @if (picker === 'split') { <span>{{ tabs.panes.length }} / {{ tabs.maxColumns }}</span> }
+    </div>
+    @if (picker === 'split' && tabs.atLimit) {
+      <div class="empty">{{ 'note.tab.limit' | t }}</div>
+    } @else {
+      <input #search type="text" [placeholder]="'note.tab.search' | t" (input)="filter(search.value)" (keydown)="pickerKey($event)">
+      <div class="choices">
+        @for (item of choices; track item.id) {
+          <button type="button" [class.highlight]="$index === selected" (mouseenter)="selected = $index"
+                  [attr.data-choice-id]="item.id" (click)="choose(item)">
+            <span>{{ item.title || ('note.untitled' | t) }}</span>
+            @if (item.id === tabs.active?.id) { <span>✓</span> }
+          </button>
+        } @empty { <div class="empty">{{ 'common.noData' | t }}</div> }
+      </div>
+    }
+    @if (picker === 'split' && tabs.active?.group) {
+      <button type="button" class="extra" (click)="tabs.separate(tabs.active!); picker = undefined">{{ 'note.tab.separate' | t }}</button>
+    } @else if (picker === 'open') {
+      <button type="button" class="extra" (click)="picker = undefined; createNote.emit()">＋ {{ 'note.empty.newBtn' | t }}</button>
+    } @else if (picker === 'list' && tabs.closed.length) {
+      <button type="button" class="extra" (click)="tabs.reopen(); picker = undefined">{{ 'note.tab.reopen' | t }} <span>⇧⌘T</span></button>
+    }
+  </div>
+</ng-template>

@@ -185,7 +185,7 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
         background: rgba(var(--rc-ink-rgb), .04);
       }
       &:hover .wb-cl-del {
-        opacity: .75;
+        color: rgba(var(--rc-dim-rgb, 148, 163, 184), .75);
       }
       &.done .wb-cl-item-input {
         text-decoration: line-through;
@@ -222,21 +222,21 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       user-select: text;
       -webkit-user-select: text;
     }
+    /* Do NOT transition opacity/transform inside .wb-world: WKWebView transiently promotes .wb-world
+       to a GPU layer for the transition duration and blurs all canvas text until demotion. */
     .wb-cl-del {
       width: 18px;
       height: 18px;
       border: none;
       border-radius: 5px;
       background: transparent;
-      color: var(--rc-muted, #94A3B8);
+      color: transparent;
       font-size: 14px;
       line-height: 1;
       cursor: pointer;
-      opacity: 0;
-      transition: opacity .12s ease, background .12s ease;
+      transition: color .12s ease, background .12s ease;
 
       &:hover {
-        opacity: 1 !important;
         background: rgba(244, 63, 94, .18);
         color: var(--rc-negative, #FDA4AF);
       }

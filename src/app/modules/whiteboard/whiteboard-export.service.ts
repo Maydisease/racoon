@@ -126,7 +126,7 @@ export class WhiteboardExportService {
     let maxY = -Infinity;
     for (const n of nodes) {
       minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y - (n.type === 'frame' ? 16 : 0));
+      minY = Math.min(minY, n.y - (n.type === 'frame' ? 38 : 0));
       maxX = Math.max(maxX, n.x + n.width);
       maxY = Math.max(maxY, n.y + n.height);
     }
@@ -240,7 +240,7 @@ export class WhiteboardExportService {
     let maxY = -Infinity;
     for (const n of nodes) {
       minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y - (n.type === 'frame' ? 20 : 0));
+      minY = Math.min(minY, n.y - (n.type === 'frame' ? 40 : 0));
       maxX = Math.max(maxX, n.x + n.width);
       maxY = Math.max(maxY, n.y + n.height);
     }
@@ -340,8 +340,8 @@ export class WhiteboardExportService {
 
     const title = d.title || i18nT('whiteboard.untitledFrame');
     ctx.font = '600 12.5px -apple-system, "SF Pro Text", "PingFang SC", sans-serif';
-    const tw = Math.min(n.width - 40, ctx.measureText(title).width + 28);
-    this.roundRectPath(ctx, n.x + 14, n.y - 14, tw, 24, 8);
+    const tw = Math.min(n.width - 4, ctx.measureText(title).width + 28);
+    this.roundRectPath(ctx, n.x + 2, n.y - 35, tw, 26, 9);
     ctx.fillStyle = '#22252E';
     ctx.fill();
     ctx.strokeStyle = d.border || 'rgba(148,163,184,0.32)';
@@ -350,12 +350,12 @@ export class WhiteboardExportService {
 
     ctx.fillStyle = d.accent || '#94A3B8';
     ctx.beginPath();
-    ctx.arc(n.x + 25, n.y - 2, 3.5, 0, Math.PI * 2);
+    ctx.arc(n.x + 13, n.y - 22, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#E7EEF8';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, n.x + 34, n.y - 2, tw - 24);
+    ctx.fillText(title, n.x + 22, n.y - 22, tw - 24);
     ctx.restore();
   }
 
@@ -370,19 +370,25 @@ export class WhiteboardExportService {
       case 'sticky': {
         const d = n.data as StickyNodeData;
         const pal = STICKY_PALETTES[(d.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetY = 5;
-        this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
-        ctx.fillStyle = this.stickyFlatFill(pal.key);
-        ctx.fill();
-        ctx.restore();
-        this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
-        ctx.strokeStyle = pal.border;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = pal.text;
+        const fill = d.fill === 'transparent' ? 'transparent' : (d.fill || this.stickyFlatFill(pal.key));
+        const border = d.stroke === 'transparent' ? 'transparent' : (d.stroke || pal.border);
+        if (fill !== 'transparent') {
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+          ctx.shadowBlur = 16;
+          ctx.shadowOffsetY = 5;
+          this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.restore();
+        }
+        if (border !== 'transparent') {
+          this.roundRectPath(ctx, n.x, n.y, n.width, n.height, 10);
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        ctx.fillStyle = d.textColor || pal.text;
         ctx.font = `450 ${d.fontSize || 15}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
         this.drawWrappedText(
           ctx,
@@ -399,14 +405,25 @@ export class WhiteboardExportService {
       }
       case 'text': {
         const d = n.data as TextNodeData;
+        if (d.fill && d.fill !== 'transparent') {
+          this.roundRectPath(ctx, n.x + 1, n.y + 1, n.width - 2, n.height - 2, 8);
+          ctx.fillStyle = d.fill;
+          ctx.fill();
+        }
+        if (d.stroke && d.stroke !== 'transparent') {
+          this.roundRectPath(ctx, n.x + 1, n.y + 1, n.width - 2, n.height - 2, 8);
+          ctx.strokeStyle = d.stroke;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         ctx.fillStyle = d.color || '#EDF2FA';
         ctx.font = `${d.fontWeight === 'bold' ? '650' : '400'} ${d.fontSize || 20}px -apple-system, "SF Pro Text", "PingFang SC", sans-serif`;
         this.drawWrappedText(
           ctx,
           d.text || '',
-          n.x + 8,
+          n.x + 10,
           n.y + 8,
-          n.width - 16,
+          n.width - 20,
           (d.fontSize || 20) * 1.45,
           n.height - 16,
           d.align || 'left',
@@ -429,13 +446,17 @@ export class WhiteboardExportService {
           const r = d.shape === 'pill' ? Math.min(n.width, n.height) / 2 : d.shape === 'rect' ? 3 : 16;
           this.roundRectPath(ctx, n.x + 1, n.y + 1, n.width - 2, n.height - 2, r);
         }
-        ctx.fillStyle = d.fill || 'rgba(56,139,253,0.22)';
-        ctx.fill();
-        if (d.strokeStyle === 'dashed') ctx.setLineDash([7, 5]);
-        ctx.strokeStyle = d.stroke || '#5CB8F6';
-        ctx.lineWidth = d.strokeWidth || 2;
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (d.fill && d.fill !== 'transparent') {
+          ctx.fillStyle = d.fill;
+          ctx.fill();
+        }
+        if (d.stroke && d.stroke !== 'transparent') {
+          if (d.strokeStyle === 'dashed') ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = d.stroke;
+          ctx.lineWidth = d.strokeWidth || 2;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         if (d.text) {
           const padX = d.shape === 'diamond' ? n.width * 0.22 : 16;
           const padY = d.shape === 'diamond' ? n.height * 0.24 : 12;

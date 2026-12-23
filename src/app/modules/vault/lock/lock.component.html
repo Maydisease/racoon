@@ -1,5 +1,5 @@
 <div class="lock-screen" [style.--glass-blur.px]="glassParams.blur" [style.--glass-bend]="glassParams.bend"
-     [class.unlocked]="unlocked" [class.dissolving]="dissolving">
+     [class.unlocked]="unlocked" [class.dissolving]="dissolving" [class.is-minimized]="windowMinimized">
   <div class="titlebar-drag" data-tauri-drag-region></div>
   @if (unlocked || dissolving) {
     <div class="lock-frost" aria-hidden="true"></div>

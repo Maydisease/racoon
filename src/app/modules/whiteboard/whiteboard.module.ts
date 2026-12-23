@@ -29,6 +29,7 @@ import {TableWidgetComponent} from './widgets/table-widget.component';
 import {TimelineWidgetComponent} from './widgets/timeline-widget.component';
 import {EmbedWidgetComponent} from './widgets/embed-widget.component';
 import {VoiceClipStripComponent} from './widgets/voice-clip-strip.component';
+import {WbRichTextComponent} from './widgets/wb-rich-text.component';
 
 const routes: Routes = [
   {
@@ -61,6 +62,7 @@ const routes: Routes = [
     TableWidgetComponent,
     TimelineWidgetComponent,
     EmbedWidgetComponent,
+    WbRichTextComponent,
   ],
   imports: [
     CommonModule,

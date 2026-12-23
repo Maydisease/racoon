@@ -7,6 +7,7 @@ import {
   NgZone,
   OnDestroy,
   OnInit,
+  Optional,
   ViewChild,
 } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -33,6 +34,7 @@ import { NewsScrollbarComponent } from './news-scrollbar.component';
 import { NewsCodexPanelComponent } from './codex-panel/news-codex-panel.component';
 import { AiGateService } from '../../../share/services/ai-gate.service';
 import { getIntlLocale, I18nService } from '../../../share/i18n';
+import { NoteTabsService } from '../tabs/note-tabs.service';
 
 export type NewsTransitionPhase = 'idle' | 'to-detail' | 'to-list';
 
@@ -131,6 +133,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
     private i18n: I18nService,
+    @Optional() private noteTabs?: NoteTabsService,
   ) {}
 
   ngOnInit(): void {
@@ -219,6 +222,12 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     this.subs.unsubscribe();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.burnRef?.stop();
+    this.noteTabs?.setDailyLayoutState(false, false);
+  }
+
+  private syncSplitLayoutState(companionOpen = this.codexPanelOpen): void {
+    const inDetail = this.activeItem !== null || this.transitionPhase === 'to-detail';
+    this.noteTabs?.setDailyLayoutState(inDetail, inDetail && companionOpen);
   }
 
   get isDetailResting(): boolean {
@@ -354,9 +363,14 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     }
     this.endReaderResize?.();
     this.passage = undefined;
+    const willOpen = !this.codexPanelOpen;
+    if (willOpen) {
+      // Expand Daily split column immediately so @container news-stage (>= 816px) holds from frame 0.
+      this.syncSplitLayoutState(true);
+    }
     this.pinReadingPosition();
     this.codexMounted = true;
-    this.codexPanelOpen = !this.codexPanelOpen;
+    this.codexPanelOpen = willOpen;
     if (!this.codexPanelOpen) this.readerTab?.nativeElement.focus({ preventScroll: true });
     this.detailScrollbarRef?.scheduleSync();
     this.cdr.markForCheck();
@@ -577,6 +591,9 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       if (this.readerSlide !== slide) return;
       stage.classList.remove('is-opening-reader');
       this.readingAnchor = undefined;
+      if (!this.codexPanelOpen) {
+        this.syncSplitLayoutState(false);
+      }
     });
   }
 
@@ -706,6 +723,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       renderSafeNewsMarkdown(item.content_md || '', { title: item.title, desc: item.desc }),
     );
     this.transitionPhase = 'to-detail';
+    this.syncSplitLayoutState(this.codexPanelOpen);
     this.cdr.detectChanges();
 
     if (this.detailScrollRef?.nativeElement) {
@@ -772,6 +790,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       this.activeItem = null;
       this.renderedArticle = null;
       this.activeArticleHtml = '';
+      this.syncSplitLayoutState(false);
       this.cdr.markForCheck();
       return;
     }
@@ -816,6 +835,7 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
         this.activeItem = null;
         this.renderedArticle = null;
         this.activeArticleHtml = '';
+        this.syncSplitLayoutState(false);
         this.cdr.detectChanges();
         this.clearTransitionInlineLayout();
         this.listScrollbarRef?.sync();
@@ -946,6 +966,9 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
     if (this.dislikeMenuId) {
       this.dislikeMenuId = null;
       this.cdr.markForCheck();
+      return;
+    }
+    if (this.noteTabs && this.noteTabs.panes.length > 1 && !this.noteTabs.active?.daily) {
       return;
     }
     if (this.codexPanelOpen) {

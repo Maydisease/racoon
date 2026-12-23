@@ -334,8 +334,7 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       &:hover .wb-emb-float,
       &.is-interactive .wb-emb-float,
       &.has-url-bar .wb-emb-float {
-        opacity: 1;
-        transform: translateY(0);
+        display: inline-flex;
         pointer-events: auto;
       }
     }
@@ -508,20 +507,15 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       top: 10px;
       right: 10px;
       z-index: 20;
-      display: inline-flex;
+      display: none;
       align-items: center;
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.8);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.92);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
       box-shadow: 0 6px 20px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      opacity: 0;
-      transform: translateY(-4px);
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
     }
     .wb-emb-fbtn {
       width: 24px;
@@ -580,8 +574,6 @@ export function resolveSmartEmbedUrl(rawUrl: string): ResolvedEmbed | null {
       background: rgba(var(--rc-layer-rgb, 20, 24, 33), 0.94);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
       box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       display: flex;
       gap: 6px;
     }

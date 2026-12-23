@@ -1,0 +1,249 @@
+<aside id="bm-import-panel" class="bm-import-panel" aria-labelledby="bm-import-title"
+       [class.collapsed]="!open && !moving" [class.moving]="moving">
+  <div #glass class="bm-imp-glass" aria-hidden="true"></div>
+  <div #panelContent class="bm-imp-content" [attr.inert]="!open || moving ? '' : null">
+    <header class="bm-imp-head">
+      <span class="bm-imp-glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6M13 3v5h5m-5-5 5 5v2M8 12h4m-4 4h2"/>
+          <path d="M18 12v9m-4-4 4 4 4-4"/>
+        </svg>
+      </span>
+      <h2 id="bm-import-title">{{ 'bookmark.textImport.title' | t }}</h2>
+      <button #collapseButton class="bm-imp-icon-btn" type="button"
+              [title]="'bookmark.textImport.collapseTip' | t"
+              [attr.aria-label]="'bookmark.textImport.collapseTip' | t"
+              [disabled]="importingId !== null || importingAll"
+              (click)="togglePanel()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 5h14M12 20V9m-5 5 5-5 5 5"/>
+        </svg>
+      </button>
+    </header>
+
+    <div #panelScroll class="bm-imp-scroll">
+      <form class="bm-imp-compose"
+            [class.warn-ring]="overLimit || (notice?.tone === 'warn' && !generated)"
+            [class.error-ring]="notice?.tone === 'error'"
+            (ngSubmit)="organize()">
+        <label class="sr-only" for="bm-import-text">{{ 'bookmark.textImport.sourceLabel' | t }}</label>
+        <textarea #sourceInput id="bm-import-text" name="source" [(ngModel)]="text" (ngModelChange)="onTextEdit($event)"
+                  [readOnly]="organizing || paused || reviews.length > 0"
+                  spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"
+                  [placeholder]="'bookmark.textImport.sourcePlaceholder' | t"></textarea>
+        <div class="bm-imp-compose-actions">
+          @if (engineConfigured === false && !organizing && !paused && !reviews.length) {
+            <button type="button" class="bm-imp-config-hint" (click)="openAiSettings()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <span>{{ 'bookmark.textImport.aiNotReady' | t }}</span>
+            </button>
+          } @else if (paused) {
+            <span class="bm-imp-lock-hint">
+              {{ 'bookmark.textImport.pausedLocked' | t }}<button type="button" class="bm-imp-inline-link" [disabled]="stopping" (click)="stop()">{{ 'bookmark.textImport.refill' | t }}</button>
+            </span>
+          } @else if (reviews.length && !organizing) {
+            <span class="bm-imp-lock-hint">
+              {{ 'bookmark.textImport.reviewingLocked' | t }}<button type="button" class="bm-imp-inline-link" [disabled]="stopping" (click)="stop()">{{ 'bookmark.textImport.reEdit' | t }}</button>
+            </span>
+          } @else {
+            <span class="bm-imp-engine-label">
+              @if (engineIsLocal) {
+                {{ 'bookmark.textImport.engineLocal' | t }}
+              } @else if (engineIsCodex) {
+                {{ 'bookmark.textImport.engineCodex' | t }}
+              } @else if (engineHostLabel) {
+                {{ 'bookmark.textImport.engineRemote' | t: {host: engineHostLabel} }}
+              } @else {
+                {{ 'bookmark.textImport.engineDefault' | t }}
+              }
+            </span>
+          }
+
+          <button class="bm-imp-primary" type="submit"
+                  [disabled]="busy || overLimit || !text.trim() || (!paused && reviews.length > 0)">
+            @if (organizing) {
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <polyline points="12 7 12 12 15 14"/>
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+            }
+            {{ (organizing ? 'bookmark.textImport.organizing' : paused ? 'bookmark.textImport.continueOrganize' : 'bookmark.textImport.organize') | t }}
+          </button>
+        </div>
+      </form>
+
+      @if (showProgress) {
+        <div class="bm-imp-progress" [class.paused]="paused">
+          <progress [value]="scanned" max="100" [attr.aria-label]="'bookmark.textImport.scanProgressAria' | t"></progress>
+          <div class="bm-imp-progress-summary">
+            <span role="status">{{ progressSummary }}</span>
+            <button class="bm-imp-muted-action" type="button" [disabled]="stopping" (click)="stop()">
+              {{ (paused ? 'bookmark.textImport.abandon' : 'bookmark.textImport.stop') | t }}
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (notice; as banner) {
+        <div class="bm-imp-status" [class]="banner.tone" [attr.role]="banner.tone === 'error' || banner.tone === 'warn' ? 'alert' : 'status'">
+          <span class="bm-imp-status-icon" aria-hidden="true">
+            @switch (banner.tone) {
+              @case ('ok') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+              }
+              @case ('error') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              }
+              @case ('warn') {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                  <line x1="12" y1="9" x2="12" y2="13"/>
+                  <line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+              }
+              @default {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              }
+            }
+          </span>
+          <span class="bm-imp-status-text">{{ banner.text }}</span>
+          @if (banner.action; as act) {
+            <button type="button" class="bm-imp-status-action" [disabled]="stopping" (click)="runNoticeAction(act)">
+              {{ banner.actionLabel }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (reviews.length) {
+        <section class="bm-imp-review-list" [attr.aria-label]="'bookmark.textImport.reviewListAria' | t">
+          <div class="bm-imp-review-head">
+            <h3>{{ 'bookmark.textImport.reviewTitle' | t }} <span class="bm-imp-review-count">{{ reviews.length }}</span></h3>
+          </div>
+          <p class="bm-imp-review-hint">{{ 'bookmark.textImport.reviewHint' | t }}</p>
+          @for (review of reviews; track review.id) {
+            <div class="bm-imp-review-row">
+              <button type="button" class="bm-imp-review-locate" (click)="selectSource(review)">
+                {{ 'bookmark.textImport.locateSource' | t: {label: reviewLineLabel(review)} }}
+              </button>
+              <button type="button" class="bm-imp-review-retry" [disabled]="busy || paused" (click)="reviewSource(review)">
+                {{ 'bookmark.textImport.retryReview' | t }}
+              </button>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="bm-imp-drafts" [attr.aria-label]="'bookmark.textImport.draftsAria' | t">
+        <div class="bm-imp-drafts-head">
+          <h3>{{ 'bookmark.textImport.draftsTitle' | t }} <span class="bm-imp-total">{{ drafts.length }}</span></h3>
+          @if (drafts.length > 1) {
+            <button type="button" class="bm-imp-batch-btn" [disabled]="busy || service.loading" (click)="saveAllDrafts()">
+              {{ (importingAll ? 'bookmark.textImport.importingAll' : 'bookmark.textImport.importAll') | t }}
+            </button>
+          }
+        </div>
+
+        @if (existingDraftIds; as existingIds) {
+          <div class="bm-imp-draft-list">
+            @for (draft of drafts; track draft.id) {
+              <article #draftCard class="bm-imp-draft" [style.--card]="cardAccent(draft.item.title || draft.item.url)">
+                <div class="bm-imp-draft-head">
+                  <span class="bm-imp-initial" aria-hidden="true">{{ avatarInitial(draft.item.title || draft.item.url) }}</span>
+                  <div class="bm-imp-identity">
+                    <div class="bm-imp-title-line">
+                      <strong [title]="draft.item.title">{{ draft.item.title }}</strong>
+                      @if (existingIds.has(draft.id)) {
+                        <span class="bm-imp-dup-badge" [title]="'bookmark.textImport.dupTooltip' | t">{{ 'bookmark.textImport.dupBadge' | t }}</span>
+                      }
+                    </div>
+                    <span class="bm-imp-host" [title]="draft.item.url">{{ hostLabel(draft.item.url) }}</span>
+                  </div>
+                  <button type="button" class="bm-imp-icon-btn bm-imp-accept"
+                          [title]="'bookmark.textImport.saveDraft' | t"
+                          [attr.aria-label]="'bookmark.textImport.saveDraftAria' | t: {title: draft.item.title}"
+                          [disabled]="busy || service.loading"
+                          (click)="saveDraft(draft)">
+                    @if (importingId === draft.id) {
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/>
+                        <polyline points="12 7 12 12 15 14"/>
+                      </svg>
+                    } @else {
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                    }
+                  </button>
+                </div>
+
+                <dl class="bm-imp-fields">
+                  <div>
+                    <dt>{{ 'bookmark.textImport.fieldUrl' | t }}</dt>
+                    <dd class="bm-imp-url">{{ draft.item.url }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'bookmark.textImport.fieldCategory' | t }}</dt>
+                    <dd>
+                      <select class="bm-imp-cat-select"
+                              [ngModel]="getDraftCategoryChoice(draft)"
+                              (ngModelChange)="setDraftCategoryChoice(draft.id, $event)"
+                              [disabled]="busy">
+                        @if (suggestedNewCategoryName(draft); as newCat) {
+                          <option [value]="NEW_CAT_PREFIX + newCat">
+                            {{ 'bookmark.textImport.newCategoryOpt' | t: {name: newCat} }}
+                          </option>
+                        }
+                        @for (cat of service.categories; track cat.id) {
+                          <option [value]="cat.id">{{ cat.name }}</option>
+                        }
+                      </select>
+                    </dd>
+                  </div>
+                  @if (draft.item.description) {
+                    <div>
+                      <dt>{{ 'bookmark.textImport.fieldDesc' | t }}</dt>
+                      <dd>{{ draft.item.description }}</dd>
+                    </div>
+                  }
+                  @if (draft.item.note) {
+                    <div>
+                      <dt>{{ 'bookmark.textImport.fieldNote' | t }}</dt>
+                      <dd>{{ draft.item.note }}</dd>
+                    </div>
+                  }
+                </dl>
+
+                <div class="bm-imp-draft-actions">
+                  <button type="button" [disabled]="busy" (click)="discard(draft.id)">
+                    {{ 'bookmark.textImport.discardDraft' | t }}
+                  </button>
+                </div>
+              </article>
+            } @empty {
+              <p class="bm-imp-empty">{{ 'bookmark.textImport.emptyDrafts' | t }}</p>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  </div>
+</aside>

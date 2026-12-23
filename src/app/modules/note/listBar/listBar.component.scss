@@ -469,6 +469,8 @@
       .item {
         cursor: pointer;
         outline: none;
+        user-select: none;
+        -webkit-user-select: none;
         padding: 9px 10px 9px 12px;
         border-radius: 9px;
         margin-bottom: 4px;
@@ -500,6 +502,49 @@
           background: linear-gradient(180deg, #A5D4FF 0%, #58A6FF 55%, #3B82F6 100%);
           box-shadow: 0 0 10px rgba(88, 166, 255, .58);
           transition: opacity .18s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
+        }
+
+        .split-mark {
+          position: absolute;
+          top: 12px;
+          right: 12px;
+          z-index: 2;
+          width: 14px;
+          height: 14px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          pointer-events: none;
+          color: var(--rc-accent);
+          opacity: .72;
+          svg {
+            width: 13px;
+            height: 13px;
+            stroke: currentColor;
+            stroke-width: 1.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+          }
+        }
+
+        &.has-split-mark {
+          .title {
+            padding-right: 18px;
+          }
+          &:has(.thumb) .split-mark {
+            right: 58px;
+          }
+        }
+
+        &.is-dragging {
+          opacity: .42;
+          transform: scale(.985);
+          transition: opacity .14s ease, transform .14s ease;
+        }
+
+        &.just-located {
+          animation: noteLocatePulse 560ms cubic-bezier(.22, 1, .36, 1);
         }
 
         > .title,
@@ -1817,6 +1862,24 @@
 @keyframes adFlow {
   0% { transform: translate3d(-100%, 0, 0); }
   55%, 100% { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes noteLocatePulse {
+  0% {
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--rc-accent) 72%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--rc-accent) 32%, transparent);
+  }
+  45% {
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--rc-accent) 56%, transparent),
+      0 0 0 4px color-mix(in srgb, var(--rc-accent) 16%, transparent);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 1.5px transparent,
+      0 0 0 6px transparent;
+  }
 }
 
 :host-context([data-scheme="light"]) .list-bar .tabs .tabs-segmented .tab-glass-slider {

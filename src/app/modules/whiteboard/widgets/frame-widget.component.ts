@@ -21,7 +21,9 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     >
       <div
         class="wb-frame-header"
-        [style.border-color]="data.border"
+        [class.is-selected]="selected"
+        [class.is-editing]="editing"
+        [style.border-color]="selected || editing ? null : data.border"
         [attr.title]="'whiteboard.frame.headerTip' | t"
       >
         <span class="wb-frame-dot" [style.background]="data.accent || '#94A3B8'"></span>
@@ -61,17 +63,34 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
     }
     .wb-frame-header {
       position: absolute;
-      top: -14px;
-      left: 14px;
+      bottom: calc(100% + 9px);
+      left: 2px;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 3px 11px 3px 9px;
+      height: 26px;
+      padding: 0 11px 0 9px;
       border-radius: 9px;
       background: var(--rc-pane, #22252E);
       border: 1px solid rgba(var(--rc-dim-rgb, 148, 163, 184), .32);
-      box-shadow: 0 4px 12px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
-      max-width: calc(100% - 28px);
+      box-shadow: 0 3px 10px rgba(var(--rc-shadow-rgb), calc(.22 * var(--rc-shadow-strength)));
+      max-width: calc(100% - 4px);
+      box-sizing: border-box;
+      transition: border-color .15s ease, box-shadow .15s ease;
+
+      &.is-selected {
+        border-color: rgba(96, 165, 250, .82);
+        box-shadow:
+          0 0 0 2.5px rgba(96, 165, 250, .14),
+          0 3px 10px rgba(var(--rc-shadow-rgb), calc(.22 * var(--rc-shadow-strength)));
+      }
+
+      &.is-editing {
+        border-color: #60A5FA;
+        box-shadow:
+          0 0 0 3px rgba(96, 165, 250, .2),
+          0 4px 12px rgba(var(--rc-shadow-rgb), calc(.24 * var(--rc-shadow-strength)));
+      }
     }
     .wb-frame-dot {
       width: 7px;
@@ -88,14 +107,15 @@ import {WhiteboardWidgetComponent} from './whiteboard-widget.base';
       white-space: nowrap;
     }
     .wb-frame-input {
-      width: 160px;
-      background: rgba(var(--rc-ink-rgb), .07);
-      border: 1px solid rgba(var(--rc-ink-rgb), .18);
-      border-radius: 5px;
-      padding: 1px 6px;
-      color: var(--rc-text-primary);
+      width: 168px;
+      max-width: 100%;
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--rc-ink, #E7EEF8);
       font-size: 12.5px;
       font-weight: 600;
+      line-height: 1.3;
       outline: none;
       user-select: text;
       -webkit-user-select: text;

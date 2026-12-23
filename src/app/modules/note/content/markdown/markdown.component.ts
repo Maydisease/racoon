@@ -265,6 +265,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   @Input('noteItem') noteItem?: NoteItem | null;
   @Input('readonlyNote') readonlyNote = false;
   @Input('active') active = true;
+  @Input() paneFocused = true;
   @Input('readerMeta') readerMeta?: MarkdownReaderMeta | null;
   @Input('hideDocHeader') hideDocHeader = false;
   @Input('sectionEditEnabled') sectionEditEnabled = false;
@@ -382,7 +383,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   get isContentSearching(): boolean {
-    if (this.compactPreview || this.isolatedPreview) {
+    if (!this.paneFocused || this.compactPreview || this.isolatedPreview) {
       return false;
     }
     if (this.readerMeta) {
@@ -405,7 +406,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     if (!this.isolatedPreview) {
       this.subs.add(
         this.searchPanelService.searchContentEvent.subscribe(() => {
-          if (!this.active || this.readerMeta) {
+          if (!this.paneFocused || !this.active || this.readerMeta) {
             return;
           }
           this.flushRemainingChunksSync();
@@ -414,7 +415,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       );
       this.subs.add(
         this.searchPanelService.searchModeEvent.subscribe(() => {
-          if (!this.active || this.readerMeta) {
+          if (!this.paneFocused || !this.active || this.readerMeta) {
             return;
           }
           this.setSearchMark();
@@ -422,7 +423,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       );
       this.subs.add(
         this.searchPanelService.searchStepEvent.subscribe((delta) => {
-          if (!this.active || this.readerMeta) {
+          if (!this.paneFocused || !this.active || this.readerMeta) {
             return;
           }
           if (this.virtualSlots.length && this.virtualSearchActive) {
@@ -476,7 +477,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   private isTopmostActiveMarkdown(): boolean {
-    if (!this.active || this.compactPreview || this.imageLightboxService.isOpen) {
+    if (!this.paneFocused || !this.active || this.compactPreview || this.imageLightboxService.isOpen) {
       return false;
     }
     const overlayOpen = !!document.querySelector('.md-reader-overlay-host');
@@ -732,7 +733,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
       const tc0 = performance.now();
       this.commitPreviewNow();
       this.activationScheduler.addTraceSpan('mdCommit', performance.now() - tc0);
-    } else if (becameActive && !this.readerMeta) {
+    } else if ((becameActive || (changes['paneFocused'] && !this.paneFocused)) && !this.readerMeta) {
       this.setSearchMark();
     }
     const total = performance.now() - t0;
@@ -2336,7 +2337,7 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
     }
     if (this.isContentSearching) {
       this.setSearchMark();
-    } else if (this.searchPanelService.findKeywordMarkCount !== 0) {
+    } else if (this.paneFocused && this.searchPanelService.findKeywordMarkCount !== 0) {
       this.searchPanelService.findKeywordMarkCount = 0;
     }
   }
@@ -3743,6 +3744,16 @@ export class MarkdownComponent implements OnInit, AfterViewInit, OnChanges, OnDe
   }
 
   setSearchMark() {
+    if (!this.paneFocused) {
+      if (this.virtualSearchActive) this.applyVirtualSearch('');
+      if (this.hasActiveMarks && this.markdownMountRef) {
+        this.unwrapSearchMarks(this.markdownMountRef.nativeElement);
+        this.domSearchMarkGroups = [];
+        this.hasActiveMarks = false;
+        this.emitSearchOverview(null);
+      }
+      return;
+    }
     const mountEl = this.markdownMountRef?.nativeElement;
     if (!mountEl) {
       return;

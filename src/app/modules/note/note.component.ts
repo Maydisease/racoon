@@ -12,10 +12,12 @@ import {AppService, MODULE_BAR_STATUS} from "../../app.service";
 import {LIST_BAR_STATUS, LIST_DATA_TYPE, ListBarService} from "./listBar/listBar.service";
 import {FormControl, FormGroup, NonNullableFormBuilder, Validators} from "@angular/forms";
 import {markStartup} from "../../share/utils/startup-trace";
+import {NoteTabsService} from './tabs/note-tabs.service';
 import {NoteIndexCollabService} from "./shared/note-index-collab.service";
 
 @Component({
   selector: 'note',
+  providers: [NoteTabsService],
   templateUrl: 'note.component.html',
   styleUrls: ['./note.component.scss'],
 })
@@ -25,6 +27,7 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('listBarRef') listBarRef!: ListBarComponent;
   @ViewChild('floatingDockRef') floatingDockRef?: NoteFloatingDockComponent;
   @ViewChild('mainContainerRef') mainContainerRef?: ElementRef<HTMLElement>;
+  @ViewChild('dragGhostRef') dragGhostRef?: ElementRef<HTMLElement>;
 
   public disableEditButton = false;
   public isTopZoneHovered = false;
@@ -44,6 +47,7 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     public noteService: NoteService,
+    public tabs: NoteTabsService,
     public router: Router,
     public cdr: ChangeDetectorRef,
     public routeGuardService: RouteGuardService,
@@ -60,6 +64,10 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get isAuditRoute(): boolean {
     return this.router.url.startsWith('/note/audit');
+  }
+
+  get showTabBar(): boolean {
+    return !this.isAuditRoute && !this.tabs.inTrash && !this.noteService.isZenMode;
   }
 
   get isNoteDetailRoute(): boolean {
@@ -186,6 +194,7 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     markStartup('fe.note_comp_ng_after_view_init');
+    this.tabs.registerGhost(this.dragGhostRef?.nativeElement);
     const mainEl = this.mainContainerRef?.nativeElement;
     if (!mainEl) {
       return;
@@ -227,6 +236,7 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.tabs.registerGhost(undefined);
     this.noteIndexCollab.stop();
     this.unbindMainPointer?.();
     this.unbindSearchShortcut?.();

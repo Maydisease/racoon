@@ -295,8 +295,7 @@ function makeId(prefix: string): string {
 
       &:hover .wb-tbl-float,
       &.is-editing .wb-tbl-float {
-        opacity: 1;
-        transform: translateY(0);
+        display: inline-flex;
         pointer-events: auto;
       }
     }
@@ -305,20 +304,15 @@ function makeId(prefix: string): string {
       top: 8px;
       right: 8px;
       z-index: 15;
-      display: inline-flex;
+      display: none;
       align-items: center;
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.84);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.92);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
       box-shadow: 0 6px 18px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      opacity: 0;
-      transform: translateY(-4px);
       pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
     }
     .wb-tbl-fbtn {
       height: 23px;
@@ -601,10 +595,10 @@ function makeId(prefix: string): string {
       font-weight: 500;
       white-space: nowrap;
       cursor: pointer;
-      transition: filter 0.12s ease;
+      transition: box-shadow 0.12s ease;
 
       &:hover {
-        filter: brightness(1.12);
+        box-shadow: inset 0 0 0 99px rgba(255, 255, 255, 0.14);
       }
     }
     .wb-tbl tfoot td {

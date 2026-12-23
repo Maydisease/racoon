@@ -1,5 +1,7 @@
 import {inject, NgModule} from '@angular/core';
 
+import {NoteTabsComponent} from './tabs/note-tabs.component';
+import {NotePanesComponent} from './tabs/note-panes.component';
 import {NoteComponent} from './note.component';
 import {ContentComponent} from "./content/content.component";
 import {ActivatedRouteSnapshot, RouterModule, RouterStateSnapshot, Routes} from "@angular/router";
@@ -57,7 +59,7 @@ const routers: Routes = [
     children: [
       {path: '', component: DefaultComponent},
       {path: 'audit', component: NoteAuditWorkbenchComponent},
-      {path: ':id', component: ContentComponent}
+      {path: ':id', component: DefaultComponent}
     ]
   }
 ];
@@ -109,6 +111,8 @@ const routers: Routes = [
     NoteConflictMergeComponent
   ],
   declarations: [
+    NoteTabsComponent,
+    NotePanesComponent,
     LastWeekComponent,
     ListBarComponent,
     NoteComponent,

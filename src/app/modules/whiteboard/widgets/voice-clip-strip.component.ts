@@ -63,10 +63,10 @@ import {formatVoiceDuration} from '../voice.service';
       border: 1px solid rgba(var(--rc-ink-rgb), 0.28);
       background: rgba(var(--rc-ink-rgb), 0.42);
       cursor: pointer;
-      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 
       &:hover {
-        transform: scale(1.25);
+        box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.45);
         background: rgba(147, 197, 253, 0.92);
         border-color: rgba(191, 219, 254, 0.9);
       }

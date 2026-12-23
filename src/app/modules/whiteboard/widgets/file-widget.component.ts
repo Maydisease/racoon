@@ -292,9 +292,6 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
       :host-context(.wb-node.is-resizing) .pdf-mini-stage {
         background: var(--rc-pane, #181B22);
       }
-      :host-context(.wb-node.is-resizing) .pdf-mini-cover {
-        will-change: transform;
-      }
       :host-context(.wb-node.is-resizing) .pdf-stage-hover {
         display: none !important;
       }
@@ -547,12 +544,11 @@ export function formatFileSize(bytes: number, isDir?: boolean): string {
         align-items: flex-end;
         justify-content: center;
         background: linear-gradient(to top, rgba(var(--rc-layer-rgb, 12, 14, 20), .62) 0%, rgba(var(--rc-layer-rgb, 12, 14, 20), .14) 56%, transparent 100%);
-        opacity: 0;
+        visibility: hidden;
         pointer-events: none;
-        transition: opacity .15s ease;
       }
       .wb-file-card.is-pdf-reader:hover .pdf-stage-hover {
-        opacity: 1;
+        visibility: visible;
       }
       .pdf-stage-bar {
         position: relative;

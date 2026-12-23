@@ -15,6 +15,7 @@ import {
   StickyAttachment,
   StickyNodeData,
   StickyVoiceClip,
+  TextColorSpan,
   WhiteboardNode,
 } from '../whiteboard.types';
 import {WhiteboardAssetService} from '../whiteboard-asset.service';
@@ -30,48 +31,32 @@ const STICKY_PREVIEW_CHUNK = 9000;
     <div
       class="wb-sticky"
       [class.is-light]="palette.appearance === 'light'"
+      [class.is-no-fill]="isNoFill"
       [class.has-attachments]="attachments.length > 0 || voiceClips.length > 0"
-      [style.background]="palette.bg"
-      [style.border-color]="palette.border"
-      [style.color]="palette.text"
+      [style.background]="resolvedBg"
+      [style.border-color]="resolvedBorder"
+      [style.color]="resolvedTextColor"
     >
       <div class="sticky-content-area" [style.justify-content]="verticalAlignCss">
-        <div
-          *ngIf="editing; else viewTpl"
-          class="sticky-edit-wrap"
-          [style.font-size.px]="node.data.fontSize || 15"
-        >
-          <div
-            class="sticky-mirror"
-            aria-hidden="true"
-            [style.text-align]="node.data.textAlign || 'left'"
-          >{{ (node.data.text || '') + '\u200B' }}</div>
-          <textarea
-            #editorRef
-            class="sticky-editor"
-            rows="1"
-            [style.font-size.px]="node.data.fontSize || 15"
-            [style.text-align]="node.data.textAlign || 'left'"
-            [value]="node.data.text || ''"
-            [placeholder]="'whiteboard.sticky.placeholder' | t"
-            (mousedown)="$event.stopPropagation()"
-            (pointerdown)="$event.stopPropagation()"
-            (wheel)="$event.stopPropagation()"
-            (paste)="onEditorPaste($event)"
-            (input)="onInput($event)"
-            (keydown)="onKeyDown($event)"
-            (blur)="editingChange.emit(false)"
-          ></textarea>
-        </div>
-        <ng-template #viewTpl>
-          <div
-            class="sticky-text"
-            [class.empty]="!node.data.text && attachments.length === 0"
-            [style.font-size.px]="node.data.fontSize || 15"
-            [style.text-align]="node.data.textAlign || 'left'"
-            (scroll)="onViewScroll($event)"
-          >{{ displayText }}</div>
-        </ng-template>
+        <wb-rich-text
+          class="sticky-rich-text"
+          [nodeId]="node.id"
+          [text]="node.data.text || ''"
+          [textSpans]="node.data.textSpans"
+          [baseColor]="resolvedTextColor"
+          [editing]="editing"
+          [fontSize]="node.data.fontSize || 15"
+          [fontWeight]="450"
+          [lineHeight]="1.55"
+          [letterSpacing]="'-0.005em'"
+          [textAlign]="node.data.textAlign || 'left'"
+          [placeholder]="'whiteboard.sticky.placeholder' | t"
+          [emptyHint]="(attachments.length > 0 || voiceClips.length > 0) ? '' : ('whiteboard.sticky.emptyHint' | t)"
+          [scrollMoreHint]="'whiteboard.scrollToLoadMore' | t"
+          (richChange)="onRichChange($event)"
+          (editingChange)="editingChange.emit($event)"
+          (imagePaste)="onEditorPaste($event)"
+        ></wb-rich-text>
       </div>
 
       <div
@@ -153,7 +138,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
         padding: 0;
         box-sizing: border-box;
         border-radius: 10px;
-        border: 1px solid;
+        border: 1.5px solid;
         box-shadow:
           0 10px 26px rgba(0, 0, 0, .34),
           0 2px 6px rgba(0, 0, 0, .18),
@@ -164,11 +149,24 @@ const STICKY_PREVIEW_CHUNK = 9000;
         flex-direction: column;
         -webkit-font-smoothing: antialiased;
       }
+      .wb-sticky.is-no-fill {
+        box-shadow: none;
+      }
       .wb-sticky.is-light {
         box-shadow:
           0 10px 26px rgba(0, 0, 0, .32),
           0 2px 6px rgba(0, 0, 0, .16),
           inset 0 1px 0 rgba(255, 255, 255, .72);
+      }
+      .wb-sticky.is-light.is-no-fill {
+        box-shadow: none;
+      }
+      .sticky-rich-text {
+        --wb-rt-pad: 16px 18px;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      }
+      .wb-sticky.has-attachments .sticky-rich-text {
+        --wb-rt-pad: 16px 18px 10px;
       }
       :host-context(.wb-node.is-resizing) .wb-sticky {
         box-shadow: none;
@@ -319,8 +317,7 @@ const STICKY_PREVIEW_CHUNK = 9000;
       }
       .sticky-thumb:hover .sticky-thumb-zoom,
       .sticky-thumb:hover .sticky-thumb-del {
-        opacity: 1;
-        transform: scale(1);
+        visibility: visible;
       }
       .sticky-thumb-img {
         width: 100%;
@@ -350,9 +347,8 @@ const STICKY_PREVIEW_CHUNK = 9000;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        opacity: 0;
-        transform: scale(0.88);
-        transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+        visibility: hidden;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
       }
       .sticky-thumb-zoom svg {
         width: 12px;
@@ -377,9 +373,8 @@ const STICKY_PREVIEW_CHUNK = 9000;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        opacity: 0;
-        transform: scale(0.88);
-        transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+        visibility: hidden;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
       }
       .sticky-thumb-del svg {
         width: 9px;
@@ -433,6 +428,30 @@ export class StickyWidgetComponent implements WhiteboardWidgetComponent<StickyNo
 
   get palette() {
     return STICKY_PALETTES[this.node?.data?.color] || STICKY_PALETTES.amber;
+  }
+
+  get isNoFill(): boolean {
+    return this.node?.data?.fill === 'transparent';
+  }
+
+  get resolvedBg(): string {
+    const f = this.node?.data?.fill;
+    if (f === 'transparent') return 'transparent';
+    return f || this.palette.bg;
+  }
+
+  get resolvedBorder(): string {
+    const s = this.node?.data?.stroke;
+    if (s === 'transparent') return 'transparent';
+    return s || this.palette.border;
+  }
+
+  get resolvedTextColor(): string {
+    return this.node?.data?.textColor || this.palette.text;
+  }
+
+  onRichChange(payload: {text: string; textSpans: TextColorSpan[]}): void {
+    this.dataChange.emit({text: payload.text, textSpans: payload.textSpans});
   }
 
   get verticalAlignCss(): string {

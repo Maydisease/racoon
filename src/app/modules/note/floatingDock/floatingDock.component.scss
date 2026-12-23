@@ -7,7 +7,7 @@
 /* ================= 可自由拖拽 + 六点释放二次磁吸归位的浮动胶囊 ================= */
 .floating-dock-stage {
   position: fixed;
-  top: 10px;
+  top: calc(10px + var(--note-tabs-height, 0px));
   bottom: 14px;
   left: calc(var(--note-sidebar-offset, 260px) + var(--module-bar-width, 84px) + 14px);
   right: 14px;

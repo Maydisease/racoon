@@ -16,6 +16,7 @@ import {VaultService} from "../vault.service";
 import {MIN_MASTER_PASSWORD_LENGTH, StrengthProbe} from "../vault.util";
 import {I18nService} from "../../../share/i18n";
 import {distinctUntilChanged, map, Subscription} from 'rxjs';
+import {appWindow} from '@tauri-apps/api/window';
 import {ThemeService} from '../../../share/theme/theme.service';
 import {StarTrails} from './star-trails';
 import {Snowfall} from './snowfall';
@@ -41,8 +42,8 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   private context?: CanvasRenderingContext2D;
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly motionChanged = () => this.syncScene();
-  private windowActive =
-    typeof document !== 'undefined' && !document.hidden && document.hasFocus();
+  public windowMinimized = typeof document !== 'undefined' && document.hidden;
+  private unlistenWindowResize?: () => void;
 
   readonly debugGlass = isDevMode();
   glassParams: GlassParams;
@@ -151,7 +152,7 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private readonly windowFocusHandler = () => {
-    this.setWindowActive(typeof document === 'undefined' ? true : !document.hidden);
+    this.refreshMinimizedState();
     if (this.destroyed || this.busy || this.unlocked || this.dissolving) {
       return;
     }
@@ -164,16 +165,13 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   private readonly windowBlurHandler = () => {
-    this.setWindowActive(false);
+    // Keep animating when losing focus (e.g. macOS Keychain / Touch ID dialog or side-by-side apps);
+    // only pause if the window was actually minimized.
+    this.refreshMinimizedState();
   };
 
   private readonly visibilityHandler = () => {
-    this.setWindowActive(!document.hidden && document.hasFocus());
-  };
-
-  private readonly appWindowActiveHandler = (event: Event) => {
-    const detail = (event as CustomEvent<{active?: boolean}>).detail;
-    this.setWindowActive(Boolean(detail?.active) && !document.hidden);
+    this.refreshMinimizedState();
   };
 
   ngOnInit() {
@@ -183,7 +181,18 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     window.addEventListener('focus', this.windowFocusHandler);
     window.addEventListener('blur', this.windowBlurHandler);
     document.addEventListener('visibilitychange', this.visibilityHandler);
-    window.addEventListener('racoon:window-active', this.appWindowActiveHandler);
+    if (typeof (window as any).__TAURI_IPC__ === 'function') {
+      this.zone.runOutsideAngular(() => {
+        appWindow
+          .onResized(() => this.refreshMinimizedState())
+          .then((unlisten) => {
+            if (this.destroyed) unlisten();
+            else this.unlistenWindowResize = unlisten;
+          })
+          .catch(() => {});
+      });
+    }
+    this.refreshMinimizedState();
     // Self-heal: a newly mounted <vault-lock> must never sit idle over an already-unlocked session.
     if (this.vault.status?.unlocked && !this.unlocked) {
       queueMicrotask(() => {
@@ -201,14 +210,20 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneResize.observe(canvas);
       this.reducedMotion.addEventListener('change', this.motionChanged);
       this.sceneSubscription = this.theme.theme$.pipe(
-        map(theme => theme.chrome),
-        distinctUntilChanged((a, b) => a.lockScene === b.lockScene && a.lockForest === b.lockForest)
+        map(theme => ({lockScene: theme.chrome.lockScene, lockForest: theme.chrome.lockForest, scheme: theme.scheme})),
+        distinctUntilChanged((a, b) => a.lockScene === b.lockScene && a.lockForest === b.lockForest && a.scheme === b.scheme)
       ).subscribe(({lockScene}) => {
+        const inkRgb = getComputedStyle(canvas).getPropertyValue('--rc-ink-rgb').trim() || '243, 247, 255';
+        if (lockScene !== 'snowfall' && this.scene instanceof StarTrails) {
+          this.scene.setInk(inkRgb);
+          this.drawScene(0);
+          return;
+        }
         this.stopScene();
         this.scene?.destroy();
         this.scene = lockScene === 'snowfall'
           ? new Snowfall(canvas)
-          : new StarTrails(getComputedStyle(canvas).getPropertyValue('--rc-ink-rgb').trim() || '243, 247, 255');
+          : new StarTrails(canvas, inkRgb);
         this.resizeScene();
       });
     });
@@ -231,7 +246,8 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     window.removeEventListener('focus', this.windowFocusHandler);
     window.removeEventListener('blur', this.windowBlurHandler);
     document.removeEventListener('visibilitychange', this.visibilityHandler);
-    window.removeEventListener('racoon:window-active', this.appWindowActiveHandler);
+    this.unlistenWindowResize?.();
+    this.unlistenWindowResize = undefined;
     clearInterval(this.countdownTimer);
     clearTimeout(this.shakeTimer);
     this.pendingTimers.forEach(timer => clearTimeout(timer));
@@ -466,12 +482,41 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private setWindowActive(active: boolean) {
-    if (this.windowActive === active) {
+  private setWindowMinimized(minimized: boolean) {
+    if (this.windowMinimized === minimized) {
       return;
     }
-    this.windowActive = active;
+    this.windowMinimized = minimized;
+    this.changes.markForCheck();
     this.syncScene();
+  }
+
+  private refreshMinimizedState() {
+    if (this.destroyed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.setWindowMinimized(true);
+      return;
+    }
+    if (typeof (window as any).__TAURI_IPC__ === 'function') {
+      appWindow
+        .isMinimized()
+        .then((minimized) => {
+          if (!this.destroyed) {
+            this.setWindowMinimized(minimized === true || document.hidden);
+          }
+        })
+        .catch(() => {
+          if (!this.destroyed) {
+            this.setWindowMinimized(document.hidden);
+          }
+        });
+    } else {
+      this.setWindowMinimized(false);
+    }
+  }
+
+  private uses2dScene(): boolean {
+    return !(this.scene instanceof StarTrails) || this.scene.uses2dCanvas;
   }
 
   private resizeScene() {
@@ -479,27 +524,42 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     const canvas = this.canvasRef.nativeElement;
     const width = this.sceneWidth = canvas.clientWidth;
     const height = this.sceneHeight = canvas.clientHeight;
-    // Limit the animated surface independently of Retina density. The controls stay native.
-    const scale = this.scene.scale(width, height);
-    const w = Math.round(width * scale);
-    const h = Math.round(height * scale);
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
-    this.context = canvas.getContext('2d') ?? undefined;
-    if (width && height) {
-      this.context?.setTransform(w / width, 0, 0, h / height, 0, 0);
-      this.drawScene(0);
+    if (this.uses2dScene()) {
+      // Limit the animated 2D surface independently of Retina density. The controls stay native.
+      const scale = this.scene.scale(width, height);
+      const w = Math.round(width * scale);
+      const h = Math.round(height * scale);
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      this.context = canvas.getContext('2d') ?? undefined;
+      if (width && height) {
+        this.context?.setTransform(w / width, 0, 0, h / height, 0, 0);
+        this.drawScene(0);
+      }
+    } else {
+      if (canvas.width !== 0) canvas.width = 0;
+      if (canvas.height !== 0) canvas.height = 0;
+      this.context = undefined;
+      if (width && height) {
+        this.drawScene(0);
+      }
     }
     this.syncScene();
   }
 
   private drawScene(dt: number) {
+    if (!this.scene) return;
+    if (this.scene instanceof StarTrails) {
+      this.scene.draw(this.context, this.sceneWidth, this.sceneHeight, dt);
+      return;
+    }
     if (!this.context) return;
-    this.scene?.draw(this.context, this.sceneWidth, this.sceneHeight, dt);
+    this.scene.draw(this.context, this.sceneWidth, this.sceneHeight, dt);
   }
 
   private shouldAnimate(): boolean {
-    return !!this.context && !!this.sceneWidth && !!this.sceneHeight && this.windowActive &&
+    const surfaceReady = this.uses2dScene() ? !!this.context : true;
+    return !!this.scene && surfaceReady && !!this.sceneWidth && !!this.sceneHeight && !this.windowMinimized &&
       !this.destroyed && !this.unlocked && !this.dissolving && !this.vault.status?.unlocked &&
       !document.hidden && !this.reducedMotion.matches;
   }
@@ -513,17 +573,21 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     const scene = this.scene;
     this.zone.runOutsideAngular(() => {
       let last = performance.now();
-      let next = last + 1000 / scene.fps;
+      const targetFps = scene.fps;
+      let next = targetFps > 0 ? last + 1000 / targetFps : 0;
       const tick = (now: number) => {
         if (!this.shouldAnimate()) {
           this.sceneFrame = 0;
           return;
         }
-        if (now >= next - 3) {
-          this.drawScene(Math.min(.1, (now - last) / 1000));
+        if (targetFps <= 0) {
+          this.drawScene(Math.min(.1, Math.max(0, (now - last) / 1000)));
+          last = now;
+        } else if (now >= next - 3) {
+          this.drawScene(Math.min(.1, Math.max(0, (now - last) / 1000)));
           last = now;
           // Retain the cadence across display jitter, but never catch up after a pause.
-          const period = 1000 / scene.fps;
+          const period = 1000 / targetFps;
           next = Math.max(now + period / 2, next + period);
         }
         this.sceneFrame = requestAnimationFrame(tick);

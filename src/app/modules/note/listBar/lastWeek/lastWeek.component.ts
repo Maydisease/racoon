@@ -5,6 +5,7 @@ import {isAfter, isBefore, subDays} from 'date-fns';
 import {ActivatedRoute, NavigationEnd, Route, Router} from "@angular/router";
 import {Subscription} from "rxjs";
 import {MenuDataItem} from "../../../../share/components/contextMenu/contextMenu.component";
+import {NoteTabsService} from '../../tabs/note-tabs.service';
 import {NoteService} from "../../note.service";
 import {ListBarService} from "../listBar.service";
 import {markStartup} from "../../../../share/utils/startup-trace";
@@ -30,6 +31,7 @@ export class LastWeekComponent implements OnInit, OnDestroy {
     public readonly theme: ThemeService,
     public route: Router,
     public noteService: NoteService,
+    public tabs: NoteTabsService,
     public listBarService: ListBarService,
     private i18n: I18nService,
   ) {
@@ -82,6 +84,13 @@ export class LastWeekComponent implements OnInit, OnDestroy {
   get contextMenuConfig(): MenuDataItem[] {
     return [
       {
+        label: this.i18n.t(this.tabs.atLimit ? 'note.tab.limit' : 'note.tab.openSplit'),
+        iconName: 'layout',
+        action: 'SPLIT_TAB',
+        disabled: !this.tabs.canSplit(this.contextSelectedNoteItem?.id),
+        handle: () => this.contextSelectedNoteItem && this.tabs.split(this.contextSelectedNoteItem),
+      },
+      {
         label: this.i18n.t('note.menu.findNote'),
         iconName: "reload",
         action: "FIND_NOTE",
@@ -121,6 +130,11 @@ export class LastWeekComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.routerEventSubRef?.unsubscribe();
+  }
+
+  onNotePointerDown(event: PointerEvent, note: NoteItem) {
+    if (!note.id) return;
+    this.tabs.beginDrag(event, {id: note.id, title: note.title || '', source: 'list'});
   }
 
   noteListItemContextMenuHandle(note: NoteItem) {

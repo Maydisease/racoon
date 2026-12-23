@@ -6,6 +6,7 @@ import {DragDropModule} from '@angular/cdk/drag-drop';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {ShareModule} from '../../share/share.module';
 import {BookmarkComponent} from './bookmark.component';
+import {BookmarkImportComponent} from './import/bookmark-import.component';
 
 const routes: Routes = [
   {
@@ -15,7 +16,7 @@ const routes: Routes = [
 ];
 
 @NgModule({
-  declarations: [BookmarkComponent],
+  declarations: [BookmarkComponent, BookmarkImportComponent],
   imports: [
     CommonModule,
     FormsModule,

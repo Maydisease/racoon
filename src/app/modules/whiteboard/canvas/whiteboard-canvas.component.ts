@@ -20,6 +20,7 @@ import {
 import {Router} from '@angular/router';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {shell} from '@tauri-apps/api';
+import {readText as readSystemClipboardText} from '@tauri-apps/api/clipboard';
 import {open as tauriOpenDialog, save as tauriSaveDialog} from '@tauri-apps/api/dialog';
 import {UnlistenFn} from '@tauri-apps/api/event';
 import {appWindow} from '@tauri-apps/api/window';
@@ -35,6 +36,17 @@ import {
   LightboxImageItem,
   LightboxSourceRect,
 } from '../../../share/components/imageLightbox/image-lightbox.service';
+import {PopConfirmDirective} from '../../../share/directives/pop-confirm.directive';
+import {
+  applyColorToRange,
+  colorsEqual,
+  contrastRatio,
+  inspectNodeTextColors,
+  inspectRangeTextColors,
+  parseCssColorRgb,
+  relativeLuminance,
+} from '../whiteboard-rich-text.util';
+import {WhiteboardTextSelectionService} from '../widgets/wb-rich-text.component';
 import {
   applyWhiteboardHistoryDelta,
   computeWhiteboardHistoryDelta,
@@ -55,6 +67,9 @@ import {
   LinkNodeData,
   MapNodeData,
   MarkdownNodeData,
+  NODE_BORDER_COLORS,
+  NODE_FILL_COLORS,
+  NODE_TEXT_COLORS,
   NoteRefNodeData,
   PEN_COLORS,
   SHAPE_SWATCHES,
@@ -182,6 +197,7 @@ function distToSegment(
 
 @Component({
   selector: 'wb-canvas',
+  providers: [WhiteboardTextSelectionService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './whiteboard-canvas.component.html',
   styleUrls: ['./whiteboard-canvas.component.scss'],
@@ -224,6 +240,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   readonly stickyPaletteList = Object.values(STICKY_PALETTES);
   readonly framePalettes = FRAME_PALETTES;
   readonly shapeSwatches = SHAPE_SWATCHES;
+  readonly nodeTextColors = NODE_TEXT_COLORS;
+  readonly nodeFillColors = NODE_FILL_COLORS;
+  readonly nodeBorderColors = NODE_BORDER_COLORS;
   readonly edgeColors = EDGE_COLORS;
   readonly textColors = TEXT_COLORS;
   readonly penColors = PEN_COLORS;
@@ -275,11 +294,19 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     | 'frames'
     | 'zoom'
     | 'insp-color'
+    | 'insp-fg'
+    | 'insp-bg'
+    | 'insp-border'
     | 'insp-style'
     | 'insp-text'
     | 'insp-more'
     | 'multi-align'
     | null = null;
+  private pendingFgOverwrite: {
+    nodeId: string;
+    nodeType: string;
+    color: string;
+  } | null = null;
   showMinimap = true;
   presentMode = false;
   presentFrameIndex = 0;
@@ -341,7 +368,13 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   private nudgeBaseSnapshot: HistorySnapshot | null = null;
   private lastEmittedDoc: WhiteboardDoc | null = null;
   private clipboardNodes: WhiteboardNode[] = [];
+  private clipboardEdges: WhiteboardEdge[] = [];
+  private clipboardRootIds: string[] = [];
   private pasteBump = 0;
+  private lastCopyAt = 0;
+  private lastCutAt = 0;
+  private lastPasteEventAt = 0;
+  private nativeEditShortcutHandler?: (action: 'c' | 'x' | 'v', pbChangeCount: number) => void;
 
   private resizeObserver: ResizeObserver | null = null;
   private gridBitmap: {
@@ -555,6 +588,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     private voice: VoiceService,
     private imageLightboxService: ImageLightboxService,
     private i18n: I18nService,
+    private textSelection: WhiteboardTextSelectionService,
   ) {}
 
   private canAcceptFileDrop(): boolean {
@@ -644,10 +678,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
   }
 
   private themeSubscription?: Subscription;
+  private textSelSubscription?: Subscription;
   private gridDot = '';
   private distantGridDot = '';
   private lodSurface?: string;
   private lodText?: string;
+  private inspectorSurfaceLum = 0.008;
 
   ngAfterViewInit(): void {
     this.themeSubscription = this.theme.theme$.subscribe(() => {
@@ -656,8 +692,13 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       this.distantGridDot = style.getPropertyValue('--rc-wb-dot-far').trim();
       this.lodSurface = style.getPropertyValue('--rc-raised').trim() || undefined;
       this.lodText = style.getPropertyValue('--rc-ink').trim() || undefined;
+      const layerRgb = parseCssColorRgb(style.getPropertyValue('--rc-layer-rgb').trim());
+      this.inspectorSurfaceLum = layerRgb ? relativeLuminance(layerRgb) : 0.008;
       this.gridBitmap = null;
       this.requestCanvasFrame(true, true, true);
+    });
+    this.textSelSubscription = this.textSelection.changed$.subscribe(() => {
+      this.cdr.markForCheck();
     });
     const stage = this.stageRef.nativeElement;
     this.zone.runOutsideAngular(() => {
@@ -728,6 +769,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       })
       .catch(() => {});
 
+    this.nativeEditShortcutHandler = (action: 'c' | 'x' | 'v', pbChangeCount: number) => {
+      this.handleNativeEditShortcut(action, pbChangeCount);
+    };
+    (window as any).__racoonNativeEditShortcut = this.nativeEditShortcutHandler;
+
     this.resizeObserver = new ResizeObserver(() => {
       const sized = this.syncCanvasSizes();
       if (!sized) return;
@@ -759,7 +805,11 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
 
   ngOnDestroy(): void {
     this.isDestroyed = true;
+    if ((window as any).__racoonNativeEditShortcut === this.nativeEditShortcutHandler) {
+      delete (window as any).__racoonNativeEditShortcut;
+    }
     this.themeSubscription?.unsubscribe();
+    this.textSelSubscription?.unsubscribe();
     this.isDragOverFile = false;
     this.imageLightboxService.close(this);
     this.cancelCameraAnimation();
@@ -978,7 +1028,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     const node = this.singleSelectedNode;
     if (node) {
       const cx = (node.x + node.width / 2) * this.viewport.zoom + this.viewport.x;
-      const topY = node.y * this.viewport.zoom + this.viewport.y - (node.type === 'frame' ? 68 : 54);
+      const frameHeadOffset = Math.round(36 * Math.max(0.75, this.viewport.zoom)) + 48;
+      const topY = node.y * this.viewport.zoom + this.viewport.y - (node.type === 'frame' ? frameHeadOffset : 54);
       return {
         left: Math.max(200, Math.min(w - 200, cx)),
         top: Math.max(14, Math.min(h - 135, topY)),
@@ -3571,7 +3622,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         const cx = c.x + c.width * 0.5;
         const cy = c.y + c.height * 0.5;
         if (cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height) {
-          origins.set(c.id, {x: c.x, y: c.y});
+          // Ensure a dragged Frame only carries children it actually owns (smallest enclosing Frame,
+          // tie-broken by highest zIndex), preventing overlapping sibling Frames from stealing cards.
+          const owner = this.findOwningFrame(cx, cy);
+          if (!owner || owner.id === f.id) {
+            origins.set(c.id, {x: c.x, y: c.y});
+          }
         }
       }
     }
@@ -3618,14 +3674,12 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       if (id) {
         domById.set(id, el);
         if (this.dragSession.origins.has(id)) {
-          el.style.willChange = 'transform';
           this.dragSession.domEls.set(id, el);
         }
       }
     }
     const followEls = worldEl.querySelectorAll<HTMLElement>('[data-drag-follow="1"]');
     for (let i = 0; i < followEls.length; i++) {
-      followEls[i].style.willChange = 'transform';
       this.dragSession.domEls.set(`__selection_bounds_${i}`, followEls[i]);
     }
 
@@ -4094,8 +4148,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       s.lastDx = rdx;
       s.lastDy = rdy;
 
-      // Pure GPU translate3d on dragged DOM elements outside NgZone (0 layout, 0 CPU repaint -> 60-120 FPS)
-      const transformStr = `translate3d(${rdx}px, ${rdy}px, 0)`;
+      // Keep 2D translate (no translate3d / will-change) inside 2D .wb-world so WKWebView never
+      // promotes .wb-world to a 1x stretched GPU texture and blurs stationary text at non-100% zoom.
+      const transformStr = `translate(${rdx}px, ${rdy}px)`;
       s.domEls.forEach((el) => {
         el.style.transform = transformStr;
       });
@@ -4179,7 +4234,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           if (ae.labelEl) {
             const ldx = (p1.x + p2.x) * 0.5 - ae.labelBase.x;
             const ldy = (p1.y + p2.y) * 0.5 - ae.labelBase.y;
-            ae.labelEl.style.transform = `translate3d(${ldx}px, ${ldy}px, 0) translate(-50%, -50%)`;
+            ae.labelEl.style.transform = `translate(${ldx}px, ${ldy}px) translate(-50%, -50%)`;
           }
         }
         this.liveDragEdges = live;
@@ -4324,7 +4379,7 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
           if (ae.labelEl) {
             const ldx = (p1.x + p2.x) * 0.5 - ae.labelBase.x;
             const ldy = (p1.y + p2.y) * 0.5 - ae.labelBase.y;
-            ae.labelEl.style.transform = `translate3d(${ldx}px, ${ldy}px, 0) translate(-50%, -50%)`;
+            ae.labelEl.style.transform = `translate(${ldx}px, ${ldy}px) translate(-50%, -50%)`;
           }
         }
         this.liveDragEdges = live;
@@ -4650,10 +4705,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     if (this.dragSession) {
       const s = this.dragSession;
       this.zone.run(() => {
-        // Clear temporary GPU drag transforms & restore SVG edges ONCE!
+        // Clear temporary 2D drag transforms & restore SVG edges ONCE!
         s.domEls.forEach((el) => {
           el.style.transform = '';
-          el.style.willChange = '';
         });
         const dropTargetFrameZ = s.frameDrop?.activeFrameId ? s.frameDrop.activeFrameZ : null;
         if (s.frameDrop?.activeFrameEl) {
@@ -5262,18 +5316,183 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     });
   }
 
-  duplicateSelected(): void {
-    if (!this.selectedNodeIds.size) return;
-    const sourceNodes: WhiteboardNode[] = [];
-    for (const id of this.selectedNodeIds) {
-      const n = this.spatial.nodeById.get(id);
-      if (n) sourceNodes.push(n);
+  private findOwningFrame(cx: number, cy: number): WhiteboardNode | null {
+    let best: WhiteboardNode | null = null;
+    let bestArea = Infinity;
+    for (let i = 0; i < this.doc.nodes.length; i++) {
+      const n = this.doc.nodes[i];
+      if (n.type !== 'frame') continue;
+      if (cx < n.x || cx > n.x + n.width || cy < n.y || cy > n.y + n.height) continue;
+      const area = n.width * n.height;
+      if (
+        !best ||
+        area < bestArea ||
+        (area === bestArea && n.zIndex > best.zIndex)
+      ) {
+        best = n;
+        bestArea = area;
+      }
     }
+    return best;
+  }
+
+  private collectSelectionPayload(): {
+    nodes: WhiteboardNode[];
+    edges: WhiteboardEdge[];
+    rootIds: string[];
+    plainText: string;
+  } {
+    const nodeMap = new Map<string, WhiteboardNode>();
+    const rootIds: string[] = [];
+    for (const id of this.selectedNodeIds) {
+      const n = this.spatial.nodeById.get(id) ?? this.doc.nodes.find((item) => item.id === id);
+      if (!n) continue;
+      rootIds.push(n.id);
+      nodeMap.set(n.id, n);
+      if (n.type === 'frame') {
+        for (const memberId of this.getFrameMemberIds(n)) {
+          if (nodeMap.has(memberId)) continue;
+          const m = this.spatial.nodeById.get(memberId) ?? this.doc.nodes.find((item) => item.id === memberId);
+          if (m) nodeMap.set(m.id, m);
+        }
+      }
+    }
+    const nodes = Array.from(nodeMap.values())
+      .sort((a, b) => {
+        const aFrame = a.type === 'frame' ? 0 : 1;
+        const bFrame = b.type === 'frame' ? 0 : 1;
+        return aFrame - bFrame || a.zIndex - b.zIndex;
+      })
+      .map((n) => deepClone(n));
+    const edges = this.doc.edges
+      .filter((e) => nodeMap.has(e.fromNodeId) && nodeMap.has(e.toNodeId))
+      .map((e) => deepClone(e));
+    const plainLines: string[] = [];
+    for (const n of nodes) {
+      const d = n.data as Record<string, unknown> | undefined;
+      const text =
+        (typeof d?.['text'] === 'string' && d['text'].trim()) ||
+        (typeof d?.['title'] === 'string' && d['title'].trim()) ||
+        (typeof d?.['url'] === 'string' && d['url'].trim()) ||
+        '';
+      if (text) plainLines.push(text);
+    }
+    return {nodes, edges, rootIds, plainText: plainLines.join('\n')};
+  }
+
+  private encodeClipboardPayload(
+    nodes: WhiteboardNode[],
+    edges: WhiteboardEdge[],
+    rootIds: string[],
+  ): {json: string; html: string} | null {
+    try {
+      const json = JSON.stringify({v: 1, nodes, edges, rootIds});
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      const b64 = btoa(bin);
+      return {
+        json,
+        html: `<meta charset="utf-8"><span data-racoon-wb="${b64}"></span>`,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private decodeClipboardPayload(
+    dt: DataTransfer | null,
+  ): {nodes: WhiteboardNode[]; edges: WhiteboardEdge[]; rootIds: string[]} | null {
+    if (!dt) return null;
+    const parseObj = (parsed: any) => {
+      if (parsed && parsed.v === 1 && Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+        return {
+          nodes: parsed.nodes as WhiteboardNode[],
+          edges: Array.isArray(parsed.edges) ? (parsed.edges as WhiteboardEdge[]) : [],
+          rootIds: Array.isArray(parsed.rootIds) ? (parsed.rootIds as string[]) : [],
+        };
+      }
+      return null;
+    };
+    try {
+      const rawJson = dt.getData('application/x-racoon-whiteboard');
+      if (rawJson) {
+        const res = parseObj(JSON.parse(rawJson));
+        if (res) return res;
+      }
+    } catch {
+      // Fall through to HTML marker check
+    }
+    try {
+      const html = dt.getData('text/html');
+      const match = html ? /data-racoon-wb="([A-Za-z0-9+/=]+)"/.exec(html) : null;
+      if (match?.[1]) {
+        const bin = atob(match[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        const res = parseObj(JSON.parse(new TextDecoder().decode(bytes)));
+        if (res) return res;
+      }
+    } catch {
+      // Ignore malformed HTML payload
+    }
+    return null;
+  }
+
+  private computePasteOffset(sourceNodes: WhiteboardNode[], bump: number): {dx: number; dy: number} {
+    const sourceFrames = sourceNodes.filter((n) => n.type === 'frame');
+    if (sourceFrames.length > 0) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const n of sourceNodes) {
+        if (n.x < minX) minX = n.x;
+        if (n.x + n.width > maxX) maxX = n.x + n.width;
+      }
+      const stepX = Math.max(40, Math.round(maxX - minX) + 40);
+      let dx = stepX * Math.max(1, bump);
+      const dy = 0;
+      const existingFrames = this.doc.nodes.filter((n) => n.type === 'frame');
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const overlapsExisting = sourceFrames.some((sf) => {
+          const l1 = sf.x + dx;
+          const r1 = l1 + sf.width;
+          const t1 = sf.y + dy;
+          const b1 = t1 + sf.height;
+          return existingFrames.some(
+            (ef) => !(r1 <= ef.x || l1 >= ef.x + ef.width || b1 <= ef.y || t1 >= ef.y + ef.height),
+          );
+        });
+        if (!overlapsExisting) break;
+        dx += stepX;
+      }
+      return {dx, dy};
+    }
+    const step = Math.max(1, bump) * 28;
+    return {dx: step, dy: step};
+  }
+
+  private insertClonedPayload(
+    sourceNodes: WhiteboardNode[],
+    sourceEdges: WhiteboardEdge[],
+    bump: number,
+    rootIds: string[] = [],
+  ): void {
     if (!sourceNodes.length) return;
+    const {dx, dy} = this.computePasteOffset(sourceNodes, bump);
     const idMap = new Map<string, string>();
     const groupMap = new Map<string, string>();
     let z = this.nextZIndex();
-    const clones: WhiteboardNode[] = sourceNodes.map((n) => {
+    let frameZ = this.nextFrameZIndex();
+    const sorted = [...sourceNodes].sort((a, b) => {
+      const aFrame = a.type === 'frame' ? 0 : 1;
+      const bFrame = b.type === 'frame' ? 0 : 1;
+      return aFrame - bFrame || a.zIndex - b.zIndex;
+    });
+    const clones: WhiteboardNode[] = sorted.map((n) => {
       const newId = uid(n.type);
       idMap.set(n.id, newId);
       let newGroupId: string | undefined;
@@ -5284,16 +5503,16 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       const clone: WhiteboardNode = {
         ...deepClone(n),
         id: newId,
-        x: n.x + 28,
-        y: n.y + 28,
-        zIndex: n.type === 'frame' ? this.nextFrameZIndex() : z++,
+        x: n.x + dx,
+        y: n.y + dy,
+        zIndex: n.type === 'frame' ? frameZ++ : z++,
         locked: false,
       };
       if (newGroupId) clone.groupId = newGroupId;
       else delete clone.groupId;
       return clone;
     });
-    const clonedEdges: WhiteboardEdge[] = this.doc.edges
+    const clonedEdges: WhiteboardEdge[] = sourceEdges
       .filter((e) => idMap.has(e.fromNodeId) && idMap.has(e.toNodeId))
       .map((e) => ({
         ...deepClone(e),
@@ -5302,12 +5521,153 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
         toNodeId: idMap.get(e.toNodeId)!,
       }));
 
-    this.selectedNodeIds = new Set(clones.map((c) => c.id));
+    const remappedRoots = rootIds.map((rid) => idMap.get(rid)).filter((id): id is string => !!id);
+    this.selectedNodeIds = new Set(remappedRoots.length ? remappedRoots : clones.map((c) => c.id));
     this.selectedEdgeId = null;
     this.mutateDoc((draft) => {
       draft.nodes = [...draft.nodes, ...clones];
       if (clonedEdges.length) draft.edges = [...draft.edges, ...clonedEdges];
     });
+  }
+
+  private writeSelectionToClipboard(
+    event?: ClipboardEvent,
+    showCopiedToast = true,
+    pbChangeCount?: number,
+  ): WhiteboardNode[] {
+    if (!this.selectedNodeIds.size) return [];
+    const {nodes, edges, rootIds, plainText} = this.collectSelectionPayload();
+    if (!nodes.length) return [];
+    this.clipboardNodes = nodes;
+    this.clipboardEdges = edges;
+    this.clipboardRootIds = rootIds;
+    this.pasteBump = 0;
+    const prevShared = (window as any).__racoonWbClipboard as {pbChangeCount?: number} | undefined;
+    (window as any).__racoonWbClipboard = {
+      nodes,
+      edges,
+      rootIds,
+      bump: 0,
+      pbChangeCount: pbChangeCount ?? prevShared?.pbChangeCount,
+    };
+    if (event?.clipboardData) {
+      const encoded = this.encodeClipboardPayload(nodes, edges, rootIds);
+      if (encoded) {
+        event.preventDefault();
+        try {
+          event.clipboardData.setData('application/x-racoon-whiteboard', encoded.json);
+        } catch {
+          // Some WebKit versions restrict custom MIME types; HTML marker handles it cleanly.
+        }
+        event.clipboardData.setData('text/html', encoded.html);
+        event.clipboardData.setData('text/plain', plainText || ' ');
+      }
+    }
+    if (showCopiedToast) {
+      this.showToast(this.i18n.t('whiteboard.toast.copiedElements', {count: nodes.length}));
+    }
+    return nodes;
+  }
+
+  private handleNativeEditShortcut(action: 'c' | 'x' | 'v', pbChangeCount: number): void {
+    if (this.isDestroyed) return;
+    const triggeredAt = Date.now();
+    const delay = action === 'v' ? 25 : 15;
+    setTimeout(() => {
+      if (this.isDestroyed) return;
+      this.zone.run(() => {
+        const active = getDeepActiveElement();
+        if (this.isClipboardBlocked() || this.isTypingInInput(active)) {
+          return;
+        }
+        if (action === 'c') {
+          if (this.hasNonEmptyTextSelection() || !this.selectedNodeIds.size) return;
+          if (this.lastCopyAt >= triggeredAt - 20) {
+            const shared = (window as any).__racoonWbClipboard;
+            if (shared) shared.pbChangeCount = pbChangeCount;
+            return;
+          }
+          this.lastCopyAt = Date.now();
+          this.writeSelectionToClipboard(undefined, true, pbChangeCount);
+          return;
+        }
+        if (action === 'x') {
+          if (this.hasNonEmptyTextSelection() || !this.selectedNodeIds.size) return;
+          if (this.lastCutAt >= triggeredAt - 20) {
+            const shared = (window as any).__racoonWbClipboard;
+            if (shared) shared.pbChangeCount = pbChangeCount;
+            return;
+          }
+          this.lastCutAt = Date.now();
+          const copied = this.writeSelectionToClipboard(undefined, true, pbChangeCount);
+          if (copied.length) {
+            this.selectedNodeIds = new Set(copied.map((n) => n.id));
+            this.deleteSelected();
+          }
+          return;
+        }
+        if (action === 'v') {
+          if (this.lastPasteEventAt >= triggeredAt - 20) return;
+          void this.handleNativePasteFallback(pbChangeCount);
+        }
+      });
+    }, delay);
+  }
+
+  private async handleNativePasteFallback(pbChangeCount: number): Promise<void> {
+    const shared = (window as any).__racoonWbClipboard as
+      | {nodes: WhiteboardNode[]; edges: WhiteboardEdge[]; bump: number; pbChangeCount?: number}
+      | undefined;
+    const hasWb = this.clipboardNodes.length > 0 || (shared?.nodes?.length ?? 0) > 0;
+    const samePasteboard =
+      hasWb && (shared?.pbChangeCount === undefined || shared.pbChangeCount === pbChangeCount);
+    if (samePasteboard) {
+      this.pasteInternalClipboard();
+      this.cdr.markForCheck();
+      return;
+    }
+    // Pasteboard changed externally since our last whiteboard copy -> read system text if any
+    try {
+      const sysText = ((await readSystemClipboardText()) || '').trim();
+      if (this.isDestroyed) return;
+      if (sysText) {
+        if (/^https?:\/\/\S+$/i.test(sysText)) {
+          this.addLinkCard(sysText);
+          this.showToast(this.i18n.t('whiteboard.toast.pastedLink'));
+        } else {
+          this.addNode('sticky', {text: sysText, color: 'amber'});
+          this.showToast(this.i18n.t('whiteboard.toast.pastedSticky'));
+        }
+        this.cdr.markForCheck();
+        return;
+      }
+    } catch {
+      // Fall back to internal clipboard if system clipboard is unavailable
+    }
+    if (hasWb) {
+      this.pasteInternalClipboard();
+      this.cdr.markForCheck();
+    }
+  }
+
+  private pasteInternalClipboard(): boolean {
+    const shared = (window as any).__racoonWbClipboard as
+      | {nodes: WhiteboardNode[]; edges: WhiteboardEdge[]; rootIds?: string[]; bump: number}
+      | undefined;
+    const nodes = this.clipboardNodes.length ? this.clipboardNodes : shared?.nodes || [];
+    const edges = this.clipboardNodes.length ? this.clipboardEdges : shared?.edges || [];
+    const rootIds = this.clipboardNodes.length ? this.clipboardRootIds : shared?.rootIds || [];
+    if (!nodes.length) return false;
+    this.pasteBump = (shared ? shared.bump : this.pasteBump) + 1;
+    if (shared) shared.bump = this.pasteBump;
+    this.insertClonedPayload(nodes, edges, this.pasteBump, rootIds);
+    return true;
+  }
+
+  duplicateSelected(): void {
+    if (!this.selectedNodeIds.size) return;
+    const {nodes, edges, rootIds} = this.collectSelectionPayload();
+    this.insertClonedPayload(nodes, edges, 1, rootIds);
   }
 
   deleteSelected(): void {
@@ -6488,18 +6848,35 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       return;
     }
 
-    if (mod && key === 'c') {
-      if (this.selectedNodeIds.size) {
-        event.preventDefault();
-        const copied: WhiteboardNode[] = [];
-        for (const id of this.selectedNodeIds) {
-          const n = this.spatial.nodeById.get(id);
-          if (n) copied.push(deepClone(n));
-        }
-        this.clipboardNodes = copied;
-        this.pasteBump = 0;
-        this.showToast(this.i18n.t('whiteboard.toast.copiedElements', {count: this.clipboardNodes.length}));
+    if (mod && (event.code === 'KeyC' || key === 'c')) {
+      if (this.selectedNodeIds.size && !this.hasNonEmptyTextSelection()) {
+        this.lastCopyAt = Date.now();
+        this.writeSelectionToClipboard(undefined, true);
       }
+      return;
+    }
+
+    if (mod && (event.code === 'KeyX' || key === 'x')) {
+      if (this.selectedNodeIds.size && !this.hasNonEmptyTextSelection()) {
+        this.lastCutAt = Date.now();
+        const copied = this.writeSelectionToClipboard(undefined, true);
+        if (copied.length) {
+          this.selectedNodeIds = new Set(copied.map((n) => n.id));
+          this.deleteSelected();
+        }
+      }
+      return;
+    }
+
+    if (mod && !event.shiftKey && !event.altKey && (event.code === 'KeyV' || key === 'v')) {
+      // Let native `window:paste` handle clipboardData first (macOS Edit menu / browser paste);
+      // if no `paste` event fires within 35ms, fall back to internal whiteboard clipboard.
+      const triggeredAt = Date.now();
+      setTimeout(() => {
+        if (this.lastPasteEventAt < triggeredAt) {
+          this.pasteInternalClipboard();
+        }
+      }, 35);
       return;
     }
 
@@ -6647,11 +7024,93 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
     }
   }
 
+  private hasNonEmptyTextSelection(): boolean {
+    const sel = window.getSelection();
+    return !!sel && !sel.isCollapsed && sel.toString().length > 0;
+  }
+
+  private isClipboardBlocked(): boolean {
+    return (
+      this.imageLightboxService.isOpen ||
+      !!this.activeNoteDrawer ||
+      !!this.activePdfDrawer ||
+      this.snapshotsOpen ||
+      !!this.transferPicker ||
+      this.presentMode ||
+      this.notePickerOpen ||
+      this.templatePickerOpen ||
+      this.shortcutsOpen ||
+      hasBlockingOverlay()
+    );
+  }
+
+  @HostListener('window:copy', ['$event'])
+  onCopy(event: ClipboardEvent): void {
+    if (this.isClipboardBlocked() || this.isTypingInInput(event.target) || this.hasNonEmptyTextSelection()) {
+      return;
+    }
+    if (!this.selectedNodeIds.size) return;
+    const now = Date.now();
+    const showToast = now - this.lastCopyAt > 120;
+    this.lastCopyAt = now;
+    this.writeSelectionToClipboard(event, showToast);
+  }
+
+  @HostListener('window:cut', ['$event'])
+  onCut(event: ClipboardEvent): void {
+    if (this.isClipboardBlocked() || this.isTypingInInput(event.target) || this.hasNonEmptyTextSelection()) {
+      return;
+    }
+    if (!this.selectedNodeIds.size) return;
+    const now = Date.now();
+    if (now - this.lastCutAt <= 120) {
+      // keydown already cut the nodes; still populate OS clipboard if possible
+      if (event.clipboardData && this.clipboardNodes.length) {
+        const encoded = this.encodeClipboardPayload(
+          this.clipboardNodes,
+          this.clipboardEdges,
+          this.clipboardRootIds,
+        );
+        if (encoded) {
+          event.preventDefault();
+          try {
+            event.clipboardData.setData('application/x-racoon-whiteboard', encoded.json);
+          } catch {}
+          event.clipboardData.setData('text/html', encoded.html);
+          event.clipboardData.setData('text/plain', ' ');
+        }
+      }
+      return;
+    }
+    this.lastCutAt = now;
+    const copied = this.writeSelectionToClipboard(event, true);
+    if (copied.length) {
+      this.selectedNodeIds = new Set(copied.map((n) => n.id));
+      this.deleteSelected();
+    }
+  }
+
   @HostListener('window:paste', ['$event'])
   async onPaste(event: ClipboardEvent): Promise<void> {
-    if (this.isTypingInInput(event.target)) return;
+    if (this.isClipboardBlocked() || this.isTypingInInput(event.target)) return;
+    this.lastPasteEventAt = Date.now();
 
     const dt = event.clipboardData;
+    const wbPayload = this.decodeClipboardPayload(dt);
+    if (wbPayload) {
+      event.preventDefault();
+      this.clipboardNodes = wbPayload.nodes;
+      this.clipboardEdges = wbPayload.edges;
+      this.clipboardRootIds = wbPayload.rootIds;
+      this.pasteBump++;
+      const shared = (window as any).__racoonWbClipboard as
+        | {nodes: WhiteboardNode[]; edges: WhiteboardEdge[]; rootIds?: string[]; bump: number}
+        | undefined;
+      if (shared) shared.bump = this.pasteBump;
+      this.insertClonedPayload(wbPayload.nodes, wbPayload.edges, this.pasteBump, wbPayload.rootIds);
+      return;
+    }
+
     if (dt) {
       const imageFiles: File[] = [];
       for (const item of Array.from(dt.items || [])) {
@@ -6681,23 +7140,8 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       }
     }
 
-    if (this.clipboardNodes.length) {
+    if (this.pasteInternalClipboard()) {
       event.preventDefault();
-      this.pasteBump++;
-      const offset = this.pasteBump * 28;
-      let z = this.nextZIndex();
-      const clones = this.clipboardNodes.map((n) => ({
-        ...deepClone(n),
-        id: uid(n.type),
-        x: n.x + offset,
-        y: n.y + offset,
-        zIndex: n.type === 'frame' ? this.nextFrameZIndex() : z++,
-        locked: false,
-      }));
-      this.selectedNodeIds = new Set(clones.map((c) => c.id));
-      this.mutateDoc((draft) => {
-        draft.nodes = [...draft.nodes, ...clones];
-      });
     }
   }
 
@@ -6713,6 +7157,196 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       this.toastAction = null;
       this.cdr.markForCheck();
     }, action ? 5200 : 1800);
+  }
+
+  hasThreeColorControls(node: WhiteboardNode): boolean {
+    return node.type === 'shape' || node.type === 'text' || node.type === 'sticky';
+  }
+
+  getNodeBaseTextColor(node: WhiteboardNode): string {
+    switch (node.type) {
+      case 'shape':
+        return this.asShape(node).textColor || '#EEF4FC';
+      case 'text':
+        return this.asText(node).color || '#EDF2FA';
+      case 'sticky': {
+        const d = this.asSticky(node);
+        const pal = STICKY_PALETTES[(d.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
+        return d.textColor || pal.text;
+      }
+      default:
+        return '#EDF2FA';
+    }
+  }
+
+  isColorLowContrast(color?: string | null, threshold = 3.6): boolean {
+    const rgb = parseCssColorRgb(color);
+    if (!rgb) return false;
+    return contrastRatio(relativeLuminance(rgb), this.inspectorSurfaceLum) < threshold;
+  }
+
+  getNodeFgState(node: WhiteboardNode): {isMixed: boolean; color: string; badgeMode: 'none' | 'light' | 'dark'} {
+    const text = (node.data?.text as string) || '';
+    const spans = node.data?.textSpans;
+    const baseColor = this.getNodeBaseTextColor(node);
+    const sel = this.textSelection.getForNode(node.id);
+    const info =
+      sel && sel.end > sel.start
+        ? inspectRangeTextColors(text, spans, baseColor, sel.start, sel.end)
+        : inspectNodeTextColors(text, spans, baseColor);
+    const color = info.singleColor || baseColor;
+    let badgeMode: 'none' | 'light' | 'dark' = 'none';
+    if (!info.isMixed && this.isColorLowContrast(color, 3.6)) {
+      badgeMode = this.inspectorSurfaceLum < 0.35 ? 'light' : 'dark';
+    }
+    return {isMixed: info.isMixed, color, badgeMode};
+  }
+
+  getNodeBgDisplay(node: WhiteboardNode): {isNone: boolean; color: string; lowContrast: boolean} {
+    if (node.type === 'shape') {
+      const fill = this.asShape(node).fill;
+      if (!fill || fill === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      const preset = this.nodeFillColors.find((f) => colorsEqual(f.value, fill));
+      const color = preset?.swatch || fill;
+      return {isNone: false, color, lowContrast: this.isColorLowContrast(color, 2.2)};
+    }
+    if (node.type === 'text') {
+      const fill = this.asText(node).fill;
+      if (!fill || fill === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      const preset = this.nodeFillColors.find((f) => colorsEqual(f.value, fill));
+      const color = preset?.swatch || fill;
+      return {isNone: false, color, lowContrast: this.isColorLowContrast(color, 2.2)};
+    }
+    if (node.type === 'sticky') {
+      const d = this.asSticky(node);
+      if (d.fill === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      if (d.fill) {
+        const preset = this.nodeFillColors.find((f) => colorsEqual(f.value, d.fill));
+        const color = preset?.swatch || d.fill;
+        return {isNone: false, color, lowContrast: this.isColorLowContrast(color, 2.2)};
+      }
+      const pal = STICKY_PALETTES[(d.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
+      return {isNone: false, color: pal.swatch, lowContrast: this.isColorLowContrast(pal.swatch, 2.2)};
+    }
+    return {isNone: true, color: 'transparent', lowContrast: false};
+  }
+
+  getNodeBorderDisplay(node: WhiteboardNode): {isNone: boolean; color: string; lowContrast: boolean} {
+    if (node.type === 'shape') {
+      const stroke = this.asShape(node).stroke;
+      if (!stroke || stroke === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      return {isNone: false, color: stroke, lowContrast: this.isColorLowContrast(stroke, 2.4)};
+    }
+    if (node.type === 'text') {
+      const stroke = this.asText(node).stroke;
+      if (!stroke || stroke === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      return {isNone: false, color: stroke, lowContrast: this.isColorLowContrast(stroke, 2.4)};
+    }
+    if (node.type === 'sticky') {
+      const d = this.asSticky(node);
+      if (d.stroke === 'transparent') return {isNone: true, color: 'transparent', lowContrast: false};
+      if (d.stroke) return {isNone: false, color: d.stroke, lowContrast: this.isColorLowContrast(d.stroke, 2.4)};
+      const pal = STICKY_PALETTES[(d.color as StickyColorKey) || 'amber'] || STICKY_PALETTES.amber;
+      return {isNone: false, color: pal.swatch, lowContrast: this.isColorLowContrast(pal.swatch, 2.4)};
+    }
+    return {isNone: true, color: 'transparent', lowContrast: false};
+  }
+
+  isFgSwatchActive(node: WhiteboardNode, color: string): boolean {
+    const state = this.getNodeFgState(node);
+    return !state.isMixed && colorsEqual(state.color, color);
+  }
+
+  isBgSwatchActive(node: WhiteboardNode, fillValue: string): boolean {
+    if (fillValue === 'transparent') {
+      return this.getNodeBgDisplay(node).isNone;
+    }
+    const cur = node.data?.fill;
+    return !!cur && colorsEqual(cur, fillValue);
+  }
+
+  isBorderSwatchActive(node: WhiteboardNode, strokeValue: string): boolean {
+    if (strokeValue === 'transparent') {
+      return this.getNodeBorderDisplay(node).isNone;
+    }
+    const cur = node.data?.stroke;
+    return !!cur && colorsEqual(cur, strokeValue);
+  }
+
+  onPickNodeFgColor(
+    node: WhiteboardNode,
+    color: string,
+    event: MouseEvent,
+    fgConfirm?: PopConfirmDirective,
+  ): void {
+    event.stopPropagation();
+    const text = (node.data?.text as string) || '';
+    const baseColor = this.getNodeBaseTextColor(node);
+    const sel = this.textSelection.getForNode(node.id);
+
+    // 1. Partial text selected inside editing node: color only the selected range
+    if (sel && sel.end > sel.start && text.length > 0) {
+      const next = applyColorToRange(text, node.data?.textSpans, baseColor, sel.start, sel.end, color);
+      if (node.type === 'text') {
+        this.patchNodeData(node.id, {color: next.baseColor, textSpans: next.textSpans});
+      } else {
+        this.patchNodeData(node.id, {textColor: next.baseColor, textSpans: next.textSpans});
+      }
+      return;
+    }
+
+    // 2. No text selected: check whether the node has mixed text colors
+    const info = inspectNodeTextColors(text, node.data?.textSpans, baseColor);
+    if (info.isMixed && fgConfirm) {
+      this.openDockMenu = null;
+      this.pendingFgOverwrite = {nodeId: node.id, nodeType: node.type, color};
+      fgConfirm.content = this.i18n.t('whiteboard.inspector.mixedFgTitle');
+      fgConfirm.popConfirmMessage = this.i18n.t('whiteboard.inspector.mixedFgMsg');
+      fgConfirm.popConfirmOk = this.i18n.t('whiteboard.inspector.mixedFgOk');
+      fgConfirm.popConfirmCancel = this.i18n.t('common.cancel');
+      fgConfirm.popConfirmDanger = false;
+      fgConfirm.popConfirmPlacement = this.inspectorPos && this.inspectorPos.top < 170 ? 'bottom' : 'top';
+      fgConfirm.show(event);
+      this.cdr.markForCheck();
+      return;
+    }
+
+    this.applyUniformNodeFgColor(node.id, node.type, color);
+  }
+
+  confirmFgOverwrite(): void {
+    const pending = this.pendingFgOverwrite;
+    this.pendingFgOverwrite = null;
+    if (pending) {
+      this.applyUniformNodeFgColor(pending.nodeId, pending.nodeType, pending.color);
+    }
+  }
+
+  onFgConfirmOpenChange(isOpen: boolean, fgConfirm: PopConfirmDirective): void {
+    if (!isOpen) {
+      fgConfirm.content = '';
+      this.pendingFgOverwrite = null;
+    }
+  }
+
+  private applyUniformNodeFgColor(nodeId: string, nodeType: string, color: string): void {
+    if (nodeType === 'text') {
+      this.patchNodeData(nodeId, {color, textSpans: []});
+    } else {
+      this.patchNodeData(nodeId, {textColor: color, textSpans: []});
+    }
+  }
+
+  onPickNodeBgColor(node: WhiteboardNode, fill: string): void {
+    this.patchNodeData(node.id, {fill});
+  }
+
+  onPickStickyBgPreset(node: WhiteboardNode, key: StickyColorKey): void {
+    this.patchNodeData(node.id, {color: key, fill: undefined});
+  }
+
+  onPickNodeBorderColor(node: WhiteboardNode, stroke: string): void {
+    this.patchNodeData(node.id, {stroke});
   }
 
   getNodeSwatchColor(node: WhiteboardNode): string {
@@ -6758,6 +7392,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       | 'frames'
       | 'zoom'
       | 'insp-color'
+      | 'insp-fg'
+      | 'insp-bg'
+      | 'insp-border'
       | 'insp-style'
       | 'insp-text'
       | 'insp-more'
@@ -6781,6 +7418,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       | 'frames'
       | 'zoom'
       | 'insp-color'
+      | 'insp-fg'
+      | 'insp-bg'
+      | 'insp-border'
       | 'insp-style'
       | 'insp-text'
       | 'insp-more'
@@ -6805,6 +7445,9 @@ export class WhiteboardCanvasComponent implements AfterViewInit, OnChanges, OnDe
       | 'frames'
       | 'zoom'
       | 'insp-color'
+      | 'insp-fg'
+      | 'insp-bg'
+      | 'insp-border'
       | 'insp-style'
       | 'insp-text'
       | 'insp-more'

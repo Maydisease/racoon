@@ -49,6 +49,7 @@ export class NoteService {
 
   public value = 0;
   public noteList: NoteItem[] = [];
+  readonly pendingNoteSaves = new Map<number, Promise<void>>();
   public isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
   public preferredEditEngine: PreferredEditEngine = 'wysiwyg';
   public isZenMode = false;

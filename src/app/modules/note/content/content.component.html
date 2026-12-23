@@ -1,10 +1,10 @@
-<div class="content-wrap">
+<div class="content-wrap" [attr.inert]="loadedTab !== tab ? '' : null">
   <span class="diff-origin-anchor" #fallbackDiffTrigger="cdkOverlayOrigin" cdkOverlayOrigin></span>
 
   <div
     #progressTrackRef
     class="reading-progress-track"
-    [class.visible]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW && showReadingProgress"
+    [class.visible]="mode === CONTENT_MODE.IS_PREVIEW && showReadingProgress"
   >
     <div #progressBarRef class="reading-progress-bar"></div>
     <div #progressTipRef class="reading-progress-tip"></div>
@@ -13,19 +13,19 @@
   <div #contentStageRef class="container" [class.is-aperture-running]="isApertureRunning">
     <div
       class="edge-mist edge-mist-top"
-      [class.is-edit-mist]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT"
-      [class.visible]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW ? isScrolledDown : isEditorScrolledDown"
+      [class.is-edit-mist]="mode === CONTENT_MODE.IS_EDIT"
+      [class.visible]="mode === CONTENT_MODE.IS_PREVIEW ? isScrolledDown : isEditorScrolledDown"
     ></div>
 
     <div
       class="edge-mist edge-mist-bottom"
-      *ngIf="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW"
+      *ngIf="mode === CONTENT_MODE.IS_PREVIEW"
       [class.visible]="hasMoreBelow"
     ></div>
 
     <aside
       class="toc-rail"
-      *ngIf="(noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW || noteService.isContentPreviewMode === CONTENT_MODE.IS_WYSIWYG) && tocItems.length >= 2"
+      *ngIf="(mode === CONTENT_MODE.IS_PREVIEW || mode === CONTENT_MODE.IS_WYSIWYG) && tocItems.length >= 2"
       [class.is-open]="isTocOpen"
       [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
       (mouseenter)="onTocEnter()"
@@ -109,7 +109,7 @@
     <div
       #editorWrapperRef
       class="editor-container"
-      [class.active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT && !deferEditReveal"
+      [class.active]="mode === CONTENT_MODE.IS_EDIT && !deferEditReveal"
       [class.no-iris]="suppressIrisTransition"
       [class.is-wide]="noteService.readingWidth === 'wide'"
     >
@@ -125,6 +125,7 @@
     >
       <wysiwyg-editor
         #wysiwygEditorRef
+        [paneFocused]="focused"
         [noteId]="noteItem?.id"
         [noteItem]="noteItem"
         [markdown]="isFullDocWysiwygActive ? (noteItem?.content || '') : ''"
@@ -161,7 +162,7 @@
     </div>
     <search-minimap
       #searchMinimapRef
-      *ngIf="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg"
+      *ngIf="mode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg"
       [overview]="searchOverview"
       [scrollRatio]="currentScrollRatio"
       [viewportRatio]="currentViewportRatio"
@@ -172,17 +173,18 @@
     <div
       #previewContainerRef
       class="preview-container"
-      [class.active]="(noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg) && !isApertureRunning"
+      [class.active]="(mode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg) && !isApertureRunning"
       [class.has-search-minimap]="!!(searchOverview && searchOverview.total > 0)"
     >
       <markdown-component
         #markdownCompRef
+        [paneFocused]="focused"
         [noteId]="noteItem?.id"
         [noteItem]="noteItem"
         [markdown]="noteItem?.content!"
         [title]="title"
         [readonlyNote]="isTrashNote"
-        [active]="noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg"
+        [active]="mode === CONTENT_MODE.IS_PREVIEW || isLargeDocSectionWysiwyg"
         [sectionEditEnabled]="isLargeDocSectionWysiwyg"
         (diffClick)="openDiffFromOrigin($event)"
         (tocChange)="onTocChange($event)"

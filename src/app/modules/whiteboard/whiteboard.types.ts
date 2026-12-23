@@ -36,10 +36,20 @@ export interface StickyVoiceClip {
   engine?: string;
 }
 
+export interface TextColorSpan {
+  start: number;
+  end: number;
+  color: string;
+}
+
 export interface StickyNodeData {
   text: string;
   color: StickyColorKey;
   fontSize: number;
+  textColor?: string;
+  textSpans?: TextColorSpan[];
+  fill?: string;
+  stroke?: string;
   textAlign?: TextAlign;
   verticalAlign?: VerticalAlign;
   attachments?: StickyAttachment[];
@@ -51,6 +61,9 @@ export interface TextNodeData {
   fontSize: number;
   fontWeight: 'normal' | 'bold';
   color: string;
+  textSpans?: TextColorSpan[];
+  fill?: string;
+  stroke?: string;
   align: TextAlign;
   verticalAlign?: VerticalAlign;
 }
@@ -64,6 +77,7 @@ export interface ShapeNodeData {
   strokeStyle: 'solid' | 'dashed';
   fontSize: number;
   textColor: string;
+  textSpans?: TextColorSpan[];
   textAlign?: TextAlign;
   verticalAlign?: VerticalAlign;
 }
@@ -561,6 +575,39 @@ export const TEXT_COLORS = [
   '#F9A8D4',
   '#C4B5FD',
   '#94A3B8',
+];
+
+export const NODE_TEXT_COLORS = [
+  '#1E293B',
+  '#64748B',
+  '#FFFFFF',
+  '#EF4444',
+  '#F59E0B',
+  '#10B981',
+  '#3B82F6',
+  '#8B5CF6',
+  '#EC4899',
+];
+
+export const NODE_FILL_COLORS = [
+  {value: 'rgba(35, 42, 56, 0.82)', swatch: '#333B4B', labelKey: 'whiteboard.palette.shape.translucent'},
+  {value: 'rgba(255, 255, 255, 0.92)', swatch: '#F8FAFC', labelKey: 'whiteboard.palette.fill.white'},
+  {value: 'rgba(56, 139, 253, 0.22)', swatch: '#5CB8F6', labelKey: 'whiteboard.palette.shape.sky'},
+  {value: 'rgba(16, 185, 129, 0.20)', swatch: '#4AD2A2', labelKey: 'whiteboard.palette.shape.mint'},
+  {value: 'rgba(245, 158, 11, 0.22)', swatch: '#F5B841', labelKey: 'whiteboard.palette.shape.amber'},
+  {value: 'rgba(244, 63, 94, 0.20)', swatch: '#F4729B', labelKey: 'whiteboard.palette.shape.rose'},
+  {value: 'rgba(139, 92, 246, 0.22)', swatch: '#A78BFA', labelKey: 'whiteboard.palette.shape.violet'},
+];
+
+export const NODE_BORDER_COLORS = [
+  '#475569',
+  '#CBD5E1',
+  '#5CB8F6',
+  '#4AD2A2',
+  '#F5B841',
+  '#F4729B',
+  '#A78BFA',
+  '#EF4444',
 ];
 
 export const PEN_COLORS = [

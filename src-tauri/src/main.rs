@@ -522,6 +522,77 @@ fn install_scroll_phase_monitor(window: Window) {
     std::mem::forget(handler);
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)]
+fn install_macos_edit_shortcut_monitor(window: Window) {
+    use block::ConcreteBlock;
+    use cocoa::base::{id, nil};
+    use objc::{class, msg_send, sel, sel_impl};
+    use std::ffi::CStr;
+    use std::os::raw::c_char;
+
+    // NSEventTypeKeyDown = 10
+    const NS_EVENT_TYPE_KEY_DOWN: u64 = 10;
+    const NS_EVENT_MASK_KEY_DOWN: u64 = 1 << NS_EVENT_TYPE_KEY_DOWN;
+    // Shift(1<<17) | Control(1<<18) | Option(1<<19) | Command(1<<20)
+    const MOD_MASK: u64 = (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20);
+    const MOD_COMMAND: u64 = 1 << 20;
+
+    let main_ns_win = window.ns_window().map(|p| p as usize).unwrap_or(0);
+
+    let handler = ConcreteBlock::new(move |event: id| -> id {
+        if event != nil {
+            unsafe {
+                let ev_win: id = msg_send![event, window];
+                if main_ns_win == 0 || (ev_win as usize) == main_ns_win {
+                    let flags: u64 = msg_send![event, modifierFlags];
+                    if (flags & MOD_MASK) == MOD_COMMAND {
+                        let chars: id = msg_send![event, charactersIgnoringModifiers];
+                        if chars != nil {
+                            let utf8: *const c_char = msg_send![chars, UTF8String];
+                            if !utf8.is_null() {
+                                if let Ok(s) = CStr::from_ptr(utf8).to_str() {
+                                    let action = match s {
+                                        "c" | "C" => Some('c'),
+                                        "x" | "X" => Some('x'),
+                                        "v" | "V" => Some('v'),
+                                        _ => None,
+                                    };
+                                    if let Some(ch) = action {
+                                        let pb: id = msg_send![class!(NSPasteboard), generalPasteboard];
+                                        let change_count: i64 = if pb != nil {
+                                            msg_send![pb, changeCount]
+                                        } else {
+                                            0
+                                        };
+                                        let js = format!(
+                                            "window.__racoonNativeEditShortcut&&window.__racoonNativeEditShortcut('{}',{})",
+                                            ch, change_count
+                                        );
+                                        let _ = window.eval(&js);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Always return the event unmodified so native text inputs / editors keep full Edit menu behavior.
+        event
+    })
+    .copy();
+
+    unsafe {
+        let _: id = msg_send![
+            class!(NSEvent),
+            addLocalMonitorForEventsMatchingMask: NS_EVENT_MASK_KEY_DOWN
+            handler: &*handler
+        ];
+    }
+    std::mem::forget(handler);
+}
+
 fn start_periodic_event(window: Window) {
     println!("start_periodic_event");
     spawn(async move {
@@ -599,6 +670,7 @@ fn main() {
             }
             position_traffic_lights(&main_window);
             install_scroll_phase_monitor(main_window.clone());
+            install_macos_edit_shortcut_monitor(main_window.clone());
         }
         utils::startup_trace::mark("rust.window_style_done", serde_json::json!({}));
 
@@ -958,6 +1030,10 @@ fn main() {
             controller::bookmark::bookmark_import_html,
             controller::bookmark::bookmark_export_html,
             controller::bookmark::bookmark_start_favicon_queue,
+            controller::bookmark::bookmark_text_import_engine_info,
+            controller::bookmark::bookmark_text_import_start,
+            controller::bookmark::bookmark_text_import_advance,
+            controller::bookmark::bookmark_text_import_cancel,
             controller::note_store::note_store_status,
             controller::note_store::note_store_get_note_summaries,
             controller::note_store::note_store_get_note_audit_inputs,

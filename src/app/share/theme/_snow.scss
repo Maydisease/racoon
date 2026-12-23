@@ -232,6 +232,13 @@
     }
   }
 
+  .bm-shell .bm-toolbar .bm-import-dock {
+    background: var(--rc-floating-face);
+    &:hover { color: var(--rc-accent); background: var(--rc-glass-face); }
+    &:active { background: var(--rc-field-face); box-shadow: var(--rc-glass-inset); }
+    &:focus-visible { outline-color: var(--rc-focus-ring); }
+  }
+
   app-root .module-transform-page-container {
     .main, .tf-page { background: var(--snow-desk); }
     .tf-page { gap: 21px; }

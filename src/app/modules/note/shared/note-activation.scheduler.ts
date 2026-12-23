@@ -1,4 +1,4 @@
-import { Injectable, isDevMode, NgZone } from '@angular/core';
+import { Injectable, isDevMode, NgZone, Optional, SkipSelf } from '@angular/core';
 import { invoke } from '@tauri-apps/api/tauri';
 
 export interface NoteActivationToken {
@@ -68,7 +68,7 @@ export class NoteActivationScheduler {
   private pendingClick: { noteId: number; title: string; ts: number } | null = null;
   private activeTrace: NoteSwitchTraceRecord | null = null;
 
-  constructor(private zone: NgZone) {}
+  constructor(private zone: NgZone, @Optional() @SkipSelf() private parent?: NoteActivationScheduler) {}
 
   /** Records the exact timestamp when the user clicks a sidebar item (before Angular Router runs). */
   public markListItemClick(noteId: number, title = ''): void {
@@ -177,6 +177,14 @@ export class NoteActivationScheduler {
     this.lastActivateTs = now;
     this.switchGuardUntil = now + NoteActivationScheduler.SWITCH_GUARD_WINDOW_MS;
 
+    // Each pane owns cancellation. The sidebar click and DB switch guard are shared.
+    if (this.parent) {
+      this.parent.switchGuardUntil = this.switchGuardUntil;
+      if (this.parent.pendingClick?.noteId === noteId) {
+        this.pendingClick = this.parent.pendingClick;
+        this.parent.pendingClick = null;
+      }
+    }
     const myEpoch = ++this.epoch;
     const controller = new AbortController();
     this.currentController = controller;

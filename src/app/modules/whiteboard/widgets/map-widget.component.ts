@@ -605,8 +605,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       &:hover .wb-map-float-actions,
       &.is-interactive .wb-map-float-actions,
       &.has-drawer .wb-map-float-actions {
-        opacity: 1;
-        transform: translateY(0);
+        display: inline-flex;
         pointer-events: auto;
       }
     }
@@ -649,20 +648,15 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       top: 10px;
       right: 10px;
       z-index: 20;
-      display: inline-flex;
+      display: none;
       align-items: center;
       gap: 3px;
       padding: 3px 4px;
       border-radius: 9px;
-      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.78);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.92);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.12);
       box-shadow: 0 6px 20px rgba(var(--rc-shadow-rgb), calc(0.34 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      opacity: 0;
-      transform: translateY(-4px);
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
     }
     .wb-map-fbtn {
       height: 24px;
@@ -776,9 +770,7 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       position: absolute;
       inset: 0;
       z-index: 30;
-      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.94);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.96);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -898,10 +890,8 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       height: 30px;
       padding: 0 4px 0 8px;
       border-radius: 8px;
-      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.88);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.94);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.15);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1028,10 +1018,8 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       z-index: 16;
       padding: 5px 8px;
       border-radius: 8px;
-      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.9);
+      background: rgba(var(--rc-layer-rgb, 20, 24, 32), 0.95);
       border: 1px solid rgba(96, 165, 250, 0.36);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -1076,8 +1064,6 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       background: rgba(var(--rc-layer-rgb, 22, 26, 35), 0.94);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.15);
       box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       display: flex;
       flex-direction: column;
       gap: 7px;
@@ -1176,8 +1162,6 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       background: rgba(var(--rc-layer-rgb, 20, 24, 33), 0.94);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
       box-shadow: 0 12px 28px rgba(var(--rc-shadow-rgb), calc(0.48 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1317,8 +1301,6 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       background: rgba(var(--rc-layer-rgb, 18, 22, 30), 0.9);
       border: 1px solid rgba(var(--rc-ink-rgb), 0.14);
       box-shadow: 0 8px 24px rgba(var(--rc-shadow-rgb), calc(0.44 * var(--rc-shadow-strength)));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       display: flex;
       align-items: center;
       gap: 3px;
@@ -1381,10 +1363,10 @@ function computePathMeters(points: Array<[number, number]>, closed: boolean): nu
       border: 1.5px solid rgba(var(--rc-ink-rgb), 0.28);
       cursor: pointer;
       flex-shrink: 0;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      transition: box-shadow 0.12s ease;
 
       &:hover {
-        transform: scale(1.16);
+        box-shadow: 0 0 0 2px rgba(var(--rc-ink-rgb), 0.35);
       }
 
       &.active {

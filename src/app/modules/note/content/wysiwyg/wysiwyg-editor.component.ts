@@ -185,6 +185,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   @Input() noteItem?: NoteItem | null;
   @Input() readonly = false;
   @Input() active = false;
+  @Input() paneFocused = true;
   @Input() wide = false;
   @Input() sectionMode = false;
   @Input() sectionLabel = '';
@@ -466,6 +467,9 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
       this.editor.setEditable(!this.readonly);
     }
 
+    if (changes['paneFocused'] && !this.paneFocused && this.searchKeyword) {
+      this.setSearchKeyword('');
+    }
     const activeChanged = Boolean(changes['active']);
     const noteChanged = Boolean(changes['noteId'] && !changes['noteId'].firstChange);
     const mdChanged = Boolean(changes['markdown'] && !changes['markdown'].firstChange);
@@ -529,6 +533,10 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   ngOnDestroy(): void {
+    if (!this.sectionMode && this.dirty) {
+      const markdown = this.flushPendingMarkdown();
+      if (markdown !== null) this.markdownChange.emit(markdown);
+    }
     this.clearTrailingRevealAnimation();
     this.revertEphemeralTrailingIfNeeded();
     this.imageResizeController.destroy();
@@ -995,6 +1003,7 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     this.editor.view.dispatch(tr);
     const pluginState = SEARCH_HIGHLIGHT_KEY.getState(this.editor.view.state);
     const count = pluginState?.ranges.length ?? 0;
+    if (!this.paneFocused) return count;
     this.searchPanelService.findKeywordMarkCount = count;
     if (count === 0) {
       this.searchPanelService.currentMatchIndex = 0;
@@ -3380,7 +3389,13 @@ export class WysiwygEditorComponent implements AfterViewInit, OnChanges, OnDestr
     if (event.key === 'Enter') {
       event.preventDefault();
       this.commitTitleEdit();
-      this.editor?.commands.focus('start');
+      // TipTap's focus command schedules a frame which can steal focus back
+      // from the next tab when Enter is immediately followed by Ctrl+Tab.
+      if (this.editor) {
+        const view = this.editor.view;
+        view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)));
+        view.focus();
+      }
     } else if (event.key === 'Escape') {
       event.preventDefault();
       this.editableTitle = this.title || '';

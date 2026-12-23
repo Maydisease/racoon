@@ -223,12 +223,11 @@ function buildBoundedPreviewMarkdown(raw: string): string {
         align-items: flex-end;
         justify-content: center;
         background: linear-gradient(to top, rgba(var(--rc-layer-rgb, 16, 18, 24), .72) 0%, rgba(var(--rc-layer-rgb, 16, 18, 24), .18) 58%, transparent 100%);
-        opacity: 0;
+        visibility: hidden;
         pointer-events: none;
-        transition: opacity .15s ease;
       }
       .wb-note-card:hover .note-hover-dock {
-        opacity: 1;
+        visibility: visible;
       }
       .note-hover-pill {
         pointer-events: auto;

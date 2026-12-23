@@ -118,6 +118,45 @@ export interface FaviconDoneEvent {
   totalOrigins: number;
 }
 
+export interface BookmarkImportEngineInfo {
+  enabled: boolean;
+  configured: boolean;
+  provider: string;
+  isCodex: boolean;
+  isLocal: boolean;
+  hostLabel: string;
+  model: string;
+}
+
+export interface BookmarkDraftItem {
+  title: string;
+  url: string;
+  description: string;
+  note: string;
+  category: string;
+}
+
+export interface BookmarkDraft {
+  id: string;
+  item: BookmarkDraftItem;
+  sourceStart: number;
+}
+
+export interface BookmarkReviewRange {
+  id: number;
+  start: number;
+  end: number;
+}
+
+export interface BookmarkImportBatch {
+  revision: number;
+  scannedBytes: number;
+  totalBytes: number;
+  done: boolean;
+  drafts: BookmarkDraft[];
+  reviews: BookmarkReviewRange[];
+}
+
 export interface BookmarkColorOption {
   key: BookmarkColorKey;
   labelKey: TranslationKey;
@@ -334,6 +373,36 @@ export class BookmarkApi {
   startFaviconQueue(forceRetry = false): Promise<FaviconQueueStartResult> {
     return invoke<FaviconQueueStartResult>('bookmark_start_favicon_queue', {
       force_retry: forceRetry,
+    });
+  }
+
+  getTextImportEngineInfo(): Promise<BookmarkImportEngineInfo> {
+    return invoke<BookmarkImportEngineInfo>('bookmark_text_import_engine_info');
+  }
+
+  startTextImport(jobId: string, text: string, categories: string[]): Promise<void> {
+    return invoke<void>('bookmark_text_import_start', {
+      job_id: jobId,
+      text,
+      categories,
+    });
+  }
+
+  advanceTextImport(
+    jobId: string,
+    revision: number,
+    reviewId: number | null = null,
+  ): Promise<BookmarkImportBatch> {
+    return invoke<BookmarkImportBatch>('bookmark_text_import_advance', {
+      job_id: jobId,
+      revision,
+      review_id: reviewId,
+    });
+  }
+
+  cancelTextImport(jobId: string): Promise<void> {
+    return invoke<void>('bookmark_text_import_cancel', {
+      job_id: jobId,
     });
   }
 }

@@ -1,13 +1,12 @@
 import {editorTheme} from '../../../share/theme/monaco-theme';
-import {AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, SkipSelf, ViewChild} from '@angular/core';
 import type * as monaco from "monaco-editor";
 import {NgZone} from '@angular/core';
 import {ChangeDetectorRef} from '@angular/core';
 import {loadMonaco, MonacoNamespace} from "../../../share/utils/monaco-loader";
-import {ActivatedRoute, Router} from "@angular/router";
+import {NoteTab, NoteTabsService} from "../tabs/note-tabs.service";
 import {CdkOverlayOrigin} from "@angular/cdk/overlay";
 import {CONTENT_MODE, ModeSwitchOrigin, ModeSwitchPayload, NoteService} from "../note.service";
-import {LIST_DATA_TYPE, ListBarService} from "../listBar/listBar.service";
 import {db, NoteItem} from "../../../share/services/db.service";
 import {getTocTickAt, MarkdownService, MarkdownTocItem, MarkdownTocList} from "../../../share/services/markdown.service";
 import {EditorService} from "../../../share/services/editor.service";
@@ -43,12 +42,18 @@ type IEditorDecorationsCollection = monaco.editor.IEditorDecorationsCollection;
 export const WYSIWYG_FULL_DOC_MAX_CHARS = 160_000;
 
 @Component({
-  selector: '',
+  selector: 'note-content',
+  providers: [NoteActivationScheduler, EditorService, EditorToolService],
   templateUrl: 'content.component.html',
   styleUrls: ['./content.component.scss'],
 })
 
-export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
+export class ContentComponent implements OnInit, OnChanges, AfterViewInit, OnDestroy {
+  @Input({required: true}) tab!: NoteTab;
+  @Input() focused = true;
+  public mode = CONTENT_MODE.IS_PREVIEW;
+  protected loadedTab?: NoteTab;
+  private destroyed = false;
 
   public editor?: EditorInst;
   public noteItem: null | NoteItem = null;
@@ -126,12 +131,11 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('contentDocMaskRef', {static: true}) contentDocMaskRef?: DocLoadingMaskComponent;
 
   constructor(
-    public router: Router,
+    private tabs: NoteTabsService,
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
-    public activatedRoute: ActivatedRoute,
+    @SkipSelf() switchMonitor: NoteActivationScheduler,
     public noteService: NoteService,
-    public listBarService: ListBarService,
     public markdownService: MarkdownService,
     public editorService: EditorService,
     public editorToolService: EditorToolService,
@@ -145,7 +149,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     private noteAssetService: NoteAssetService,
     private i18n: I18nService,
   ) {
-    db.setSwitchGuardChecker(() => this.activationScheduler.isInsideSwitchGuardWindow());
+    db.setSwitchGuardChecker(() => switchMonitor.isInsideSwitchGuardWindow());
   }
 
   public collabPeers: NoteCollabPeerView[] = [];
@@ -155,18 +159,18 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   public wysiwygEverMounted = false;
 
   get isTrashNote(): boolean {
-    return this.listBarService.activeTab === LIST_DATA_TYPE.DEL;
+    return !!(this.loadedTab ?? this.tab).trash;
   }
 
   get isFullDocWysiwygActive(): boolean {
     if (this.isTrashNote || !this.noteItem) return false;
-    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_WYSIWYG) return false;
+    if (this.mode !== CONTENT_MODE.IS_WYSIWYG) return false;
     return (this.noteItem.content?.length ?? 0) <= WYSIWYG_FULL_DOC_MAX_CHARS;
   }
 
   get isLargeDocSectionWysiwyg(): boolean {
     if (this.isTrashNote || !this.noteItem) return false;
-    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_WYSIWYG) return false;
+    if (this.mode !== CONTENT_MODE.IS_WYSIWYG) return false;
     return (this.noteItem.content?.length ?? 0) > WYSIWYG_FULL_DOC_MAX_CHARS;
   }
 
@@ -203,38 +207,47 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   private idleWarmupTimer: any = null;
   private layoutSettleTimer: any = null;
 
-  private parseParamId(rawId: string | undefined): number | null {
-    if (!rawId) {
-      return null;
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['tab'] && !changes['tab'].firstChange) {
+      void this.updateRouterInit(this.tab.id);
     }
-    const normalized = rawId.startsWith('lastWeek_') ? rawId.slice('lastWeek_'.length) : rawId;
-    const num = Number(normalized);
-    return Number.isFinite(num) && num > 0 ? num : null;
+    if (changes['focused'] && !changes['focused'].firstChange) {
+      if (!this.focused) {
+        this.closeMonacoSlashMenu();
+        this.isOpenDiffContentPanel = this.isOpenImageGalleryPanel = false;
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && this.contentStageRef?.nativeElement.contains(active)) active.blur();
+      } else if (this.loadedTab === this.tab && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
+        // Wait until child inputs have switched focus before updating the shared dock.
+        this.activationScheduler.runInteractive('pane-search', () => {
+          if (!this.focused || this.loadedTab !== this.tab) return;
+          this.zone.run(() => {
+            if (this.mode === CONTENT_MODE.IS_PREVIEW || this.isLargeDocSectionWysiwyg) {
+              this.markdownCompRef?.setSearchMark();
+            } else {
+              this.setEditorSearchKeyword();
+            }
+          });
+        });
+      }
+    }
+  }
+
+  private rememberPosition() {
+    if (!this.loadedTab) return;
+    this.loadedTab.scrollTop = this.mode === CONTENT_MODE.IS_EDIT ? this.editor?.getScrollTop()
+      : this.isFullDocWysiwygActive ? this.wysiwygEditorRef?.scrollerRef?.nativeElement.scrollTop
+      : this.previewContainerRef?.nativeElement.scrollTop;
   }
 
   ngOnInit() {
-    // 路由参数变更时立即同步切换（无 100ms 延迟、不重复触发两次）
-    this.subs.add(
-      this.activatedRoute.params.subscribe((params) => {
-        const id = this.parseParamId(params['id']);
-        if (!id) {
-          return;
-        }
-        const queryParams = this.activatedRoute.snapshot.queryParams;
-        const isContentPreview = Number(queryParams['isContentPreview']);
-        const navState = this.router.getCurrentNavigation()?.extras?.state || window.history.state;
-        let mode: CONTENT_MODE | undefined;
-        if (this.noteService.editorModeService.isBlockMode) {
-          mode = CONTENT_MODE.IS_WYSIWYG;
-        } else {
-          mode = Number.isNaN(isContentPreview) ? CONTENT_MODE.IS_PREVIEW : isContentPreview;
-          if (navState && navState['isContentEdit']) {
-            mode = CONTENT_MODE.IS_EDIT;
-          }
-        }
-        this.updateRouterInit(id, mode);
-      })
-    );
+    this.subs.add(this.tabs.leaving.subscribe(tab => {
+      if (this.loadedTab !== tab) return;
+      this.rememberPosition();
+      this.flushWysiwygIfDirty();
+      this.flushPendingEditorSave();
+    }));
+    void this.updateRouterInit(this.tab.id);
 
     // 侧栏重命名当前已打开笔记时同步标题
     this.subs.add(
@@ -249,19 +262,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       })
     );
 
-    // 删除日志事件，跳至/note 默认页
-    this.subs.add(
-      this.noteService.deleteNoteItemEvent.subscribe((deleteId) => {
-        const currentId = this.parseParamId(this.activatedRoute.snapshot.params['id']);
-        if (deleteId === currentId) {
-          this.router.navigate(['/note']);
-        }
-      })
-    );
-
     // 预览 / 编辑模式切换事件（带水波纹蒙版扩散过渡）
     this.subs.add(
       this.noteService.contentModeChangeEvent.subscribe((payload) => {
+        if (!this.focused) return;
+        this.tab.mode = this.noteService.isContentPreviewMode;
+        if (this.loadedTab !== this.tab) return;
+        this.mode = this.tab.mode;
         this.noteService.setTopBarAutoHidden(false);
         this.closeMonacoSlashMenu();
         this.isOpenImageGalleryPanel = false;
@@ -271,6 +278,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.subs.add(
       this.noteService.requestOpenDiffEvent.subscribe((origin: CdkOverlayOrigin) => {
+        if (!this.focused) return;
         this.openDiffFromOrigin(origin);
         this.cdr.markForCheck();
       })
@@ -278,6 +286,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.subs.add(
       this.noteService.requestOpenImageGalleryEvent.subscribe((origin?: CdkOverlayOrigin) => {
+        if (!this.focused) return;
         this.openImageGalleryFromOrigin(origin);
         this.cdr.markForCheck();
       })
@@ -313,6 +322,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     // 搜索上下跳转事件
     this.subs.add(
       this.searchPanelService.searchStepEvent.subscribe(() => {
+        if (!this.focused) return;
         this.stepEditorSearchMatch();
       })
     );
@@ -327,7 +337,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  async updateRouterInit(id: number, mode?: CONTENT_MODE) {
+  async updateRouterInit(id: number) {
     // Tier 0 (frame 0): immediately abort all pending tasks/timers/asset fetches from the previous note
     const token = this.activationScheduler.activate(id);
     this.cancelActiveRipple();
@@ -351,6 +361,11 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     const seq = ++this.loadSeq;
+    const saving = this.noteService.pendingNoteSaves.get(id);
+    if (saving) {
+      await saving;
+      if (token.isStale()) return;
+    }
     const summaryItem = this.noteService.getByIdNoteItem(id);
     const knownLength = summaryItem?.contentLength ?? summaryItem?.content?.length ?? 0;
     const previewTitle = (summaryItem?.title || '').trim();
@@ -440,6 +455,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.activationScheduler.updateTraceMeta({ dbSource: 'ipc' }, token.epoch);
 
       if (seq !== this.loadSeq || token.isStale() || !noteItem) {
+        if (!noteItem && !token.isStale() && !this.tab.trash) this.tabs.close(this.tab, false);
         if (maskShown && seq === this.loadSeq) {
           this.activeMaskOwned = false;
           this.contentDocMaskRef?.hide(0);
@@ -450,6 +466,10 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.activationScheduler.updateTraceMeta({ dbSource: hitRecentCache ? 'cache' : 'mem' }, token.epoch);
     }
 
+    if (noteItem.isDelete && !this.tab.trash) {
+      this.tabs.close(this.tab, false);
+      return;
+    }
     const contentLen = noteItem.content?.length ?? 0;
     this.activationScheduler.updateTraceMeta({
       title: (noteItem.title || previewTitle).trim(),
@@ -475,19 +495,14 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
+    this.loadedTab = this.tab;
+    this.tab.title = noteItem.title || '';
     this.noteItem = noteItem;
     this.title = noteItem.title;
     this.searchOverview = null;
 
-    if (mode === CONTENT_MODE.IS_PREVIEW) {
-      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
-    } else if (mode === CONTENT_MODE.IS_EDIT) {
-      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_EDIT;
-    } else if (mode === CONTENT_MODE.IS_WYSIWYG) {
-      this.noteService.isContentPreviewMode = this.isTrashNote
-        ? CONTENT_MODE.IS_PREVIEW
-        : CONTENT_MODE.IS_WYSIWYG;
-    }
+    this.mode = this.isTrashNote ? CONTENT_MODE.IS_PREVIEW : this.tab.mode;
+    if (this.focused) this.noteService.isContentPreviewMode = this.mode;
 
     if (this.isFullDocWysiwygActive) {
       this.wysiwygEverMounted = true;
@@ -501,12 +516,19 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.activationScheduler.addTraceSpan('cdrSync', tCdrEnd - tCdr0, token.epoch);
     this.activationScheduler.schedulePaintTraceFlush(token, tCdrEnd);
 
-    if (this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
-      this.syncEditorWithCurrentNote(false);
+    if (this.mode === CONTENT_MODE.IS_EDIT) {
+      void this.syncEditorWithCurrentNote(false).then(() => {
+        if (!token.isStale()) this.editor?.setScrollTop(this.tab.scrollTop ?? 0);
+      });
     } else {
       // 预览态不再后台预加载 Monaco，彻底避免仅阅读时白白占用 60~300MB 内存；
       // 若之前曾编辑过超大文档，切换回预览其他笔记时立即释放旧大文档的 Monaco 模型
       this.releaseHugeEditorModelIfNeeded();
+      if (this.tab.scrollTop) {
+        const scroller = this.isFullDocWysiwygActive ? this.wysiwygEditorRef?.scrollerRef : this.previewContainerRef;
+        if (scroller) scroller.nativeElement.scrollTop = this.tab.scrollTop;
+      }
+      if (this.focused && this.isFullDocWysiwygActive) this.setEditorSearchKeyword();
     }
 
     // Tier 2: 延迟 180ms 建立协同房间，高频点切列表时由统一调度器自动跳过中间笔记的 Yjs/WebSocket 创建与销毁
@@ -591,7 +613,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private async runModeRippleTransition(payload?: ModeSwitchPayload) {
     clearTimeout(this.idleWarmupTimer);
-    const nextMode = this.noteService.isContentPreviewMode;
+    const nextMode = this.mode;
     const prevMode = payload?.prevMode ?? (nextMode === CONTENT_MODE.IS_EDIT ? CONTENT_MODE.IS_PREVIEW : CONTENT_MODE.IS_EDIT);
 
     if (!this.noteItem || prevMode === nextMode) {
@@ -599,7 +621,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     if (this.isTrashNote && nextMode !== CONTENT_MODE.IS_PREVIEW) {
-      this.noteService.isContentPreviewMode = CONTENT_MODE.IS_PREVIEW;
+      this.mode = CONTENT_MODE.IS_PREVIEW;
       this.cdr.detectChanges();
       return;
     }
@@ -694,9 +716,9 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         this.rippleCleanupTimer = null;
         this.zone.run(() => {
           this.isApertureRunning = false;
-          if (focusEditorAtEnd && this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
+          if (focusEditorAtEnd && this.focused && this.mode === CONTENT_MODE.IS_EDIT) {
             this.editor?.focus();
-          } else if (!focusEditorAtEnd && this.noteService.isContentPreviewMode === CONTENT_MODE.IS_PREVIEW) {
+          } else if (!focusEditorAtEnd && this.mode === CONTENT_MODE.IS_PREVIEW) {
             this.releaseHugeEditorModelIfNeeded();
             this.syncScrollMetrics();
           }
@@ -725,13 +747,13 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
           const maxCol = model.getLineMaxColumn(lineNumber);
           this.editor.setPosition({lineNumber, column: maxCol});
           this.editor.revealLineInCenter(lineNumber, this.monacoApi?.editor.ScrollType.Immediate ?? 1);
-          if (focusEditor) {
+          if (focusEditor && this.focused) {
             this.editor.focus();
           }
           return;
         }
       }
-      if (focusEditor) {
+      if (focusEditor && this.focused) {
         this.editor?.focus();
       }
     };
@@ -770,7 +792,6 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.tocVirtualOffsetY = 0;
     this.activeTocId = 0;
     this.activeTickIndex = 0;
-    this.noteService.setTopBarAutoHidden(false);
     this.applyProgressVisuals(0, 0);
     if (this.tocListRef?.nativeElement) {
       this.tocListRef.nativeElement.scrollTop = 0;
@@ -992,7 +1013,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (stateChanged) {
       this.zone.run(() => {
-        this.noteService.setTopBarAutoHidden(nextAutoHide);
+        if (this.focused) this.noteService.setTopBarAutoHidden(nextAutoHide);
         this.isScrolledDown = nextScrolledDown;
         this.hasMoreBelow = nextHasMoreBelow;
         this.showReadingProgress = nextShowProgress;
@@ -1235,6 +1256,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   setEditorSearchKeyword(searchKeyword: string = this.searchPanelService.keyword, revealMatch = false) {
+    if (!this.focused) return;
     this.unsetEditorSearchKeyword();
     if (this.isFullDocWysiwygActive && this.searchPanelService.searchMode === SEARCH_MODE.CONTENT) {
       this.wysiwygEditorRef?.setSearchKeyword(searchKeyword, revealMatch);
@@ -1242,7 +1264,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (
-      !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
+      !(this.mode === CONTENT_MODE.IS_EDIT &&
         this.searchPanelService.searchMode === SEARCH_MODE.CONTENT)
     ) {
       return;
@@ -1316,7 +1338,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (
-      !(this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT &&
+      !(this.mode === CONTENT_MODE.IS_EDIT &&
         this.searchPanelService.searchMode === SEARCH_MODE.CONTENT &&
         this.editor &&
         this.editorSearchMatches.length > 0)
@@ -1355,7 +1377,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     this.editorCreatingPromise = (async () => {
       const monaco = await loadMonaco();
       this.monacoApi = monaco;
-      if (!this.editorContainer || this.editor) {
+      if (this.destroyed || !this.editorContainer || this.editor) {
         return;
       }
 
@@ -1417,7 +1439,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         lineDecorationsWidth: 8,
         fontSize: 15,
         lineHeight: 27,
-        automaticLayout: false,
+        automaticLayout: true,
         dropIntoEditor: {
           enabled: true
         },
@@ -1432,7 +1454,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.zone.runOutsideAngular(() => {
         this.editor!.onDidScrollChange((e) => {
-          if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
+          if (this.mode !== CONTENT_MODE.IS_EDIT) {
             return;
           }
           const top = Math.max(0, e.scrollTop);
@@ -1459,7 +1481,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
           if (nextAutoHide !== this.noteService.isTopBarAutoHidden || nextScrolled !== this.isEditorScrolledDown) {
             this.zone.run(() => {
               this.isEditorScrolledDown = nextScrolled;
-              this.noteService.setTopBarAutoHidden(nextAutoHide);
+              if (this.focused) this.noteService.setTopBarAutoHidden(nextAutoHide);
               this.cdr.markForCheck();
             });
           }
@@ -1628,10 +1650,12 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
 
-      this.unListenRef = await listen(TauriEvent.WINDOW_RESIZED, () => {
+      const unlisten = await listen(TauriEvent.WINDOW_RESIZED, () => {
         this.updateStageMaxRadius();
         this.resizeEditorLayout();
       });
+      if (this.destroyed) unlisten();
+      else this.unListenRef = unlisten;
     })();
 
     try {
@@ -1650,6 +1674,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     const id = this.noteItem.id;
+    const renamed = this.noteItem;
     const prevTitle = this.noteItem.title || '';
     const curContent = this.noteItem.content || '';
     const now = Date.now();
@@ -1672,8 +1697,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     await db.update('note', id, {title: trimmed, updateDate: now, yjsStateB64});
     await this.noteService.setByIdNoteItem(id, {title: trimmed, updateDate: now, yjsStateB64});
     this.noteService.noteTitleUpdatedEvent.emit({id, title: trimmed, updateDate: now});
-    this.asyncNoteToMainThreadService.update(this.noteItem);
-    this.noteIndexCollab.publishUpsert(this.noteItem, false);
+    this.asyncNoteToMainThreadService.update(renamed);
+    this.noteIndexCollab.publishUpsert(renamed, false);
     this.cdr.markForCheck();
   }
 
@@ -1730,7 +1755,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     if (nextScrolled !== this.isEditorScrolledDown || nextAutoHide !== this.noteService.isTopBarAutoHidden) {
       this.zone.run(() => {
         this.isEditorScrolledDown = nextScrolled;
-        this.noteService.setTopBarAutoHidden(nextAutoHide);
+        if (this.focused) this.noteService.setTopBarAutoHidden(nextAutoHide);
         this.cdr.markForCheck();
       });
     }
@@ -1746,7 +1771,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.pendingJumpLine = Math.max(1, Math.floor(payload.line));
-    if (this.noteService.isContentPreviewMode === CONTENT_MODE.IS_EDIT) {
+    if (this.mode === CONTENT_MODE.IS_EDIT) {
       this.syncEditorWithCurrentNote(true);
     } else {
       this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT, {
@@ -1789,7 +1814,14 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.pendingSaveTarget = null;
-    this.persistNoteContent(pending.note, pending.content);
+    const id = pending.note.id!;
+    const saves = this.noteService.pendingNoteSaves;
+    const previous = saves.get(id);
+    const save = () => this.persistNoteContent(pending.note, pending.content);
+    const current = (previous ? previous.then(save, save) : save()).finally(() => {
+      if (saves.get(id) === current) saves.delete(id);
+    });
+    saves.set(id, current);
   }
 
   async persistNoteContent(targetNote: NoteItem, content: string, explicitYjsStateB64?: string) {
@@ -1832,7 +1864,8 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       ...payload
     });
     await this.noteService.setByIdNoteItem(targetNote.id!, payload);
-    targetNote.content = content;
+    // A prior write may finish after a newer keystroke in this same pane.
+    if (targetNote.content !== content) return;
     targetNote.desc = desc;
     targetNote.thumbHash = thumbHash;
     targetNote.yjsStateB64 = yjsStateB64;
@@ -1975,7 +2008,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
       this.wysiwygEditorRef.revealCollabPeerOffset(peer.offset);
       return;
     }
-    if (this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT) {
+    if (this.mode !== CONTENT_MODE.IS_EDIT) {
       this.pendingJumpLine = Math.max(1, peer.line);
       this.noteService.changeContentPreviewModeHandle(CONTENT_MODE.IS_EDIT);
     } else {
@@ -1984,6 +2017,9 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
+    this.loadSeq++;
+    this.rememberPosition();
     this.activationScheduler.cancelAll();
     clearTimeout(this.collabStartTimer);
     this.collabStartTimer = null;
@@ -2157,7 +2193,7 @@ export class ContentComponent implements OnInit, AfterViewInit, OnDestroy {
     if (
       !ed ||
       this.isTrashNote ||
-      this.noteService.isContentPreviewMode !== CONTENT_MODE.IS_EDIT ||
+      this.mode !== CONTENT_MODE.IS_EDIT ||
       !ed.hasTextFocus()
     ) {
       if (this.monacoSlashVisible) {

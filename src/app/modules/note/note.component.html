@@ -13,9 +13,13 @@
   #mainContainerRef
   class="main"
   [class.is-zen]="noteService.isZenMode"
+  [class.has-tabs]="showTabBar"
 >
+  <note-tabs *ngIf="showTabBar" [clearOffset]="isLayoutFullscreenStatus"
+             (createNote)="addNoteFromTopBar()"></note-tabs>
+
   <div
-    *ngIf="!isAuditRoute"
+    *ngIf="!isAuditRoute && !showTabBar"
     class="zen-drag-strip"
     data-tauri-drag-region
     [class.clear-offset]="isLayoutFullscreenStatus"
@@ -29,7 +33,28 @@
     [topEdgeRescueHovered]="isTopZoneHovered"
   ></note-floating-dock>
 
+  <note-panes *ngIf="!isAuditRoute"></note-panes>
+
   <router-outlet></router-outlet>
+
+  @if (tabs.dragging && tabs.dropOnEmptyStage) {
+    <div class="empty-stage-drop" aria-hidden="true">
+      <div class="empty-drop-card">
+        <span class="empty-drop-ico">
+          <svg viewBox="0 0 16 16"><path d="M9 2H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6L9 2Zm0 0v4h4M6 8.5h4M6 11h3"/></svg>
+        </span>
+        <div class="empty-drop-copy">
+          <span class="empty-drop-title">{{ 'note.tab.dropToOpen' | t }}</span>
+          <span class="empty-drop-note">{{ tabs.dragging.title || ('note.untitled' | t) }}</span>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+
+<div #dragGhostRef class="note-drag-ghost" [class.over-pane]="!!tabs.paneDrop || tabs.dropOnEmptyStage" aria-hidden="true">
+  <svg viewBox="0 0 16 16"><path d="M9 2H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6L9 2Zm0 0v4h4M6 8.5h4M6 11h3"/></svg>
+  <span>{{ tabs.dragging?.title || ('note.untitled' | t) }}</span>
 </div>
 
 

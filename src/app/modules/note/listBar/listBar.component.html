@@ -120,14 +120,22 @@
   </div>
 
   @if (theme.active.chrome.noteSidebarDailyLink && listBarService.activeTab !== LIST_DATA_TYPE.DEL) {
-    <a class="daily-link" routerLink="/note" routerLinkActive="is-current"
-       [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page">
+    <a class="daily-link" routerLink="/note" routerLinkActive="is-current" draggable="false"
+       [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page"
+       [class.is-dragging]="tabs.dragging?.source === 'list' && tabs.dragging?.id === DAILY_TAB_ID"
+       (pointerdown)="onDailyLinkPointerDown($event)"
+       (click)="onDailyLinkClick($event)">
       <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.55" aria-hidden="true">
         <path d="M5.5 6H2.7v10q0 2.5 2.4 2.5h12q2.2 0 2.2-2.3V3.5H6v12.4q0 2.6-1.8 2.4"/>
         <path d="M9 7h7.2M9 10.5h3v4H9zM14.5 11h1.8m-1.8 3.5h1.8"/>
       </svg>
-      {{ 'note.sidebar.dailyLink' | t }}
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+      <span>{{ 'note.sidebar.dailyLink' | t }}</span>
+      @if (tabs.panes.length > 1 && tabs.isInPanes(DAILY_TAB_ID)) {
+        <span class="daily-split-mark" aria-hidden="true">
+          <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M8 3v10"/></svg>
+        </span>
+      }
+      <svg class="daily-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
     </a>
   }
 
@@ -166,7 +174,7 @@
       <span>{{ 'note.sidebar.allNotes' | t }}</span>
       <span class="count">({{ noteService.noteList.length }})</span>
     </div>
-    <div class="wrap" cardSpotlightGroup [spotlightReach]="176" [spotlightTextReach]="124" [spotlightDisabled]="!!contextSelectedNoteItem || noteConflictModalOpen">
+    <div #noteListWrap class="wrap" cardSpotlightGroup [spotlightReach]="176" [spotlightTextReach]="124" [spotlightDisabled]="!!contextSelectedNoteItem || noteConflictModalOpen">
       <div
         #noteItemRef
         class="item"
@@ -174,20 +182,27 @@
         tabindex="-1"
         [id]="'listBarDateItemId_' + item.id"
         [class.no-content]="!item.desc"
-        routerLinkActive="active" #rowLink="routerLinkActive"
+        [class.active]="tabs.active?.id === item.id"
+        [class.has-split-mark]="tabs.panes.length > 1 && tabs.isInPanes(item.id)"
+        [class.is-dragging]="tabs.dragging?.source === 'list' && tabs.dragging?.id === item.id"
+        [class.just-located]="locatedNoteId === item.id"
         *ngFor="let item of visibleNoteList; trackBy: trackByNoteId"
-        [routerLink]="['/note', item.id]"
-        [queryParams]="{ isContentPreview: 1}"
-        [routerLinkActiveOptions]="{ exact: false }"
         [class.context-menu-active]="item.id === contextSelectedNoteItem?.id"
+        (pointerdown)="onNoteItemPointerDown($event, item)"
         (contextmenu)="noteListItemContextMenuHandle(item, $event)"
-        (click)="noteItemClickHandle(item)"
+        (click)="noteItemClickHandle(item, $event)"
+        (auxclick)="noteItemClickHandle(item, $event)"
         (keydown)="onNoteItemKeyDown($event, item)"
       >
         @if (theme.active.chrome.noteListActiveGlass) {
-          <racoon-liquid-glass *noteSelection="rowLink.isActive" class="note-selection-glass" kind="bar" aria-hidden="true"/>
+          <racoon-liquid-glass *noteSelection="tabs.active?.id === item.id" class="note-selection-glass" kind="bar" aria-hidden="true"/>
         }
         <span class="active-indicator" aria-hidden="true"></span>
+        @if (tabs.panes.length > 1 && tabs.isInPanes(item.id)) {
+          <span class="split-mark" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M8 3v10"/></svg>
+          </span>
+        }
         <div
           class="title"
           (dblclick)="openRenameTempState(item.id, item.title)"
@@ -196,7 +211,7 @@
         </div>
         <div class="desc-wrap">
           <div class="thumb" *ngIf="item.thumbUrl">
-            <img [src]="item.thumbUrl" loading="lazy" decoding="async" (error)="item.thumbUrl = ''"/>
+            <img [src]="item.thumbUrl" draggable="false" loading="lazy" decoding="async" (error)="item.thumbUrl = ''"/>
           </div>
           <div class="desc-content" [class.weak]="!item.desc"
                [attr.title]="item.desc ? item.desc : null">{{ item.desc || ((item.thumbUrl ? 'note.item.imageNote' : 'note.item.noContent') | t) }}</div>
