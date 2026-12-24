@@ -1,0 +1,21 @@
+{
+  "name": "Racoon · 本地优先 Mac 工作台",
+  "short_name": "Racoon",
+  "description": "集 Markdown 笔记、无限白板、书签整理与离线密码库于一体的开源 macOS 工作台。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/app-icon.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}

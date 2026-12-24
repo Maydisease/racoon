@@ -9,25 +9,31 @@
   const DICT = {
     /* ---------- Meta & A11y ---------- */
     'meta.title': [
-      'Racoon · 一个顺手的 Mac 工作台',
-      'Racoon · 順手好用的 Mac 工作台',
-      'Racoon · A Calm, Native Workspace for Mac',
+      'Racoon · 本地优先 Mac 工作台 — 笔记、无限白板、书签与密码库',
+      'Racoon · 本機優先 Mac 工作台 — 筆記、無限白板、書籤與密碼庫',
+      'Racoon · Local-First Mac Workspace — Notes, Whiteboard, Bookmarks & Vault',
     ],
     'meta.description': [
-      '在 Mac 上写笔记、画白板、整理书签和管理密码。Racoon 优先把数据保存在本机，也能通过自己的云端加密同步到手机。',
-      '在 Mac 上寫筆記、畫白板、整理書籤與管理密碼。Racoon 優先將資料保存在本機，也能透過自己的雲端加密同步到手機。',
-      'Write notes, sketch on an infinite whiteboard, organize bookmarks, and manage passwords on Mac. Local-first by default, with end-to-end encrypted sync to your own cloud.',
+      'Racoon 是一款开源免费的 macOS 本地优先桌面工作台，集 Markdown / 所见即所得笔记、无限白板、书签整理、离线密码库（支持 Touch ID 与 2FA）与 12 个开发小工具于一体，支持自托管 Cloudflare 端到端加密云同步与手机 Web 实时协同。',
+      'Racoon 是一款開源免費的 macOS 本機優先桌面工作台，集 Markdown / 所見即所得筆記、無限白板、書籤整理、離線密碼庫（支援 Touch ID 與 2FA）與 12 個開發小工具於一體，支援自託管 Cloudflare 端到端加密雲端同步與手機 Web 即時協作。',
+      'Racoon is a free, open-source, local-first macOS workspace combining Markdown & WYSIWYG notes, an infinite whiteboard, bookmarks, an offline password vault (Touch ID & 2FA), and 12 dev utilities—with self-hosted Cloudflare E2EE sync and mobile Web PWA.',
     ],
     'meta.ogTitle': [
-      'Racoon · 一个顺手的 Mac 工作台',
-      'Racoon · 順手好用的 Mac 工作台',
-      'Racoon · A Calm, Native Workspace for Mac',
+      'Racoon · 本地优先 Mac 工作台 — 笔记、无限白板、书签与密码库',
+      'Racoon · 本機優先 Mac 工作台 — 筆記、無限白板、書籤與密碼庫',
+      'Racoon · Local-First Mac Workspace — Notes, Whiteboard, Bookmarks & Vault',
     ],
     'meta.ogDescription': [
-      '笔记、白板、书签和密码管理，本地优先，按需同步。',
-      '筆記、白板、書籤與密碼管理，本機優先，按需同步。',
-      'Notes, whiteboard, bookmarks, and password vault. Local-first, sync on your terms.',
+      '开源免费的 macOS 本地优先工作台：Markdown 笔记、无限白板、书签整理、离线密码库与自托管端到端加密云同步。',
+      '開源免費的 macOS 本機優先工作台：Markdown 筆記、無限白板、書籤整理、離線密碼庫與自託管端到端加密雲端同步。',
+      'Free, open-source, local-first macOS workspace: Markdown notes, infinite whiteboard, bookmarks, offline password vault, and self-hosted E2EE sync.',
     ],
+    'meta.ogImageAlt': [
+      'Racoon · 本地优先的 Mac 工作台界面预览',
+      'Racoon · 本機優先的 Mac 工作台介面預覽',
+      'Racoon · Local-First macOS Workspace Preview',
+    ],
+    'meta.ogLocale': ['zh_CN', 'zh_TW', 'en_US'],
     'a11y.skip': ['跳到正文', '跳到正文', 'Skip to content'],
 
     /* ---------- Navigation ---------- */
@@ -893,6 +899,11 @@
       setMeta('meta[name="description"]', 'meta.description');
       setMeta('meta[property="og:title"]', 'meta.ogTitle');
       setMeta('meta[property="og:description"]', 'meta.ogDescription');
+      setMeta('meta[property="og:locale"]', 'meta.ogLocale');
+      setMeta('meta[property="og:image:alt"]', 'meta.ogImageAlt');
+      setMeta('meta[name="twitter:title"]', 'meta.ogTitle');
+      setMeta('meta[name="twitter:description"]', 'meta.ogDescription');
+      setMeta('meta[name="twitter:image:alt"]', 'meta.ogImageAlt');
     }
 
     for (const el of root.querySelectorAll('[data-i18n]')) {

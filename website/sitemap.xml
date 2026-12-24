@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://maydisease.github.io/racoon/</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/og-cover.png</image:loc>
+      <image:title>Racoon · 本地优先的 Mac 工作台</image:title>
+      <image:caption>集 Markdown 笔记、无限白板、书签整理与离线密码库于一体的开源 macOS 工作台</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/shots/win-note.webp</image:loc>
+      <image:title>Racoon Mac 笔记编辑器</image:title>
+      <image:caption>所见即所得与 Monaco Markdown 源码双模式编辑，支持 AI 清理与浣熊日报</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/shots/win-whiteboard.webp</image:loc>
+      <image:title>Racoon 无限白板</image:title>
+      <image:caption>支持 15 种节点、全局桌面便签与本地离线语音转文字的 macOS 无限白板</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/shots/win-vault.webp</image:loc>
+      <image:title>Racoon 本地密码库</image:title>
+      <image:caption>支持 Touch ID 解锁、内置 TOTP 2FA 验证码与 Chrome 自动填充的离线密码管理器</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/shots/win-bookmark.webp</image:loc>
+      <image:title>Racoon 书签整理</image:title>
+      <image:caption>多空间书签管理，支持浏览器导入与 AI 自然文本批量提取书签</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://maydisease.github.io/racoon/assets/shots/win-tools.webp</image:loc>
+      <image:title>Racoon 开发小工具</image:title>
+      <image:caption>内置 12 个完全离线运行的常用开发与编解码工具</image:caption>
+    </image:image>
+  </url>
+</urlset>

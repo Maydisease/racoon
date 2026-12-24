@@ -47,12 +47,23 @@ jobs:
               const fs = require("fs");
               const p = "website/index.html";
               const html = fs.readFileSync(p, "utf8");
-              const next = html.replace(/<span data-release-version>v?[^<]+<\/span>/g, `<span data-release-version>v${process.env.TAG}</span>`);
+              const next = html
+                .replace(/<span data-release-version>v?[^<]+<\/span>/g, `<span data-release-version>v${process.env.TAG}</span>`)
+                .replace(/"softwareVersion":\s*"[^"]+"/, `"softwareVersion": "${process.env.TAG}"`);
               fs.writeFileSync(p, next);
             '
           else
             echo "No valid latest release tag resolved (${TAG:-empty}); keeping static version in website/index.html"
           fi
+          TODAY=$(date -u +%Y-%m-%d)
+          TODAY="${TODAY}" node -e '
+            const fs = require("fs");
+            const p = "website/sitemap.xml";
+            if (fs.existsSync(p)) {
+              const xml = fs.readFileSync(p, "utf8");
+              fs.writeFileSync(p, xml.replace(/<lastmod>[^<]+<\/lastmod>/g, `<lastmod>${process.env.TODAY}</lastmod>`));
+            }
+          '
 
       - name: Setup Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5

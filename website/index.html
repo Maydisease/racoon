@@ -3,17 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Racoon · 一个顺手的 Mac 工作台</title>
-  <meta name="description" content="在 Mac 上写笔记、画白板、整理书签和管理密码。Racoon 优先把数据保存在本机，也能通过自己的云端加密同步到手机。">
+  <title>Racoon · 本地优先 Mac 工作台 — 笔记、无限白板、书签与密码库</title>
+  <meta name="description" content="Racoon 是一款开源免费的 macOS 本地优先桌面工作台，集 Markdown / 所见即所得笔记、无限白板、书签整理、离线密码库（支持 Touch ID 与 2FA）与 12 个开发小工具于一体，支持自托管 Cloudflare 端到端加密云同步与手机 Web 实时协同。">
+  <meta name="keywords" content="Racoon, Mac 工作台, macOS 笔记软件, 本地优先笔记, 无限白板, 离线密码管理器, 2FA, TOTP, 书签管理, 端到端加密同步, Cloudflare, 开源 Mac 应用, local-first macOS workspace">
+  <meta name="author" content="Maydisease">
+  <meta name="application-name" content="Racoon">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://maydisease.github.io/racoon/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Racoon · 一个顺手的 Mac 工作台">
-  <meta property="og:description" content="笔记、白板、书签和密码管理，本地优先，按需同步。">
-  <link rel="icon" href="assets/app-icon.png" type="image/png">
-  <link rel="apple-touch-icon" href="assets/app-icon.png">
+  <meta property="og:site_name" content="Racoon">
+  <meta property="og:url" content="https://maydisease.github.io/racoon/">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="zh_TW">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:title" content="Racoon · 本地优先 Mac 工作台 — 笔记、无限白板、书签与密码库">
+  <meta property="og:description" content="开源免费的 macOS 本地优先工作台：Markdown 笔记、无限白板、书签整理、离线密码库与自托管端到端加密云同步。">
+  <meta property="og:image" content="https://maydisease.github.io/racoon/assets/og-cover.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Racoon · 本地优先的 Mac 工作台界面预览">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Racoon · 本地优先 Mac 工作台 — 笔记、无限白板、书签与密码库">
+  <meta name="twitter:description" content="开源免费的 macOS 本地优先工作台：Markdown 笔记、无限白板、书签整理、离线密码库与自托管端到端加密云同步。">
+  <meta name="twitter:image" content="https://maydisease.github.io/racoon/assets/og-cover.png">
+  <meta name="twitter:image:alt" content="Racoon · 本地优先的 Mac 工作台界面预览">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/app-icon.png" type="image/png" sizes="256x256">
+  <link rel="apple-touch-icon" href="assets/icon-180.png" sizes="180x180">
+  <link rel="manifest" href="site.webmanifest">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://maydisease.github.io/racoon/#website",
+        "name": "Racoon",
+        "alternateName": ["Racoon Mac 工作台", "Racoon Workspace"],
+        "url": "https://maydisease.github.io/racoon/",
+        "inLanguage": ["zh-CN", "zh-TW", "en"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://maydisease.github.io/racoon/#software",
+        "name": "Racoon",
+        "alternateName": ["Racoon Mac 工作台", "Racoon Local-First macOS Workspace"],
+        "applicationCategory": "ProductivityApplication",
+        "applicationSubCategory": "Notes, Infinite Whiteboard, Password Manager, Bookmarks, Developer Tools",
+        "operatingSystem": "macOS (Apple Silicon), Web PWA",
+        "softwareVersion": "2.46.0",
+        "url": "https://maydisease.github.io/racoon/",
+        "downloadUrl": "https://github.com/Maydisease/racoon/releases/latest",
+        "releaseNotes": "https://github.com/Maydisease/racoon/releases",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "isAccessibleForFree": true,
+        "description": "开源免费的 macOS 本地优先桌面工作台，集 Markdown / 所见即所得笔记、无限白板、书签整理、支持 Touch ID 与 TOTP 2FA 的离线密码库和 12 个开发小工具于一体，支持自托管 Cloudflare 端到端加密云同步与手机 Web 实时协同。",
+        "image": "https://maydisease.github.io/racoon/assets/og-cover.png",
+        "screenshot": [
+          "https://maydisease.github.io/racoon/assets/shots/win-note.webp",
+          "https://maydisease.github.io/racoon/assets/shots/win-whiteboard.webp",
+          "https://maydisease.github.io/racoon/assets/shots/win-vault.webp",
+          "https://maydisease.github.io/racoon/assets/shots/win-bookmark.webp",
+          "https://maydisease.github.io/racoon/assets/shots/win-tools.webp"
+        ],
+        "featureList": [
+          "WYSIWYG 与 Monaco Markdown 双模式笔记、多标签拖拽分屏、AI 清理与浣熊日报",
+          "15 种节点无限白板、全局桌面便签与本地离线语音转文字",
+          "Argon2id + XChaCha20-Poly1305 离线密码库、Touch ID 解锁、内置 2FA 验证码与 Chrome 自动填充",
+          "多空间书签管理、AI 自然文本提取导入与 12 个离线开发小工具",
+          "自托管 Cloudflare 零知识端到端加密云同步、mTLS 设备证书门禁与手机 Web PWA 实时协同"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Maydisease",
+          "url": "https://github.com/Maydisease"
+        },
+        "sameAs": [
+          "https://github.com/Maydisease/racoon"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://maydisease.github.io/racoon/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "哪些设备可以用 Racoon？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "桌面版提供适用于 Apple 芯片 Mac 的安装包。配置云同步后，还能在手机浏览器中打开自己的 Web 版，或把它添加到主屏幕。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "不用云同步，断网也能用吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。笔记、白板、书签和密码库都保存在 Mac 上，离线也能打开和编辑。跨设备同步、浣熊日报和在线 AI 服务需要联网。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "如何让手机和 Mac 上的内容保持同步？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "在 Mac 的「设置」中打开「云同步」，按提示部署到自己的 Cloudflare 账号。用手机打开部署后生成的网址，解锁后就能查看和编辑。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "换 Mac 时，怎样带走我的数据？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "在旧 Mac 的备份设置中导出加密的 .racoonbak 文件，复制到新 Mac 后再从备份恢复。请妥善保管备份文件和解密所需的密码。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="styles.css?v=15">
   <script>document.documentElement.classList.add('js')</script>
-  <script src="i18n.js?v=1" defer></script>
+  <script src="i18n.js?v=2" defer></script>
   <link rel="stylesheet" href="app-ui.css?v=6">
   <script src="app-ui.js?v=7" defer></script>
   <link rel="stylesheet" href="demo.css?v=6">
@@ -599,7 +718,7 @@
 
 <section class="sec get" id="get" data-theme="light">
   <div class="wrap">
-    <img class="get-icon" src="assets/app-icon.png" width="256" height="256" alt="" loading="lazy">
+    <img class="get-icon" src="assets/app-icon.png" width="256" height="256" alt="Racoon Mac 应用图标" loading="lazy">
     <h2 data-i18n="get.h2">在 Mac 上打开 Racoon</h2>
     <p class="lead" data-i18n="get.lead">适用于搭载 Apple 芯片的 Mac</p>
     <div class="cta-row">
