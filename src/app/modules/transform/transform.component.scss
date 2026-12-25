@@ -17,7 +17,7 @@
       position: relative;
       flex-shrink: 0;
       height: 100%;
-      width: var(--sb-w, 260px);
+      width: var(--sb-w, var(--sb-transform-w, 260px));
       overflow: visible;
       transition: width .26s cubic-bezier(.22, 1, .36, 1);
 
@@ -53,8 +53,8 @@
     }
 
     .sidebar {
-      width: var(--sb-inner-w, var(--sb-w, 260px));
-      min-width: var(--sb-inner-w, var(--sb-w, 260px));
+      width: var(--sb-inner-w, var(--sb-w, var(--sb-transform-w, 260px)));
+      min-width: var(--sb-inner-w, var(--sb-w, var(--sb-transform-w, 260px)));
       height: 100%;
       box-sizing: border-box;
       background: var(--rc-side-panel, #1D1F25);

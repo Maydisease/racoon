@@ -347,7 +347,15 @@ pub fn list_local_items_conn(
                       published_at, created_at, is_read, is_saved_note, is_dismissed
                FROM local_news_items
                WHERE is_dismissed = 0
-               ORDER BY seq DESC, created_at DESC"#,
+               ORDER BY
+                 CASE
+                   WHEN published_at > 0 AND (created_at <= 0 OR published_at <= created_at + 600000)
+                     THEN published_at
+                   WHEN created_at > 0
+                     THEN created_at
+                   ELSE published_at
+                 END DESC,
+                 seq DESC"#,
         )
         .map_err(|e| {
             crate::tr_fmt!(
@@ -702,6 +710,58 @@ mod tests {
         let rust_only = list_local_items_conn(&conn, Some("rust"), false, 50, 0).expect("filter");
         assert_eq!(rust_only.total_count, 1);
         assert_eq!(rust_only.items[0].id, "nw_1");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_orders_by_clamped_published_at_desc() {
+        let dir = std::env::temp_dir().join(format!(
+            "racoon_news_order_test_{}",
+            std::process::id()
+        ));
+        let db_path = dir.join("news.sqlite3");
+        let _ = fs::remove_file(&db_path);
+        let mut conn = open_news_db_at(&db_path).expect("open db");
+
+        let make = |seq: i64, id: &str, published_at: i64, created_at: i64| PulledNewsItem {
+            seq,
+            id: id.into(),
+            agent_id: "na_1".into(),
+            agent_name: "AI".into(),
+            title: id.into(),
+            desc: "desc".into(),
+            content_md: "body".into(),
+            url: "".into(),
+            source: "Src".into(),
+            tags: vec!["AI".into()],
+            cover_url: "".into(),
+            cover_media_id: "".into(),
+            cover_ai: false,
+            published_at,
+            created_at,
+        };
+
+        let t_dec22 = 1_797_897_600_000_i64; // 2026-12-22 08:00
+        let t_dec24 = 1_798_092_000_000_i64; // 2026-12-24 14:00
+        let t_dec25 = 1_798_130_940_000_i64; // 2026-12-25 00:49
+        let t_now = 1_798_196_400_000_i64; // 2026-12-25 19:00
+        let t_future = t_now + 86_400_000 * 5; // bogus future timestamp
+
+        // Deliberately push older articles with higher seq, plus one bogus future timestamp
+        let batch = vec![
+            make(10, "dec25", t_dec25, t_now),
+            make(11, "dec24", t_dec24, t_now),
+            make(12, "dec22_a", t_dec22, t_now),
+            make(13, "dec22_b", t_dec22, t_now),
+            make(14, "future_clamped", t_future, t_dec24 + 3_600_000),
+        ];
+
+        insert_pulled_items_conn(&mut conn, &batch).expect("insert");
+        let list = list_local_items_conn(&conn, None, false, 50, 0).expect("list");
+        let ids: Vec<&str> = list.items.iter().map(|i| i.id.as_str()).collect();
+        // Order: dec25 -> future_clamped (clamped to dec24+1h) -> dec24 -> dec22_b (seq 13) -> dec22_a (seq 12)
+        assert_eq!(ids, vec!["dec25", "future_clamped", "dec24", "dec22_b", "dec22_a"]);
 
         let _ = fs::remove_dir_all(&dir);
     }

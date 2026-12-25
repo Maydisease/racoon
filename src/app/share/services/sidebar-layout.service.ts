@@ -44,6 +44,7 @@ export class SidebarLayoutService {
       distinctUntilChanged(),
     );
     this.syncNoteOffsetVar(initialCollapsed ? 0 : this.widths.note);
+    this.syncSavedWidthVars();
   }
 
   get isCollapsed(): boolean {
@@ -71,6 +72,7 @@ export class SidebarLayoutService {
     const clamped = Math.round(Math.min(spec.maxWidth, Math.max(spec.minWidth, width)));
     this.widths[module] = clamped;
     this.saveWidths();
+    this.syncSavedWidthVar(module, clamped);
     if (module === 'note' && !this.collapsedSubject.value) {
       this.syncNoteOffsetVar(clamped);
     }
@@ -146,6 +148,17 @@ export class SidebarLayoutService {
   syncNoteOffsetVar(px: number): void {
     if (typeof document === 'undefined') return;
     document.documentElement.style.setProperty('--note-sidebar-offset', `${Math.max(0, Math.round(px))}px`);
+  }
+
+  private syncSavedWidthVar(module: ResizableSidebarModule, px: number): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty(`--sb-${module}-w`, `${Math.max(0, Math.round(px))}px`);
+  }
+
+  private syncSavedWidthVars(): void {
+    for (const mod of ['note', 'transform', 'vault'] as const) {
+      this.syncSavedWidthVar(mod, this.widths[mod]);
+    }
   }
 
   private loadCollapsed(): boolean {

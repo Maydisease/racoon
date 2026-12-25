@@ -68,6 +68,7 @@ export interface WaterfallInputArticle {
   priority: number;
   category: string;
   timeLabel?: string;
+  agentLabel?: string;
   kind: 'article' | 'briefs';
   title: string;
   subtitle: string;

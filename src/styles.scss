@@ -82,7 +82,8 @@ html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized),
 html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *,
 html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *::before,
 html.rc-window-inactive vault-lock .lock-screen:not(.is-minimized) *::after,
-html.rc-window-inactive .glass-confirm-popover {
+html.rc-window-inactive .glass-confirm-popover,
+html.rc-window-inactive racoon-loader {
   animation-play-state: running !important;
 }
 

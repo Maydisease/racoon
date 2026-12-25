@@ -40,9 +40,15 @@
       </button>
 
       <div #moduleNavItems class="module-nav-items" [class.is-reordering]="navDragActive">
+        <span #navActivePill class="nav-active-pill" aria-hidden="true"></span>
+        <div #navActiveCarrier class="nav-active-carrier" aria-hidden="true">
+          <span #navActiveRing class="nav-active-ring"></span>
+          <span class="nav-carrier-sheen-clip"><span #navActiveSheen class="nav-active-sheen"></span></span>
+        </div>
         @for (mod of navModules(); track mod.id; let i = $index) {
           <div
             [attr.id]="mod.domId || null"
+            [attr.data-mod-id]="mod.id"
             class="item {{ mod.toneClass }}"
             [attr.aria-label]="mod.labelKey | t"
             ariaCurrentWhenActive="page"

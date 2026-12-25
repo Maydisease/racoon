@@ -1,6 +1,6 @@
 import {ThemeService} from './share/theme/theme.service';
 import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild} from '@angular/core';
-import {Router} from "@angular/router";
+import {NavigationEnd, NavigationStart, Router} from "@angular/router";
 import {appWindow} from "@tauri-apps/api/window";
 import {invoke} from "@tauri-apps/api/tauri";
 import {listen, UnlistenFn} from "@tauri-apps/api/event";
@@ -24,6 +24,7 @@ import {SpotlightWhiteboardTarget} from "./share/components/spotlight/spotlight.
 import {AppUpdaterService} from "./modules/setting/updater/app-updater.service";
 import {SidebarLayoutService} from "./share/services/sidebar-layout.service";
 import {MainModuleId, ModuleNavOrderService} from "./share/services/module-nav-order.service";
+import {RailActiveMotionController} from "./share/utils/rail-active-motion";
 import {I18nService} from "./share/i18n";
 
 const INTERACTIVE_TAGS = new Set([
@@ -117,7 +118,27 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   title = 'chrome_for_racoon';
 
   @ViewChild('editorContainer') editorContainer?: ElementRef;
-  @ViewChild('moduleNavItems') moduleNavItemsRef?: ElementRef<HTMLElement>;
+  moduleNavItemsRef?: ElementRef<HTMLElement>;
+  @ViewChild('moduleNavItems') set moduleNavItemsSetter(ref: ElementRef<HTMLElement> | undefined) {
+    if (this.moduleNavItemsRef?.nativeElement === ref?.nativeElement) return;
+    this.moduleNavItemsRef = ref;
+    if (ref) {
+      queueMicrotask(() => this.attachRailMotion());
+    } else {
+      this.railMotion.detach();
+      this.railMotionReady = false;
+    }
+  }
+  @ViewChild('navActiveCarrier') private navActiveCarrierRef?: ElementRef<HTMLElement>;
+  @ViewChild('navActivePill') private navActivePillRef?: ElementRef<HTMLElement>;
+  @ViewChild('navActiveRing') private navActiveRingRef?: ElementRef<HTMLElement>;
+  @ViewChild('navActiveSheen') private navActiveSheenRef?: ElementRef<HTMLElement>;
+
+  private readonly railMotion = new RailActiveMotionController();
+  private railMotionReady = false;
+  private routerNavSub?: Subscription;
+  private themeRailSub?: Subscription;
+  private themeRailRafId = 0;
 
   readonly navModules = this.moduleNavOrder.modules;
   navDragActive = false;
@@ -743,6 +764,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
           }
           this.cdr.detectChanges();
         });
+        this.railMotion.syncPosition(this.resolveMainModuleId(this.router.url), false);
         requestAnimationFrame(() => {
           for (const el of items) {
             el.style.transition = '';
@@ -757,6 +779,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!dragging) {
         if (Math.abs(dy) < 5) return;
         dragging = true;
+        this.railMotion.cancelAll();
         try {
           draggedEl.setPointerCapture?.(pointerId);
         } catch {
@@ -824,12 +847,40 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!el || !el.classList.contains('active')) {
       return;
     }
+    const modId = el.dataset['modId'] as MainModuleId | undefined;
+    if (modId) {
+      this.zone.runOutsideAngular(() => {
+        this.railMotion.syncPosition(modId, true, true);
+      });
+    }
     const rect = el.getBoundingClientRect();
     const vw = Math.max(1, window.innerWidth);
     const vh = Math.max(1, window.innerHeight);
     const ox = (rect.left + rect.width * 0.5) / vw;
     const oy = (rect.top + rect.height * 0.5) / vh;
     this.triggerUnlockSweep(0, ox, oy);
+  }
+
+  private resolveMainModuleId(url: string): MainModuleId | null {
+    const clean = (url || '').split('?')[0].split('#')[0];
+    const seg = clean.replace(/^\/+/, '').split('/')[0];
+    if (!seg) return null;
+    const found = this.navModules().find((m) => m.route === seg);
+    return found ? found.id : null;
+  }
+
+  private attachRailMotion(): void {
+    const container = this.moduleNavItemsRef?.nativeElement;
+    const carrier = this.navActiveCarrierRef?.nativeElement;
+    const pill = this.navActivePillRef?.nativeElement;
+    const ring = this.navActiveRingRef?.nativeElement;
+    const sheen = this.navActiveSheenRef?.nativeElement;
+    if (!container || !carrier || !pill || !ring || !sheen) return;
+    this.zone.runOutsideAngular(() => {
+      this.railMotion.attach({container, carrier, pill, ring, sheen});
+      this.railMotionReady = true;
+      this.railMotion.syncPosition(this.resolveMainModuleId(this.router.url), false);
+    });
   }
 
   onUnlockSweepDone(): void {
@@ -900,6 +951,28 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
         this.cdr.markForCheck();
       })
     );
+    this.routerNavSub = this.router.events.subscribe((ev) => {
+      if (!this.railMotionReady || this.navDragActive) return;
+      if (ev instanceof NavigationStart) {
+        this.zone.runOutsideAngular(() => {
+          this.railMotion.syncPosition(this.resolveMainModuleId(ev.url), true);
+        });
+      } else if (ev instanceof NavigationEnd) {
+        this.zone.runOutsideAngular(() => {
+          this.railMotion.syncPosition(this.resolveMainModuleId(ev.urlAfterRedirects), true);
+        });
+      }
+    });
+    this.themeRailSub = this.theme.theme$.subscribe(() => {
+      if (!this.railMotionReady) return;
+      cancelAnimationFrame(this.themeRailRafId);
+      this.zone.runOutsideAngular(() => {
+        this.themeRailRafId = requestAnimationFrame(() => {
+          this.themeRailRafId = 0;
+          this.railMotion.syncPosition(this.resolveMainModuleId(this.router.url), false);
+        });
+      });
+    });
     this.unreadEventSubscription = this.appService.unreadEvent.subscribe(() => {
       if (this.appUnlocked) {
         this.getNoteUnreadCount();
@@ -1090,6 +1163,10 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy() {
     this.stopUnlockSweep();
+    this.railMotion.detach();
+    cancelAnimationFrame(this.themeRailRafId);
+    this.routerNavSub?.unsubscribe();
+    this.themeRailSub?.unsubscribe();
     this.navDragCleanup?.();
     this.navClickSuppressCleanup?.();
     clearTimeout(this.navSettleTimer);

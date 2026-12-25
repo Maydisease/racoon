@@ -4,6 +4,7 @@ import {FormsModule} from '@angular/forms';
 import {RouterModule, Routes} from '@angular/router';
 import {CdkMenuModule} from '@angular/cdk/menu';
 import {ShareModule} from '../../share/share.module';
+import {LoaderComponent} from '../../share/components/loader/loader.component';
 import {NotePreviewSharedModule} from '../note/shared/note-preview-shared.module';
 
 import {WhiteboardComponent} from './whiteboard.component';
@@ -69,6 +70,7 @@ const routes: Routes = [
     FormsModule,
     CdkMenuModule,
     ShareModule,
+    LoaderComponent,
     NotePreviewSharedModule,
     VoiceClipStripComponent,
     RouterModule.forChild(routes),

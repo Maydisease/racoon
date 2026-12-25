@@ -14,9 +14,46 @@
   .module-nav-items {
     gap: 10px;
 
+    .nav-active-carrier {
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      border-radius: var(--rc-button-radius);
+      border: var(--rc-button-width) solid var(--rc-button-selected-border);
+      background-image: none;
+      background-color: #fffef8;
+      box-shadow: 0 1px 0 0 var(--rc-button-selected-border);
+    }
+
+    .nav-active-ring {
+      border-color: var(--rc-accent);
+    }
+
+    .nav-active-sheen {
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, .88) 48%,
+        rgba(176, 224, 214, .28) 66%,
+        transparent 100%
+      );
+    }
+
+    .nav-active-pill {
+      left: calc(50% - 32px);
+      background: var(--rc-accent);
+      box-shadow: none;
+    }
+
     .item {
       width: 46px;
       height: 46px;
+      &.active:not(.is-nav-dragging) {
+        background-color: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        &::before { content: none; }
+      }
     }
     .item ::ng-deep .snow-glyph {
       width: 28px;
@@ -29,9 +66,9 @@
     border-radius: var(--rc-button-radius);
     border: var(--rc-button-width) solid transparent;
     background-image: none;
-    // 禁用 border/box-shadow 过渡，彻底杜绝模块切换重负载期间 WKWebView 出现残缺或半透明重影边框。
+    // 禁用 border/box-shadow/background 过渡，彻底杜绝模块切换期间 WKWebView 出现残缺边框或上一个模块选中底色残留。
     box-shadow: 0 1px 0 0 transparent;
-    transition: background-color .1s ease;
+    transition: none;
     &.active, &.is-nav-dragging {
       background-image: none;
       background-color: #fffef8;
@@ -107,7 +144,9 @@
 
   @media (max-height: 630px) {
     .module-nav-items { gap: 4px; }
-    .module-nav-items .item { height: 40px; width: 40px; }
+    .module-nav-items .item,
+    .module-nav-items .nav-active-carrier { height: 40px; width: 40px; }
+    .module-nav-items .nav-active-carrier { margin-left: -20px; }
     .spacer::before { display: none; }
   }
 }

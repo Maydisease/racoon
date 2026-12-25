@@ -280,8 +280,10 @@
         >
           <h1 class="wb-gallery-heading" [style.--category-accent]="categoryAccent">{{ categoryTitle }}</h1>
 
-          @if (loading) {
-            <div class="wb-gallery-empty">{{ 'whiteboard.gallery.loadingBoards' | t }}</div>
+          @if (loading || !galleryReady) {
+            <div class="wb-gallery-empty wb-gallery-loading">
+              <racoon-loader mode="page" [label]="'whiteboard.gallery.loadingBoards' | t" />
+            </div>
           } @else if (!groupedBoards.length) {
             <div class="wb-gallery-empty">
               <div class="wb-empty-note">

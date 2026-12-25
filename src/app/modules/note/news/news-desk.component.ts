@@ -28,7 +28,10 @@ import {
   NewsTemplateContext,
   NewsTemplateId,
 } from './templates/news-template.types';
-import { WaterfallOpenArticleEvent } from './templates/times-waterfall/times-waterfall.component';
+import {
+  getEffectiveNewsTimestamp,
+  WaterfallOpenArticleEvent,
+} from './templates/times-waterfall/times-waterfall.component';
 import { PaperBurnTransitionComponent } from './transition/paper-burn-transition.component';
 import { NewsScrollbarComponent } from './news-scrollbar.component';
 import { NewsCodexPanelComponent } from './codex-panel/news-codex-panel.component';
@@ -101,8 +104,23 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   showShortcutsModal = false;
   codexPanelOpen = false;
   codexMounted = false;
+  waterfallReady = false;
+  deskLoading = true;
   passage?: { text: string; x: number; y: number };
   toastText = '';
+
+  get isSplitPane(): boolean {
+    return !!this.noteTabs && this.noteTabs.panes.length > 1;
+  }
+
+  closeSplitPane(event: MouseEvent): void {
+    event.stopPropagation();
+    if (!this.noteTabs) return;
+    const dailyPane = this.noteTabs.panes.find((p) => p.tab.daily);
+    if (dailyPane) {
+      this.noteTabs.close(dailyPane.tab);
+    }
+  }
 
   get dislikeReasons(): ReadonlyArray<{ label: string; value: string }> {
     return [
@@ -116,6 +134,9 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
 
   private subs = new Subscription();
   private toastTimer: any = null;
+  private mountRaf1 = 0;
+  private mountRaf2 = 0;
+  private destroyed = false;
   private blockCache = new Map<string, NewsprintBlock[]>();
   private transitionSeq = 0;
   private headObserver?: ResizeObserver;
@@ -213,10 +234,44 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
       }),
     );
 
-    void this.newsService.enterDesk();
+    // Defer waterfall mounting and SQLite fetch until after the Note module shell paints,
+    // keeping Vault -> Note switching instantaneous while showing the raccoon loader if needed.
+    this.zone.runOutsideAngular(() => {
+      this.mountRaf1 = requestAnimationFrame(() => {
+        this.mountRaf1 = 0;
+        if (this.destroyed) return;
+        this.mountRaf2 = requestAnimationFrame(() => {
+          this.mountRaf2 = 0;
+          if (this.destroyed) return;
+          this.zone.run(() => {
+            if (this.items.length > 0) {
+              this.waterfallReady = true;
+              this.deskLoading = false;
+              this.cdr.markForCheck();
+            }
+            void this.newsService.enterDesk().finally(() => {
+              if (this.destroyed) return;
+              this.waterfallReady = true;
+              this.deskLoading = false;
+              this.cdr.markForCheck();
+              this.listScrollbarRef?.scheduleSync();
+            });
+          });
+        });
+      });
+    });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.mountRaf1) {
+      cancelAnimationFrame(this.mountRaf1);
+      this.mountRaf1 = 0;
+    }
+    if (this.mountRaf2) {
+      cancelAnimationFrame(this.mountRaf2);
+      this.mountRaf2 = 0;
+    }
     this.endReaderResize?.();
     this.headObserver?.disconnect();
     this.subs.unsubscribe();
@@ -248,10 +303,15 @@ export class NewsDeskComponent implements OnInit, OnDestroy {
   }
 
   getItemDayKey(item: LocalNewsItem): string {
-    const ts = item.published_at || item.created_at || Date.now();
+    const ts = getEffectiveNewsTimestamp(item) || Date.now();
     const d = new Date(ts);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  getItemEffectiveTime(item: LocalNewsItem | null | undefined): number {
+    if (!item) return 0;
+    return getEffectiveNewsTimestamp(item);
   }
 
   get issueNumber(): string {

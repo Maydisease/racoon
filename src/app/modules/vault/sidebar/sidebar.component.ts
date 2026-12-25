@@ -25,12 +25,14 @@ export class VaultSidebarComponent implements OnInit, OnDestroy {
   ];
 
   private sidebarSub?: Subscription;
+  public readonly initialSidebarWidth: string;
 
   constructor(
     public vault: VaultService,
     public sidebarLayout: SidebarLayoutService,
     private cdr: ChangeDetectorRef,
   ) {
+    this.initialSidebarWidth = `${this.sidebarLayout.getWidth('vault')}px`;
   }
 
   ngOnInit(): void {

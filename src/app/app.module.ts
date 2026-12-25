@@ -1,10 +1,12 @@
 import {BrowserModule} from '@angular/platform-browser';
 import {BrowserAnimationsModule} from '@angular/platform-browser/animations';
-import {inject, NgModule} from '@angular/core';
+import {inject, Injectable, NgModule} from '@angular/core';
 import {AppComponent} from './app.component';
 import {CommonModule, HashLocationStrategy, LocationStrategy} from "@angular/common";
 import {NoteModule} from "./modules/note/note.module";
-import {Router, RouterModule, Routes} from "@angular/router";
+import {PreloadingStrategy, Route, Router, RouterModule, Routes} from "@angular/router";
+import {Observable, of, timer} from "rxjs";
+import {mergeMap} from "rxjs/operators";
 import {ShareModule} from "./share/share.module";
 import {event} from '@tauri-apps/api';
 import {ClipboardService} from "./share/services/clipboard.service";
@@ -61,6 +63,19 @@ const routers: Routes = [
   },
 ];
 
+@Injectable({providedIn: 'root'})
+export class IdlePreloadStrategy implements PreloadingStrategy {
+  preload(_route: Route, load: () => Observable<any>): Observable<any> {
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#/quick-sticky') || hash.startsWith('#/vault-quick-fill')) {
+        return of(null);
+      }
+    }
+    return timer(1200).pipe(mergeMap(() => load()));
+  }
+}
+
 @NgModule({
   declarations: [
     AppComponent,
@@ -76,7 +91,7 @@ const routers: Routes = [
     VaultGateModule,
     UnlockOpticalSweepComponent,
     ThemeRailIconComponent,
-    RouterModule.forRoot(routers, {useHash: true})
+    RouterModule.forRoot(routers, {useHash: true, preloadingStrategy: IdlePreloadStrategy})
   ],
   bootstrap: [AppComponent],
   providers: [

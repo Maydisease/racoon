@@ -89,14 +89,24 @@ export class SnowLandscapeComponent implements OnDestroy {
   private width = 0;
   private height = 0;
   private dpr = 0;
+  private revealed = false;
+  private failed = false;
+  onReady?: () => void;
 
   constructor() {
+    this.host.style.visibility = 'hidden';
     this.host.append(this.scene.wall, this.scene.canvas);
+  }
+
+  isReadyFor(width: number, height: number, dpr: number): boolean {
+    if (this.failed) return true;
+    const scene = this.scene;
+    return Boolean(scene.gpu && scene.width === width && scene.height === height && scene.dpr === dpr);
   }
 
   @Input() set tintOpacity(opacity: number) {
     this.opacity = opacity;
-    this.present();
+    if (this.revealed) this.present();
   }
 
   // Only geometry and RGB cross this boundary. The texture is made from the SVG alone.
@@ -104,6 +114,7 @@ export class SnowLandscapeComponent implements OnDestroy {
     this.length = 0;
     this.zoom = zoom;
     if (width === this.width && height === this.height && this.dpr === dpr) return;
+    const hadSize = this.width > 0;
     this.dpr = dpr;
     this.width = width;
     this.height = height;
@@ -111,8 +122,15 @@ export class SnowLandscapeComponent implements OnDestroy {
     const revision = ++this.revision;
     clearTimeout(this.timer);
     if (scene.gpu && scene.width === width && scene.height === height && scene.dpr === dpr) return;
+    // Debounce only live window drag-resizes; initial entry must rasterize immediately so
+    // stale pine-tree geometry from a previous window size never flashes on screen.
+    const delay = hadSize && this.revealed && scene.gpu ? 120 : 0;
     this.zone.runOutsideAngular(() => {
-      this.timer = window.setTimeout(() => this.resize(revision), scene.gpu ? 120 : 0);
+      if (delay === 0) {
+        void this.resize(revision);
+      } else {
+        this.timer = window.setTimeout(() => void this.resize(revision), delay);
+      }
     });
   }
 
@@ -146,38 +164,57 @@ export class SnowLandscapeComponent implements OnDestroy {
       if (this.revision !== revision) return;
       const bitmap = await createImageBitmap(image);
       if (this.revision !== revision) return bitmap.close();
-      // Keep the first foreground paint independent of the synchronous
-      // WebGL texture upload. Let WebKit finish rasterising the SVG first.
-      if (!this.scene.gpu) {
-        await new Promise(requestAnimationFrame);
-        if (this.revision !== revision) return bitmap.close();
-      }
       this.scene.resize(bitmap, width, height, dpr);
-      this.present();
+      if (this.length > 0) {
+        this.present();
+      }
+      this.onReady?.();
     } catch {
       if (this.revision !== revision) return;
+      this.failed = true;
       this.scene.destroy();
       // Keep the vector illustration visible on WebViews without ImageBitmap.
       if (!this.scene.width) {
         this.scene.wall.remove();
         this.host.style.background = `url("${SCENE_URL}") center/100% 100% no-repeat`;
       }
+      this.revealed = true;
+      this.host.style.visibility = '';
+      this.onReady?.();
     }
   }
 
   present() {
-    const {gpu, wall, width, height} = this.scene;
-    if (!gpu || !this.width) return;
+    if (this.failed) {
+      if (!this.revealed) {
+        this.revealed = true;
+        this.host.style.visibility = '';
+      }
+      return;
+    }
+    const {gpu, wall} = this.scene;
+    if (!gpu || !this.width || !this.height) return;
+    if (!this.revealed && !this.isReadyFor(this.width, this.height, this.dpr)) return;
     try {
-      gpu.drawBackdrop(wall, width, height, this.buffer.subarray(0, this.length),
+      // Always map card rectangles against the live viewport dimensions so the WebGL
+      // refraction backdrop stays pixel-locked to foreground cards even during resize.
+      gpu.drawBackdrop(wall, this.width, this.height, this.buffer.subarray(0, this.length),
         SNOW_CARD.radius * this.zoom, SNOW_CARD.blur, SNOW_CARD.bend, this.opacity);
+      if (!this.revealed) {
+        this.revealed = true;
+        this.host.style.visibility = '';
+      }
     } catch {
+      this.failed = true;
       this.scene.destroy();
+      this.revealed = true;
+      this.host.style.visibility = '';
     }
   }
 
   ngOnDestroy() {
     this.revision++;
+    this.onReady = undefined;
     clearTimeout(this.timer);
     this.zone.runOutsideAngular(() => this.scene.release());
   }

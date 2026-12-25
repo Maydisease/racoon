@@ -8,7 +8,6 @@
   <div
     #snapGhostRef
     class="dock-snap-ghost"
-    [class.visible]="isDraggingDock && !!pendingSnapZone"
     aria-hidden="true"
   ></div>
 
@@ -16,7 +15,7 @@
     #dockMoverRef
     class="floating-dock-mover"
     cardSpotlightGroup
-    [spotlightDisabled]="isDraggingDock"
+    [spotlightDisabled]="isDraggingDock || isSnappingDock"
     [style.--rx]="noteService.dockPlacement.rx"
     [style.--ry]="noteService.dockPlacement.ry"
     [class.is-bottom-half]="isDockBottomHalf"
@@ -27,22 +26,25 @@
     (mouseleave)="onDockLeave()"
   >
     <div
+      #capsuleRef
       class="floating-dock"
       racoonGlass
       variant="capsule"
       [frosted]="true"
       [borderReach]="148"
       [class.is-dragging]="isDraggingDock"
+      [class.is-snapping]="isSnappingDock"
       [class.snap-landed]="isSnapLandedPulse"
     >
       <!-- Leftmost drag handle (drag to move, double-click to reset to top center) -->
       <button
+        #dragHandleRef
         type="button"
         class="dock-drag-handle"
         [class.active]="isDraggingDock"
         [class.snapping]="isSnappingDock"
         [popHover]="'note.dock.dragHover' | t"
-        (mousedown)="onDragHandleMouseDown($event)"
+        (pointerdown)="onDragHandlePointerDown($event)"
         (dblclick)="resetDockToTopCenter($event)"
         [attr.aria-label]="'note.dock.dragAria' | t"
       >

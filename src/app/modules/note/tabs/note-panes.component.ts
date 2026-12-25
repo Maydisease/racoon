@@ -26,6 +26,26 @@ import {DAILY_TAB_ID, NoteTab, NoteTabsService} from './note-tabs.service';
           } @else {
             <note-content [tab]="pane.tab" [focused]="tabs.active === pane.tab"></note-content>
           }
+          @if (tabs.panes.length > 1 && !tabs.dragging && !pane.tab.daily) {
+            <button
+              type="button"
+              class="pane-close-btn"
+              racoonGlass
+              variant="orb"
+              [frosted]="true"
+              [spotlight]="false"
+              [popHover]="'note.tab.closePane' | t"
+              [attr.aria-label]="'note.tab.closePane' | t"
+              (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+              (pointerdown)="$event.stopPropagation()"
+              (focusin)="$event.stopPropagation()"
+              (click)="closePane(pane.tab, $event)"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8"/>
+              </svg>
+            </button>
+          }
           @if (flashingPaneId === pane.tab.id) {
             <div class="locate-flash-veil" aria-hidden="true"></div>
           }
@@ -204,6 +224,11 @@ export class NotePanesComponent implements AfterViewInit, OnDestroy {
     if (tab === this.tabs.active || this.pointerTarget === tab) return;
     this.pointerTarget = tab;
     this.tabs.select(tab, 'pane');
+  }
+
+  closePane(tab: NoteTab, event: MouseEvent) {
+    event.stopPropagation();
+    this.tabs.close(tab);
   }
 
   private revealActive() {

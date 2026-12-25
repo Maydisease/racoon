@@ -63,6 +63,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
 
   public readonly DAILY_TAB_ID = DAILY_TAB_ID;
   public locatedNoteId: number | null = null;
+  public dailyContextMenuOpen = false;
   private locateRafId = 0;
   private locatePulseTimer: any = null;
 
@@ -91,6 +92,30 @@ export class ListBarComponent implements OnInit, OnDestroy {
   public titleModifyHash: null | string = null;
 
   public readonly isConflictCopyTitle = isConflictCopyTitle;
+  private lastTrashBadgeText = '1';
+
+  get isTrashTab(): boolean {
+    return this.listBarService.activeTab === LIST_DATA_TYPE.DEL;
+  }
+
+  get trashCount(): number {
+    return this.listBarService.getDataTypeCount(LIST_DATA_TYPE.DEL);
+  }
+
+  get trashBadgeText(): string {
+    const count = this.trashCount;
+    if (count > 0) {
+      this.lastTrashBadgeText = count > 99 ? '99+' : String(count);
+    }
+    return this.lastTrashBadgeText;
+  }
+
+  get headerActionMode(): 'add' | 'dedup' | 'none' {
+    if (!this.isTrashTab) {
+      return 'add';
+    }
+    return this.trashCount > 1 ? 'dedup' : 'none';
+  }
   public noteConflictModalOpen = false;
   public noteConflictLoading = false;
   public noteConflictResolving = false;
@@ -107,7 +132,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
   onDrawerMouseLeave() {
-    if (this.noteService.isZenMode && !this.addNameMode && !this.contextSelectedNoteItem && !this.noteConflictModalOpen) {
+    if (this.noteService.isZenMode && !this.addNameMode && !this.contextSelectedNoteItem && !this.dailyContextMenuOpen && !this.noteConflictModalOpen) {
       this.noteService.scheduleCloseZenDrawerPeek(220);
     }
   }
@@ -132,6 +157,44 @@ export class ListBarComponent implements OnInit, OnDestroy {
       }
     },
   ]
+
+  get dailyContextMenuConfig(): MenuDataItem[] {
+    if (this.tabs.panes.length > 1 && this.tabs.isInPanes(DAILY_TAB_ID)) {
+      return [
+        {
+          label: this.i18n.t('note.menu.locateDailyPane'),
+          iconName: 'edit-tool-max-screen',
+          action: 'LOCATE_DAILY_SPLIT',
+          handle: () => this.tabs.locateSplitPane(DAILY_TAB_ID),
+        },
+        {
+          label: this.i18n.t('note.tab.closePane'),
+          iconName: 'close',
+          action: 'CLOSE_DAILY_SPLIT',
+          handle: () => {
+            const dailyPane = this.tabs.panes.find((p) => p.tab.daily);
+            if (dailyPane) {
+              this.tabs.close(dailyPane.tab);
+            }
+          },
+        },
+      ];
+    }
+    return [
+      {
+        label: this.i18n.t(this.tabs.atLimit ? 'note.tab.limit' : 'note.tab.openSplit'),
+        iconName: 'layout',
+        action: 'SPLIT_DAILY',
+        disabled: !this.tabs.canSplit(DAILY_TAB_ID),
+        handle: () => this.tabs.split(
+          {id: DAILY_TAB_ID, title: this.i18n.t('note.sidebar.dailyLink')},
+          'right',
+          undefined,
+          'list',
+        ),
+      },
+    ];
+  }
 
   get noteListContextMenuConfig(): MenuDataItem[] {
     return [
@@ -460,6 +523,8 @@ export class ListBarComponent implements OnInit, OnDestroy {
   }
 
 
+  public readonly initialSidebarWidth: string;
+
   constructor(
     public readonly theme: ThemeService,
     public router: Router,
@@ -477,6 +542,7 @@ export class ListBarComponent implements OnInit, OnDestroy {
     public sidebarLayout: SidebarLayoutService,
     private i18n: I18nService,
   ) {
+    this.initialSidebarWidth = `${this.sidebarLayout.getWidth('note')}px`;
   }
 
   addNameSubmitHandle() {

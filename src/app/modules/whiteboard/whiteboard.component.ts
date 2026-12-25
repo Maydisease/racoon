@@ -126,6 +126,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   globalSearchHits: WhiteboardSearchHit[] = [];
   canvasPresenting = false;
   loading = true;
+  galleryReady = false;
 
   activeBoardId = '';
   activeTitle = '';
@@ -162,6 +163,10 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
   private activeMorphAnims: Animation[] = [];
   private activeMorphFinishTimer: any = null;
   private activeMorphPrepRaf = 0;
+  private mountRaf1 = 0;
+  private mountRaf2 = 0;
+  private bgInitTimer: any = null;
+  private destroyed = false;
 
   get showGalleryLayer(): boolean {
     return this.viewMode === 'gallery' || this.transitionPhase !== 'idle';
@@ -183,18 +188,14 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     private i18n: I18nService,
   ) {}
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     this.sidebarLayout.setModuleAvailable('whiteboard', this.viewMode === 'gallery');
     this.sidebarSub = this.sidebarLayout.collapsed$.subscribe(() => {
       this.cdr.markForCheck();
     });
-    this.zone.runOutsideAngular(() => {
-      void this.api.setDisplayRefresh(true).catch(() => {});
-    });
-    await this.loadBoardList();
-    void this.loadQuickStickyShortcut();
-    // Lazily index any unindexed screenshots via macOS Vision OCR in the background
-    void this.api.indexMissingOcr(12).catch(() => {});
+    if (this.api.cachedQuickStickyShortcut !== null) {
+      this.quickStickyShortcutBadge = this.api.cachedQuickStickyShortcut;
+    }
     this.querySub = this.route.queryParamMap.subscribe((params) => {
       if (params.get('open') === 'quick_sticky') {
         const previewAssetId = params.get('previewAssetId') || undefined;
@@ -208,6 +209,10 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       });
     })
       .then((unlisten) => {
+        if (this.destroyed) {
+          unlisten();
+          return;
+        }
         this.unlistenQuickSticky = unlisten;
       })
       .catch(() => {});
@@ -217,15 +222,77 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       });
     })
       .then((unlisten) => {
+        if (this.destroyed) {
+          unlisten();
+          return;
+        }
         this.unlistenCloudWhiteboards = unlisten;
       })
       .catch(() => {});
-    void this.collab.startIndex((deletedBoardId) => {
-      void this.handleRemoteCollabIndex(deletedBoardId);
+
+    // Paint the gallery sidebar & toolbar immediately, then mount board cards & background jobs asynchronously.
+    this.zone.runOutsideAngular(() => {
+      this.mountRaf1 = requestAnimationFrame(() => {
+        this.mountRaf1 = 0;
+        if (this.destroyed) return;
+        this.mountRaf2 = requestAnimationFrame(() => {
+          this.mountRaf2 = 0;
+          if (this.destroyed) return;
+          void this.api.setDisplayRefresh(true).catch(() => {});
+          this.zone.run(() => {
+            const cached = this.api.cachedBoards;
+            if (cached) {
+              this.boards = cached;
+              if (this.recentCount === 0 && this.normalBoards.length > 0) {
+                this.galleryCategory = 'all';
+              }
+              this.loading = false;
+              this.galleryReady = true;
+              this.cdr.markForCheck();
+              void this.loadBoardList(true);
+            } else {
+              void this.loadBoardList(false);
+            }
+          });
+          this.bgInitTimer = setTimeout(() => {
+            this.bgInitTimer = null;
+            if (this.destroyed) return;
+            if (this.api.cachedQuickStickyShortcut === null) {
+              void this.loadQuickStickyShortcut();
+            }
+            if (!this.api.ocrIndexed) {
+              this.api.ocrIndexed = true;
+              void this.api.indexMissingOcr(12).catch(() => {});
+            }
+            void this.collab.startIndex((deletedBoardId) => {
+              void this.handleRemoteCollabIndex(deletedBoardId);
+            });
+            if (this.viewMode === 'gallery' && this.normalBoards.length > 0) {
+              void this.hydrateMissingThumbnails(this.normalBoards);
+            }
+          }, 420);
+        });
+      });
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.boards.length > 0) {
+      this.api.cachedBoards = this.boards;
+    }
+    if (this.mountRaf1) {
+      cancelAnimationFrame(this.mountRaf1);
+      this.mountRaf1 = 0;
+    }
+    if (this.mountRaf2) {
+      cancelAnimationFrame(this.mountRaf2);
+      this.mountRaf2 = 0;
+    }
+    if (this.bgInitTimer) {
+      clearTimeout(this.bgInitTimer);
+      this.bgInitTimer = null;
+    }
     this.collab.leaveBoard();
     this.collab.stopIndex();
     this.zone.runOutsideAngular(() => {
@@ -361,43 +428,69 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
 
   // ==================== Load & Hydrate Thumbnails ====================
 
-  private async loadBoardList(): Promise<void> {
-    this.loading = true;
+  private boardsFingerprint(list: ReadonlyArray<WhiteboardSummary>): string {
+    let out = String(list.length);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      out += `|${b.id}:${b.title}:${b.pinned ? 1 : 0}:${b.node_count}:${b.updated_at}:${b.thumbnail?.length || 0}`;
+    }
+    return out;
+  }
+
+  private async loadBoardList(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading = true;
+    }
     try {
-      // 自动幂等迁移旧版「流程图」模块中的未迁移图表（不修改或删除原流程图数据）
-      try {
-        const report = await this.api.migrateFlowcharts(false);
-        if (report.migratedCount > 0) {
-          this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.migratedFlowcharts', {count: report.migratedCount}));
+      // 自动幂等迁移旧版「流程图」模块中的未迁移图表（每个会话仅检查一次，避免切入白板重复阻塞）
+      if (!this.api.flowchartsMigrated) {
+        this.api.flowchartsMigrated = true;
+        try {
+          const report = await this.api.migrateFlowcharts(false);
+          if (report.migratedCount > 0) {
+            this.showFooterNotice(this.i18n.t('whiteboard.gallery.notice.migratedFlowcharts', {count: report.migratedCount}));
+          }
+        } catch {
+          // ignore in non-tauri test environments
         }
-      } catch {
-        // ignore in non-tauri test environments
       }
 
       let list = await this.api.list();
+      if (this.destroyed) return;
       const hasNormal = list.some((b) => b.id !== QUICK_STICKY_BOARD_ID && b.kind !== 'quick_sticky');
       if (!hasNormal) {
         await this.createWelcomeBoard();
+        if (this.destroyed) return;
         list = await this.api.list();
       }
-      this.boards = list;
-      if (this.recentCount === 0 && this.normalBoards.length > 0) {
-        this.galleryCategory = 'all';
+      if (this.destroyed) return;
+      this.api.cachedBoards = list;
+      if (!silent || this.boardsFingerprint(this.boards) !== this.boardsFingerprint(list)) {
+        this.boards = list;
+        if (this.recentCount === 0 && this.normalBoards.length > 0) {
+          this.galleryCategory = 'all';
+        }
       }
-      void this.hydrateMissingThumbnails(this.normalBoards);
     } catch (err) {
       console.error('[Whiteboard] init failed:', err);
     } finally {
-      this.loading = false;
-      this.cdr.markForCheck();
+      if (!this.destroyed) {
+        this.loading = false;
+        this.galleryReady = true;
+        this.cdr.markForCheck();
+      }
     }
   }
 
   private async loadQuickStickyShortcut(): Promise<void> {
     try {
       const cfg = await this.api.getQuickStickyShortcut();
-      this.quickStickyShortcutBadge = cfg.enabled ? this.formatShortcutBadge(cfg.shortcut) : '';
-      this.cdr.markForCheck();
+      const badge = cfg.enabled ? this.formatShortcutBadge(cfg.shortcut) : '';
+      this.api.cachedQuickStickyShortcut = badge;
+      if (!this.destroyed) {
+        this.quickStickyShortcutBadge = badge;
+        this.cdr.markForCheck();
+      }
     } catch {
       // ignore in non-tauri test environments
     }
@@ -623,7 +716,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
     let completedRichMigrationScan = !richThumbMigrated;
 
     for (const b of list) {
-      if (this.viewMode !== 'gallery') {
+      if (this.destroyed || this.viewMode !== 'gallery') {
         completedRichMigrationScan = false;
         return;
       }
@@ -639,7 +732,7 @@ export class WhiteboardComponent implements OnInit, OnDestroy {
       this.thumbHydrating.add(b.id);
       try {
         const record = await this.api.get(b.id);
-        if (this.viewMode !== 'gallery') {
+        if (this.destroyed || this.viewMode !== 'gallery') {
           completedRichMigrationScan = false;
           return;
         }

@@ -206,7 +206,18 @@ export class NoteTabsService implements OnDestroy {
   private display(active?: NoteTab) {
     const source = this.pendingSource;
     this.pendingSource = 'route';
-    const visible = !active ? [] : active.group ? this.tabs.filter(t => t.group === active.group) : [active];
+    let visible: NoteTab[];
+    if (!active) {
+      visible = [];
+    } else if (active.group) {
+      visible = this.tabs.filter(t => t.group === active.group);
+      if (!visible.includes(active)) {
+        active.group = undefined;
+        visible = [active];
+      }
+    } else {
+      visible = [active];
+    }
     // Keep live editors when changing focus or order. Reuse vacated slots on normal
     // tab switches, retaining the scheduler's rapid-click window and warm editor.
     const spare = this.panes.filter(p => !visible.includes(p.tab));
@@ -312,18 +323,23 @@ export class NoteTabsService implements OnDestroy {
   ) {
     const anchor = anchorTab || this.active;
     if (!anchor || !item.id || !this.canSplit(item.id)) return;
+    const tab = this.ensure(item.id, item.title);
+    this.ungroup(tab);
     if (anchor.daily && !this.tabs.includes(this.dailyTab)) {
       this.tabs.unshift(this.dailyTab);
     }
-    const tab = this.ensure(item.id, item.title);
-    this.ungroup(tab);
     if (tab.daily && !this.tabs.includes(this.dailyTab)) {
       this.tabs.unshift(this.dailyTab);
     }
     anchor.group ??= ++this.nextGroup;
     tab.group = anchor.group;
     this.tabs.splice(this.tabs.indexOf(tab), 1);
-    this.tabs.splice(this.tabs.indexOf(anchor) + (side === 'right' ? 1 : 0), 0, tab);
+    const anchorIdx = this.tabs.indexOf(anchor);
+    if (anchorIdx >= 0) {
+      this.tabs.splice(anchorIdx + (side === 'right' ? 1 : 0), 0, tab);
+    } else {
+      this.tabs.push(tab);
+    }
     this.select(tab, source);
   }
 
@@ -742,6 +758,9 @@ export class NoteTabsService implements OnDestroy {
     const group = tab.group;
     if (!group) return;
     tab.group = undefined;
+    if (this.dailyTab.group === group && !this.tabs.includes(this.dailyTab)) {
+      this.dailyTab.group = undefined;
+    }
     const remaining = this.tabs.filter(t => t.group === group);
     if (remaining.length === 1) remaining[0].group = undefined;
     this.pruneUngroupedDaily();
@@ -751,6 +770,7 @@ export class NoteTabsService implements OnDestroy {
     if (!tab.group) return;
     const group = tab.group;
     for (const t of this.tabs) if (t.group === group) t.group = undefined;
+    if (this.dailyTab.group === group) this.dailyTab.group = undefined;
     this.pruneUngroupedDaily();
     this.pendingSource = 'tab';
     this.display(this.active);
@@ -766,9 +786,9 @@ export class NoteTabsService implements OnDestroy {
 
   close(tab: NoteTab, remember = true) {
     const pos = this.tabs.indexOf(tab);
-    if (pos < 0) return;
     const neighbors = this.panes.map(p => p.tab);
     const inGroup = neighbors.indexOf(tab);
+    if (pos < 0 && inGroup < 0) return;
     this.ungroup(tab);
     const curPos = this.tabs.indexOf(tab);
     if (curPos >= 0) this.tabs.splice(curPos, 1);

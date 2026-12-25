@@ -3,6 +3,7 @@ import {TranslationPack} from '../../i18n.types';
 export const NEWS_PACK = {
   // Existing key (preserved intact)
   'news.title': ['浣熊日报', '浣熊日報', 'Racoon Daily'],
+  'news.desk.loading': ['正在加载浣熊日报', '正在載入浣熊日報', 'Loading Racoon Daily'],
 
   // Topbar & alerts
   'news.topbar.currentIssue': ['本期日报', '本期日報', 'Current Issue'],

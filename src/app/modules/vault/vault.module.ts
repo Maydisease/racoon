@@ -4,6 +4,7 @@ import {FormsModule} from '@angular/forms';
 import {RouterModule, Routes} from '@angular/router';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {LiquidGlassComponent} from "../../share/components/liquidGlass/liquid-glass.component";
+import {LoaderComponent} from "../../share/components/loader/loader.component";
 import {ShareModule} from "../../share/share.module";
 import {VaultComponent} from "./vault.component";
 import {VaultGateModule} from "./vault-gate.module";
@@ -30,6 +31,7 @@ const routers: Routes = [
     FormsModule,
     ShareModule,
     LiquidGlassComponent,
+    LoaderComponent,
     SnowLandscapeComponent,
     CdkContextMenuTrigger,
     VaultGateModule,

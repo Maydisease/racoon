@@ -41,7 +41,7 @@
     background: var(--rc-pane, #232732);
 
     &.has-tabs {
-      --note-tabs-height: 40px;
+      --note-tabs-height: 0px;
     }
 
     .zen-drag-strip {

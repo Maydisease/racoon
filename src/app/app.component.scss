@@ -1,5 +1,61 @@
 @use './share/theme/snow-rail';
 
+@mixin rail-module-tones {
+  &.tone-note {
+    --c-main: #F39A56;
+    --c-sub: #FDD8B8;
+    --c-fill: rgba(243, 154, 86, .16);
+    --c-fill-active: rgba(243, 154, 86, .26);
+    --c-band: rgba(243, 154, 86, .34);
+    --c-glow: rgba(243, 154, 86, .16);
+  }
+
+  &.tone-whiteboard {
+    --c-main: #F2849E;
+    --c-sub: #FDD1DC;
+    --c-fill: rgba(242, 132, 158, .16);
+    --c-fill-active: rgba(242, 132, 158, .28);
+    --c-band: rgba(242, 132, 158, .34);
+    --c-glow: rgba(242, 132, 158, .18);
+  }
+
+  &.tone-bookmark {
+    --c-main: #38BDF8;
+    --c-sub: #BAE6FD;
+    --c-fill: rgba(56, 189, 248, .16);
+    --c-fill-active: rgba(56, 189, 248, .28);
+    --c-band: rgba(56, 189, 248, .34);
+    --c-glow: rgba(56, 189, 248, .18);
+  }
+
+  &.tone-transform {
+    --c-main: #A78BFA;
+    --c-sub: #E2DCFF;
+    --c-fill: rgba(139, 92, 246, .16);
+    --c-fill-active: rgba(139, 92, 246, .26);
+    --c-band: rgba(139, 92, 246, .34);
+    --c-glow: rgba(167, 139, 250, .17);
+  }
+
+  &.tone-com {
+    --c-main: #F27D93;
+    --c-sub: #FBCFE8;
+    --c-fill: rgba(244, 63, 94, .16);
+    --c-fill-active: rgba(244, 63, 94, .26);
+    --c-band: rgba(244, 63, 94, .32);
+    --c-glow: rgba(251, 113, 133, .16);
+  }
+
+  &.tone-vault {
+    --c-main: #ECC468;
+    --c-sub: #FDEBB9;
+    --c-fill: rgba(236, 196, 104, .16);
+    --c-fill-active: rgba(236, 196, 104, .27);
+    --c-band: rgba(236, 196, 104, .33);
+    --c-glow: rgba(236, 196, 104, .16);
+  }
+}
+
 :host {
   .window {
     color: var(--rc-ink, #ccc);
@@ -111,6 +167,7 @@
       }
 
       .module-nav-items {
+        position: relative;
         width: 100%;
         display: flex;
         flex-direction: column;
@@ -120,11 +177,99 @@
         will-change: transform;
         transition: transform .28s cubic-bezier(.22, 1, .36, 1);
 
+        // 单一共享物理选中载台（z-index: 0，位于图标 z-index: 1 之下；纯 GPU transform/opacity，绝无双选中残影）
+        .nav-active-carrier {
+          --c-main: #A5B4C8;
+          --c-glow: rgba(148, 163, 184, .16);
+          position: absolute;
+          top: 0;
+          left: 50%;
+          width: 40px;
+          height: 40px;
+          margin-left: -20px;
+          box-sizing: border-box;
+          border-radius: 11px;
+          pointer-events: none;
+          z-index: 0;
+          opacity: 0;
+          transform-origin: 50% 50%;
+          background: radial-gradient(120% 120% at 50% 0%, var(--c-glow), rgba(var(--rc-ink-rgb), .085));
+          box-shadow:
+            inset 0 .5px 0 rgba(255, 255, 255, .2),
+            inset 0 0 0 .5px rgba(255, 255, 255, .09),
+            0 2px 8px rgba(var(--rc-shadow-rgb), calc(.32 * var(--rc-shadow-strength)));
+          @include rail-module-tones;
+        }
+
+        .nav-active-ring {
+          position: absolute;
+          inset: -1px;
+          border-radius: inherit;
+          border: 1.5px solid var(--c-main);
+          pointer-events: none;
+          opacity: 0;
+          transform-origin: 50% 50%;
+        }
+
+        .nav-carrier-sheen-clip {
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          overflow: hidden;
+          pointer-events: none;
+        }
+
+        .nav-active-sheen {
+          position: absolute;
+          top: -35%;
+          bottom: -35%;
+          left: 0;
+          width: 68%;
+          pointer-events: none;
+          opacity: 0;
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(255, 255, 255, .28) 50%,
+            transparent 100%
+          );
+          transform: translate3d(-135%, 0, 0) rotate(22deg);
+        }
+
+        // 左侧液态跟手竖条（跟随延迟 + 飞行弹性拉伸）
+        .nav-active-pill {
+          --c-main: #A5B4C8;
+          --c-glow: rgba(148, 163, 184, .18);
+          position: absolute;
+          top: 0;
+          left: calc(50% - 28px);
+          width: 3px;
+          height: 17px;
+          border-radius: 3px;
+          pointer-events: none;
+          z-index: 2;
+          opacity: 0;
+          transform-origin: 50% 50%;
+          background: var(--c-main);
+          box-shadow: 0 0 8px var(--c-glow);
+          @include rail-module-tones;
+        }
+
         .item {
           touch-action: none;
+
+          // 主模块选中态底板由共享 .nav-active-carrier 承载，避免双底色与边框残影
+          &.active:not(.is-nav-dragging) {
+            background: transparent;
+            box-shadow: none;
+          }
         }
 
         &.is-reordering {
+          .nav-active-carrier,
+          .nav-active-pill {
+            opacity: 0 !important;
+          }
           .item {
             transition:
               transform .22s cubic-bezier(.22, 1, .36, 1),
@@ -208,61 +353,9 @@
           inset 0 .5px 0 transparent,
           inset 0 0 0 .5px transparent,
           0 2px 8px transparent;
-        transition: background .16s ease, box-shadow .16s ease;
+        transition: none;
 
-        &.tone-note {
-          --c-main: #F39A56;
-          --c-sub: #FDD8B8;
-          --c-fill: rgba(243, 154, 86, .16);
-          --c-fill-active: rgba(243, 154, 86, .26);
-          --c-band: rgba(243, 154, 86, .34);
-          --c-glow: rgba(243, 154, 86, .16);
-        }
-
-        &.tone-whiteboard {
-          --c-main: #F2849E;
-          --c-sub: #FDD1DC;
-          --c-fill: rgba(242, 132, 158, .16);
-          --c-fill-active: rgba(242, 132, 158, .28);
-          --c-band: rgba(242, 132, 158, .34);
-          --c-glow: rgba(242, 132, 158, .18);
-        }
-
-        &.tone-bookmark {
-          --c-main: #38BDF8;
-          --c-sub: #BAE6FD;
-          --c-fill: rgba(56, 189, 248, .16);
-          --c-fill-active: rgba(56, 189, 248, .28);
-          --c-band: rgba(56, 189, 248, .34);
-          --c-glow: rgba(56, 189, 248, .18);
-        }
-
-        &.tone-transform {
-          --c-main: #A78BFA;
-          --c-sub: #E2DCFF;
-          --c-fill: rgba(139, 92, 246, .16);
-          --c-fill-active: rgba(139, 92, 246, .26);
-          --c-band: rgba(139, 92, 246, .34);
-          --c-glow: rgba(167, 139, 250, .17);
-        }
-
-        &.tone-com {
-          --c-main: #F27D93;
-          --c-sub: #FBCFE8;
-          --c-fill: rgba(244, 63, 94, .16);
-          --c-fill-active: rgba(244, 63, 94, .26);
-          --c-band: rgba(244, 63, 94, .32);
-          --c-glow: rgba(251, 113, 133, .16);
-        }
-
-        &.tone-vault {
-          --c-main: #ECC468;
-          --c-sub: #FDEBB9;
-          --c-fill: rgba(236, 196, 104, .16);
-          --c-fill-active: rgba(236, 196, 104, .27);
-          --c-band: rgba(236, 196, 104, .33);
-          --c-glow: rgba(236, 196, 104, .16);
-        }
+        @include rail-module-tones;
 
         &.tone-setting {
           --c-main: #98ACC8;
@@ -383,7 +476,7 @@
           }
         }
 
-        &:hover {
+        &:hover:not(.active) {
           background: var(--rc-hover);
 
           ::ng-deep .rail-svg {

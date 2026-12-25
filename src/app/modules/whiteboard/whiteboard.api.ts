@@ -25,12 +25,20 @@ import {
 
 @Injectable({providedIn: 'root'})
 export class WhiteboardApi {
+  /** Session-level gallery cache so switching back to Whiteboard stays instant. */
+  cachedBoards: WhiteboardSummary[] | null = null;
+  flowchartsMigrated = false;
+  ocrIndexed = false;
+  cachedQuickStickyShortcut: string | null = null;
+
   setDisplayRefresh(active: boolean): Promise<void> {
     return invoke<void>('whiteboard_set_display_refresh', {active});
   }
 
-  list(): Promise<WhiteboardSummary[]> {
-    return invoke<WhiteboardSummary[]>('whiteboard_list');
+  async list(): Promise<WhiteboardSummary[]> {
+    const rows = await invoke<WhiteboardSummary[]>('whiteboard_list');
+    this.cachedBoards = rows;
+    return rows;
   }
 
   get(id: string): Promise<WhiteboardRecord> {

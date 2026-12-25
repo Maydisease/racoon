@@ -34,6 +34,26 @@ export interface WaterfallOpenArticleEvent {
   clientY?: number;
 }
 
+const FUTURE_SKEW_MS = 10 * 60 * 1000;
+
+/**
+ * Matches Rust `list_local_items_conn` ordering: prefer `published_at`, but clamp
+ * bogus future timestamps (> `created_at + 10m`) back to `created_at`.
+ */
+export function getEffectiveNewsTimestamp(
+  item: Pick<LocalNewsItem, 'published_at' | 'created_at'>,
+): number {
+  const pub = Number(item.published_at || 0);
+  const created = Number(item.created_at || 0);
+  if (pub > 0 && Number.isFinite(pub) && (created <= 0 || pub <= created + FUTURE_SKEW_MS)) {
+    return pub;
+  }
+  if (created > 0 && Number.isFinite(created)) {
+    return created;
+  }
+  return pub > 0 && Number.isFinite(pub) ? pub : 0;
+}
+
 @Component({
   selector: 'racoon-times-waterfall',
   templateUrl: './times-waterfall.component.html',
@@ -71,15 +91,23 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     metricsLabel: '',
   };
 
+  private readonly INITIAL_BATCH = 12;
+  private readonly BATCH_STEP = 28;
+  private readonly MAX_ITEMS = 100;
+
   private ro: ResizeObserver | null = null;
   private resizeRaf = 0;
   private measureRaf = 0;
+  private expandRaf = 0;
   private layoutSeq = 0;
   private lastContentSignature = '';
   private lastFlowWidth = -1;
   private measuredHeights = new Map<string, number>();
   private measurePass = 0;
+  private sortedSource: LocalNewsItem[] = [];
   private cachedInputs: WaterfallInputArticle[] = [];
+  private renderLimit = this.INITIAL_BATCH;
+  private viewInitialized = false;
   private destroyed = false;
   private localeSub?: Subscription;
 
@@ -89,16 +117,18 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     private i18n: I18nService,
   ) {
     this.localeSub = this.i18n.locale$.subscribe(() => {
-      if (this.destroyed || !this.ctx) return;
+      if (this.destroyed || !this.viewInitialized || !this.ctx) return;
       this.measuredHeights.clear();
       this.measurePass = 0;
-      this.cachedInputs = this.buildInputArticles();
-      this.runLayoutNow();
-      this.scheduleMeasurePass();
+      this.sortedSource = [];
+      this.cachedInputs = [];
+      this.renderLimit = this.INITIAL_BATCH;
+      this.startIncrementalRender();
     });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (!this.viewInitialized) return;
     const contentSig = this.computeContentSignature();
     const contentChanged = contentSig !== this.lastContentSignature;
     const modeChanged = Boolean(changes['trackPreference'] || changes['fullMode']);
@@ -106,24 +136,31 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     if (contentChanged) {
       this.lastContentSignature = contentSig;
       this.measuredHeights.clear();
-      this.cachedInputs = this.buildInputArticles();
+      this.sortedSource = [];
+      this.cachedInputs = [];
       this.measurePass = 0;
-      this.scheduleRelayoutWithImages();
+      this.renderLimit = this.INITIAL_BATCH;
+      this.startIncrementalRender();
       return;
     }
 
     if (modeChanged) {
       this.measurePass = 0;
-      this.cachedInputs = this.buildInputArticles();
+      this.cachedInputs = [];
+      this.syncBuiltInputs(this.renderLimit);
       this.runLayoutNow();
       this.scheduleMeasurePass();
     }
   }
 
   ngAfterViewInit(): void {
-    this.cachedInputs = this.buildInputArticles();
+    this.viewInitialized = true;
     this.lastContentSignature = this.computeContentSignature();
-    this.scheduleRelayoutWithImages();
+    this.sortedSource = [];
+    this.cachedInputs = [];
+    this.renderLimit = this.INITIAL_BATCH;
+    this.startIncrementalRender();
+    this.cdr.detectChanges();
 
     this.zone.runOutsideAngular(() => {
       if (typeof ResizeObserver !== 'undefined') {
@@ -149,8 +186,9 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
       }
     });
 
-    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
-      (document as any).fonts.ready.then(() => {
+    const fonts = typeof document !== 'undefined' ? (document as any).fonts : null;
+    if (fonts?.ready && fonts.status !== 'loaded') {
+      fonts.ready.then(() => {
         if (this.destroyed) return;
         this.zone.run(() => {
           this.measuredHeights.clear();
@@ -176,6 +214,10 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     if (this.measureRaf) {
       cancelAnimationFrame(this.measureRaf);
       this.measureRaf = 0;
+    }
+    if (this.expandRaf) {
+      cancelAnimationFrame(this.expandRaf);
+      this.expandRaf = 0;
     }
   }
 
@@ -242,14 +284,44 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
     return list
       .map(
         (it) =>
-          `${it.id}|${it.title}|${it.cover_local_key || ''}|${it.cover_status || ''}|${it.content_md?.length || 0}`,
+          `${it.id}|${it.title}|${it.agent_name || ''}|${it.published_at || 0}|${it.created_at || 0}|${it.cover_local_key || ''}|${it.cover_status || ''}|${it.content_md?.length || 0}`,
       )
       .join(';;');
   }
 
-  private buildInputArticles(): WaterfallInputArticle[] {
-    const list = (this.ctx?.items || []).slice(0, 100);
-    return list.map((item, idx) => {
+  private getSortedSource(): LocalNewsItem[] {
+    const raw = this.ctx?.items || [];
+    if (this.sortedSource.length === raw.length && raw.length > 0) {
+      return this.sortedSource;
+    }
+    this.sortedSource = raw.slice().sort((a, b) => {
+      const diff = getEffectiveNewsTimestamp(b) - getEffectiveNewsTimestamp(a);
+      if (diff !== 0) return diff;
+      return (b.seq || 0) - (a.seq || 0);
+    });
+    return this.sortedSource;
+  }
+
+  private syncBuiltInputs(targetLimit: number): WaterfallInputArticle[] {
+    const source = this.getSortedSource();
+    const cap = Math.min(source.length, this.MAX_ITEMS, targetLimit);
+    if (this.cachedInputs.length >= cap) {
+      return this.cachedInputs.slice(0, cap);
+    }
+    const startIdx = this.cachedInputs.length;
+    const added = this.buildInputSlice(source, startIdx, cap);
+    this.cachedInputs.push(...added);
+    return this.cachedInputs;
+  }
+
+  private buildInputSlice(
+    source: ReadonlyArray<LocalNewsItem>,
+    startIdx: number,
+    endIdx: number,
+  ): WaterfallInputArticle[] {
+    const out: WaterfallInputArticle[] = [];
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const item = source[idx];
       const cleanDesc = (item.desc || '').replace(/\s+/g, ' ').trim();
       const hasBodyMd = Boolean(item.content_md && item.content_md.trim().length >= 80);
 
@@ -262,7 +334,7 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
         const parts: string[] = [];
         if (item.source) parts.push(item.source);
         if (item.tags && item.tags.length > 1) parts.push(item.tags.slice(1, 3).join(' · '));
-        const rel = this.ctx.formatRelativeTime(item.published_at || item.created_at);
+        const rel = this.ctx.formatRelativeTime(getEffectiveNewsTimestamp(item));
         if (rel) parts.push(rel);
         subtitle = parts.join(' · ');
       }
@@ -317,14 +389,16 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
         (item.tags && item.tags[0]) ||
         item.source ||
         this.i18n.t(idx === 0 ? 'news.waterfall.catLead' : 'news.waterfall.catGeneral');
-      const eventTs = item.published_at && item.published_at > 0 ? item.published_at : item.created_at;
+      const eventTs = getEffectiveNewsTimestamp(item);
       const timeLabel = this.formatShortNewsTime(eventTs);
+      const agentLabel = (item.agent_name || '').trim() || this.i18n.t('news.detail.defaultAgent');
 
-      return {
+      out.push({
         id: `${item.id}-${idx}`,
-        priority: 1000 - idx,
+        priority: 10000 - idx,
         category: category.slice(0, 28),
         timeLabel,
+        agentLabel: agentLabel.slice(0, 32),
         kind: 'article',
         title: (item.title || this.i18n.t('news.waterfall.untitled')).trim().slice(0, 240),
         subtitle: subtitle.slice(0, 300),
@@ -333,7 +407,61 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
         caption: caption.slice(0, 400),
         paragraphs,
         sourceRef: item,
-      };
+      });
+    }
+    return out;
+  }
+
+  private startIncrementalRender(): void {
+    if (this.expandRaf) {
+      cancelAnimationFrame(this.expandRaf);
+      this.expandRaf = 0;
+    }
+    const seq = ++this.layoutSeq;
+    const total = Math.min((this.ctx?.items || []).length, this.MAX_ITEMS);
+    this.renderLimit = Math.min(total, this.INITIAL_BATCH);
+    const initialSlice = this.syncBuiltInputs(this.renderLimit);
+    this.runLayoutNow();
+    this.scheduleMeasurePass();
+    this.hydrateImagesFor(initialSlice, seq);
+
+    if (this.renderLimit < total) {
+      this.scheduleNextBatch(seq, total);
+    }
+  }
+
+  private scheduleNextBatch(seq: number, total: number): void {
+    this.zone.runOutsideAngular(() => {
+      this.expandRaf = requestAnimationFrame(() => {
+        this.expandRaf = 0;
+        if (this.destroyed || seq !== this.layoutSeq) return;
+        const prevLen = this.cachedInputs.length;
+        this.renderLimit = Math.min(total, this.renderLimit + this.BATCH_STEP);
+        const allBuilt = this.syncBuiltInputs(this.renderLimit);
+        const newlyAdded = allBuilt.slice(prevLen);
+        this.zone.run(() => {
+          this.measurePass = 0;
+          this.runLayoutNow();
+          this.scheduleMeasurePass();
+        });
+        this.hydrateImagesFor(newlyAdded, seq);
+        if (this.renderLimit < total) {
+          this.scheduleNextBatch(seq, total);
+        }
+      });
+    });
+  }
+
+  private hydrateImagesFor(articles: ReadonlyArray<WaterfallInputArticle>, seq: number): void {
+    if (!articles.some((a) => Boolean(a.imageSrc))) return;
+    void loadWaterfallImageRatios(articles).then((changed) => {
+      if (this.destroyed || seq !== this.layoutSeq || !changed) return;
+      this.zone.run(() => {
+        this.measuredHeights.clear();
+        this.measurePass = 0;
+        this.runLayoutNow();
+        this.scheduleMeasurePass();
+      });
     });
   }
 
@@ -347,24 +475,6 @@ export class TimesWaterfallTemplateComponent implements OnChanges, AfterViewInit
       return `${md} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
     return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  private scheduleRelayoutWithImages(): void {
-    const seq = ++this.layoutSeq;
-    this.runLayoutNow();
-    this.scheduleMeasurePass();
-
-    if (this.cachedInputs.some((a) => Boolean(a.imageSrc))) {
-      void loadWaterfallImageRatios(this.cachedInputs).then((changed) => {
-        if (this.destroyed || seq !== this.layoutSeq || !changed) return;
-        this.zone.run(() => {
-          this.measuredHeights.clear();
-          this.measurePass = 0;
-          this.runLayoutNow();
-          this.scheduleMeasurePass();
-        });
-      });
-    }
   }
 
   private runLayoutNow(): void {

@@ -10,7 +10,7 @@
     position: relative;
     flex-shrink: 0;
     height: 100%;
-    width: var(--sb-w, 260px);
+    width: var(--sb-w, var(--sb-note-w, 260px));
     overflow: visible;
     transition: width .26s cubic-bezier(.22, 1, .36, 1);
 
@@ -58,7 +58,7 @@
   }
 
   .list-bar {
-    width: var(--sb-inner-w, var(--sb-w, 260px));
+    width: var(--sb-inner-w, var(--sb-w, var(--sb-note-w, 260px)));
     height: 100%;
     display: flex;
     flex-shrink: 0;
@@ -119,15 +119,22 @@
       height: 56px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 0;
       padding: 0 12px;
       box-sizing: border-box;
       border-bottom: 1px solid rgba(var(--rc-ink-rgb), .06);
+      contain: layout style;
 
       /* macOS 26 切面光学玻璃分段胶囊 Tabs（内凹深槽 + 浮起水晶滑块 + 1px 对角菲涅尔棱） */
-      .tabs-segmented {
+      .tabs-segmented-wrap {
+        position: relative;
         flex: 1;
         min-width: 120px;
+        display: flex;
+      }
+
+      .tabs-segmented {
+        width: 100%;
         height: 34px;
         padding: 3px;
         display: grid;
@@ -155,10 +162,8 @@
             inset 0 -1px 1px rgba(var(--rc-shadow-rgb), calc(.28 * var(--rc-shadow-strength))),
             0 2px 8px rgba(var(--rc-shadow-rgb), calc(.42 * var(--rc-shadow-strength))),
             0 1px 1px rgba(var(--rc-shadow-rgb), calc(.50 * var(--rc-shadow-strength)));
-          transform: translate3d(0, 0, 0);
-          will-change: transform, opacity;
           transition:
-            transform .34s cubic-bezier(.3, 1.16, .38, 1),
+            left .32s cubic-bezier(.22, 1, .36, 1),
             opacity .2s ease;
 
           &::before {
@@ -184,7 +189,7 @@
           }
 
           &.is-trash {
-            transform: translate3d(100%, 0, 0);
+            left: 50%;
           }
 
           &.is-hidden {
@@ -195,15 +200,16 @@
         .tab-item {
           position: relative;
           z-index: 3;
+          min-width: 0;
           height: 100%;
-          padding: 0 8px;
+          padding: 0 6px;
           border: none;
           border-radius: 999px;
           background: transparent;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 5px;
+          overflow: hidden;
           cursor: pointer;
           outline: none;
           color: rgba(var(--rc-dim-rgb, 235, 235, 245), .58);
@@ -216,29 +222,8 @@
 
           .tab-label {
             line-height: 1;
-          }
-
-          i {
-            height: 16px;
-            min-width: 17px;
-            padding: 0 5px;
-            border-radius: 999px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-style: normal;
-            font-size: 10px;
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-            color: var(--rc-negative, #FF948E);
-            background: rgba(248, 81, 73, .22);
-            box-shadow: inset 0 0.5px 0 rgba(255, 190, 186, .24);
-            transition: background-color .16s ease, color .16s ease;
-
-            &:hover {
-              background: rgba(248, 81, 73, .36);
-              color: var(--rc-ink, #FFD0CD);
-            }
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
 
           &:hover:not(.active) {
@@ -256,11 +241,102 @@
         }
       }
 
-      /* 配套正圆切面光学玻璃新建按钮（由 racoonGlass orb 驱动常驻菲涅尔棱 + 邻近溢光） */
+      /* 回收站数量浮动角标：不占用分段胶囊内宽，支持弹性显隐与切入回收站时的轻抬聚焦 */
+      .trash-count-badge {
+        position: absolute;
+        top: -5px;
+        right: -3px;
+        z-index: 6;
+        height: 16px;
+        min-width: 16px;
+        padding: 0 4.5px;
+        border: none;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        color: #FFFFFF;
+        background: linear-gradient(180deg, #E85D55 0%, #D1433C 100%);
+        box-shadow:
+          0 0 0 2px var(--rc-side-panel, #1C1F26),
+          0 2px 6px rgba(209, 67, 60, .36);
+        cursor: pointer;
+        outline: none;
+        opacity: 0;
+        pointer-events: none;
+        transform-origin: 50% 65%;
+        transform: translate3d(0, 3px, 0) scale(.45);
+        transition:
+          transform .28s cubic-bezier(.22, 1.28, .36, 1),
+          opacity .18s ease,
+          box-shadow .24s ease,
+          filter .16s ease;
+
+        &.is-visible {
+          opacity: 1;
+          pointer-events: auto;
+          transform: translate3d(0, 0, 0) scale(1);
+
+          &.is-trash-active {
+            transform: translate3d(0, -1px, 0) scale(1.06);
+            box-shadow:
+              0 0 0 2px var(--rc-side-panel, #1C1F26),
+              0 3px 10px rgba(232, 93, 85, .46);
+          }
+
+          &:hover {
+            transform: translate3d(0, -1px, 0) scale(1.12);
+            filter: brightness(1.08);
+          }
+
+          &:active {
+            transform: translate3d(0, 0, 0) scale(.94);
+          }
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--rc-focus-ring, #58A6FF);
+          outline-offset: 1px;
+        }
+      }
+
+      /* 右侧操作圆钮槽：退场时圆钮先行旋缩撤离、槽位延迟 40ms 平滑收拢，杜绝角标与圆钮相撞；展开时槽位先让出空间再绽放 */
+      .tab-action-slot {
+        position: relative;
+        width: var(--tab-orb-size, 34px);
+        height: var(--tab-orb-size, 34px);
+        margin-left: 8px;
+        flex-shrink: 0;
+        overflow: visible;
+        transition:
+          width .3s cubic-bezier(.22, 1, .36, 1),
+          margin-left .3s cubic-bezier(.22, 1, .36, 1);
+
+        &.is-collapsed {
+          width: 0;
+          margin-left: 0;
+          pointer-events: none;
+          transition:
+            width .3s cubic-bezier(.22, 1, .36, 1) .04s,
+            margin-left .3s cubic-bezier(.22, 1, .36, 1) .04s;
+        }
+      }
+
+      /* 配套正圆切面光学玻璃新建 / 去重按钮（绝对锚定右侧，退场不挤压变形） */
       .tab-add-btn {
-        margin-left: auto;
-        width: 34px;
-        height: 34px;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        margin: auto 0;
+        width: var(--tab-orb-size, 34px);
+        height: var(--tab-orb-size, 34px);
         padding: 0;
         color: rgba(var(--rc-dim-rgb, 235, 235, 245), .74);
         display: inline-flex;
@@ -268,6 +344,16 @@
         justify-content: center;
         outline: none;
         flex-shrink: 0;
+        opacity: 0;
+        pointer-events: none;
+        transform-origin: 50% 50%;
+        transform: translate3d(10px, 0, 0) scale(.48);
+        transition:
+          transform .15s cubic-bezier(.4, 0, .2, 1),
+          opacity .13s ease,
+          background-color .18s ease,
+          box-shadow .2s ease,
+          color .16s ease;
 
         svg {
           position: relative;
@@ -275,10 +361,43 @@
           width: 15px;
           height: 15px;
           display: block;
+          transform: rotate(45deg) scale(.8);
+          transition: transform .16s cubic-bezier(.4, 0, .2, 1);
+        }
+
+        &.is-dedup svg {
+          transform: rotate(-30deg) scale(.8);
+        }
+
+        &.is-active {
+          opacity: 1;
+          pointer-events: auto;
+          transform: translate3d(0, 0, 0) scale(1);
+          transition:
+            transform .26s cubic-bezier(.22, 1.18, .36, 1) .09s,
+            opacity .18s ease .08s,
+            background-color .18s ease,
+            box-shadow .2s ease,
+            color .16s ease;
+
+          svg {
+            transform: rotate(0deg) scale(1);
+            transition: transform .28s cubic-bezier(.22, 1.16, .36, 1) .09s;
+          }
         }
 
         &:hover {
           color: var(--rc-ink, #FFFFFF);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .tabs-segmented .tab-glass-slider,
+        .trash-count-badge,
+        .tab-action-slot,
+        .tab-add-btn,
+        .tab-add-btn svg {
+          transition: none !important;
         }
       }
     }
@@ -1882,10 +2001,25 @@
   }
 }
 
-:host-context([data-scheme="light"]) .list-bar .tabs .tabs-segmented .tab-glass-slider {
-  background: var(--rc-glass-face);
-  box-shadow: var(--rc-glass-shadow);
-  &::before { background: var(--rc-glass-edge); }
+:host-context([data-scheme="light"]) .list-bar .tabs {
+  .tabs-segmented .tab-glass-slider {
+    background: var(--rc-glass-face);
+    box-shadow: var(--rc-glass-shadow);
+    &::before { background: var(--rc-glass-edge); }
+  }
+
+  .trash-count-badge {
+    background: linear-gradient(180deg, #DF6659 0%, #C64D40 100%);
+    box-shadow:
+      0 0 0 2px var(--rc-side-panel, #F3F8F8),
+      0 2px 5px rgba(198, 77, 64, .26);
+
+    &.is-visible.is-trash-active {
+      box-shadow:
+        0 0 0 2px var(--rc-side-panel, #F3F8F8),
+        0 3px 9px rgba(198, 77, 64, .34);
+    }
+  }
 }
 
 :host-context([data-control="comic-paper"]) .list-bar .note-list {

@@ -128,6 +128,9 @@ export class Png2IconComponent implements OnInit, OnDestroy {
     private readonly i18n: I18nService,
   ) {}
 
+  private mountRaf1 = 0;
+  private mountRaf2 = 0;
+
   ngOnInit() {
     this.updateClock();
     this.clockTimer = setInterval(() => this.updateClock(), 15000);
@@ -136,11 +139,32 @@ export class Png2IconComponent implements OnInit, OnDestroy {
       this.refreshLocalizedStatus();
       this.cdr.markForCheck();
     });
-    this.loadWallpaper(this.activeWallpaperIndex);
+    // Defer WebGL wallpaper scene loading until after Transform module paints its entry frame.
+    this.zone.runOutsideAngular(() => {
+      this.mountRaf1 = requestAnimationFrame(() => {
+        this.mountRaf1 = 0;
+        if (this.destroyed) return;
+        this.mountRaf2 = requestAnimationFrame(() => {
+          this.mountRaf2 = 0;
+          if (this.destroyed) return;
+          this.zone.run(() => {
+            this.loadWallpaper(this.activeWallpaperIndex);
+          });
+        });
+      });
+    });
   }
 
   ngOnDestroy() {
     this.destroyed = true;
+    if (this.mountRaf1) {
+      cancelAnimationFrame(this.mountRaf1);
+      this.mountRaf1 = 0;
+    }
+    if (this.mountRaf2) {
+      cancelAnimationFrame(this.mountRaf2);
+      this.mountRaf2 = 0;
+    }
     this.localeSub?.unsubscribe();
     if (this.clockTimer) {
       clearInterval(this.clockTimer);

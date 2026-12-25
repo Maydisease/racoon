@@ -20,6 +20,7 @@ import {PaperBurnTransitionComponent} from "./news/transition/paper-burn-transit
 import {NewsScrollbarComponent} from "./news/news-scrollbar.component";
 import {NewsCodexPanelComponent} from "./news/codex-panel/news-codex-panel.component";
 import {LiquidGlassComponent} from "../../share/components/liquidGlass/liquid-glass.component";
+import {LoaderComponent} from "../../share/components/loader/loader.component";
 import {ClipboardModule} from "@angular/cdk/clipboard";
 import {OverlayModule} from "@angular/cdk/overlay";
 import {ImagePanelMangeComponent} from "./imagePanelManage/imagePanelMange.component";
@@ -84,6 +85,7 @@ const routers: Routes = [
     NewsScrollbarComponent,
     NewsCodexPanelComponent,
     LiquidGlassComponent,
+    LoaderComponent,
     NoteSelectionDirective,
   ],
   exports: [

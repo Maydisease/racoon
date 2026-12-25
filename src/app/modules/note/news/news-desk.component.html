@@ -75,6 +75,25 @@
           <path d="M4.5 6.8h1M7.5 6.8h1M10.5 6.8h1M5 9.6h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
         </svg>
       </button>
+
+      <button
+        *ngIf="isSplitPane"
+        type="button"
+        racoonGlass
+        variant="orb"
+        [interactive]="true"
+        class="sc-orb-btn split-close-orb-btn"
+        [popHover]="'note.tab.closePane' | t"
+        [attr.aria-label]="'note.tab.closePane' | t"
+        (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+        (pointerdown)="$event.stopPropagation()"
+        (focusin)="$event.stopPropagation()"
+        (click)="closeSplitPane($event)"
+      >
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4.3 4.3 11.7 11.7M11.7 4.3 4.3 11.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -97,17 +116,25 @@
       >
         <div #listScrollRef class="nr-paper-scroll">
           <div #listContentRef class="nr-list-content">
-            <ng-container *ngIf="items.length > 0; else emptyPaperTpl">
-              <racoon-times-waterfall
-                [ctx]="templateContext"
-                [trackPreference]="0"
-                [fullMode]="false"
-                (openArticle)="openArticle($event)"
-                (saveToNote)="saveToNote($event.item, $event.event, false)"
-                (toggleDislike)="toggleDislikeMenu($event.item, $event.event)"
-                (submitDislike)="submitDislike($event.item, $event.reason, $event.event)"
-              ></racoon-times-waterfall>
+            <ng-container *ngIf="waterfallReady && !deskLoading; else deskLoadingTpl">
+              <ng-container *ngIf="items.length > 0; else emptyPaperTpl">
+                <racoon-times-waterfall
+                  [ctx]="templateContext"
+                  [trackPreference]="0"
+                  [fullMode]="false"
+                  (openArticle)="openArticle($event)"
+                  (saveToNote)="saveToNote($event.item, $event.event, false)"
+                  (toggleDislike)="toggleDislikeMenu($event.item, $event.event)"
+                  (submitDislike)="submitDislike($event.item, $event.reason, $event.event)"
+                ></racoon-times-waterfall>
+              </ng-container>
             </ng-container>
+
+            <ng-template #deskLoadingTpl>
+              <div class="nr-desk-loading">
+                <racoon-loader mode="page" [label]="'news.desk.loading' | t" />
+              </div>
+            </ng-template>
 
             <!-- Inaugural issue onboarding empty state -->
             <ng-template #emptyPaperTpl>
@@ -470,7 +497,7 @@
                   <h1 class="nr-masthead-headline" [title]="article.title">{{ article.title }}</h1>
                   <div class="nr-masthead-issue">
                     <span *ngIf="article.tags && article.tags.length > 0" class="demo">{{ article.tags.slice(0, 2).join(' · ') }}</span>
-                    <span>{{ formatFullTime(article.published_at || article.created_at) }}</span>
+                    <span>{{ formatFullTime(getItemEffectiveTime(article)) }}</span>
                     <span>{{ 'news.detail.folioIssue' | t: {current: formatFolioNum(activeIndex + 1), total: formatFolioNum(items.length)} }}</span>
                   </div>
                 </div>
@@ -592,7 +619,7 @@
         *ngIf="codexMounted"
         [open]="codexPanelOpen"
         [article]="renderedArticle"
-        [publishedLabel]="renderedArticle ? formatFullTime(renderedArticle.published_at || renderedArticle.created_at) : ''"
+        [publishedLabel]="renderedArticle ? formatFullTime(getItemEffectiveTime(renderedArticle)) : ''"
         (closePanel)="toggleCodexPanel()"
       ></racoon-news-codex-panel>
     </div>

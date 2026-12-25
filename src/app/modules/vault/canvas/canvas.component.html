@@ -78,7 +78,7 @@
     </div>
     @if (vault.loading) {
       <div class="empty">
-        <span class="spinner"></span>
+        <racoon-loader mode="page" [label]="'vault.canvas.loading' | t" />
         <p>{{ 'vault.canvas.loading' | t }}</p>
       </div>
     } @else if (!vault.visibleItems.length) {

@@ -1,6 +1,8 @@
 <div
   #listBarShell
   class="list-bar-shell"
+  [style.--sb-w]="initialSidebarWidth"
+  [style.--sb-inner-w]="initialSidebarWidth"
   [class.is-collapsed]="sidebarLayout.isCollapsed && !noteService.isZenMode"
   [class.is-zen-shell]="noteService.isZenMode"
   [class.is-hidden-shell]="listBarService.isOpenListBar === LIST_BAR_STATUS.CLOSE && !noteService.isZenMode"
@@ -11,7 +13,7 @@
   [class.is-delete-list]="listBarService.activeTab === LIST_DATA_TYPE.DEL"
   [class.hidden]="listBarService.isOpenListBar === LIST_BAR_STATUS.CLOSE && !noteService.isZenMode"
   [class.zen-drawer]="noteService.isZenMode"
-  [class.zen-peek]="noteService.isZenMode && (noteService.isZenDrawerPeeking || addNameMode || !!contextSelectedNoteItem)"
+  [class.zen-peek]="noteService.isZenMode && (noteService.isZenDrawerPeeking || addNameMode || !!contextSelectedNoteItem || dailyContextMenuOpen)"
   (mouseenter)="onDrawerMouseEnter()"
   (mouseleave)="onDrawerMouseLeave()"
 >
@@ -42,87 +44,107 @@
   </div>
 
   <div class="tabs" data-tauri-drag-region cardSpotlightGroup>
-    <div
-      class="tabs-segmented"
-      racoonGlass
-      variant="capsule"
-      [borderReach]="142"
-      role="tablist"
-      [attr.aria-label]="'note.sidebar.tabsAria' | t"
-      (mousedown)="$event.stopPropagation()"
-    >
-      <span
-        class="tab-glass-slider"
-        [class.is-trash]="listBarService.activeTab === LIST_DATA_TYPE.DEL"
-        [class.is-hidden]="isAuditRoute"
-        aria-hidden="true"
-      ></span>
+    <div class="tabs-segmented-wrap" (mousedown)="$event.stopPropagation()">
+      <div
+        class="tabs-segmented"
+        racoonGlass
+        variant="capsule"
+        [borderReach]="142"
+        role="tablist"
+        [attr.aria-label]="'note.sidebar.tabsAria' | t"
+      >
+        <span
+          class="tab-glass-slider"
+          [class.is-trash]="listBarService.activeTab === LIST_DATA_TYPE.DEL"
+          [class.is-hidden]="isAuditRoute"
+          aria-hidden="true"
+        ></span>
+        <button
+          type="button"
+          role="tab"
+          class="tab tab-item"
+          *ngFor="let item of tabsList"
+          [class.active]="!isAuditRoute && item.value === listBarService.activeTab"
+          [attr.aria-selected]="!isAuditRoute && item.value === listBarService.activeTab"
+          (click)="changeTabTypeHandle(item)"
+        >
+          <span class="tab-label">{{ (item.value === LIST_DATA_TYPE.DEL ? 'note.tabs.trash' : 'note.tabs.notes') | t }}</span>
+        </button>
+      </div>
       <button
         type="button"
-        role="tab"
-        class="tab tab-item"
-        *ngFor="let item of tabsList"
-        [class.active]="!isAuditRoute && item.value === listBarService.activeTab"
-        [attr.aria-selected]="!isAuditRoute && item.value === listBarService.activeTab"
-        (click)="changeTabTypeHandle(item)"
-      >
-        <span class="tab-label">{{ (item.value === LIST_DATA_TYPE.DEL ? 'note.tabs.trash' : 'note.tabs.notes') | t }}</span>
-        <i
-          *ngIf="item.showCount && listBarService.getDataTypeCount(item.value) > 0"
-          [popConfirm]="'note.sidebar.emptyTrashTitle' | t"
-          [popConfirmMessage]="'note.sidebar.emptyTrashMsg' | t"
-          [popConfirmOk]="'note.sidebar.emptyTrashOk' | t"
-          (confirmHandle)="cleanTrashHandle()"
-        >{{ listBarService.getDataTypeCount(item.value) }}</i>
-      </button>
+        class="trash-count-badge"
+        [class.is-visible]="trashCount > 0"
+        [class.is-trash-active]="isTrashTab"
+        [attr.tabindex]="trashCount > 0 ? 0 : -1"
+        [attr.aria-hidden]="trashCount > 0 ? null : 'true'"
+        [popConfirm]="'note.sidebar.emptyTrashTitle' | t"
+        [popConfirmMessage]="'note.sidebar.emptyTrashMsg' | t"
+        [popConfirmOk]="'note.sidebar.emptyTrashOk' | t"
+        (confirmHandle)="cleanTrashHandle()"
+        [attr.aria-label]="'note.sidebar.emptyTrashTitle' | t"
+      >{{ trashBadgeText }}</button>
     </div>
 
-    <button
-      type="button"
-      class="tab-add-btn"
-      racoonGlass
-      variant="orb"
-      [interactive]="true"
-      [borderReach]="96"
-      *ngIf="listBarService.activeTab !== LIST_DATA_TYPE.DEL"
-      [popHover]="'note.sidebar.newHover' | t"
-      (mousedown)="$event.stopPropagation()"
-      (click)="addNoteHandle(); $event.stopPropagation()"
-      [attr.aria-label]="'note.empty.newBtn' | t"
+    <div
+      class="tab-action-slot"
+      [class.is-collapsed]="headerActionMode === 'none'"
+      [class.is-morphing]="headerActionMode === 'dedup'"
     >
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 3.25v9.5M3.25 8h9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
-    </button>
+      <button
+        type="button"
+        class="tab-add-btn is-add"
+        [class.is-active]="headerActionMode === 'add'"
+        [attr.tabindex]="headerActionMode === 'add' ? 0 : -1"
+        [attr.aria-hidden]="headerActionMode === 'add' ? null : 'true'"
+        racoonGlass
+        variant="orb"
+        [interactive]="true"
+        [borderReach]="96"
+        [popHover]="'note.sidebar.newHover' | t"
+        (mousedown)="$event.stopPropagation()"
+        (click)="headerActionMode === 'add' && addNoteHandle(); $event.stopPropagation()"
+        [attr.aria-label]="'note.empty.newBtn' | t"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 3.25v9.5M3.25 8h9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
 
-    <button
-      type="button"
-      class="tab-add-btn"
-      racoonGlass
-      variant="orb"
-      [interactive]="true"
-      [borderReach]="96"
-      *ngIf="listBarService.activeTab === LIST_DATA_TYPE.DEL && noteService.noteList.length > 1"
-      [popHover]="'note.sidebar.dedupTrash' | t"
-      [popConfirm]="'note.sidebar.dedupTrashConfirm' | t"
-      [popConfirmMessage]="'note.sidebar.dedupTrashMsg' | t"
-      [popConfirmOk]="'note.sidebar.dedupTrashOk' | t"
-      (mousedown)="$event.stopPropagation()"
-      (confirmHandle)="dedupTrashHandle()"
-      [attr.aria-label]="'note.sidebar.dedupTrash' | t"
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M3.25 4.25h6.5a1.25 1.25 0 0 1 1.25 1.25v6.25a1.25 1.25 0 0 1-1.25 1.25h-6.5A1.25 1.25 0 0 1 2 11.75V5.5a1.25 1.25 0 0 1 1.25-1.25Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
-        <path d="M5.5 4.25V3.5A1.25 1.25 0 0 1 6.75 2.25h5.75A1.25 1.25 0 0 1 13.75 3.5v5.75a1.25 1.25 0 0 1-1.25 1.25H11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-        <path d="M4.6 8.6 6.1 10.1 8.8 7.2" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
+      <button
+        type="button"
+        class="tab-add-btn is-dedup"
+        [class.is-active]="headerActionMode === 'dedup'"
+        [attr.tabindex]="headerActionMode === 'dedup' ? 0 : -1"
+        [attr.aria-hidden]="headerActionMode === 'dedup' ? null : 'true'"
+        racoonGlass
+        variant="orb"
+        [interactive]="true"
+        [borderReach]="96"
+        [popHover]="'note.sidebar.dedupTrash' | t"
+        [popConfirm]="'note.sidebar.dedupTrashConfirm' | t"
+        [popConfirmMessage]="'note.sidebar.dedupTrashMsg' | t"
+        [popConfirmOk]="'note.sidebar.dedupTrashOk' | t"
+        (mousedown)="$event.stopPropagation()"
+        (confirmHandle)="dedupTrashHandle()"
+        [attr.aria-label]="'note.sidebar.dedupTrash' | t"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.25 4.25h6.5a1.25 1.25 0 0 1 1.25 1.25v6.25a1.25 1.25 0 0 1-1.25 1.25h-6.5A1.25 1.25 0 0 1 2 11.75V5.5a1.25 1.25 0 0 1 1.25-1.25Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M5.5 4.25V3.5A1.25 1.25 0 0 1 6.75 2.25h5.75A1.25 1.25 0 0 1 13.75 3.5v5.75a1.25 1.25 0 0 1-1.25 1.25H11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M4.6 8.6 6.1 10.1 8.8 7.2" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   @if (theme.active.chrome.noteSidebarDailyLink && listBarService.activeTab !== LIST_DATA_TYPE.DEL) {
     <a class="daily-link" routerLink="/note" routerLinkActive="is-current" draggable="false"
        [routerLinkActiveOptions]="{exact: true}" ariaCurrentWhenActive="page"
        [class.is-dragging]="tabs.dragging?.source === 'list' && tabs.dragging?.id === DAILY_TAB_ID"
+       [cdkContextMenuTriggerFor]="daily_context_menu"
+       (cdkContextMenuOpened)="dailyContextMenuOpen = true"
+       (cdkContextMenuClosed)="dailyContextMenuOpen = false"
        (pointerdown)="onDailyLinkPointerDown($event)"
        (click)="onDailyLinkClick($event)">
       <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.55" aria-hidden="true">
@@ -390,6 +412,9 @@
 ></span>
 <ng-template #context_menu>
   <context-menu (menuPanelCloseEvent)="menuPanelCloseEventHandle()" [menuData]="$any(noteItemContextMenus)"/>
+</ng-template>
+<ng-template #daily_context_menu>
+  <context-menu [menuData]="dailyContextMenuConfig"/>
 </ng-template>
 
 <note-conflict-merge

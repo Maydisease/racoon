@@ -273,13 +273,10 @@
 
   <!-- Main content: category card masonry -->
   <main class="bm-board-wrap" #boardWrap cardSpotlightGroup spotlightRow=".bm-row" [spotlightDisabled]="!!catDrag">
-    @if (!service.loaded && !service.loadError) {
-      @if (service.showLoadingSpinner) {
-        <div class="bm-empty-state">
-          <span class="bm-spinner"></span>
-          <p>{{ 'bookmark.loading' | t }}</p>
-        </div>
-      }
+    @if (!boardReady || (!service.loaded && !service.loadError)) {
+      <div class="bm-empty-state">
+        <racoon-loader mode="page" [label]="'bookmark.loading' | t" />
+      </div>
     } @else if (service.loadError) {
       <div class="bm-empty-state">
         <p class="bm-err-text">{{ 'bookmark.loadError' | t:{ error: service.loadError } }}</p>

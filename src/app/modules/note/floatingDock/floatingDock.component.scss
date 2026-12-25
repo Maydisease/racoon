@@ -12,11 +12,18 @@
   left: calc(var(--note-sidebar-offset, 260px) + var(--module-bar-width, 84px) + 14px);
   right: 14px;
   pointer-events: none;
-  z-index: 36;
+  z-index: 54;
   transition: left .26s cubic-bezier(.22, 1, .36, 1), right .24s cubic-bezier(.22, 1, .36, 1);
 
   :host-context(.is-note-sidebar-resizing) & {
     transition: none;
+  }
+
+  &.is-capsule-dragging {
+    pointer-events: auto;
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   &.clear-offset {
@@ -37,17 +44,14 @@
     border-radius: 999px;
     pointer-events: none;
     box-sizing: border-box;
-    border: 1.5px dashed rgba(126, 196, 255, .42);
+    border: 1.5px dashed rgba(126, 196, 255, .48);
     background: rgba(88, 166, 255, .07);
-    box-shadow: 0 0 20px rgba(88, 166, 255, .14);
     opacity: 0;
-    will-change: transform, opacity;
-    transition:
-      opacity .16s ease,
-      transform .18s cubic-bezier(.22, 1, .36, 1);
+    transition: opacity .14s ease;
 
     &.visible {
       opacity: 1;
+      will-change: transform, opacity;
     }
   }
 }
@@ -56,11 +60,17 @@
   --rx: 0.5;
   --ry: 0;
   position: absolute;
+  display: inline-flex;
   left: calc(var(--rx) * 100%);
   top: calc(var(--ry) * 100%);
   transform: translate3d(calc(var(--rx) * -100%), calc(var(--ry) * -100%), 0);
   pointer-events: none;
-  will-change: transform;
+  contain: layout style;
+
+  &.is-dragging,
+  &.is-snapping {
+    will-change: transform;
+  }
 
   /* 上半区向下滚动时：从屏幕顶部向上隐去 */
   &.is-hidden:not(.is-bottom-half) .floating-dock {
@@ -118,36 +128,33 @@
   user-select: none;
   -webkit-user-select: none;
   transition:
-    transform .28s cubic-bezier(.22, 1, .36, 1),
-    opacity .2s ease,
-    background-color .2s ease,
-    box-shadow .24s ease;
+    transform .22s cubic-bezier(.22, 1, .36, 1),
+    opacity .2s ease;
 
   > * {
     position: relative;
     z-index: 2;
   }
 
+  /* 拖拽与磁吸飞行期间暂停 24px 实时 backdrop-filter 重采样，保持纯 GPU 60-120fps 跟手 */
+  &.is-dragging,
+  &.is-snapping {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(var(--rc-layer-rgb, 34, 38, 48), .93) !important;
+  }
+
   &.is-dragging {
-    transform: translate3d(0, -2px, 0) scale(1.034);
-    background: linear-gradient(
-      180deg,
-      rgba(var(--rc-ink-rgb), .105) 0%,
-      rgba(var(--rc-layer-rgb, 36, 40, 50), .70) 52%,
-      var(--rc-hover) 100%
-    );
+    transform: translate3d(0, -2px, 0) scale(1.03);
     box-shadow:
-      inset 0 0.5px 0 rgba(255, 255, 255, .32),
-      inset 0 -1px 1.5px rgba(var(--rc-shadow-rgb), calc(.34 * var(--rc-shadow-strength))),
-      0 20px 44px -6px rgba(var(--rc-shadow-rgb), calc(.62 * var(--rc-shadow-strength))),
-      0 2px 8px rgba(var(--rc-shadow-rgb), calc(.36 * var(--rc-shadow-strength)));
+      inset 0 0.5px 0 rgba(255, 255, 255, .30),
+      0 12px 26px -6px rgba(var(--rc-shadow-rgb), calc(.46 * var(--rc-shadow-strength)));
   }
 
   &.snap-landed {
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, .28),
-      0 14px 36px rgba(var(--rc-shadow-rgb), calc(.48 * var(--rc-shadow-strength))),
-      0 0 22px rgba(255, 255, 255, .12);
+      0 12px 28px -6px rgba(var(--rc-shadow-rgb), calc(.44 * var(--rc-shadow-strength)));
   }
 
   /* 最左侧可拖拽点阵手柄（纯透明无底盘，悬停/拖拽仅提亮点阵与微旋转反馈） */
@@ -184,8 +191,7 @@
       justify-content: space-between;
       align-content: space-between;
       pointer-events: none;
-      will-change: transform;
-      transition: transform .32s cubic-bezier(.22, 1.32, .36, 1), filter .18s ease;
+      transition: transform .26s cubic-bezier(.22, 1.32, .36, 1);
 
       .dot {
         width: 2.6px;
@@ -193,7 +199,7 @@
         border-radius: 50%;
         background: currentColor;
         display: block;
-        transition: transform .22s cubic-bezier(.22, 1.25, .36, 1), opacity .16s ease;
+        transition: transform .2s cubic-bezier(.22, 1.25, .36, 1);
       }
     }
 
@@ -215,7 +221,6 @@
 
       .grip-dots {
         transform: rotate(90deg) scale(1.12);
-        filter: drop-shadow(0 0 6px rgba(255, 255, 255, .45));
 
         .dot:nth-child(3),
         .dot:nth-child(4) {

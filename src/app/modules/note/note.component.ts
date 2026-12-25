@@ -31,6 +31,7 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public disableEditButton = false;
   public isTopZoneHovered = false;
+  public isBottomZoneHovered = false;
   private subs = new Subscription();
   private unbindMainPointer?: () => void;
   private unbindSearchShortcut?: () => void;
@@ -201,27 +202,35 @@ export class NoteComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.zone.runOutsideAngular(() => {
       const onMove = (event: MouseEvent) => {
-        const inBottom = this.noteService.isDockInBottomHalf;
+        if (event.buttons !== 0) return;
         const winH = window.innerHeight;
-        const nearRescueEdge = inBottom ? event.clientY >= winH - 12 : event.clientY <= 12;
-        const farFromRescueEdge = inBottom ? event.clientY < winH - 68 : event.clientY > 68;
+        let changed = false;
 
-        if (nearRescueEdge && !this.isTopZoneHovered) {
-          this.zone.run(() => {
-            this.isTopZoneHovered = true;
-            this.cdr.markForCheck();
-          });
-        } else if (this.isTopZoneHovered && farFromRescueEdge) {
-          this.zone.run(() => {
-            this.isTopZoneHovered = false;
-            this.cdr.markForCheck();
-          });
+        if (event.clientY <= 12 && !this.isTopZoneHovered) {
+          this.isTopZoneHovered = true;
+          changed = true;
+        } else if (this.isTopZoneHovered && event.clientY > 68) {
+          this.isTopZoneHovered = false;
+          changed = true;
+        }
+
+        if (event.clientY >= winH - 12 && !this.isBottomZoneHovered) {
+          this.isBottomZoneHovered = true;
+          changed = true;
+        } else if (this.isBottomZoneHovered && event.clientY < winH - 68) {
+          this.isBottomZoneHovered = false;
+          changed = true;
+        }
+
+        if (changed) {
+          this.zone.run(() => this.cdr.markForCheck());
         }
       };
       const onLeave = () => {
-        if (this.isTopZoneHovered) {
+        if (this.isTopZoneHovered || this.isBottomZoneHovered) {
           this.zone.run(() => {
             this.isTopZoneHovered = false;
+            this.isBottomZoneHovered = false;
             this.cdr.markForCheck();
           });
         }

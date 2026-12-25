@@ -10,8 +10,9 @@ import {
 } from '@angular/core';
 import {ConnectedPosition} from '@angular/cdk/overlay';
 import {Subscription} from 'rxjs';
-import {CONTENT_MODE, DockSnapZone, NoteService} from '../note.service';
+import {CONTENT_MODE, NoteService} from '../note.service';
 import {SEARCH_MODE, SearchPanelService} from '../searchPanel/searchPanel.service';
+import {FloatingCapsuleDragController} from '../shared/floating-capsule-drag';
 
 @Component({
   selector: 'note-floating-dock',
@@ -27,6 +28,8 @@ export class NoteFloatingDockComponent implements OnInit, OnDestroy {
   @ViewChild('searchInputElementRef') searchInputElementRef?: ElementRef<HTMLInputElement>;
   @ViewChild('dockStageRef') dockStageRef?: ElementRef<HTMLElement>;
   @ViewChild('dockMoverRef') dockMoverRef?: ElementRef<HTMLElement>;
+  @ViewChild('capsuleRef', {read: ElementRef}) capsuleRef?: ElementRef<HTMLElement>;
+  @ViewChild('dragHandleRef') dragHandleRef?: ElementRef<HTMLElement>;
   @ViewChild('snapGhostRef') snapGhostRef?: ElementRef<HTMLElement>;
 
   public isSearchExpanded = false;
@@ -35,22 +38,12 @@ export class NoteFloatingDockComponent implements OnInit, OnDestroy {
   public isDraggingDock = false;
   public isSnappingDock = false;
   public isSnapLandedPulse = false;
-  public pendingSnapZone: DockSnapZone | null = null;
 
   private subs = new Subscription();
   private hoverLeaveTimer: any = null;
-  private snapFinishTimer: any = null;
-  private snapPulseTimer: any = null;
-  private unbindActiveDrag?: () => void;
+  private readonly dragController: FloatingCapsuleDragController;
 
-  private static readonly SNAP_ANCHORS: ReadonlyArray<{ id: DockSnapZone; rx: number; ry: number }> = [
-    {id: 'top-center', rx: 0.5, ry: 0},
-    {id: 'top-left', rx: 0, ry: 0},
-    {id: 'top-right', rx: 1, ry: 0},
-    {id: 'bottom-left', rx: 0, ry: 1},
-    {id: 'bottom-center', rx: 0.5, ry: 1},
-    {id: 'bottom-right', rx: 1, ry: 1},
-  ];
+  private static readonly DEFAULT_ANCHOR = {id: 'top-center' as const, rx: 0.5, ry: 0};
 
   private static readonly TOP_HALF_SEARCH_POSITIONS: ConnectedPosition[] = [
     {originX: 'center', originY: 'bottom', overlayX: 'center', overlayY: 'top', offsetY: 10},
@@ -72,6 +65,7 @@ export class NoteFloatingDockComponent implements OnInit, OnDestroy {
     private zone: NgZone,
     private cdr: ChangeDetectorRef,
   ) {
+    this.dragController = new FloatingCapsuleDragController(zone);
   }
 
   get hasPinnedDockPopup(): boolean {
@@ -146,236 +140,53 @@ export class NoteFloatingDockComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     clearTimeout(this.hoverLeaveTimer);
-    clearTimeout(this.snapFinishTimer);
-    clearTimeout(this.snapPulseTimer);
-    this.unbindActiveDrag?.();
+    this.dragController.destroy();
     this.subs.unsubscribe();
   }
 
-  private findNearestSnapAnchor(
-    curLeft: number,
-    curTop: number,
-    availW: number,
-    availH: number
-  ): { anchor: { id: DockSnapZone; rx: number; ry: number }; targetLeft: number; targetTop: number } | null {
-    const threshold = 88;
-    let best: { anchor: { id: DockSnapZone; rx: number; ry: number }; targetLeft: number; targetTop: number } | null = null;
-    let bestDist = threshold;
-
-    for (const anchor of NoteFloatingDockComponent.SNAP_ANCHORS) {
-      const targetLeft = anchor.rx * availW;
-      const targetTop = anchor.ry * availH;
-      const dist = Math.hypot((curLeft - targetLeft) * 0.82, curTop - targetTop);
-      if (dist <= bestDist) {
-        bestDist = dist;
-        best = {anchor, targetLeft, targetTop};
-      }
-    }
-    return best;
+  private getCapsuleElements() {
+    const stage = this.dockStageRef?.nativeElement;
+    const mover = this.dockMoverRef?.nativeElement;
+    const capsule = this.capsuleRef?.nativeElement;
+    const handle = this.dragHandleRef?.nativeElement;
+    if (!stage || !mover || !capsule || !handle) return null;
+    return {stage, mover, capsule, handle, ghost: this.snapGhostRef?.nativeElement ?? null};
   }
 
-  private clearMoverPixelLock() {
-    const moverEl = this.dockMoverRef?.nativeElement;
-    if (!moverEl) {
-      return;
-    }
-    moverEl.style.transition = '';
-    moverEl.style.left = '';
-    moverEl.style.top = '';
-    moverEl.style.transform = '';
-  }
-
-  onDragHandleMouseDown(event: MouseEvent) {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-
-    const stageEl = this.dockStageRef?.nativeElement;
-    const moverEl = this.dockMoverRef?.nativeElement;
-    const ghostEl = this.snapGhostRef?.nativeElement;
-    if (!stageEl || !moverEl) {
-      return;
-    }
-
-    clearTimeout(this.snapFinishTimer);
-    clearTimeout(this.snapPulseTimer);
-    this.unbindActiveDrag?.();
-    this.isSnappingDock = false;
-    this.isSnapLandedPulse = false;
-
-    const stageRect = stageEl.getBoundingClientRect();
-    const moverRect = moverEl.getBoundingClientRect();
-    const dockW = moverRect.width;
-    const dockH = moverRect.height;
-    const availW = Math.max(0, stageRect.width - dockW);
-    const availH = Math.max(0, stageRect.height - dockH);
-
-    let curLeft = Math.min(availW, Math.max(0, moverRect.left - stageRect.left));
-    let curTop = Math.min(availH, Math.max(0, moverRect.top - stageRect.top));
-    const grabOffsetX = event.clientX - curLeft;
-    const grabOffsetY = event.clientY - curTop;
-
-    // 切换为像素级 1:1 GPU 跟随模式（拖拽途中完全自由无磁吸拉扯）
-    moverEl.style.transition = 'none';
-    moverEl.style.left = '0px';
-    moverEl.style.top = '0px';
-    moverEl.style.transform = `translate3d(${curLeft}px, ${curTop}px, 0)`;
-
-    if (ghostEl) {
-      ghostEl.style.width = `${Math.round(dockW)}px`;
-      ghostEl.style.height = `${Math.round(dockH)}px`;
-      const initialSnap = this.findNearestSnapAnchor(curLeft, curTop, availW, availH);
-      if (initialSnap) {
-        ghostEl.style.transform = `translate3d(${Math.round(initialSnap.targetLeft)}px, ${Math.round(initialSnap.targetTop)}px, 0)`;
-      }
-      this.pendingSnapZone = initialSnap ? initialSnap.anchor.id : null;
-    } else {
-      this.pendingSnapZone = null;
-    }
-
-    this.isDraggingDock = true;
-    document.body.style.cursor = 'grabbing';
-    document.body.style.userSelect = 'none';
-    this.cdr.detectChanges();
-
-    this.zone.runOutsideAngular(() => {
-      const onMove = (ev: MouseEvent) => {
-        curLeft = Math.min(availW, Math.max(0, ev.clientX - grabOffsetX));
-        curTop = Math.min(availH, Math.max(0, ev.clientY - grabOffsetY));
-        moverEl.style.transform = `translate3d(${curLeft}px, ${curTop}px, 0)`;
-
-        const nearest = this.findNearestSnapAnchor(curLeft, curTop, availW, availH);
-        const nextZone = nearest ? nearest.anchor.id : null;
-        if (nearest && ghostEl) {
-          ghostEl.style.transform = `translate3d(${Math.round(nearest.targetLeft)}px, ${Math.round(nearest.targetTop)}px, 0)`;
-        }
-        if (nextZone !== this.pendingSnapZone) {
-          this.zone.run(() => {
-            this.pendingSnapZone = nextZone;
-            this.cdr.markForCheck();
-          });
-        }
-      };
-
-      const cleanupListeners = () => {
-        window.removeEventListener('mousemove', onMove, true);
-        window.removeEventListener('mouseup', onUp, true);
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        this.unbindActiveDrag = undefined;
-      };
-
-      const onUp = () => {
-        cleanupListeners();
-        const nearest = this.findNearestSnapAnchor(curLeft, curTop, availW, availH);
-
-        this.zone.run(() => {
-          this.isDraggingDock = false;
-          this.pendingSnapZone = null;
-
-          if (nearest) {
-            // 松手后靠近六大锚点之一 -> 启动二次弹性磁吸归位动画
-            this.isSnappingDock = true;
-            this.cdr.detectChanges();
-
-            moverEl.style.transition = 'none';
-            moverEl.style.left = '0px';
-            moverEl.style.top = '0px';
-            moverEl.style.transform = `translate3d(${curLeft}px, ${curTop}px, 0)`;
-
-            this.zone.runOutsideAngular(() => {
-              requestAnimationFrame(() => {
-                moverEl.style.transition = 'transform 360ms cubic-bezier(0.2, 1.18, 0.32, 1)';
-                moverEl.style.transform = `translate3d(${nearest.targetLeft}px, ${nearest.targetTop}px, 0)`;
-
-                this.snapFinishTimer = setTimeout(() => {
-                  this.snapFinishTimer = null;
-                  this.zone.run(() => {
-                    this.clearMoverPixelLock();
-                    this.isSnappingDock = false;
-                    this.isSnapLandedPulse = true;
-                    this.noteService.setDockPlacement(nearest.anchor.rx, nearest.anchor.ry, nearest.anchor.id);
-                    this.cdr.markForCheck();
-
-                    this.snapPulseTimer = setTimeout(() => {
-                      this.isSnapLandedPulse = false;
-                      this.cdr.markForCheck();
-                    }, 360);
-                  });
-                }, 370);
-              });
-            });
-          } else {
-            // 未靠近磁吸点 -> 原地柔和落定并记录精确相对比例坐标
-            const rx = availW > 0 ? curLeft / availW : 0.5;
-            const ry = availH > 0 ? curTop / availH : 0;
-            this.clearMoverPixelLock();
-            this.noteService.setDockPlacement(rx, ry, null);
-            this.cdr.markForCheck();
-          }
-        });
-      };
-
-      window.addEventListener('mousemove', onMove, true);
-      window.addEventListener('mouseup', onUp, true);
-      this.unbindActiveDrag = cleanupListeners;
+  onDragHandlePointerDown(event: PointerEvent) {
+    const els = this.getCapsuleElements();
+    if (!els) return;
+    this.dragController.startDrag(event, els, NoteFloatingDockComponent.DEFAULT_ANCHOR, {
+      onStateChange: (dragging, snapping, landedPulse) => {
+        this.isDraggingDock = dragging;
+        this.isSnappingDock = snapping;
+        this.isSnapLandedPulse = landedPulse;
+        this.cdr.markForCheck();
+      },
+      onCommitPlacement: (rx, ry, snapZone) => {
+        this.noteService.setDockPlacement(rx, ry, snapZone);
+        this.cdr.markForCheck();
+      },
     });
   }
 
   resetDockToTopCenter(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    const stageEl = this.dockStageRef?.nativeElement;
-    const moverEl = this.dockMoverRef?.nativeElement;
-    if (!stageEl || !moverEl) {
+    const els = this.getCapsuleElements();
+    if (!els) {
       this.noteService.setDockPlacement(0.5, 0, 'top-center');
       return;
     }
-    const stageRect = stageEl.getBoundingClientRect();
-    const moverRect = moverEl.getBoundingClientRect();
-    const availW = Math.max(0, stageRect.width - moverRect.width);
-    const curLeft = Math.max(0, moverRect.left - stageRect.left);
-    const curTop = Math.max(0, moverRect.top - stageRect.top);
-    const targetLeft = 0.5 * availW;
-
-    if (Math.hypot(curLeft - targetLeft, curTop) < 4) {
-      this.noteService.setDockPlacement(0.5, 0, 'top-center');
-      return;
-    }
-
-    clearTimeout(this.snapFinishTimer);
-    clearTimeout(this.snapPulseTimer);
-    this.isSnappingDock = true;
-    this.cdr.detectChanges();
-
-    moverEl.style.transition = 'none';
-    moverEl.style.left = '0px';
-    moverEl.style.top = '0px';
-    moverEl.style.transform = `translate3d(${curLeft}px, ${curTop}px, 0)`;
-
-    this.zone.runOutsideAngular(() => {
-      requestAnimationFrame(() => {
-        moverEl.style.transition = 'transform 380ms cubic-bezier(0.2, 1.16, 0.32, 1)';
-        moverEl.style.transform = `translate3d(${targetLeft}px, 0px, 0)`;
-
-        this.snapFinishTimer = setTimeout(() => {
-          this.snapFinishTimer = null;
-          this.zone.run(() => {
-            this.clearMoverPixelLock();
-            this.isSnappingDock = false;
-            this.isSnapLandedPulse = true;
-            this.noteService.setDockPlacement(0.5, 0, 'top-center');
-            this.cdr.markForCheck();
-
-            this.snapPulseTimer = setTimeout(() => {
-              this.isSnapLandedPulse = false;
-              this.cdr.markForCheck();
-            }, 360);
-          });
-        }, 390);
-      });
+    this.dragController.resetToAnchor(event, els, NoteFloatingDockComponent.DEFAULT_ANCHOR, {
+      onStateChange: (dragging, snapping, landedPulse) => {
+        this.isDraggingDock = dragging;
+        this.isSnappingDock = snapping;
+        this.isSnapLandedPulse = landedPulse;
+        this.cdr.markForCheck();
+      },
+      onCommitPlacement: (rx, ry, snapZone) => {
+        this.noteService.setDockPlacement(rx, ry, snapZone);
+        this.cdr.markForCheck();
+      },
     });
   }
 

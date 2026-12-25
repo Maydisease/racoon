@@ -1,4 +1,7 @@
 :root[data-vault-canvas="snow-glass"] .vault-app {
+  vault-canvas .surface {
+    background: var(--rc-bg-app);
+  }
   vault-canvas .lift {
     // 保持与 drawCard 一致的 4px 留缝、标题中心和首行位置。
     --raise: 1;

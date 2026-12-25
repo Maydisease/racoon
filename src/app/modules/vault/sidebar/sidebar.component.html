@@ -1,6 +1,8 @@
 <div
   #vaultSidebarShell
   class="vault-sidebar-shell"
+  [style.--sb-w]="initialSidebarWidth"
+  [style.--sb-inner-w]="initialSidebarWidth"
   [class.is-collapsed]="sidebarLayout.isCollapsed"
 >
   <div class="vault-sidebar-clip">

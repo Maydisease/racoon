@@ -308,6 +308,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   private benchChecked = false;
   private resizeObserver?: ResizeObserver;
   private focusSubscription?: Subscription;
+  private initTimer = 0;
 
   private readonly contextMenuHandler = (event: MouseEvent) => {
     const point = this.toWorld(event.clientX, event.clientY);
@@ -726,6 +727,15 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     const scale = this.k * this.dpr;
     const enteringSnow = this.firstSnowFrame && !this.arrangement && this.layout.cards.size > 0;
     if (enteringSnow) {
+      const landscape = this.landscape;
+      const waitLandscape = Boolean(
+        landscape && this.glass && SNOW_CARD.sampleSnow &&
+        !landscape.isReadyFor(this.viewportWidth, this.viewportHeight, this.dpr),
+      );
+      if (waitLandscape && landscape) {
+        landscape.onReady = () => this.invalidate();
+        landscape.begin(this.viewportWidth, this.viewportHeight, this.k, this.dpr);
+      }
       if (this.tileScale !== scale) {
         this.dropTiles();
         this.tileScale = scale;
@@ -737,6 +747,11 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       // glass for the whole viewport with only a prefix of text tiles ready.
       if (this.prepareTiles(canvas.width, canvas.height).length) {
         this.invalidate('tiles');
+        return;
+      }
+      // Keep foreground cards and snow landscape synchronized on the very first paint
+      // so neither naked mountains nor unblurred/shifted pine trees ever flash.
+      if (waitLandscape) {
         return;
       }
       this.firstSnowFrame = false;
@@ -1162,18 +1177,32 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       surface.addEventListener('wheel', this.wheelHandler, {passive: false});
       surface.addEventListener('gesturestart', this.gestureStartHandler);
       this.bindWindowShortcuts();
-      this.resizeObserver = new ResizeObserver(() => this.resize());
-      this.resizeObserver.observe(surface);
-      this.resizeObserver.observe(this.toolbarRef.nativeElement);
     });
     this.focusSubscription = this.vault.focusEvent.subscribe((id) => setTimeout(() => this.focusItem(id)));
-    setTimeout(() => {
+    if (this.landscape) {
+      this.landscape.onReady = () => this.invalidate();
+    }
+    // Wait one macrotask so Angular finishes detaching the outgoing route from the flex container;
+    // reading clientWidth synchronously inside ngAfterViewInit sees a transient squeezed width
+    // (e.g. 344px) while both routes coexist, which corrupts the warm snow-landscape cache.
+    this.initTimer = window.setTimeout(() => {
+      this.initTimer = 0;
       if (this.destroyed) return;
-      this.resize();
-      this.ready = true;
-      this.layoutScope = null;
-      this.relayout();
-    });
+      this.zone.runOutsideAngular(() => {
+        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver.observe(this.surface);
+        this.resizeObserver.observe(this.toolbarRef.nativeElement);
+        this.resize();
+        this.ready = true;
+        this.layoutScope = null;
+        this.relayout();
+        if (this.firstSnowFrame && this.landscape?.isReadyFor(this.viewportWidth, this.viewportHeight, this.dpr)) {
+          cancelAnimationFrame(this.frame);
+          this.frame = 0;
+          this.drawFrame();
+        }
+      });
+    }, 0);
   }
 
   ngDoCheck() {
@@ -1227,6 +1256,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.localeSubscription?.unsubscribe();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.glideFrame);
+    clearTimeout(this.initTimer);
     clearTimeout(this.pulseTimer);
     clearTimeout(this.zoomTimer);
     clearTimeout(this.resizeTimer);
@@ -2169,7 +2199,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     }
 
     const canvas = this.ctx?.canvas;
-    if (!canvas || this.bufferDpr !== dpr || canvas.width < width * dpr || canvas.height < height * dpr) {
+    if (!canvas || this.glass || this.bufferDpr !== dpr || canvas.width < width * dpr || canvas.height < height * dpr) {
       this.invalidate();
     }
   }

@@ -15,11 +15,13 @@
   [class.is-zen]="noteService.isZenMode"
   [class.has-tabs]="showTabBar"
 >
-  <note-tabs *ngIf="showTabBar" [clearOffset]="isLayoutFullscreenStatus"
+  <note-tabs *ngIf="showTabBar"
+             [clearOffset]="isLayoutFullscreenStatus"
+             [topEdgeRescueHovered]="noteService.isTabsInBottomHalf ? isBottomZoneHovered : isTopZoneHovered"
              (createNote)="addNoteFromTopBar()"></note-tabs>
 
   <div
-    *ngIf="!isAuditRoute && !showTabBar"
+    *ngIf="!isAuditRoute"
     class="zen-drag-strip"
     data-tauri-drag-region
     [class.clear-offset]="isLayoutFullscreenStatus"
@@ -30,7 +32,7 @@
     #floatingDockRef
     [clearOffset]="isLayoutFullscreenStatus"
     [disableEditButton]="disableEditButton"
-    [topEdgeRescueHovered]="isTopZoneHovered"
+    [topEdgeRescueHovered]="noteService.isDockInBottomHalf ? isBottomZoneHovered : isTopZoneHovered"
   ></note-floating-dock>
 
   <note-panes *ngIf="!isAuditRoute"></note-panes>

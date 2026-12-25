@@ -281,6 +281,7 @@ export class PaperBurnTransitionComponent implements AfterViewInit, OnDestroy {
 
   private rafId = 0;
   private active = false;
+  private contextInitialized = false;
   private cssW = 1;
   private cssH = 1;
   private dpr = 1;
@@ -288,9 +289,14 @@ export class PaperBurnTransitionComponent implements AfterViewInit, OnDestroy {
   constructor(private zone: NgZone) {}
 
   ngAfterViewInit(): void {
-    this.zone.runOutsideAngular(() => {
-      this.initContext();
-    });
+    // WebGL2 context & GLSL shader compilation are initialized lazily on first transition
+    // so entering the Note / Daily module stays instant.
+  }
+
+  private ensureContext(): void {
+    if (this.contextInitialized) return;
+    this.contextInitialized = true;
+    this.initContext();
   }
 
   ngOnDestroy(): void {
@@ -322,6 +328,7 @@ export class PaperBurnTransitionComponent implements AfterViewInit, OnDestroy {
     }
 
     this.zone.runOutsideAngular(() => {
+      this.ensureContext();
       this.syncCanvasSize();
       const W = Math.max(1, this.cssW);
       const H = Math.max(1, this.cssH);
@@ -367,6 +374,7 @@ export class PaperBurnTransitionComponent implements AfterViewInit, OnDestroy {
     onFrame?: (progress: number, clipPolygon: string) => void,
   ): void {
     this.stop();
+    this.ensureContext();
     this.syncCanvasSize();
     const W = Math.max(1, this.cssW);
     const H = Math.max(1, this.cssH);

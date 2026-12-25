@@ -33,6 +33,7 @@
     box-shadow: inset -1px 0 #ffffff87;
 
     .tabs {
+      --tab-orb-size: 33px;
       height: 66px !important;
       padding: 0 15px;
       flex-shrink: 0;
@@ -40,8 +41,6 @@
       .tabs-segmented { height: 35px; }
       .tab .tab-label { font-weight: 540; font-size: 13px; }
       .tab-add-btn {
-        width: 33px;
-        height: 33px;
         color: #235853;
         svg { width: 17px; height: 17px; }
       }

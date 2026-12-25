@@ -60,6 +60,12 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly collapsedLimit = 8;
 
   masonryColumnCount = 4;
+  boardReady = false;
+  private categoryLimit = 12;
+  private mountRaf1 = 0;
+  private mountRaf2 = 0;
+  private expandRaf = 0;
+  private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
   private cachedMasonryKey = '';
   private cachedMasonryColumns: BookmarkCategory[][] = [];
@@ -201,15 +207,58 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    void this.service.ensureLoaded();
+    // Paint the floating toolbar & backdrop first, then mount category cards incrementally.
+    this.ngZone.runOutsideAngular(() => {
+      this.mountRaf1 = requestAnimationFrame(() => {
+        this.mountRaf1 = 0;
+        if (this.destroyed) return;
+        this.mountRaf2 = requestAnimationFrame(() => {
+          this.mountRaf2 = 0;
+          if (this.destroyed) return;
+          this.ngZone.run(() => {
+            this.boardReady = true;
+            this.cachedMasonryKey = '';
+            this.cdr.markForCheck();
+            void this.service.ensureLoaded().then(() => {
+              if (this.destroyed) return;
+              this.scheduleExpandCategories();
+            });
+            if (this.service.loaded) {
+              this.scheduleExpandCategories();
+            }
+          });
+        });
+      });
+    });
+  }
+
+  private scheduleExpandCategories(): void {
+    if (this.destroyed || this.categoryLimit === Number.MAX_SAFE_INTEGER) return;
+    if (this.expandRaf) return;
+    this.ngZone.runOutsideAngular(() => {
+      this.expandRaf = requestAnimationFrame(() => {
+        this.expandRaf = 0;
+        if (this.destroyed) return;
+        this.ngZone.run(() => {
+          this.categoryLimit = Number.MAX_SAFE_INTEGER;
+          this.cachedMasonryKey = '';
+          this.cdr.markForCheck();
+          const el = this.boardWrapRef?.nativeElement;
+          if (el && this.service.lastScrollTop > 0) {
+            requestAnimationFrame(() => {
+              if (!this.destroyed && el.isConnected) {
+                el.scrollTop = this.service.lastScrollTop;
+              }
+            });
+          }
+        });
+      });
+    });
   }
 
   ngAfterViewInit(): void {
     const el = this.boardWrapRef?.nativeElement;
     if (el) {
-      if (this.service.lastScrollTop > 0) {
-        el.scrollTop = this.service.lastScrollTop;
-      }
       if (typeof ResizeObserver !== 'undefined') {
         this.ngZone.runOutsideAngular(() => {
           this.resizeObserver = new ResizeObserver(() => {
@@ -231,6 +280,19 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.mountRaf1) {
+      cancelAnimationFrame(this.mountRaf1);
+      this.mountRaf1 = 0;
+    }
+    if (this.mountRaf2) {
+      cancelAnimationFrame(this.mountRaf2);
+      this.mountRaf2 = 0;
+    }
+    if (this.expandRaf) {
+      cancelAnimationFrame(this.expandRaf);
+      this.expandRaf = 0;
+    }
     const el = this.boardWrapRef?.nativeElement;
     if (el) {
       this.service.lastScrollTop = el.scrollTop;
@@ -285,6 +347,9 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get masonryColumns(): BookmarkCategory[][] {
     let cats = this.visibleCategories;
+    if (!this.isSearching && !this.catDrag && cats.length > this.categoryLimit) {
+      cats = cats.slice(0, this.categoryLimit);
+    }
     if (this.catDrag) {
       const byId = new Map(cats.map(c => [c.id, c]));
       const ordered = this.catDrag.liveOrder
@@ -299,7 +364,7 @@ export class BookmarkComponent implements OnInit, AfterViewInit, OnDestroy {
       return this.cachedMasonryColumns;
     }
 
-    const parts: string[] = [String(cols), this.catDrag ? this.catDrag.cat.id : ''];
+    const parts: string[] = [String(cols), String(this.categoryLimit), this.catDrag ? this.catDrag.cat.id : ''];
     const weights: number[] = [];
     for (const cat of cats) {
       const est = this.estimateCategoryWeight(cat);

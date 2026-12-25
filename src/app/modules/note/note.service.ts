@@ -42,6 +42,8 @@ export interface DockPlacementState {
 
 const STORAGE_WIDTH_KEY = 'racoon.note.readingWidth';
 const STORAGE_DOCK_PLACEMENT_KEY = 'racoon.note.dockPlacement';
+const STORAGE_TABS_PLACEMENT_KEY = 'racoon.note.tabsPlacement';
+const STORAGE_TABS_COLLAPSED_KEY = 'racoon.note.tabsCollapsed';
 const STORAGE_EDIT_ENGINE_KEY = 'racoon.note.preferredEditEngine';
 
 @Injectable()
@@ -62,6 +64,12 @@ export class NoteService {
     ry: 0,
     snapZone: 'top-center',
   };
+  public tabsPlacement: DockPlacementState = {
+    rx: 0,
+    ry: 0,
+    snapZone: 'top-left',
+  };
+  public tabsCollapsed = true;
 
   public contentModeChangeEvent = new EventEmitter<ModeSwitchPayload | undefined>();
   public zenModeChangeEvent = new EventEmitter<boolean>();
@@ -118,12 +126,33 @@ export class NoteService {
           };
         }
       }
+      const rawTabsPlacement = localStorage.getItem(STORAGE_TABS_PLACEMENT_KEY);
+      if (rawTabsPlacement) {
+        const parsed = JSON.parse(rawTabsPlacement);
+        if (parsed && Number.isFinite(parsed.rx) && Number.isFinite(parsed.ry)) {
+          this.tabsPlacement = {
+            rx: Math.min(1, Math.max(0, Number(parsed.rx))),
+            ry: Math.min(1, Math.max(0, Number(parsed.ry))),
+            snapZone: typeof parsed.snapZone === 'string' ? parsed.snapZone : null,
+          };
+        }
+      }
+      const savedTabsCollapsed = localStorage.getItem(STORAGE_TABS_COLLAPSED_KEY);
+      if (savedTabsCollapsed === '0') {
+        this.tabsCollapsed = false;
+      } else if (savedTabsCollapsed === '1') {
+        this.tabsCollapsed = true;
+      }
     } catch {
     }
   }
 
   get isDockInBottomHalf(): boolean {
     return this.dockPlacement.ry > 0.5;
+  }
+
+  get isTabsInBottomHalf(): boolean {
+    return this.tabsPlacement.ry > 0.5;
   }
 
   get isDockNearTopLeft(): boolean {
@@ -140,6 +169,31 @@ export class NoteService {
     };
     try {
       localStorage.setItem(STORAGE_DOCK_PLACEMENT_KEY, JSON.stringify(this.dockPlacement));
+    } catch {
+    }
+    this.immersiveSettingChangeEvent.emit();
+  }
+
+  public setTabsPlacement(rx: number, ry: number, snapZone: DockSnapZone | null) {
+    const clampedRx = Math.round(Math.min(1, Math.max(0, rx)) * 10000) / 10000;
+    const clampedRy = Math.round(Math.min(1, Math.max(0, ry)) * 10000) / 10000;
+    this.tabsPlacement = {
+      rx: clampedRx,
+      ry: clampedRy,
+      snapZone,
+    };
+    try {
+      localStorage.setItem(STORAGE_TABS_PLACEMENT_KEY, JSON.stringify(this.tabsPlacement));
+    } catch {
+    }
+    this.immersiveSettingChangeEvent.emit();
+  }
+
+  public setTabsCollapsed(collapsed: boolean) {
+    if (this.tabsCollapsed === collapsed) return;
+    this.tabsCollapsed = collapsed;
+    try {
+      localStorage.setItem(STORAGE_TABS_COLLAPSED_KEY, collapsed ? '1' : '0');
     } catch {
     }
     this.immersiveSettingChangeEvent.emit();

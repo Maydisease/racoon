@@ -55,6 +55,7 @@ export class TransformComponent implements OnInit, OnDestroy {
   ];
 
   public activePath = 'png2Icon';
+  public readonly initialSidebarWidth: string;
   private subs = new Subscription();
 
   constructor(
@@ -63,6 +64,7 @@ export class TransformComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     glass: LiquidGlassScene,
   ) {
+    this.initialSidebarWidth = `${this.sidebarLayout.getWidth('transform')}px`;
     glass.bindSurface('#1B1D22');
     // The solid workspace needs a much lighter touch than the wallpaper preset.
     glass.set({tint: 7, rim: 9, width: 4, angle: 325});

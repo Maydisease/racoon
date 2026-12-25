@@ -100,6 +100,10 @@
     width: 15px;
     height: 15px;
   }
+
+  &.split-close-orb-btn:hover {
+    color: var(--rc-danger, #ff9398);
+  }
 }
 
 .btn-warn-pill {
@@ -427,6 +431,24 @@
 .nr-list-content {
   width: 100%;
   min-width: 0;
+  min-height: 100%;
+}
+
+.nr-desk-loading {
+  width: 100%;
+  min-height: clamp(320px, 68vh, 720px);
+  display: grid;
+  place-items: center;
+
+  racoon-loader {
+    --rc-loader-delay: 80ms;
+    --rc-loader-fur: #9c8f7d;
+    --rc-loader-edge: #5c564c;
+    --rc-loader-mask: #34312b;
+    --rc-loader-cream: #f4efe3;
+    --rc-loader-blush: #d98e89;
+    --rc-loader-ink: #1f1d19;
+  }
 }
 
 .nr-masthead-sticky {

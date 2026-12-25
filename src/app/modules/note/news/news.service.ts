@@ -42,10 +42,22 @@ export class NewsService {
     return this.api.getCoverAssetUrl(item);
   }
 
+  private computeItemsFingerprint(items: ReadonlyArray<LocalNewsItem>): string {
+    let out = String(items.length);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      out += `|${it.id}:${it.seq}:${it.is_read ? 1 : 0}:${it.is_saved_note ? 1 : 0}:${it.cover_status || ''}:${it.cover_local_key || ''}:${it.content_md?.length || 0}`;
+    }
+    return out;
+  }
+
   async refreshConnectionStatus(): Promise<NewsConnectionStatus | null> {
     try {
       const st = await this.api.getConnectionStatus();
-      this.connection$.next(st);
+      const prev = this.connection$.value;
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(st)) {
+        this.connection$.next(st);
+      }
       return st;
     } catch {
       return null;
@@ -60,10 +72,30 @@ export class NewsService {
         limit: 120,
         offset: 0,
       });
-      this.items$.next(res.items || []);
-      this.totalCount$.next(res.total_count || 0);
-      this.unreadCount$.next(res.unread_count || 0);
-      this.allTags$.next(res.all_tags || []);
+      const nextItems = res.items || [];
+      const nextTotal = res.total_count || 0;
+      const nextUnread = res.unread_count || 0;
+      const nextTags = res.all_tags || [];
+
+      if (
+        this.computeItemsFingerprint(this.items$.value) !==
+        this.computeItemsFingerprint(nextItems)
+      ) {
+        this.items$.next(nextItems);
+      }
+      if (this.totalCount$.value !== nextTotal) {
+        this.totalCount$.next(nextTotal);
+      }
+      if (this.unreadCount$.value !== nextUnread) {
+        this.unreadCount$.next(nextUnread);
+      }
+      const prevTags = this.allTags$.value;
+      if (
+        prevTags.length !== nextTags.length ||
+        prevTags.some((t, idx) => t !== nextTags[idx])
+      ) {
+        this.allTags$.next(nextTags);
+      }
     } catch (e: any) {
       this.lastError$.next(String(e?.message || e || this.i18n.t('news.sync.loadLocalErr')));
     }

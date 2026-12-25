@@ -136,6 +136,7 @@ export class VaultService {
       return;
     }
     this.zone.run(() => {
+      const wasUnlocked = Boolean(this.status?.unlocked);
       this.status = nextStatus;
       this.loadError = '';
       if (!this.status.unlocked) {
@@ -143,7 +144,9 @@ export class VaultService {
         return;
       }
       this.startTracking();
-      this.unlockedChange.emit(true);
+      if (!wasUnlocked) {
+        this.unlockedChange.emit(true);
+      }
     });
     if (!this.status?.unlocked) {
       return;
@@ -235,6 +238,7 @@ export class VaultService {
       return;
     }
     this.zone.run(() => {
+      const wasUnlocked = Boolean(this.status?.unlocked);
       this.status = nextStatus;
       this.loadError = '';
       if (!this.status.unlocked) {
@@ -242,7 +246,9 @@ export class VaultService {
         return;
       }
       this.startTracking();
-      this.unlockedChange.emit(true);
+      if (!wasUnlocked) {
+        this.unlockedChange.emit(true);
+      }
     });
     if (this.status?.unlocked && this.router.url.startsWith('/vault') && !this.items.length) {
       void this.loadItems();
