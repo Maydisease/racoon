@@ -77,7 +77,12 @@ import {
       .nr-scroll-rail:hover .nr-scroll-thumb-core,
       .nr-scroll-rail.is-scrolling .nr-scroll-thumb-core,
       .nr-scroll-rail.is-dragging .nr-scroll-thumb-core {
-        background: linear-gradient(180deg, #b23e32 0%, #982b2b 52%, #7a1e1b 100%);
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--ribbon-red, #942a2b) 88%, #fff 12%) 0%,
+          var(--ribbon-red, #942a2b) 52%,
+          color-mix(in srgb, var(--ribbon-red, #942a2b) 82%, #000 18%) 100%
+        );
       }
 
       .nr-scroll-track {
@@ -106,7 +111,7 @@ import {
         width: 4px;
         height: 4px;
         border-radius: 50%;
-        background: rgba(148, 42, 43, 0.44);
+        background: color-mix(in srgb, var(--ribbon-red, #942a2b) 48%, transparent);
       }
 
       .nr-scroll-track::before {
@@ -134,6 +139,11 @@ import {
         transition: opacity 0.18s ease;
       }
 
+      :host-context([data-scheme="dark"]) .nr-scroll-thumb {
+        mix-blend-mode: normal;
+        opacity: 0.86;
+      }
+
       .nr-scroll-thumb:active {
         cursor: grabbing;
       }
@@ -144,7 +154,12 @@ import {
         width: 100%;
         height: 100%;
         border-radius: 2px;
-        background: linear-gradient(180deg, #a73b30 0%, #942a2b 55%, #81211d 100%);
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--ribbon-red, #942a2b) 90%, #fff 10%) 0%,
+          var(--ribbon-red, #942a2b) 55%,
+          color-mix(in srgb, var(--ribbon-red, #942a2b) 86%, #000 14%) 100%
+        );
       }
 
       /* 呼应左侧书签吊坠的微小穿线孔眼 */
@@ -157,7 +172,7 @@ import {
         height: 3px;
         margin-left: -1.5px;
         border-radius: 50%;
-        background: #f7f5ed;
+        background: var(--paper-bg, #f7f5ed);
         opacity: 0.9;
       }
 

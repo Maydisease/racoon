@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="255" viewBox="0 0 1300 255" fill="none">
+  <title>远岸</title>
+  <defs>
+    <linearGradient id="far" x2="0" y2="1">
+      <stop stop-color="#337b80" stop-opacity=".22"/><stop offset="1" stop-color="#93bdb6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="near" x2="0" y2="1">
+      <stop stop-color="#317a7c" stop-opacity=".16"/><stop offset="1" stop-color="#5d9992" stop-opacity=".06"/>
+    </linearGradient>
+    <linearGradient id="gilt">
+      <stop stop-color="#c39753" stop-opacity="0"/><stop offset=".47" stop-color="#c39753" stop-opacity=".37"/><stop offset=".66" stop-color="#fffbd8" stop-opacity=".61"/><stop offset="1" stop-color="#fffad4" stop-opacity=".17"/>
+    </linearGradient>
+  </defs>
+  <path d="M48 240C176 229 267 156 361 172S491 217 566 199C707 164 764 57 872 76C904 82 910 95 977 83S1081-7 1164 11C1216 22 1245 65 1300 43V255H48Z" fill="url(#far)"/>
+  <path d="M672 168C745 131 763 82 843 77S961 130 1032 92Q1120 44 1150 59C1184 76 1225 93 1317 68" stroke="url(#gilt)" stroke-width="1.7"/>
+  <path d="M177 255C250 247 330 182 388 193S566 272 749 196C856 151 824 95 937 110C1029 123 1061 149 1144 91Q1222 34 1300 83V255Z" fill="url(#near)"/>
+  <path d="M634 226Q763 213 835 139C902 78 959 124 1014 127C1086 132 1109 105 1164 68Q1223 27 1300 71" stroke="url(#gilt)" stroke-width="1.5"/>
+  <path d="M650 234C776 204 882 158 950 171Q1060 196 1189 142C1251 110 1265 111 1300 116V255H650Z" fill="url(#near)" opacity=".61"/>
+  <path d="M610 248C812 231 814 171 912 169S1003 222 1165 156Q1259 103 1300 126" stroke="url(#gilt)" stroke-width="2.7"/>
+  <g stroke="#fefef3" opacity=".51" stroke-width="1.6" stroke-linecap="round">
+    <path d="M859 146H1062C1082 146 1099 116 1125 116S1151 137 1130 137Q1119 137 1124 131M980 138H1051C1086 138 1085 108 1126 108S1159 144 1182 144H1276M701 199H873M721 204H792"/>
+  </g>
+</svg>

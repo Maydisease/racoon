@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 360" fill="none">
+  <title>北斗与北极星</title>
+  <defs>
+    <linearGradient id="curtain" x1=".4" y1="0" x2=".2" y2="1">
+      <stop stop-color="#7ca4ff" stop-opacity="0"/>
+      <stop offset=".55" stop-color="#67baf7" stop-opacity=".13"/>
+      <stop offset=".9" stop-color="#5deddf" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#96ffdb" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#cffff7" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#7cebdc" stop-opacity="0"/>
+    </radialGradient>
+    <path id="star" d="M0 -8Q.5 -.55 6 0Q.5 .55 0 8Q-.5 .55 -6 0Q-.5 -.55 0 -8Z" fill="#cff6f7"/>
+  </defs>
+  <path d="M-9 26H104V206Q60 185 46 146Q25 102 -9 118Z" fill="url(#curtain)"/>
+  <path d="M-7 98H106V125Q60 127 39 177T-7 228Z" fill="url(#curtain)" opacity=".38"/>
+  <path d="M-7 115Q30 115 46 146Q62 183 96 195" stroke="#96f9e7" stroke-width=".8" opacity=".3"/>
+  <g transform="translate(33 130)">
+    <circle r="19" fill="url(#light)"/>
+    <use href="#star" transform="scale(1.42)"/>
+  </g>
+  <path d="M65 206L43 209L42 226L60 229L65 206M42 226L25 236L17 251L21 268" stroke="#a0d6ef" stroke-width=".65" opacity=".5"/>
+  <path d="M65 206h0M43 209h0M42 226h0M60 229h0M25 236h0M17 251h0M21 268h0" stroke-width="2.9" stroke-linecap="round" stroke="#b5e6ff"/>
+  <path d="M64 78h0m-37 -18h0M14 95h0M54 124h0M61 107h0M65 262h0M25 280h0M64 320h0M47 287h0M56 186h0M14 203h0M30 178h0M12 155h0M77 230h0M53 246h0M14 303h0" stroke="#9ecffc" stroke-width="1.6" stroke-linecap="round" opacity=".65"/>
+  <use href="#star" transform="translate(53 91) scale(.55)"/>
+  <use href="#star" transform="translate(58 292) scale(.73)"/>
+</svg>

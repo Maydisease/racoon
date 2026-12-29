@@ -1,6 +1,6 @@
 import {
-  DEFAULT_TINT_TRANSPARENCY, loadSnowTint, saveSnowTint, SNOW_CARD, SNOW_TINTS,
-  snowCardGlass, snowTint, snowTintKey,
+  DEFAULT_TINT_TRANSPARENCY, loadSnowTint, parseVaultTints, saveSnowTint, SNOW_CARD, SNOW_TINTS,
+  snowCardGlass, snowTint, snowTintKey, VaultTintSwatch,
 } from './snow-card-glass';
 import {
   resolveVaultCardFaceToken,
@@ -1067,17 +1067,28 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   @ViewChild(SnowLandscapeComponent) private landscape?: SnowLandscapeComponent;
   readonly snowCard = SNOW_CARD;
   readonly tint = loadSnowTint();
-  readonly tints = SNOW_TINTS;
+  tints: readonly VaultTintSwatch[] = SNOW_TINTS;
   tintOpen = false;
 
+  get landscapeSceneUrl(): string | undefined {
+    return this.theme.activeSignal().vaultCanvas.sceneUrl;
+  }
+
+  get landscapeTintOpacity(): number {
+    const base = 1 - this.tint.transparency / 100;
+    const active = this.theme.activeSignal();
+    const isDarkGlass = (active.vaultCanvas.glassTone ?? active.scheme) === 'dark';
+    return isDarkGlass ? base * 0.52 : base;
+  }
+
   private cardTint(card: CardView) {
-    return snowTint(card.tintKey ??= snowTintKey(card.item.id), this.tint.seed);
+    return snowTint(card.tintKey ??= snowTintKey(card.item.id), this.tint.seed, this.tints);
   }
 
   liftTint(card: CardView) {
     // The raised DOM card has an opaque face. Match the amount of color
     // transmitted by the resting pane, beneath the highlight and text.
-    const alpha = (1 - this.tint.transparency / 100) * SNOW_CARD.transparency / 100;
+    const alpha = this.landscapeTintOpacity * (this.glass?.transmission ?? 0);
     return this.cardTint(card).hex + Math.round(alpha * 255).toString(16).padStart(2, '0');
   }
 
@@ -1116,7 +1127,13 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     this.firstSnowFrame = this.showLandscape;
     if (this.firstSnowFrame) {
       const scene = this.injector.get(LiquidGlassScene);
-      this.glass = snowCardGlass(scene, CARD_WIDTH, this.cardStyle.seam);
+      const active = this.theme.active;
+      const tone = active.vaultCanvas.glassTone ?? active.scheme;
+      // An explicit glass tone opts into the skin's card palette. Keep the
+      // original frosted white recipe for the default light canvas.
+      const faceHex = active.vaultCanvas.glassTone || tone === 'dark'
+        ? this.snowFace || active.glassSurfaceColor : undefined;
+      this.glass = snowCardGlass(scene, CARD_WIDTH, this.cardStyle.seam, tone, faceHex);
     }
     this.dropTiles();
     this.invalidate();
@@ -1134,6 +1151,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
       const token = (key: string) => style.getPropertyValue('--rc-vault-' + key).trim();
       const colors = token('cards').split(/\s+/);
       this.cardColors = colors.length === CARD_COLORS.length ? colors : CARD_COLORS;
+      this.tints = theme.vaultCanvas.tints?.length ? parseVaultTints(theme.vaultCanvas.tints) : SNOW_TINTS;
       this.snowFace = resolveVaultCardFaceToken(theme, token);
       this.cardStyle = resolveVaultCardStyle(theme, token, DEFAULT_CARD_STYLE);
       for (const lift of this.lifts) lift.title = this.titleOf(lift.card);
@@ -2471,7 +2489,7 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
   }
 
   cardFace(card: CardView): string {
-    return this.glass ? SNOW_CARD.backgroundColor : this.snowFace || this.cardColors[card.palette];
+    return this.glass?.backgroundColor || this.snowFace || this.cardColors[card.palette];
   }
 
   private drawCard(ctx: Context, card: CardView, x: number, y: number, floating = false) {
@@ -2481,15 +2499,16 @@ export class VaultCanvasComponent implements AfterViewInit, DoCheck, OnDestroy {
     ctx.roundRect(x + ink.seam, y + ink.seam, CARD_WIDTH - ink.seam * 2, card.height - ink.seam * 2, ink.radius);
     if (this.glassFace) {
       ctx.save();
-      ctx.fillStyle = SNOW_CARD.backgroundColor;
       if (floating) {
         // A single dragged or arriving card has no matching WebGL rectangle.
+        ctx.fillStyle = this.cardFace(card);
         ctx.fill();
         ctx.fillStyle = this.cardTint(card).hex;
-        ctx.globalAlpha = 1 - this.tint.transparency / 100;
+        ctx.globalAlpha = this.landscapeTintOpacity;
       } else {
         // Erase lower cards only on the foreground. The pane still transmits
         // its own tinted landscape, including when it straddles tile edges.
+        ctx.fillStyle = '#fff';
         ctx.globalCompositeOperation = 'destination-out';
       }
       ctx.fill();

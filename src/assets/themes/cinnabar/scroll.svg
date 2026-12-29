@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 190">
+  <title>一卷江山</title>
+  <defs>
+    <linearGradient id="paper">
+      <stop stop-color="#bd794e"/><stop offset=".15" stop-color="#f4c88b"/>
+      <stop offset=".53" stop-color="#ffe2aa"/><stop offset=".95" stop-color="#e0b57b"/><stop offset="1" stop-color="#b97547"/>
+    </linearGradient>
+    <g id="roller">
+      <rect x="-4" y="14" width="8" height="158" fill="#8d291b" stroke="#d4934c"/>
+      <rect x="-8" y="25" width="16" height="136" rx="6" fill="#912415" stroke="#fca856"/>
+      <path d="M-4 30v126" stroke="#d85f2f" stroke-width="3"/>
+      <path d="M-8 44H8m-16 96H8M-8 48H8m-16 96H8" stroke="#ffc880"/>
+    </g>
+  </defs>
+  <ellipse cx="149" cy="165" rx="126" ry="7" fill="#11090b"/>
+  <g transform="rotate(-7 150 95)">
+    <rect x="43" y="31" width="212" height="125" rx="5" fill="url(#paper)"/>
+    <circle cx="170" cy="79" r="27" fill="#dd4225"/>
+    <path d="M43 104l30-22 9 4 14-11 11 5 27 31 33-14 8 3 21-19 10-3 48 38v21H43Z" fill="#b57652"/>
+    <path d="m43 80 68 45 17-5 34-23 11 9 21-4 25-26 13-3 24-12v75H43Z" fill="#5c4c42"/>
+    <path d="M47 129q30-7 71-2l61-6 53 1-69 7 47 1-112 6-55-3Z" fill="#ebbf80"/>
+    <path d="M79 109h36v17H79zm-10-8q30 7 55 0l-16-7H86Zm-2 8h62l-10 4H77Z" fill="#432328"/>
+    <path d="M84 116h22m-22 5h22" stroke="#f4b660" stroke-width="2" stroke-dasharray="3 2"/>
+    <path d="M51 44h196v97H51Z" fill="none" stroke="#874d2c" stroke-width="1.5"/>
+    <use xlink:href="#roller" x="47"/><use xlink:href="#roller" x="251"/>
+    <path d="M64 52h9v14h-9Z" fill="#be2f17"/><path d="M66 56h5l-4 4h4" stroke="#ffba7a" fill="none"/>
+  </g>
+  <g transform="translate(150 162) rotate(-42)">
+    <path d="M0 0q6-11 28-5V6Q17 9 0 0Z" fill="#b78a62" stroke="#241419"/>
+    <rect x="28" y="-5" width="145" height="11" rx="3" fill="#ba3821" stroke="#f59a53"/>
+    <path d="M29-5h22V6H29zm132 0h9V6h-9z" fill="#f5bf6d"/>
+  </g>
+</svg>

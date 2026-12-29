@@ -95,8 +95,16 @@ export class ThemeService implements OnDestroy {
     this.prefs.set(value);
     const theme = this.resolve(value);
     const root = document.documentElement;
+    const changing = root.dataset['theme'] && root.dataset['theme'] !== theme.id;
+    if (changing) {
+      root.classList.add('rc-theme-switching');
+    }
     Object.assign(root.dataset, themeAttributes(theme));
     root.style.backgroundColor = theme.windowBg;
+    if (changing) {
+      void root.offsetWidth;
+      requestAnimationFrame(() => root.classList.remove('rc-theme-switching'));
+    }
     if (theme !== this.active) {
       updateMonacoTheme(theme);
       this.currentSignal.set(theme);

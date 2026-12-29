@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 318 84">
+  <defs>
+    <linearGradient id="trail">
+      <stop stop-color="#ffd7ae" stop-opacity="0"/><stop offset=".65" stop-color="#fd904b"/><stop offset="1" stop-color="#dec4af"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="78%" cy="26%" r="78%">
+      <stop stop-color="#171823"/><stop offset=".7" stop-color="#402930"/><stop offset=".95" stop-color="#db6935"/><stop offset="1" stop-color="#ffce85"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke="url(#trail)" stroke-width=".9">
+    <path d="M0 58Q183 91 305 19" stroke-dasharray="2 5"/>
+    <path d="M0 68Q185 80 298 13"/>
+    <path d="M19 18Q151 73 308 64" opacity=".44"/>
+    <ellipse cx="242" cy="39" rx="64" ry="7" transform="rotate(-21 242 39)"/>
+  </g>
+  <circle cx="242" cy="39" r="26" fill="url(#ball)" stroke="#ffa665" stroke-width=".7"/>
+  <g fill="none" transform="translate(242 39) rotate(-21)" stroke-linecap="round">
+    <path d="M-62 0A62 7 0 0 0 62 0" stroke="#fb9b56" stroke-width="3"/>
+    <path d="M-63 2A63 7 0 0 0 63 2" stroke="#ffe3a8"/>
+  </g>
+  <g fill="#ffd9b7">
+    <path d="M144 19l1.2 7.8 6.8 1.2-6.8 1.2L144 37l-1.2-7.8-6.8-1.2 6.8-1.2Z"/>
+    <circle cx="66" cy="36" r="1.6"/><circle cx="171" cy="20" r="1"/><circle cx="305" cy="48" r="1"/>
+    <circle cx="156" cy="55" r="2.5"/><circle cx="201" cy="31" r="3.8" fill="url(#ball)"/>
+  </g>
+</svg>

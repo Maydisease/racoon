@@ -687,6 +687,45 @@ fn synced_vault_item_guards_against_older_overwrite_and_preserves_conflicts() {
 }
 
 #[test]
+fn normalize_timestamp_ms_and_synced_vault_unit_consistency() {
+    // 10-digit Unix seconds -> 13-digit ms
+    assert_eq!(normalize_timestamp_ms(1_798_347_887), 1_798_347_887_000);
+    // 13-digit ms -> unchanged
+    assert_eq!(normalize_timestamp_ms(1_798_347_887_456), 1_798_347_887_456);
+    // 16-digit legacy ms * 1000 -> 13-digit ms
+    assert_eq!(normalize_timestamp_ms(1_797_922_527_547_000), 1_797_922_527_547);
+    // Small synthetic test timestamps -> unchanged
+    assert_eq!(normalize_timestamp_ms(5000), 5000);
+    assert_eq!(normalize_timestamp_ms(0), 0);
+
+    let (_vault, session, conn) = TempVault::ready();
+    let local_ms = 1_797_922_527_547u64;
+    let id = save(&conn, &session, login("GitHub", "alice", "old-pass"), local_ms).unwrap();
+
+    // A newer remote update using legacy 10-digit seconds must beat older local 13-digit ms
+    let newer_secs = 1_798_000_000u64;
+    let res = upsert_synced_item(
+        &conn,
+        &session,
+        &id,
+        login("GitHub", "alice", "web-newer-pass"),
+        newer_secs,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(res, SyncUpsertOutcome::Applied);
+    assert_eq!(*read_field(&conn, &session, &id, "password", 0).unwrap().0, "web-newer-pass");
+    assert_eq!(detail(&conn, &session, &id).unwrap().summary.updated_at, newer_secs * 1000);
+
+    // A delete with 10-digit seconds must store 13-digit ms in deleted_at
+    let del_secs = 1_798_347_887u64;
+    let res_del = upsert_synced_item(&conn, &session, &id, login("GitHub", "alice", ""), del_secs, true, false).unwrap();
+    assert_eq!(res_del, SyncUpsertOutcome::Applied);
+    assert_eq!(detail(&conn, &session, &id).unwrap().summary.deleted_at, Some(del_secs * 1000));
+}
+
+#[test]
 #[ignore = "timing probe for the production KDF parameters; run explicitly"]
 fn production_kdf_timing() {
     let started = Instant::now();

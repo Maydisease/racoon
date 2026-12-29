@@ -585,7 +585,7 @@ export class ContentComponent implements OnInit, OnChanges, AfterViewInit, OnDes
     const w = stageEl.clientWidth || window.innerWidth;
     const h = stageEl.clientHeight || window.innerHeight;
     const maxRadius = Math.ceil(Math.hypot(w, h)) + 8;
-    stageEl.style.setProperty('--iris-max-r', `${maxRadius}px`);
+    stageEl.style.setProperty('--aperture-max-r', `${maxRadius}px`);
   }
 
   private scheduleEditorLayoutSettle() {

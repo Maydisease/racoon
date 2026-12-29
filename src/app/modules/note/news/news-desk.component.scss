@@ -956,8 +956,21 @@
   user-select: text;
   -webkit-user-select: text;
   box-sizing: border-box;
+}
 
-  ::ng-deep ::selection { color: var(--ink-black); background: #b5412629; }
+// 正文和伴读都包含动态 Markdown。按纸张配色，深色应用也可能用浅色纸。
+.paper-stage .nr-sheet-inner,
+.paper-stage racoon-news-codex-panel {
+  ::ng-deep *::selection {
+    color: var(--ink-black);
+    background-color: rgba(204, 132, 28, .38);
+    // 保留 4% 透明度，避免 WebKit 对不透明选区再次调色，尤其是深底代码块。
+    background-color: color-mix(in srgb, var(--paper-bg) 58%, #cc841c 38%);
+    text-shadow: none;
+  }
+  // WebKit 会把表格和代码块的留白一起选中。只让单元格和 code 内的文字着色。
+  ::ng-deep table::selection,
+  ::ng-deep pre::selection { background-color: transparent; }
 }
 
 .nr-ask-selection {
@@ -1103,6 +1116,13 @@
   &:hover {
     text-decoration: underline;
   }
+}
+
+.has-codex-dock .nr-cover img,
+.has-codex-dock .nr-body ::ng-deep img {
+  -webkit-user-drag: element;
+  cursor: grab;
+  &:active { cursor: grabbing; }
 }
 
 .nr-cover {

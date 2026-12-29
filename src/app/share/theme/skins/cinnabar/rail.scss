@@ -1,0 +1,75 @@
+// 印面跟随原载台。模块拖拽时，只有正在拖动的按钮着色。
+:host-context([data-theme="cinnabar"]) .window > nav.module-bar {
+  --seal: linear-gradient(140deg, #c74223, #a42b1a 52%, #7f2117);
+  --seal-rim: inset 0 0 0 1px #f77a46, inset 0 0 0 3px #a02919,
+    inset 0 0 0 4px #ffb8659c, 0 4px 12px #0d0507a1;
+  background: linear-gradient(155deg, #2d1514, #120f11 49%, #211214);
+  box-shadow: inset -1px 0 #f6bc771e;
+  .sidebar-expand-btn { color: var(--rc-muted); &:hover { color: var(--rc-accent); } }
+  .module-nav-items {
+    gap: clamp(5px, 1.5vh, 12px);
+    .item, .nav-active-carrier { width: 42px; height: 42px; border-radius: 10px; }
+    .nav-active-carrier { margin-left: -21px; background: var(--seal); box-shadow: var(--seal-rim); }
+    .nav-active-pill {
+      width: 6px;
+      left: calc(50% - 32px);
+      background: #ffcf79;
+      clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%);
+    }
+    .nav-active-ring { border-color: #e38b45; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffe8b861, transparent); }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+    &.is-reordering .item.is-nav-dragging { background: var(--seal); box-shadow: var(--seal-rim); }
+    @media (max-height: 650px) { gap: 4px; }
+  }
+  .item {
+    &.tone-note { --enamel: #ffce8d; }
+    &.tone-bookmark { --enamel: #ffa287; }
+    &.tone-whiteboard { --enamel: #97cdb5; }
+    &.tone-transform { --enamel: #a8c7cb; }
+    &.tone-vault { --enamel: #e7ac72; }
+    &[data-label], &[data-mod-id], &.tone-cloud, &.tone-setting {
+      --c-main: #e2c8b5;
+      --c-sub: var(--enamel, #dec297);
+      --c-fill: color-mix(in srgb, var(--c-sub) 12%, transparent);
+      --c-band: color-mix(in srgb, var(--c-sub) 41%, transparent);
+      --c-glow: transparent;
+      ::ng-deep .rail-svg { opacity: .95; }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); --c-main: #fff3e4; }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 3px; }
+    &.active, &.is-nav-dragging {
+      --c-main: #fff8e0;
+      --c-sub: #ffe4a9;
+      --c-fill-active: #ffd49822;
+      --c-band: #ffbc685c;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &[data-label]::after { color: var(--rc-ink); background: var(--rc-floating-face); box-shadow: var(--rc-floating-shadow); }
+    .count, .update-dot { background: #d13e22; color: white; box-shadow: 0 0 0 2px #1b1011; }
+    &.tone-cloud {
+      .cloud-online-cnt { color: var(--rc-positive); background: var(--rc-bg-app); }
+      .cloud-status-dot { box-shadow: 0 0 0 1.5px #1b1011; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: var(--rc-positive); }
+      &.is-syncing .cloud-status-dot { background: var(--rc-link); }
+      &.is-warn .cloud-status-dot { background: var(--rc-warning); }
+      &.is-offline .cloud-status-dot { background: var(--rc-danger); }
+    }
+  }
+  > .item.active { background: var(--seal); box-shadow: var(--seal-rim); border-radius: 10px; }
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 16px 17px;
+      max-height: 173px;
+      margin: auto;
+      pointer-events: none;
+      background: url('/assets/themes/cinnabar/lantern.svg') center / contain no-repeat;
+      @media (max-height: 660px) { display: none; }
+    }
+  }
+}

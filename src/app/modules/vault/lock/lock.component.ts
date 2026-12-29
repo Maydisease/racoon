@@ -20,6 +20,9 @@ import {appWindow} from '@tauri-apps/api/window';
 import {ThemeService} from '../../../share/theme/theme.service';
 import {StarTrails} from './star-trails';
 import {Snowfall} from './snowfall';
+import {PetalsScene} from './petals';
+import {IllustratedScene} from './illustrated-scene';
+import {warmProceduralStill} from '../../../share/theme/scenery/still-cache';
 
 const ENABLE_AFTER_KEY = 'vault.enableTouchIdAfterUnlock';
 const SLIDER_TRAVEL_PX = 198;
@@ -33,7 +36,8 @@ const SLIDER_TRAVEL_PX = 198;
 export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @ViewChild('sceneCanvas', {static: true}) private canvasRef!: ElementRef<HTMLCanvasElement>;
-  private scene?: StarTrails | Snowfall;
+  @ViewChild('lockPanel', {static: true}) private panelRef!: ElementRef<HTMLElement>;
+  private scene?: StarTrails | Snowfall | PetalsScene | IllustratedScene;
   private sceneSubscription?: Subscription;
   private sceneResize?: ResizeObserver;
   private sceneFrame = 0;
@@ -41,7 +45,13 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   private sceneHeight = 0;
   private context?: CanvasRenderingContext2D;
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly motionChanged = () => this.syncScene();
+  private readonly motionChanged = () => {
+    if (this.reducedMotion.matches && this.scene instanceof IllustratedScene && this.scene.procedural) {
+      this.resizeScene();
+    } else {
+      this.syncScene();
+    }
+  };
   public windowMinimized = typeof document !== 'undefined' && document.hidden;
   private unlistenWindowResize?: () => void;
 
@@ -175,6 +185,9 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   ngOnInit() {
+    if (this.theme.active.chrome.lockScene === 'procedural') {
+      warmProceduralStill(this.theme.active.id);
+    }
     this.mode = this.touchIdReady ? 'touch' : 'password';
     this.startCountdown(this.vault.status?.retry_after_secs ?? 0);
     window.addEventListener('keydown', this.keyDownHandler, true);
@@ -206,31 +219,79 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
   ngAfterViewInit() {
     this.zone.runOutsideAngular(() => {
       const canvas = this.canvasRef.nativeElement;
-      this.sceneResize = new ResizeObserver(() => this.resizeScene());
+      this.sceneResize = new ResizeObserver(entries => {
+        if (entries.some(entry => entry.target === canvas) ||
+            (this.scene instanceof IllustratedScene && this.scene.procedural)) this.resizeScene();
+      });
       this.sceneResize.observe(canvas);
+      this.sceneResize.observe(this.panelRef.nativeElement);
       this.reducedMotion.addEventListener('change', this.motionChanged);
       this.sceneSubscription = this.theme.theme$.pipe(
-        map(theme => ({lockScene: theme.chrome.lockScene, lockForest: theme.chrome.lockForest, scheme: theme.scheme})),
-        distinctUntilChanged((a, b) => a.lockScene === b.lockScene && a.lockForest === b.lockForest && a.scheme === b.scheme)
-      ).subscribe(({lockScene}) => {
-        const inkRgb = getComputedStyle(canvas).getPropertyValue('--rc-ink-rgb').trim() || '243, 247, 255';
-        if (lockScene !== 'snowfall' && this.scene instanceof StarTrails) {
+        map(theme => ({
+          id: theme.id,
+          lockScene: theme.chrome.lockScene,
+          lockMotion: theme.chrome.lockMotion,
+          lockSceneTone: theme.chrome.lockSceneTone ?? 'petal',
+          lockSceneColor: theme.chrome.lockSceneColor ?? '',
+          lockForest: theme.chrome.lockForest,
+          scheme: theme.scheme,
+        })),
+        distinctUntilChanged(
+          (a, b) =>
+            a.id === b.id &&
+            a.lockScene === b.lockScene &&
+            a.lockMotion === b.lockMotion &&
+            a.lockSceneTone === b.lockSceneTone &&
+            a.lockSceneColor === b.lockSceneColor &&
+            a.lockForest === b.lockForest &&
+            a.scheme === b.scheme,
+        ),
+      ).subscribe(({id, lockScene, lockMotion, lockSceneTone, lockSceneColor}) => {
+        const inkRgb =
+          lockSceneColor ||
+          getComputedStyle(canvas).getPropertyValue('--rc-ink-rgb').trim() ||
+          '243, 247, 255';
+        if (lockScene === 'star-trails' && this.scene instanceof StarTrails) {
           this.scene.setInk(inkRgb);
+          this.drawScene(0);
+          return;
+        }
+        if (lockScene === 'petals' && this.scene instanceof PetalsScene) {
+          this.scene.refreshPalette(lockSceneTone);
           this.drawScene(0);
           return;
         }
         this.stopScene();
         this.scene?.destroy();
-        this.scene = lockScene === 'snowfall'
-          ? new Snowfall(canvas)
-          : new StarTrails(canvas, inkRgb);
+        if ((lockScene === 'illustration' || lockScene === 'procedural') && lockMotion) {
+          const isProcedural = lockScene === 'procedural';
+          if (isProcedural) warmProceduralStill(id);
+          this.scene = new IllustratedScene(canvas, lockMotion, `assets/themes/${id}/motion/`, isProcedural, isProcedural ? id : '');
+        } else if (lockScene === 'snowfall') {
+          this.scene = new Snowfall(canvas);
+        } else if (lockScene === 'petals') {
+          this.scene = new PetalsScene(canvas, lockSceneTone);
+        } else {
+          this.scene = new StarTrails(canvas, inkRgb);
+        }
         this.resizeScene();
       });
     });
   }
 
-  forestReady(image: HTMLImageElement) {
-    if (this.scene instanceof Snowfall) this.scene.setForest(image);
+  async forestReady(image: HTMLImageElement) {
+    const scene = this.scene;
+    if (!(scene instanceof Snowfall)) return;
+    // WebKit occasionally returns entirely transparent pixels on the load
+    // event. Only retry a blank sample and discard work if the theme changed.
+    if (scene.setForest(image)) return;
+    try {
+      await image.decode();
+      await new Promise(requestAnimationFrame);
+    } catch {
+      return;
+    }
+    if (this.scene === scene && !this.destroyed && image.isConnected) scene.setForest(image);
   }
 
   ngOnDestroy() {
@@ -524,6 +585,13 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     const canvas = this.canvasRef.nativeElement;
     const width = this.sceneWidth = canvas.clientWidth;
     const height = this.sceneHeight = canvas.clientHeight;
+    if (width && height && this.scene instanceof IllustratedScene && this.scene.procedural) {
+      // Only sample on layout changes. Transient glass entry and shake
+      // transforms should not move the camera or feed a layout read into rAF.
+      const panel=this.panelRef.nativeElement;
+      this.scene.setPanel(panel.offsetTop/height, (panel.offsetTop+panel.offsetHeight)/height,
+        panel.offsetLeft/width, this.reducedMotion.matches);
+    }
     if (this.uses2dScene()) {
       // Limit the animated 2D surface independently of Retina density. The controls stay native.
       const scale = this.scene.scale(width, height);
@@ -549,6 +617,10 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private drawScene(dt: number) {
     if (!this.scene) return;
+    if (this.scene instanceof IllustratedScene && !this.scene.procedural && this.reducedMotion.matches) {
+      this.context?.clearRect(0, 0, this.sceneWidth, this.sceneHeight);
+      return;
+    }
     if (this.scene instanceof StarTrails) {
       this.scene.draw(this.context, this.sceneWidth, this.sceneHeight, dt);
       return;
@@ -557,14 +629,33 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     this.scene.draw(this.context, this.sceneWidth, this.sceneHeight, dt);
   }
 
-  private shouldAnimate(): boolean {
+  private canDisplayScene(): boolean {
+    if (this.scene instanceof IllustratedScene && this.scene.unavailable) return false;
     const surfaceReady = this.uses2dScene() ? !!this.context : true;
     return !!this.scene && surfaceReady && !!this.sceneWidth && !!this.sceneHeight && !this.windowMinimized &&
       !this.destroyed && !this.unlocked && !this.dissolving && !this.vault.status?.unlocked &&
-      !document.hidden && !this.reducedMotion.matches;
+      !document.hidden;
+  }
+
+  private shouldAnimate(): boolean {
+    return !this.reducedMotion.matches && this.canDisplayScene();
   }
 
   private syncScene() {
+    if (this.scene instanceof IllustratedScene && this.reducedMotion.matches) {
+      this.stopScene();
+      const scene = this.scene;
+      if (!scene.procedural) {
+        scene.showPoster();
+        this.drawScene(0);
+      } else if (this.canDisplayScene()) {
+        // This scene has no image fallback. Keep the current frame when a
+        // user enables reduced motion, or paint time zero on a cold launch.
+        if (scene.ready) this.drawScene(0);
+        else this.zone.runOutsideAngular(() => void scene.prepare(() => this.syncScene()));
+      }
+      return;
+    }
     if (!this.scene || !this.shouldAnimate()) {
       this.stopScene();
       return;
@@ -572,6 +663,10 @@ export class VaultLockComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.sceneFrame) return;
     const scene = this.scene;
     this.zone.runOutsideAngular(() => {
+      if (scene instanceof IllustratedScene && !scene.ready) {
+        void scene.prepare(() => this.syncScene());
+        return;
+      }
       let last = performance.now();
       const targetFps = scene.fps;
       let next = targetFps > 0 ? last + 1000 / targetFps : 0;

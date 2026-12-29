@@ -681,6 +681,73 @@ pub fn read_news_cover_base64(raw_key: &str) -> Result<Option<NewsCoverBase64>, 
     }))
 }
 
+// A remote <img> can be displayed without CORS but its pixels cannot be read
+// by the WebView. Only fetch an image named in the selected local article.
+pub async fn read_inline_image(article_id: &str, src: &str) -> Option<NewsCoverBase64> {
+    if src.len() > 8192 || !get_local_news_item(article_id).ok()??.content_md.contains(src) {
+        return None;
+    }
+    let url = Url::parse(src).ok()?;
+    tokio::time::timeout(Duration::from_secs(15), fetch_inline_image(url)).await.ok()?
+}
+
+fn public_image_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            !v4.is_private() && !v4.is_loopback() && !v4.is_link_local()
+                && !v4.is_documentation() && a != 0 && a < 224
+                && !(a == 100 && (64..128).contains(&b))
+                && !(a == 198 && matches!(b, 18 | 19))
+        }
+        // Only global unicast, excluding mapped IPv4 and local addresses.
+        std::net::IpAddr::V6(v6) => v6.segments()[0] & 0xe000 == 0x2000,
+    }
+}
+
+async fn fetch_inline_image(mut url: Url) -> Option<NewsCoverBase64> {
+    for _ in 0..4 {
+        if !matches!(url.scheme(), "https" | "http") || url.port().is_some()
+            || !url.username().is_empty() || url.password().is_some()
+        {
+            return None;
+        }
+        // Pin each hop to its checked addresses. Do not reuse the authenticated
+        // news client, cookies, referrer, proxy resolution or automatic redirects.
+        let host = url.host_str()?.trim_matches(['[', ']']);
+        let addrs: Vec<_> = tokio::net::lookup_host((host, url.port_or_known_default()?))
+            .await.ok()?.collect();
+        if addrs.is_empty() || addrs.iter().any(|addr| !public_image_ip(addr.ip())) {
+            return None;
+        }
+        let client = Client::builder().no_proxy().resolve_to_addrs(host, &addrs)
+            .redirect(reqwest::redirect::Policy::none()).build().ok()?;
+        let mut response = client.get(url.clone()).send().await.ok()?;
+        if response.status().is_redirection() {
+            url = url.join(response.headers().get(reqwest::header::LOCATION)?.to_str().ok()?).ok()?;
+            continue;
+        }
+        if !response.status().is_success()
+            || response.content_length().is_some_and(|n| n > MAX_COVER_DOWNLOAD_BYTES as u64)
+        {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            if bytes.len() + chunk.len() > MAX_COVER_DOWNLOAD_BYTES {
+                return None;
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let (mime, ext) = detect_image_magic(&bytes)?;
+        return Some(NewsCoverBase64 {
+            mime: mime.into(), ext: ext.into(),
+            data_b64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        });
+    }
+    None
+}
+
 pub fn list_local_news(
     tag: Option<String>,
     unread_only: bool,
@@ -838,6 +905,19 @@ pub async fn resolve_news_report(report_id: String) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_images_exclude_local_and_reserved_addresses() {
+        for address in [
+            "127.1.2.3", "10.0.0.2", "192.168.0.1", "169.254.169.254", "100.64.1.1",
+            "::1", "::ffff:127.0.0.1", "fd00::1", "fe80::5",
+        ] {
+            assert!(!public_image_ip(address.parse().unwrap()));
+        }
+        for address in ["1.1.1.1", "2606:4700:4700::1111"] {
+            assert!(public_image_ip(address.parse().unwrap()));
+        }
+    }
 
     #[test]
     fn image_magic_detection_validates_headers() {

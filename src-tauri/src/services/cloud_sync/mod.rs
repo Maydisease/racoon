@@ -28,7 +28,7 @@ pub const WORKER_SCRIPT_NAME: &str = "racoon-cloud";
 pub const D1_DATABASE_NAME: &str = "racoon-sync";
 pub const NEWS_D1_DATABASE_NAME: &str = "racoon-news";
 pub const R2_BUCKET_NAME: &str = "racoon-sync-assets";
-pub const BUNDLED_CLOUD_VERSION: &str = "2.45.0";
+pub const BUNDLED_CLOUD_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn default_warn_pct() -> u8 {
     20
@@ -248,12 +248,7 @@ pub fn save_stored_config(cfg: &CloudSyncStoredConfig) -> Result<(), String> {
             e
         )
     })?;
-    if config_model::exist_config_item_by_key(CONFIG_KEY_CLOUD_SYNC) {
-        config_model::update_config(CONFIG_KEY_CLOUD_SYNC, &raw);
-    } else {
-        config_model::add_config(CONFIG_KEY_CLOUD_SYNC, &raw);
-    }
-    Ok(())
+    config_model::upsert_config_checked(CONFIG_KEY_CLOUD_SYNC, &raw)
 }
 
 pub fn update_safety_policy(

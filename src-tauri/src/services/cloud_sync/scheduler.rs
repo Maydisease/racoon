@@ -163,11 +163,19 @@ enum FailureClass {
     CloudGone,
     AuthFailed,
     StopLoss,
+    VaultLocked,
     TransientNetwork,
 }
 
 fn classify_error(err: &str) -> FailureClass {
     let lower = err.to_ascii_lowercase();
+    if lower.contains("已锁定")
+        || lower.contains("已鎖定")
+        || lower.contains("vault locked")
+        || lower.contains("app is locked")
+    {
+        return FailureClass::VaultLocked;
+    }
     if lower.contains("止损熔断")
         || lower.contains("止損熔斷")
         || lower.contains("stop-loss")
@@ -220,6 +228,10 @@ fn friendly_pause_message(kind: &FailureClass, raw: &str) -> (String, String) {
         ),
         FailureClass::StopLoss => (
             "stop_loss".into(),
+            raw.to_string(),
+        ),
+        FailureClass::VaultLocked => (
+            "vault_locked".into(),
             raw.to_string(),
         ),
         FailureClass::TransientNetwork => (
@@ -341,6 +353,16 @@ pub async fn run_sync_with_options(
 
 fn record_failure(err: &str, manual: bool) {
     let class = classify_error(err);
+    if class == FailureClass::VaultLocked {
+        // Vault locked mid-sync: quietly release in_flight without poisoning backoff/pause state
+        // or writing to the now-locked SQLCipher database; next unlock will resume cleanly.
+        let mut inner = RUNTIME.lock().unwrap_or_else(|p| p.into_inner());
+        inner.in_flight = false;
+        inner.pending_local_change = false;
+        inner.debounce_deadline = None;
+        return;
+    }
+
     let mut cfg = load_stored_config();
     cfg.last_sync_error = Some(err.to_string());
 
@@ -348,6 +370,7 @@ fn record_failure(err: &str, manual: bool) {
     inner.in_flight = false;
 
     match class {
+        FailureClass::VaultLocked => unreachable!(),
         FailureClass::CloudGone | FailureClass::AuthFailed | FailureClass::StopLoss => {
             let (kind, msg) = friendly_pause_message(&class, err);
             cfg.auto_sync_paused_kind = Some(kind);
@@ -633,6 +656,10 @@ mod tests {
         assert_eq!(
             classify_error("拉取云端增量失败: operation timed out"),
             FailureClass::TransientNetwork
+        );
+        assert_eq!(
+            classify_error("密码库在同步期间已锁定，已中止推送以防误删云端数据"),
+            FailureClass::VaultLocked
         );
     }
 }

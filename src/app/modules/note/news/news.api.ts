@@ -213,6 +213,10 @@ export class NewsApi {
     });
   }
 
+  readInlineImage(articleId: string, url: string): Promise<NewsCoverBase64 | null> {
+    return invoke<NewsCoverBase64 | null>('news_read_inline_image', { article_id: articleId, url });
+  }
+
   dislikeItem(id: string, reason?: string): Promise<void> {
     return invoke<void>('news_dislike_item', {
       id,

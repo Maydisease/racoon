@@ -2,7 +2,7 @@
   <div class="titlebar-drag" data-tauri-drag-region></div>
   <div class="surface" #surfaceRef [cdkContextMenuTriggerFor]="canvasMenu">
     @if (showLandscape && snowCard.showBackground) {
-      <vault-snow-landscape [tintOpacity]="1 - tint.transparency / 100"/>
+      <vault-snow-landscape [sceneUrl]="landscapeSceneUrl" [tintOpacity]="landscapeTintOpacity"/>
     }
     <canvas #canvasRef></canvas>
     <canvas #resizeCanvasRef hidden></canvas>

@@ -1,0 +1,74 @@
+// 舷窗只画在共享载台上，图标与拖动中的载台不重复叠色。
+:host-context([data-theme="abyss"]) .window > nav.module-bar {
+  --abyss-porthole:
+    radial-gradient(circle at 65% 110%, #20859f96, transparent 80%),
+    linear-gradient(150deg, #224d5c, #0b212d 70%);
+  --abyss-rim: inset 0 0 0 1px #79def16e, inset 0 1px #ffebd480, 0 3px 8px #01081280;
+  background: linear-gradient(180deg, #0b2a39, #04141e 40%, #061c28);
+  box-shadow: inset -1px 0 #c5effa16;
+  .sidebar-expand-btn {
+    color: var(--rc-muted);
+    &:hover { color: var(--rc-link); }
+  }
+
+  .module-nav-items {
+    .nav-active-carrier {
+      border-radius: 50%;
+      background: var(--abyss-porthole);
+      box-shadow: var(--abyss-rim);
+    }
+    .nav-active-ring { border-color: #75dded96; }
+    .nav-active-pill {
+      background: var(--abyss-coral);
+      box-shadow: 0 0 8px #ffab8260;
+    }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #d1faff63, transparent); }
+    .item.active:not(.is-nav-dragging) { background: none; box-shadow: none; }
+  }
+
+  .item {
+    border-radius: 50%;
+    &.tone-note { --c-main: #ffb393; }
+    &.tone-whiteboard { --c-main: #89dfeb; }
+    &.tone-bookmark { --c-main: #ffcf8b; }
+    &.tone-transform { --c-main: #9bcaff; }
+    &.tone-vault { --c-main: #a2e4cb; }
+    &.tone-com { --c-main: #efb0b4; }
+    &.tone-setting { --c-main: #acccd3; }
+    &.tone-cloud { --c-main: #80dae8; }
+    &.tone-cloud.is-offline { --c-main: var(--rc-subtle); }
+    &[class*="tone-"] {
+      --c-sub: #f3f6ec;
+      --c-glow: transparent;
+      --c-fill: color-mix(in srgb, var(--c-main) 15%, transparent);
+      --c-band: color-mix(in srgb, var(--c-main) 38%, transparent);
+      --c-fill-active: var(--c-band);
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: #10303ef7;
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--rc-accent); color: var(--rc-accent-ink); }
+    .count, .update-dot, &.tone-cloud .cloud-online-cnt, &.tone-cloud .cloud-status-dot {
+      box-shadow: 0 0 0 1.5px #04141e;
+    }
+    &.tone-cloud.is-syncing .cloud-status-dot { background: var(--rc-link); }
+    &.tone-cloud.is-online .cloud-status-dot { background: var(--rc-positive); }
+    &.tone-cloud.is-offline .cloud-status-dot { background: var(--rc-danger); }
+  }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--abyss-porthole);
+    box-shadow: var(--abyss-rim);
+  }
+
+  .spacer {
+    width: 100%;
+    pointer-events: none;
+    background: url('/assets/themes/abyss/rail.webp') center / auto min(100%, 276px) no-repeat;
+    opacity: .81;
+    @media (max-height: 620px) { background: none; }
+  }
+}

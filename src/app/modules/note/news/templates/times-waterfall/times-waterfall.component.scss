@@ -170,7 +170,8 @@ p {
     padding-top: 21px;
   }
 
-  &:hover .head button {
+  // 保持默认报纸的朱红色，让主题自己的标题悬停色优先于 Angular 作用域选择器。
+  &:hover :where(.head button) {
     color: #882b25;
   }
 
@@ -260,10 +261,6 @@ p {
     text-align: left;
     padding: 0;
     cursor: pointer;
-
-    &:hover {
-      color: #882b25;
-    }
   }
 
   .head-text {

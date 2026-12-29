@@ -84,7 +84,13 @@ export class Snowfall {
   setForest(image: HTMLImageElement) {
     this.branches?.destroy();
     this.branches = new BranchSnow(image);
+    if (!this.branches.sampled) {
+      this.branches.destroy();
+      this.branches = undefined;
+      return false;
+    }
     this.branches.update(this.time, image.parentElement?.clientHeight ?? 0, true);
+    return true;
   }
 
   get fps() { return this.gpu ? 60 : 30; }

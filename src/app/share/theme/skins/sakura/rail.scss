@@ -1,0 +1,138 @@
+// 乌梅漆面。主模块切换仍由 AppComponent 的一个载台承接，避免重复底板。
+:host-context([data-theme="sakura"]) .window > nav.module-bar {
+  background: var(--sakura-rail);
+  box-shadow: inset -1px 0 #30162440, inset -2px 0 #ffecb921;
+  padding-bottom: 8px;
+
+  .module-nav-items {
+    gap: 10px;
+
+    .nav-active-carrier {
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      border-radius: 16px;
+      background: var(--sakura-inlay);
+      box-shadow: var(--sakura-inlay-edge);
+    }
+    .nav-active-ring { border-color: #ffddbe; }
+    .nav-active-sheen {
+      background: linear-gradient(90deg, transparent, #fff8e9d9 51%, #ffb3ab66 68%, transparent);
+    }
+    .nav-active-pill {
+      left: calc(50% - 32px);
+      width: 3px;
+      border-radius: 4px;
+      background: #ffd3a2;
+      box-shadow: none;
+    }
+    .item {
+      width: 46px;
+      height: 46px;
+      &.active:not(.is-nav-dragging) {
+        background: transparent;
+        box-shadow: none;
+        &::before { content: none; }
+      }
+      ::ng-deep .rail-svg { width: 25px; height: 25px; }
+    }
+  }
+
+  .item {
+    --c-main: #fff2ea;
+    --c-sub: #ffe0af;
+    --c-fill: #ffc3b916;
+    --c-band: #ffcec44d;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    border-radius: 16px;
+    transition: none;
+    ::ng-deep .rail-svg { opacity: .96; }
+
+    &.active, &.is-nav-dragging {
+      --c-main: #91314b;
+      --c-sub: #912843;
+      --c-band: #e48284;
+      --c-fill-active: #ffd7cd;
+      background: var(--sakura-inlay);
+      box-shadow: var(--sakura-inlay-edge);
+      ::ng-deep .rail-svg { filter: none; }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      background: #ffebdf24;
+      box-shadow: inset 0 0 0 1px #fff1dd17;
+    }
+    &:focus-visible { outline: 2px solid #ffe3b6; outline-offset: 2px; }
+    &.active::before {
+      content: '';
+      position: absolute;
+      left: calc(50% - 32px);
+      width: 3px;
+      height: 17px;
+      border-radius: 3px;
+      background: #ffd3a2;
+    }
+    &[data-label]::after { box-shadow: var(--rc-floating-shadow); }
+    .count, .update-dot { background: #ff916f; box-shadow: 0 0 0 1.5px #662a40; }
+  }
+
+  > .item {
+    border-radius: 14px;
+    .rail-svg { width: 22px; height: 22px; }
+    &.tone-cloud {
+      &.is-offline { --c-main: #ffddd6; }
+      &.active { --c-main: #91314b; }
+      .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #4b263e; }
+      .cloud-status-dot { width: 6px; height: 6px; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: #80e2cc; }
+      &.is-syncing .cloud-status-dot { background: #b7dff5; }
+      &.is-warn .cloud-status-dot { background: #ffcb85; }
+      &.is-offline .cloud-status-dot { background: #ff7867; }
+    }
+  }
+
+  // 横枝转为竖向垂樱，独立裁切，不影响图标、拖放和悬浮提示。
+  .spacer {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      inset: 0 -100px;
+      margin: auto;
+      width: 272px;
+      height: 152px;
+      transform: rotate(90deg);
+      background: var(--sakura-bough) 0 0 / contain no-repeat;
+      mask-image: linear-gradient(90deg, transparent 3%, #000 34%, #000 85%, transparent);
+      opacity: .82;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      bottom: 7px;
+      left: 24%;
+      width: 52%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #ffd79a8c, transparent);
+    }
+  }
+
+  @media (max-height: 740px) {
+    .spacer::before { display: none; }
+  }
+  @media (max-height: 630px) {
+    .module-nav-items { gap: 4px; }
+    .module-nav-items .item,
+    .module-nav-items .nav-active-carrier { height: 40px; width: 40px; }
+    .module-nav-items .nav-active-carrier { margin-left: -20px; }
+  }
+}
+:host-context([data-theme="sakura"]) .window.is-fullscreen > nav.module-bar {
+  padding-top: 10px;
+}

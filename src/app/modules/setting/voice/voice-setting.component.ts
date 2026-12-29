@@ -618,6 +618,10 @@ import {I18nService} from '../../../share/i18n';
       }
     }
 
+    :host-context([data-scheme="dark"][data-settings-nav="sidebar-tree"]) .vs-test-box.empty {
+      color: var(--rc-subtle);
+    }
+
     .vs-partial {
       color: var(--rc-link, rgba(147, 197, 253, 0.78));
     }

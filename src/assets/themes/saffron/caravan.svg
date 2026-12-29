@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="244" viewBox="0 0 420 244" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop offset="0.00" stop-color="#90d1c4"/><stop offset="0.50" stop-color="#fff8cf"/><stop offset="1.00" stop-color="#ffc157"/></linearGradient>
+<g id="camel">
+ <path fill="#542c2a" d="M10-76Q0-68 5-53l-5 22L-14-3l7 3 7-1-5-5 14-22 12-28 7-7zm61 7-4 29q0 10-4 13L51-4l4 4h11l-7-6 12-21 6-6 8-26z"/>
+ <path fill="#382436" d="M-4-40q6-39 23-43 11-3 17-18 9-16 22-10 7 2 16 18l11 12q8 14 17-6l6-30 4-7-1-9 7 6q10-3 14 4l10 7q2 7-5 8l-13-2-5 5-1 21q-2 18-17 24l-10 2-2 20 4 27 9 7-2 3H89l-4-6-7-35-2-15q-12 1-25 7l-18-1-8 17 1 24 8 7-1 3H21l-3-7-1-24-8-20q-5-13 2-22Q2-69 1-46l-9 17z"/>
+ <path fill="#eec16b" d="M112-122l18 1 4 12-3 1-4-10-15-1zm-6 15 14 6v3l-15-6zM18-88l5 29 26 5 29-8-1-28-26-8z"/>
+ <path fill="#b6351c" d="M21-88l4 23 26 6 23-6 1-23-20-7z"/>
+ <path fill="#226e70" stroke="#ffdd8b" stroke-width="2" d="M28-73l11-10 12 10-11 10zm23 0 10-10 11 10-11 10z"/>
+ <path fill="#ffd679" d="M35-73l5-4 4 4-4 4zm22 0 5-4 4 4-4 4zM24-60l4 9-6 1zm12 2 4 10-7-1zm23 1 4 8-7 1zm14-3 4 8-7 2z"/>
+ <path fill="#12424a" d="M18-86l13-20 12-2 7-8 12 1 12 12 7 16-27 4z"/>
+ <path fill="none" stroke="#e57939" stroke-width="3" d="M29-102l6 17m17-29 3 31m11-27 5 23"/>
+ <circle cx="124" cy="-122" r="1.6" fill="#fff6c5"/>
+ <circle cx="117" cy="-96" r="3.2" fill="#ffbe4f"/>
+</g>
+<g id="guide">
+ <path fill="#412938" d="M-4-21l-7 14-9 3 2 4h11l13-21zm6 0 9 20h13l-2-3-6-2-6-21zM-5-68l-8 5-4 21-8 20 17 6 28-5-10-31 12 3 5-9-4-3-3 5L7-66z"/>
+ <path fill="#e15e2f" d="M-7-67l-6 22-8 19 17 5 11-1-5-42z"/>
+ <path fill="#ffdda1" d="M-9-72q-6-13 7-15 11-1 12 8l-6 6-2 8-9-1-12-1q-22-11-28-2 5-11 22-8z"/>
+ <path fill="#502c28" d="M3-77h7l1 7-6 3H2z"/>
+ <path d="M24-73L30 0" stroke="#522b24" stroke-width="2.2"/>
+</g>
+<g id="caravan">
+ <path d="M-30 1L12-3l22 1 80-4 63 3 115-1 68 4-81 5-119 3-211 4 54-5-95 1z" fill="#a53825" opacity=".7"/>
+ <path d="M136-111q13 51 50 40M306-100q10 42 43 46" stroke="#502c28" stroke-width="2.1" fill="none"/>
+ <use xlink:href="#camel" transform="translate(0 0) rotate(0) scale(1)"/><use xlink:href="#camel" transform="translate(173 0) rotate(0) scale(0.95)"/><use xlink:href="#guide" transform="translate(353 0) rotate(0) scale(1)"/>
+</g>
+
+<path id="kite" fill="#552e31" d="M-32-10q21 0 32 9 10-14 30-17C13-11 7-6 2 3l1 4-8-4q-7-9-27-13"/>
+
+<clipPath id="dune"><path d="M46 209V128Q46 80 110 64V49Q115 33 210 6Q305 33 310 49V64Q374 80 374 128V209Z"/></clipPath>
+</defs>
+<g clip-path="url(#dune)">
+ <rect width="420" height="229" fill="url(#sky)"/>
+ <circle cx="258" cy="89" r="60" fill="#ffad28"/>
+ <circle cx="258" cy="89" r="67" stroke="#fff9d7" fill="none" stroke-width="2"/>
+ <path fill="#fffce0" d="M48 95l61-8q20-20 58-3l37 9zM251 81l38-3q7-13 23-8 16-15 52 1l40 12z"/>
+ <path fill="#ce6740" d="M0 126l72-15 8-37 29 2 9 43 88 17 63-3 89-29 62 11v109H0z"/>
+ <path fill="#ffe19a" d="M0 129q75 7 163 2t222 8l35 81H0z"/>
+ <path fill="#f18b36" d="M0 122q187 52 420 2v90H0z"/>
+ <path fill="#ffe9ae" d="M0 162q93-40 191-4t229-34v95H0z"/>
+</g>
+<path fill="#fdb846" d="M6 208Q73 169 202 181T414 210q-161 44-408-2"/>
+<path fill="#c24d23" d="M6 207q106-17 179-6t229 9q-139 45-408-3"/>
+<path fill="#532d34" d="M69 224q51 3 117-2t141 3q-117 20-258-1"/>
+<use xlink:href="#kite" transform="translate(156 65) rotate(10) scale(0.5)"/><use xlink:href="#kite" transform="translate(192 53) rotate(-10) scale(0.28)"/><use xlink:href="#caravan" transform="translate(91 184) rotate(1.5) scale(0.66)"/>
+</svg>

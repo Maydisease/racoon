@@ -32,15 +32,18 @@ export class DateFormatPipe implements PipeTransform {
       return this.lastResult;
     }
 
+    const normalizedMs =
+      value >= 1_000_000_000 && value < 100_000_000_000 ? value * 1000 : value;
+
     let date = '';
     const dateFnsLocale = DATE_FNS_LOCALES[loc] ?? zhCN;
 
     if (f === 'localUTC') {
-      date = new Date(value).toLocaleString(toIntlLocale(loc));
+      date = new Date(normalizedMs).toLocaleString(toIntlLocale(loc));
     } else if (f === 'distance') {
-      date = formatDistanceToNow(value, {addSuffix: true, locale: dateFnsLocale});
+      date = formatDistanceToNow(normalizedMs, {addSuffix: true, locale: dateFnsLocale});
     } else {
-      date = format(new Date(value), f, {locale: dateFnsLocale});
+      date = format(new Date(normalizedMs), f, {locale: dateFnsLocale});
     }
 
     this.lastLocale = loc;

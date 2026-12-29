@@ -1,0 +1,118 @@
+// 启动和密码库共用。雾谷从玻璃下透出，亮边不叠加额外的光晕。
+@mixin surface {
+  vault-lock .lock-screen {
+    .lock-opaque { background: var(--rc-bg-app); }
+    .lock-bloom { background: none; }
+    .note {
+      color: #fff5e6;
+      text-shadow: 0 1px 3px #100b0b, 0 0 8px #0b0808;
+    }
+    .panel {
+      width: min(362px, 100%);
+      padding: 26px min(4vw, 28px) 10px;
+      border-radius: 30px;
+      background: rgba(19, 20, 23, .52);
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
+      // 1px 银边与紧挨的 2px 淡色切面都在面板内侧，保留实际输入宽度。
+      box-shadow: inset 0 0 0 1px #fff4e344, inset 0 0 0 3px #ecdcc019;
+      &.wide { width: min(392px, 100%); }
+      @media (prefers-reduced-transparency: reduce) {
+        background: #1b1b1f;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+
+      .feedback { min-height: 20px; }
+      .message:not(:empty), .status:not(:empty) { margin-top: 2px; }
+      @media (max-height: 540px) {
+        &.wide { padding-block: 16px; }
+        &.wide .feedback { min-height: 0; }
+      }
+      .lock-title { color: #fff7ea; letter-spacing: .025em; }
+      .lead, .status, .touch-offer { color: #ede7de; }
+      .message { color: #ffc7b6; text-shadow: 0 1px 3px #120a08; }
+      .lock-badge, .glass-slider, .slider-thumb, .field, .submit, .pill {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      racoon-liquid-glass, .glass-slider::before,
+      .slider-thumb::before, .slider-thumb::after, .thumb-lens { display: none; }
+      .lock-badge {
+        color: var(--rc-accent);
+        background: #232326;
+        box-shadow: inset 0 0 0 1px #e0d4bd77, 0 2px 8px #0b08085c;
+        svg path:last-child { stroke: #232326; }
+      }
+      .lock-emblem.open .lock-badge { color: var(--rc-positive); }
+      .glass-slider, .field {
+        background: #101115a3;
+        box-shadow: inset 0 0 0 1px #f3ecdf56, 0 2px 6px #0b090822;
+        &:hover { box-shadow: inset 0 0 0 1px #f3ecdf80; }
+        &:focus-within, &.dragging { box-shadow: inset 0 0 0 1.5px #f2dfbbba, var(--eclipse-focus); }
+      }
+      .glass-slider {
+        &:focus-visible { outline: none; }
+        .slider-fill { background: #dec79e2d; box-shadow: none; }
+        .slider-track-label .label-idle, .slider-track-label .label-active { color: #fff5e6; }
+        .slider-chevron { color: var(--rc-accent); }
+        .slider-thumb {
+          color: var(--rc-accent-ink);
+          background: var(--rc-accent);
+          box-shadow: var(--eclipse-key);
+          .thumb-icon { filter: none; }
+        }
+        &:hover:enabled .slider-thumb { background: #f4e6cc; }
+        &.verified {
+          box-shadow: inset 0 0 0 1px #b2d3bb7a;
+          .slider-fill { background: #668c744d; box-shadow: none; }
+          .slider-thumb { background: var(--rc-positive); }
+        }
+      }
+      .field {
+        .text-input, .secret-input.plain input {
+          -webkit-appearance: none;
+          appearance: none;
+          background: transparent;
+          box-shadow: none;
+          color: #fff8ef;
+          caret-color: var(--rc-accent);
+          &::placeholder { color: #d6cfc4; opacity: 1; }
+        }
+        .secret-input.plain button { color: #d6cfc4; }
+      }
+      .submit, .pill {
+        &:enabled {
+          color: var(--rc-accent-ink);
+          background: var(--rc-accent);
+          box-shadow: var(--eclipse-key);
+          &:hover { background: #f4e6cc; }
+          &:active { background: #cabda6; }
+        }
+        &:disabled {
+          color: #bcb7af;
+          background: #2d2a2bd9;
+          box-shadow: inset 0 0 0 1px #fff5de31;
+        }
+      }
+      .link { font-size: 13px; font-weight: 500; color: #f5ebdb; }
+      .link:hover:enabled, .secret-input.plain button:hover:enabled { color: white; background: #f5ebdb1f; }
+      .touch-offer input {
+        background: var(--rc-switch-track);
+        &:checked { background: var(--rc-accent); }
+        &:checked::before { background: var(--rc-accent-ink); }
+      }
+      :is(button:not(.glass-slider), input[type=checkbox]):focus-visible {
+        outline: 2px solid var(--rc-focus-ring);
+        outline-offset: 3px;
+      }
+      vault-strength .strength {
+        &[data-score="0"], &[data-score="1"] { --strength-color: #ffb49d; }
+        &[data-score="2"] { --strength-color: var(--rc-warning); }
+        &[data-score="3"] { --strength-color: #d7dca9; }
+        &[data-score="4"] { --strength-color: var(--rc-positive); }
+        .time { color: #d6cfc4; }
+      }
+    }
+  }
+}

@@ -1,0 +1,129 @@
+// 应用锁屏与密码库共用同一块烟色玻璃，外侧可直接看到海面。
+@mixin panel {
+  vault-lock .lock-screen {
+    .lock-opaque { background: var(--rc-bg-app); }
+    .lock-bloom { background: radial-gradient(circle, #c3eb932e, transparent 69%); }
+    .note {
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: #161726c4;
+      color: #edf2ff;
+      font-size: 12px;
+    }
+    .panel {
+      width: min(362px, 100%);
+      padding: 26px min(4vw, 28px) 10px;
+      border-radius: 30px;
+      background: rgba(27, 26, 43, .68);
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
+      // 1px 四边亮线，向内再留 2px 浅色切面。只磨砂底景，亮边不模糊。
+      box-shadow: inset 0 0 0 1px #effaff36, inset 0 0 0 3px #c8eaff1b;
+      &.wide { width: min(392px, 100%); }
+      @media (prefers-reduced-transparency: reduce) {
+        background: #201f31;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      .feedback { min-height: 20px; }
+      .status:not(:empty), .message:not(:empty) { margin-top: 2px; }
+      @media (max-height: 540px) {
+        &.wide { padding-block: 16px; }
+        &.wide .feedback { min-height: 0; }
+      }
+
+      .lock-title { color: #fffcf4; letter-spacing: .01em; }
+      .lead, .status, .touch-offer { color: #eaf2ff; }
+      .message { color: #ffdbcc; text-shadow: 0 1px 3px #25142096; }
+      .lock-badge, .glass-slider, .slider-thumb, .field, .submit, .pill {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        > racoon-liquid-glass { display: none; }
+      }
+      .lock-badge {
+        background: #222439;
+        color: var(--rc-accent);
+        box-shadow: inset 0 0 0 1px #ceeaff4d, 0 2px 6px #0f0c1f59;
+        svg path:last-child { stroke: #222439; }
+      }
+      .lock-emblem.open .lock-badge { color: var(--rc-positive); }
+
+      .field, .glass-slider {
+        background: #141728b5;
+        box-shadow: inset 0 0 0 1px #e4eeff46, 0 2px 6px #08061721;
+        &:hover { box-shadow: inset 0 0 0 1px #d2eaff7d; }
+        &:focus-within, &.dragging {
+          box-shadow: inset 0 0 0 1px #9de4ffdc, 0 0 0 3px #93dfff1f;
+        }
+      }
+      .field {
+        .text-input, .secret-input.plain input {
+          color: #fff;
+          caret-color: var(--rc-accent);
+          &::placeholder { color: #cbd1e1; opacity: 1; }
+        }
+        .secret-input.plain button {
+          color: #d3dced;
+          &:enabled:hover { color: #fff; background: var(--rc-hover); }
+        }
+      }
+      .submit, .pill, .glass-slider .slider-thumb {
+        color: var(--rc-accent-ink);
+        background: var(--rc-accent);
+        box-shadow: inset 0 0 0 1px #e3fbff42, 0 1px 4px #0c102d52;
+      }
+      .submit, .pill {
+        &:hover:enabled { background: #aeeaff; }
+        &:active:enabled { background: #66caf6; }
+        &:disabled {
+          background: #282c40ca;
+          box-shadow: inset 0 0 0 1px #cadbff24;
+          color: #acb6cd;
+        }
+        .spinner { border-top-color: var(--rc-accent); }
+      }
+
+      .glass-slider {
+        &:focus-visible { outline: none; }
+        &::before, .slider-thumb::before, .slider-thumb::after, .thumb-lens { display: none; }
+        .slider-thumb .thumb-icon { filter: none; }
+        .slider-track-label .label-idle, .slider-track-label .label-active { color: #f5faff; }
+        .slider-chevron { color: var(--rc-accent); }
+        .slider-fill { background: #39607a9c; box-shadow: none; }
+        &.dragging .slider-track-label .label-idle { opacity: calc(1 - var(--p) * 5); transition: none; }
+        &.open { box-shadow: inset 0 0 0 1px #9ae6ff83; }
+        &.open .slider-thumb { background: var(--rc-accent); color: var(--rc-accent-ink); }
+        &.verified {
+          box-shadow: inset 0 0 0 1px #c2ea885d;
+          .slider-track-label .label-active { color: #dbffad; }
+          .slider-fill { background: #55653261; }
+          .slider-thumb { color: #1b2810; background: var(--rc-positive); box-shadow: none; }
+        }
+      }
+      .link {
+        font-size: 13px;
+        color: #e6f7ff;
+        &:hover:enabled { color: #fff; background: #0c1a2d50; }
+      }
+      .touch-offer input {
+        background: #1e2036b0;
+        &:checked { background: var(--rc-accent); }
+        &:checked::before { background: var(--rc-accent-ink); }
+      }
+      :is(button:not(.glass-slider), input[type="checkbox"]):focus-visible {
+        outline: 2px solid var(--rc-focus-ring);
+        outline-offset: 2px;
+      }
+      vault-strength .strength {
+        &[data-score="0"], &[data-score="1"] {
+          --strength-color: #ffb4a4;
+          .label { color: #ffdecf; }
+        }
+        &[data-score="2"] { --strength-color: #ffe4a9; }
+        &[data-score="3"] { --strength-color: #acebff; }
+        &[data-score="4"] { --strength-color: #d3fd98; }
+        .time { color: #eaf2ff; }
+      }
+    }
+  }
+}

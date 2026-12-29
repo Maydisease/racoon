@@ -1,0 +1,93 @@
+// 航空信的外封，导航沿用组件的单一载台和拖动位移。
+:host-context([data-theme="atlas"]) .window > nav.module-bar {
+  --atlas-stamp: linear-gradient(152deg, #fffef1 8%, #fff4cb 76%, #ffe1a0);
+  --atlas-rim: inset 0 1px white, inset 0 0 0 2px #fff5d8, inset 0 0 0 3px #bb532251, 0 1px 2px #5b261b45, 0 5px 10px -3px #601d1475;
+  background:
+    repeating-linear-gradient(145deg, #ffd698 0 8px, transparent 8px 12px, #fff8d9 12px 20px, transparent 20px 24px) right / 3px 100% no-repeat,
+    linear-gradient(159deg, #cf4020, #b93417 64%, #aa2f1a);
+  box-shadow: inset -1px 0 #622a2326, inset -4px 0 #ffcb8d50;
+  padding-bottom: 12px;
+
+  .sidebar-expand-btn {
+    color: #fffbe9;
+    background: #fff4dd1a;
+    box-shadow: inset 0 0 0 1px #ffe3ba66;
+    &:hover { color: #fff; background: #fff4dd32; }
+  }
+  .module-nav-items {
+    gap: 11px;
+    .nav-active-carrier {
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      border-radius: 10px;
+      background: var(--atlas-stamp);
+      box-shadow: var(--atlas-rim);
+    }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffffffb8, transparent); }
+    .nav-active-pill { left: calc(50% - 30px); background: #ffdd87; box-shadow: none; }
+    .nav-active-ring { border-color: #ffe59e; }
+    .item.active:not(.is-nav-dragging) { box-shadow: none; background: transparent; }
+  }
+  .item {
+    height: 44px;
+    width: 44px;
+    border-radius: 10px;
+    --c-main: #fffeed;
+    --c-sub: #ffe0a3;
+    --c-band: #ffeec644;
+    --c-fill: #ffefcf1c;
+    --c-glow: transparent;
+    --rc-detail-shade: 0%;
+    --rc-rail-shade: 0%;
+    &.tone-cloud, &.tone-setting { --c-main: #fffbea; --c-sub: #ffe5a8; }
+    &.tone-cloud.is-offline { --c-main: #ffe3c7; }
+    ::ng-deep .rail-svg { width: 23px; height: 23px; opacity: 1; filter: none; }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      background: #ffefce24;
+      box-shadow: inset 0 0 0 1px #fff6ca66;
+      --c-main: white;
+      --c-sub: #fff5b3;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; transform: none; }
+    }
+    &.active, &.is-nav-dragging {
+      --c-main: #064657;
+      --c-sub: #b53919;
+      --c-fill-active: #a1e1d566;
+      --c-band: #f19e4d77;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-bg-panel);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: #003e4c; box-shadow: 0 0 0 1px #ffce88; }
+  }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--atlas-stamp);
+    box-shadow: var(--atlas-rim);
+  }
+  .item:focus-visible, .sidebar-expand-btn:focus-visible { outline: 2px solid #ffefbb; outline-offset: 3px; }
+
+  > .item.tone-cloud {
+    .cloud-online-cnt, .cloud-status-dot { box-shadow: 0 0 0 1.5px #a8321c; }
+    &.is-local .cloud-status-dot { display: none; }
+    &.is-online .cloud-status-dot { background: #7af6cd; }
+    &.is-syncing .cloud-status-dot { background: #90e6ff; }
+    &.is-warn .cloud-status-dot { background: #ffe079; }
+    &.is-offline .cloud-status-dot { background: #ff8669; box-shadow: 0 0 0 1px #fff5c8; }
+  }
+  .spacer {
+    width: 78%;
+    pointer-events: none;
+    background: url('/assets/themes/atlas/flight.svg') center / auto min(68%, 156px) no-repeat;
+  }
+  @media (max-height: 665px) {
+    .module-nav-items { gap: 5px; }
+    .item, .module-nav-items .nav-active-carrier { height: 38px; width: 38px; }
+    .module-nav-items .nav-active-carrier { margin-left: -19px; }
+    .spacer { background: none; }
+  }
+}
+:host-context([data-theme="atlas"]) .window.is-fullscreen > nav.module-bar { padding-top: 10px; }

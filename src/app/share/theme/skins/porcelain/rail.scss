@@ -1,0 +1,150 @@
+// 深釉窄栏，选中时露出象牙白胎和一笔金线。移动载台仍由共享导航驱动。
+:host-context([data-theme="porcelain"]) .window > nav.module-bar {
+  --rail-ink: #f0fbf4;
+  --rail-gold: #ffda95;
+  --rail-seat: linear-gradient(141deg, #fffef2 5%, #f4f6e8 54%, #beded7);
+  --rail-lip:
+    inset 0 1px .5px #fff,
+    inset 0 -1px 1px #153f4325,
+    0 0 0 .7px #082c376b,
+    0 2px 4px #072b3754;
+  background:
+    linear-gradient(90deg, #143f4b3d, transparent 6%, transparent 92%, #07364036),
+    radial-gradient(ellipse 170% 35% at 8% 42%, #7bbdb744, transparent 90%),
+    linear-gradient(166deg, #266572 0%, #195561 33%, #205d64 59%, #133e4c 100%);
+  box-shadow: inset 1px 0 #dbf4e922, inset -1px 0 #0e3c47b0, inset -2px 0 #fae1a63b;
+  padding-bottom: 10px;
+
+  .sidebar-expand-btn {
+    color: var(--rail-ink);
+    background: #d8efe51f;
+    box-shadow: inset 0 0 0 1px #f5fff847;
+    &:hover { color: var(--rail-gold); background: #fff4d42b; }
+    &:focus-visible { outline: 2px solid var(--rail-gold); }
+  }
+
+  .module-nav-items {
+    gap: 10px;
+
+    .nav-active-carrier {
+      width: 42px;
+      height: 42px;
+      margin-left: -21px;
+      border-radius: 50%;
+      background: var(--rail-seat);
+      box-shadow: var(--rail-lip);
+    }
+    .nav-active-ring { border-color: #f8d085ac; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #fffdecdf 50%, transparent); }
+    .nav-active-pill {
+      left: calc(50% - 29px);
+      width: 2px;
+      background: linear-gradient(#dca059, #ffe5a6, #eabe74);
+      box-shadow: 0 0 0 .5px #60482463;
+    }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+  }
+
+  .item {
+    --c-main: var(--rail-ink);
+    --c-sub: #b2ded6;
+    --c-fill: #d3f8ed18;
+    --c-fill-active: #c2e3d4;
+    --c-band: #edcc9136;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    transition: none;
+    box-shadow: none;
+
+    &.tone-bookmark, &.tone-vault { --c-sub: #fedca3; }
+    &.tone-whiteboard, &.tone-transform { --c-sub: #ace2dc; }
+    &.tone-cloud.is-offline { --c-main: #d8e5dc; }
+
+    ::ng-deep .rail-svg {
+      width: 22px;
+      height: 22px;
+      opacity: .97;
+      filter: none;
+    }
+
+    &:hover:not(.active):not(.is-nav-dragging) {
+      --c-main: #fff;
+      --c-sub: var(--rail-gold);
+      --c-fill: #ecfff62b;
+      background: #effff520;
+      box-shadow: inset 0 0 0 .8px #eaf7ee40;
+      ::ng-deep .rail-svg { opacity: 1; transform: none; filter: none; }
+    }
+
+    &.active, &.is-nav-dragging {
+      --c-main: #0d4d57;
+      --c-sub: #935d23;
+      --c-fill-active: #5da39833;
+      --c-band: #c284334a;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+
+    &:focus-visible { outline: 2px solid var(--rail-gold); outline-offset: 3px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: #fffdf6;
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: #b44a32; box-shadow: 0 0 0 1px #fff5e4; }
+  }
+
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--rail-seat);
+    box-shadow: var(--rail-lip);
+  }
+
+  > .item.tone-cloud {
+    .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #194952; }
+    .cloud-status-dot { width: 6px; height: 6px; }
+    &.is-local .cloud-status-dot { display: none; }
+    &.is-online .cloud-status-dot { background: #9bf3c3; }
+    &.is-syncing .cloud-status-dot { background: #87dcff; }
+    &.is-warn .cloud-status-dot { background: #ffcc76; }
+    &.is-offline .cloud-status-dot { background: #fc9071; }
+  }
+
+  .spacer {
+    position: relative;
+    width: 100%;
+    pointer-events: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 28px 0 10px;
+      margin: auto;
+      max-height: 258px;
+      background: url('/assets/themes/porcelain/rail.webp') center / contain no-repeat;
+      opacity: .86;
+      mask-image: linear-gradient(transparent, #000 7%, #000 69%, transparent);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 16% 5px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #f2deab7a, transparent);
+    }
+  }
+
+  @media (max-height: 665px) {
+    .module-nav-items { gap: 4px; }
+    .item, .module-nav-items .nav-active-carrier { height: 38px; width: 38px; }
+    .module-nav-items .nav-active-carrier { margin-left: -19px; }
+    .spacer::before { display: none; }
+  }
+}
+
+:host-context([data-theme="porcelain"]) .window.is-fullscreen > nav.module-bar {
+  padding-top: 10px;
+}

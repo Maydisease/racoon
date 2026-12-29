@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 286 174">
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fffdf7"/><stop offset=".7" stop-color="#f9f1da"/><stop offset="1" stop-color="#d6b77d"/>
+    </linearGradient>
+    <linearGradient id="cover" x2=".74" y2="1">
+      <stop stop-color="#587775"/><stop offset=".87" stop-color="#354e52"/><stop offset="1" stop-color="#233b42"/>
+    </linearGradient>
+    <linearGradient id="ochre" x2="1" y2="0">
+      <stop stop-color="#976337"/><stop offset=".34" stop-color="#edbe72"/><stop offset="1" stop-color="#875334"/>
+    </linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#5a5035" stop-opacity=".25"/><stop offset="1" stop-color="#5a5035" stop-opacity="0"/></radialGradient>
+    <path id="leaf" d="M0 0Q9-23 34-28 16-12 0 0Z"/>
+    <path id="thread" d="M-3 0C4-2 11-2 15-1 M2 1Q2 5 3 8" fill="none" stroke="#f2e6cc" stroke-width="2" stroke-linecap="round"/>
+  </defs>
+  <circle cx="82" cy="59" r="34" fill="#cd583d" opacity=".75"/>
+  <ellipse cx="136" cy="142" rx="127" ry="24" fill="url(#shadow)"/>
+  <g fill="#72867b" opacity=".85">
+    <path d="M70 122Q51 70 19 60q32 13 56 61M65 126Q60 66 42 24q21 42 26 99"/>
+    <use href="#leaf" transform="translate(55 58) scale(-.75 .9)"/>
+    <use href="#leaf" transform="translate(57 68) rotate(-25) scale(.79)"/>
+    <use href="#leaf" transform="translate(58 77) rotate(50) scale(-1.1 .93)"/>
+    <use href="#leaf" transform="translate(63 93) rotate(14) scale(.77)"/>
+    <use href="#leaf" transform="translate(42 76) rotate(-37) scale(-1 .76)"/>
+    <use href="#leaf" transform="translate(61 105) rotate(34) scale(-1 .65)"/>
+    <use href="#leaf" transform="translate(64 111) rotate(-69) scale(-.75 .82)"/>
+  </g>
+  <g stroke-linejoin="round" transform="rotate(-7 129 112)">
+    <path d="m65 76 104-2 20 59-101 5Z" fill="#31474b" stroke="#25393b" stroke-width="3"/>
+    <path d="m82 112 104-3 2 21-100 4Z" fill="url(#paper)" stroke="#ac8b55" stroke-width="1.5"/>
+    <path d="m91 120 84-4m-67 7 78-3m-94 8 57-3m-39 5 72-3" stroke="#b59d75" opacity=".65"/>
+    <path d="m64 71 98-2 24 44-102 4Z" fill="url(#cover)" stroke="#213737" stroke-width="2"/>
+    <path d="m76 72 21 44" stroke="#a8b2a1"/>
+    <use href="#thread" x="69" y="78"/><use href="#thread" x="74" y="89"/>
+    <use href="#thread" x="79" y="100"/><use href="#thread" x="84" y="111"/>
+    <path d="m127 76 23-.6 14 27-24 1Z" fill="#eee6cc" stroke="#e2cf9f"/>
+    <path d="m135 82 12-.3m-9 5 12-.5m-10 5 10-.5" stroke="#796442" stroke-width="2"/>
+    <path d="m128 122 13-.7 8 24-7-3-5 5Z" fill="#be432d"/>
+  </g>
+  <g transform="rotate(28 201 77)">
+    <path d="M199 9q5-14 7 0" stroke="#343c3d" stroke-width="2" fill="none"/>
+    <rect x="197" y="8" width="11" height="97" rx="3" fill="url(#ochre)" stroke="#64462e"/>
+    <rect x="196" y="9" width="13" height="10" rx="2" fill="#303b3d"/>
+    <path d="M197 21h11m-11 59h11m-11 5h11" stroke="#983b24" stroke-width="2.5"/>
+    <path d="M196 90h13v20h-13z" fill="#25383b"/>
+    <path d="M197 94h11m-11 11h11" stroke="#d9b673"/>
+    <path d="M197 110q-10 12 2 32 13-18 9-32Z" fill="url(#paper)" stroke="#8f805f"/>
+    <path d="M193 121q2 15 6 24 7-8 10-21l-3 3-1-6-3 5-3-6-2 6Z" fill="#253638"/>
+  </g>
+  <g stroke="#304348" stroke-width="1.5">
+    <path d="M182 137v9c1 11 53 9 53-2v-9" fill="#31484a"/>
+    <ellipse cx="208.5" cy="136" rx="26.5" ry="9.5" fill="#607775"/>
+    <ellipse cx="208.5" cy="136" rx="20" ry="6" fill="#1e2b30"/>
+    <path d="M198 137q7 2 13 1" stroke="#88988c"/>
+  </g>
+</svg>

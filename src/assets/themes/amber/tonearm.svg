@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 740" fill="none">
+  <defs>
+    <linearGradient id="shaft">
+      <stop stop-color="#181711"/><stop offset=".08" stop-color="#584331"/><stop offset=".22" stop-color="#d9b180"/>
+      <stop offset=".32" stop-color="#f6e4c4"/><stop offset=".46" stop-color="#b99c7b"/><stop offset=".58" stop-color="#7d644c"/>
+      <stop offset=".72" stop-color="#3c3025"/><stop offset=".85" stop-color="#281d15"/><stop offset=".98" stop-color="#946439"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".8" y2=".6">
+      <stop stop-color="#7c461d"/><stop offset=".27" stop-color="#f8c471"/><stop offset=".43" stop-color="#c78a45"/>
+      <stop offset=".8" stop-color="#804e26"/><stop offset="1" stop-color="#d99d5e"/>
+    </linearGradient>
+    <linearGradient id="steel" x2=".75" y2=".94">
+      <stop stop-color="#817664"/><stop offset=".2" stop-color="#3a3832"/><stop offset=".47" stop-color="#1b1d20"/>
+      <stop offset=".66" stop-color="#272b2e"/><stop offset=".85" stop-color="#111518"/><stop offset="1" stop-color="#443a30"/>
+    </linearGradient>
+    <g id="screw">
+      <circle r="5" fill="url(#shaft)" stroke="#120e0b" stroke-width="2"/>
+      <path d="M-3 1.5 3-1.5" stroke="#191818" stroke-width="2"/>
+    </g>
+  </defs>
+  <path d="M319 105 188 514q-8 27-25 47L71 669" stroke="#080807" stroke-width="16" opacity=".45"/>
+  <g transform="translate(300 140) rotate(17)">
+    <circle r="87" fill="#0d0e10" stroke="#100d0c" stroke-width="6"/>
+    <circle r="82" fill="url(#steel)" stroke="url(#brass)" stroke-width="2"/>
+    <circle r="74" stroke="#ad9375" stroke-width="6" stroke-dasharray="1 4.16"/>
+    <circle r="64" fill="#171717" stroke="#050606" stroke-width="3"/>
+    <circle r="56" fill="url(#steel)" stroke="#514331" stroke-width="1.4"/>
+    <rect x="-14" y="-119" width="28" height="213" rx="7" fill="url(#shaft)"/>
+    <rect x="-35" y="-125" width="70" height="72" rx="5" fill="url(#steel)" stroke="#110f0b" stroke-width="2"/>
+    <path d="M-34-103h68m-68 35h68" stroke="url(#brass)" stroke-width="3"/>
+    <rect x="-10" y="60" width="20" height="340" fill="url(#shaft)"/>
+    <rect x="-16" y="63" width="32" height="19" rx="3" fill="url(#steel)" stroke="#08090a"/>
+    <path d="M-12 76h24" stroke="#b6884d" stroke-width="2"/>
+    <circle r="37" fill="url(#brass)" stroke="#14110d" stroke-width="5"/>
+    <circle r="30" fill="url(#steel)" stroke="#171411" stroke-width="3"/>
+    <circle r="22" stroke="#998572" stroke-width="1.6" stroke-dasharray="2 4.28"/>
+    <circle r="16" fill="#161719" stroke="#968978"/>
+    <use href="#screw"/>
+    <rect x="-12" y="374" width="24" height="22" rx="2" fill="url(#steel)"/>
+    <path d="M-11 389H11" stroke="url(#brass)" stroke-width="4"/>
+    <path d="M0 396c0 39 3 45-22 86" stroke="#261d16" stroke-width="20"/>
+    <path d="M0 396c0 39 3 45-22 86" stroke="#907355" stroke-width="12"/>
+    <path d="M-3 396c0 39 3 45-22 86" stroke="#edcfa3" stroke-width="3"/>
+    <g transform="translate(-21 478) rotate(30)">
+      <rect x="-16" y="-15" width="32" height="26" rx="4" fill="url(#shaft)" stroke="#090908"/>
+      <path d="M-15 4h30" stroke="#f2b364" stroke-width="3"/>
+      <path d="M21 39h28l12 31" stroke="#1f201e" stroke-width="12" stroke-linejoin="round"/>
+      <path d="M21 35h29l12 31" stroke="#af9271" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="-23" y="76" width="46" height="25" rx="5" fill="url(#brass)" stroke="#0f0a05"/>
+      <path d="M-14 10h28l14 29v46h-56V39Z" fill="url(#steel)" stroke="#0b0c0e" stroke-width="3"/>
+      <path d="M-14 12h28l12 27v44" stroke="#a09278" stroke-width="2"/>
+      <path d="M0 20v18m-6-14v14m12-14v14" stroke="#d6ad73" stroke-width="2.5"/>
+      <rect x="-19" y="47" width="38" height="28" rx="6" fill="#000" opacity=".42"/>
+      <use href="#screw" x="-11" y="61"/><use href="#screw" x="11" y="61"/>
+      <path d="M-5 101H5L0 110Z" fill="#ffcb6e"/>
+    </g>
+  </g>
+</svg>

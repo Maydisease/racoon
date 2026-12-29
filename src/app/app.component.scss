@@ -1,4 +1,22 @@
 @use './share/theme/snow-rail';
+@use './share/theme/skins/sakura/rail' as sakura-rail;
+@use './share/theme/skins/parchment/rail' as parchment-rail;
+@use './share/theme/skins/porcelain/rail' as porcelain-rail;
+@use './share/theme/skins/matcha/rail' as matcha-rail;
+@use './share/theme/skins/aurora/rail' as aurora-rail;
+@use './share/theme/skins/amber/rail' as amber-rail;
+@use './share/theme/skins/velvet/rail' as velvet-rail;
+@use './share/theme/skins/nordic/rail' as nordic-rail;
+@use './share/theme/skins/riviera/rail' as riviera-rail;
+@use './share/theme/skins/iris/rail' as iris-rail;
+@use './share/theme/skins/atlas/rail' as atlas-rail;
+@use './share/theme/skins/saffron/rail' as saffron-rail;
+@use './share/theme/skins/abyss/rail' as abyss-rail;
+@use './share/theme/skins/cinnabar/rail' as cinnabar-rail;
+@use './share/theme/skins/orbit/rail' as orbit-rail;
+@use './share/theme/skins/metro/rail' as metro-rail;
+@use './share/theme/skins/eclipse/rail' as eclipse-rail;
+@use './share/theme/skins/eva/rail' as eva-rail;
 
 @mixin rail-module-tones {
   &.tone-note {

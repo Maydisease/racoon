@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 275" fill="none">
+  <!-- 漆面上的金箔圆月、茶梢和细线丘陵。 -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2=".74" y2="1">
+      <stop stop-color="#f6e3a1"/><stop offset=".55" stop-color="#c8ae6d"/><stop offset="1" stop-color="#a38142"/>
+    </linearGradient>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="#cbd795" stop-opacity=".4"/><stop offset="1" stop-color="#cbd795" stop-opacity="0"/>
+    </linearGradient>
+    <path id="leaf" d="M0 0C-2-15 9-27 23-32 20-21 15-5 2-.5 7-9 11-15 16-22 9-16 6-9 0 0Z"/>
+    <path id="slope" d="M-8 174C19 169 36 144 59 146S82 155 100 154"/>
+    <path id="bank" d="M-15 158Q9 159 30 174T99 191"/>
+  </defs>
+  <circle cx="51" cy="81" r="17" fill="url(#gold)"/>
+  <circle cx="51" cy="81" r="20.5" stroke="#e4c67d" opacity=".72" stroke-width=".45"/>
+  <path d="M-9 156Q10 151 23 141T43 134T93 116V212H-9Z" fill="url(#haze)" opacity=".74"/>
+  <path d="M-8 140Q11 123 29 126T85 160V197H-8Z" fill="#2c5042"/>
+  <g stroke="#d6bf81" stroke-width=".65" opacity=".58">
+    <use href="#slope"/><use href="#slope" y="4.5"/><use href="#slope" y="9"/><use href="#slope" y="13.5"/><use href="#slope" y="18"/>
+  </g>
+  <path d="M-15 158Q9 159 30 174T99 191V239H-15Z" fill="#183a30"/>
+  <g stroke="#cbba7c" stroke-width=".65">
+    <use href="#bank"/><use href="#bank" y="5" opacity=".85"/><use href="#bank" y="10" opacity=".7"/>
+    <use href="#bank" y="15" opacity=".55"/><use href="#bank" y="20" opacity=".4"/><use href="#bank" y="25" opacity=".28"/>
+    <use href="#bank" y="30" opacity=".17"/><use href="#bank" y="35" opacity=".08"/>
+  </g>
+  <path d="M-8 3Q7 27 24 34T71 51M22 34Q13 63 15 91M40 40Q38 55 30 62" stroke="#c9b679" stroke-width=".85"/>
+  <g fill="url(#gold)">
+    <use href="#leaf" transform="translate(20 32) rotate(23) scale(.77)"/>
+    <use href="#leaf" transform="translate(31 36) rotate(63) scale(.83)"/>
+    <use href="#leaf" transform="translate(39 41) rotate(171) scale(.72)"/>
+    <use href="#leaf" transform="translate(54 44) rotate(82) scale(.87)"/>
+    <use href="#leaf" transform="translate(16 59) rotate(137) scale(.82)"/>
+    <use href="#leaf" transform="translate(14 70) rotate(174) scale(.97)"/>
+  </g>
+  <path d="M1 110h37m-7-4h13m13 8h26M53 98h27" stroke="#d7cd92" stroke-width=".75" stroke-linecap="round" opacity=".72"/>
+</svg>

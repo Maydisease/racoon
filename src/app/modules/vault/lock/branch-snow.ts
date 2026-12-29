@@ -12,6 +12,7 @@ class PineStand {
   private readonly ice = this.ctx.createImageData(WIDTH, HEIGHT);
   private readonly coverage = new Uint8Array(WIDTH * HEIGHT);
   private readonly deposits = new Float32Array(COLS * HEIGHT / CELL);
+  readonly sampled: boolean;
 
   constructor(image: HTMLImageElement, right: boolean) {
     const canvas = this.canvas;
@@ -24,6 +25,7 @@ class PineStand {
     this.ctx.drawImage(image, right ? image.naturalWidth - width : 0, 0, width, image.naturalHeight,
       0, 0, WIDTH, HEIGHT);
     const data = this.ctx.getImageData(0, 0, WIDTH, HEIGHT).data;
+    this.sampled = data.some((v, i) => (i & 3) === 3 && v !== 0);
     this.ctx.clearRect(0, 0, WIDTH, HEIGHT);
     // A ledge has light above dark needles. Sample across the grain to suppress
     // individual needles, vertical trunks and the faint rock faces in the distance.
@@ -104,6 +106,8 @@ export class BranchSnow {
     this.left = new PineStand(forest, false);
     this.right = new PineStand(forest, true);
   }
+
+  get sampled() { return this.left.sampled || this.right.sampled; }
 
   update(time: number, height: number, resize: boolean) {
     if (resize || !this.ratio) this.ratio = height ? this.forest.clientHeight / height : 0;

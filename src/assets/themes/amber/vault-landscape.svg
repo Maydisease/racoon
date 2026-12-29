@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%" viewBox="0 0 1440 960" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="deck" x1="0" y1="0" x2="1" y2=".74">
+      <stop stop-color="#3d2c21"/><stop offset=".23" stop-color="#201e1e"/>
+      <stop offset=".58" stop-color="#121517"/><stop offset="1" stop-color="#1d2c30"/>
+    </linearGradient>
+    <linearGradient id="lacquer" x1=".1" y1=".9" x2=".9" y2=".1">
+      <stop stop-color="#152427"/><stop offset=".32" stop-color="#101315"/>
+      <stop offset=".405" stop-color="#201c19"/><stop offset=".474" stop-color="#5d4631"/>
+      <stop offset=".487" stop-color="#423227"/><stop offset=".52" stop-color="#4c382a"/>
+      <stop offset=".587" stop-color="#151618"/><stop offset=".73" stop-color="#0c0e10"/>
+      <stop offset="1" stop-color="#1d272a"/>
+    </linearGradient>
+    <linearGradient id="label" x2=".68" y2="1">
+      <stop stop-color="#e9ae62"/><stop offset=".43" stop-color="#c88b45"/><stop offset="1" stop-color="#783b20"/>
+    </linearGradient>
+    <linearGradient id="foil">
+      <stop stop-color="#f1c791"/><stop offset=".25" stop-color="#483724"/>
+      <stop offset=".35" stop-color="#f0c38f"/><stop offset=".67" stop-color="#a47a54"/><stop offset=".9" stop-color="#3b332b"/>
+    </linearGradient>
+    <radialGradient id="ambient">
+      <stop stop-color="#94501e" stop-opacity=".45"/><stop offset="1" stop-color="#9c4c20" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lens">
+      <stop offset=".55" stop-color="#141719" stop-opacity="0"/>
+      <stop offset=".85" stop-color="#0b0f11" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#0b1013" stop-opacity=".55"/>
+    </radialGradient>
+    <linearGradient id="sound">
+      <stop stop-color="#ffa45b" stop-opacity="0"/><stop offset=".22" stop-color="#efa955"/>
+      <stop offset=".78" stop-color="#fac882" stop-opacity=".8"/><stop offset="1" stop-color="#657b77" stop-opacity="0"/>
+    </linearGradient>
+    <g id="band" stroke="#dcd2a8" stroke-width=".8" stroke-opacity=".064">
+      <circle r="696"/><circle r="690"/><circle r="686"/><circle r="682"/>
+      <circle r="674"/><circle r="670"/><circle r="666"/><circle r="662"/>
+      <circle r="657"/><circle r="650"/><circle r="646"/><circle r="642"/>
+      <circle r="638"/><circle r="634"/><circle r="630"/><circle r="626"/>
+      <circle r="620"/><circle r="612"/><circle r="608"/><circle r="604"/>
+      <circle r="598"/><circle r="594"/><circle r="590"/><circle r="582"/>
+      <circle r="576" stroke-opacity=".14"/><circle r="572"/><circle r="564"/>
+    </g>
+    <g id="bands">
+      <use xlink:href="#band"/><use xlink:href="#band" transform="scale(.8)"/>
+      <use xlink:href="#band" transform="scale(.64)"/><use xlink:href="#band" transform="scale(.512)"/>
+      <use xlink:href="#band" transform="scale(.41)"/>
+    </g>
+    <path id="wave" d="M-16 0h60m8 0v7m8-7v20m8-20v29m8-29v9m8-9v14m8-14v4m8-4v29m8-29v39m8-39v50m8-50v73m8-73v18m8-18v31m8-31v5m8-5v23m8-23v35m8-35v27m8-27v41m8-41v96m8-96v78m8-78v32m8-32v63m8-63v11m8-11v17m8-17v29m8-29v45m8-45v36m8-36v31m8-31v8m8-8v12m8-12v34m8-34v46m8-46v31m8-31v66m8-66v81m8-81v34m8-34v17m8-17v15m8-15v22m8-22v28m8-28v14m8-14v29m8-29v13m8-13v23m8-23v8m8-8v4m8-4v7m8-7h180" stroke="url(#sound)" stroke-width="3" stroke-linecap="round"/>
+  </defs>
+
+  <rect width="1440" height="960" fill="url(#deck)"/>
+  <ellipse cx="86" cy="345" rx="490" ry="500" fill="url(#ambient)"/>
+  <g transform="translate(-60 364) rotate(-20) scale(1.25)" opacity=".40">
+    <use xlink:href="#wave"/><use xlink:href="#wave" transform="scale(1 -1)"/>
+  </g>
+  <g transform="translate(1340 764)">
+    <circle r="766" fill="#000" opacity=".33"/>
+    <circle r="748" fill="#0b0c0f" stroke="url(#foil)" stroke-width="2"/>
+    <g fill="none">
+      <circle r="730" stroke="#d6b17e" stroke-opacity=".24" stroke-width="12" stroke-dasharray="2 6"/>
+      <circle r="720" stroke="url(#foil)" stroke-opacity=".6" stroke-width="1.4"/>
+      <circle r="712" fill="url(#lacquer)" stroke="#a98354" stroke-opacity=".28"/>
+      <use xlink:href="#bands"/>
+      <circle r="700" stroke="#e7cda4" stroke-opacity=".14"/>
+      <circle r="230" stroke="#c19261" stroke-opacity=".32"/>
+      <circle r="227" stroke="#c19261" stroke-opacity=".3"/>
+      <circle r="198" fill="url(#label)" stroke="#0f1113" stroke-width="3"/>
+      <g stroke="#5f391c" stroke-width="2">
+        <circle r="187"/><circle r="179" stroke-dasharray="1 4"/>
+        <circle r="85" stroke-width="1"/><circle r="78" stroke-width="1"/>
+      </g>
+      <path d="M-48-126v10m12-17v24m12-30v36m12-42v48m12-54v60m12-54v48m12-42v36m12-30v24m12-17v10" stroke="#542f19" stroke-width="7"/>
+      <path d="M-50 124h100m-80 12h60" stroke="#542f19" stroke-width="4"/>
+      <circle r="12" fill="url(#foil)" stroke="#201916" stroke-width="3"/>
+    </g>
+  </g>
+  <rect width="1440" height="960" fill="url(#lens)"/>
+</svg>

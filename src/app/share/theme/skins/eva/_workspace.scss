@@ -1,0 +1,242 @@
+@use "controls";
+
+@mixin active-row {
+  color: var(--rc-tree-selected-ink);
+  background: var(--rc-glass-row);
+  box-shadow: var(--eva-edge);
+}
+
+@mixin field {
+  color: var(--rc-ink);
+  background-color: var(--rc-field-face);
+  border-color: var(--rc-border);
+  box-shadow: var(--rc-field-shadow);
+  &:hover { border-color: #c6d0f47d; }
+  &:focus-within { border-color: var(--rc-focus-ring); box-shadow: var(--eva-focus); }
+}
+
+@mixin vault {
+  .vault-app {
+    .vault-sidebar {
+      background: var(--rc-side-panel);
+      border-right-color: var(--rc-line);
+      .brand .mark { color: var(--rc-accent); background: var(--rc-selected); }
+      .brand .state { color: var(--rc-positive); background: #b1ec7d16; }
+      .section-title, .foot-icon { color: var(--rc-subtle); }
+      .nav-item, .foot-icon {
+        &:hover:not(.active) { color: var(--rc-ink); background: var(--rc-hover); }
+        &.active {
+          @include active-row;
+          vault-icon, .count { color: var(--rc-accent); }
+        }
+        &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: -2px; }
+      }
+    }
+    vault-canvas .toolbar {
+      &, .import-dock { background: var(--rc-floating-face); box-shadow: var(--rc-floating-shadow); }
+      .import-dock { -webkit-backdrop-filter: none; backdrop-filter: none; }
+      .import-dock:hover { background: var(--rc-glass-face); color: var(--rc-link); }
+      .scope { color: var(--rc-tree-ink); b { color: var(--rc-accent); } }
+      .search input {
+        @include field;
+        &::placeholder { color: var(--rc-muted); }
+      }
+      .search .search-icon, .search .kbd { color: var(--rc-muted); }
+      .tool {
+        &:not(.primary, .danger, :disabled) {
+          color: var(--rc-ink);
+          background: var(--rc-surface);
+          &:hover { background: var(--rc-hover); }
+        }
+        &.primary:enabled { @include controls.primary; }
+        &.danger { color: var(--rc-danger); &:hover:enabled { background: #ff765326; } }
+        &:disabled { color: var(--rc-disabled); background: var(--rc-surface); opacity: 1; }
+      }
+      button:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    }
+    .batch-confirm .pill-btn.primary:enabled, vault-import .compose-actions .primary:enabled {
+      @include controls.primary;
+    }
+  }
+
+  // 浮起卡片只改光线、墨色和操作按钮，尺寸与字形由共享画布皮肤维护。
+  &[data-vault-canvas="snow-glass"] .vault-app vault-canvas .lift {
+    .vault-card-glass {
+      --rc-ink-rgb: 214, 227, 255;
+      --rc-dim-rgb: 173, 171, 207;
+      box-shadow: inset 0 1px 1px #d9e6ff26, inset 0 -1px #0a091a87,
+        0 0 0 .5px #c4dbff54, 0 14px 30px -9px #090716b5;
+      .glass-content {
+        background: linear-gradient(148deg, #93d4ff13, #19182b17 48%, #0b091927);
+        background-color: var(--lift-tint, transparent);
+      }
+    }
+    .act {
+      color: var(--rc-link);
+      background: #202035f0;
+      border-color: var(--rc-border);
+      &.eye { background: transparent; border-color: transparent; }
+      &:hover, &:focus-visible {
+        background: var(--rc-accent);
+        color: var(--rc-accent-ink);
+        border-color: var(--rc-accent);
+      }
+    }
+  }
+}
+
+@mixin boards {
+  app-whiteboard {
+    .wb-gallery-layout { background: var(--eva-desk); }
+    .wb-gallery-sidebar { background: var(--rc-side-panel); border-color: var(--rc-line); }
+    .wb-gallery-heading { font-family: var(--eva-title); letter-spacing: .02em; color: var(--rc-ink); }
+    .wb-cat-nav .wb-cat-item {
+      color: var(--rc-tree-ink);
+      border-radius: var(--rc-button-radius);
+      .wb-cat-count { color: var(--rc-muted); }
+      .wb-cat-badge {
+        color: var(--rc-muted);
+        background: var(--rc-surface);
+        box-shadow: none;
+        &.blue { color: var(--rc-link); }
+        &.gold { color: var(--rc-warning); }
+        &.amber { color: #ffae86; }
+        &.rose { color: #ef9fb1; }
+      }
+      &:hover:not(.active) { background: var(--rc-hover); color: var(--rc-ink); }
+      &.active {
+        @include active-row;
+        .wb-cat-badge, .wb-cat-count { color: var(--rc-accent); }
+      }
+      &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: -2px; }
+    }
+    .wb-gallery-empty:has(.wb-empty-note) {
+      padding-top: clamp(28px, 8vh, 100px);
+      &::before {
+        content: '';
+        display: block;
+        width: min(280px, 74%, 34vh);
+        aspect-ratio: 340 / 235;
+        margin: 0 auto 16px;
+        background: var(--eva-signal) center / contain no-repeat;
+        mask-image: linear-gradient(black 78%, transparent);
+      }
+      .wb-empty-note { color: var(--rc-tree-ink); font-size: 14px; margin-bottom: 18px; }
+    }
+    .wb-create-cta {
+      height: 38px;
+      padding: 0 19px;
+      border: 0;
+      border-radius: var(--rc-button-radius);
+      &:enabled { @include controls.primary; }
+    }
+    .wb-card, .wb-list-row {
+      .wb-card-title, .wb-list-title { color: var(--rc-ink); }
+      .wb-card-date, .wb-list-date, .wb-card-count, .wb-list-count { color: var(--rc-muted); }
+      &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    }
+    .wb-list-row:hover, .wb-gs-list button:hover { background: var(--rc-hover); }
+    .wb-gs-status, .wb-gs-empty, .wb-tpl-sub { color: var(--rc-muted); }
+  }
+}
+
+@mixin bookmarks {
+  app-bookmark {
+    background: var(--eva-desk);
+    .bm-card {
+      background: var(--rc-settings-card);
+      border: 1px solid var(--rc-panel-border);
+      box-shadow: var(--rc-settings-shadow);
+      border-radius: var(--rc-card-radius);
+      .bm-card-head { border-bottom-color: var(--rc-line); }
+      .bm-row {
+        border-radius: 8px;
+        &:hover, &[data-row-lit="1"], &:focus-within { background: var(--rc-hover); }
+        .bm-row-btn {
+          color: var(--rc-muted);
+          &:hover, &:focus-visible { background: var(--rc-selected); color: var(--rc-link); }
+          &.is-danger:hover, &.is-danger:focus-visible { background: #ff765323; color: var(--rc-danger); }
+        }
+      }
+    }
+    .bm-shell .bm-toolbar {
+      &::before, .bm-import-dock { background: var(--rc-floating-face); box-shadow: var(--rc-floating-shadow); }
+      .bm-import-dock:hover { color: var(--rc-link); background: var(--rc-glass-face); }
+    }
+    .bm-search-box, .bm-input { @include field; }
+    .bm-search-box .bm-search-stat { color: var(--rc-accent); }
+    .bm-popover {
+      background: var(--rc-floating-face);
+      box-shadow: var(--rc-floating-shadow);
+      .bm-pop-section-label, .bm-pop-count { color: var(--rc-muted); }
+      .bm-pop-item, .bm-pop-space-row {
+        &:hover { background: var(--rc-hover); }
+        &.is-selected { @include active-row; }
+      }
+      .bm-pop-check, .bm-pop-item.is-action { color: var(--rc-link); }
+    }
+    .bm-tool.bm-tool-primary:enabled, .bm-btn.bm-btn-primary:enabled { @include controls.primary; }
+    .bm-btn.bm-btn-danger { color: var(--rc-danger); background: #ff76531c; }
+    .bm-btn:disabled, .bm-tool:disabled { background: var(--rc-surface); color: var(--rc-disabled); opacity: 1; }
+    .bm-btn:focus-visible, .bm-tool:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    .bm-empty-state:has(.bm-empty-actions)::before {
+      content: '';
+      width: min(278px, 80%, 47vh);
+      aspect-ratio: 300 / 76;
+      background: var(--eva-arc) center / contain no-repeat;
+      opacity: .82;
+    }
+    .bm-empty-state h3 { color: var(--rc-ink); }
+    .bm-err-text { color: var(--rc-danger); }
+  }
+}
+
+@mixin tools {
+  app-root .module-transform-page-container {
+    .sidebar {
+      background: var(--rc-side-panel);
+      border-right-color: var(--rc-line);
+      .brand :is(.mark, .count) { color: var(--rc-link); background: var(--rc-selected); border-color: var(--rc-tree-outline); }
+      .list {
+        .group-title { color: var(--rc-subtle); }
+        .nav-item {
+          .nav-ico { color: var(--rc-muted); }
+          &:hover:not(.rg-active) { background: var(--rc-hover); color: var(--rc-ink); }
+          &.rg-active {
+            @include active-row;
+            .nav-ico { color: var(--rc-accent); }
+          }
+          &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: -2px; }
+        }
+      }
+    }
+    .main { background: var(--eva-desk); }
+    .main .tf-page {
+      background: transparent;
+      .tf-title { color: var(--rc-ink); font-family: var(--eva-title); }
+      .tf-desc, .tf-label, .tf-status-time { color: var(--rc-muted); }
+      .tf-input-box { @include field; }
+      .tf-seg {
+        background: var(--rc-glass-well);
+        box-shadow: var(--rc-glass-inset);
+        button:is(.active, .rg-active) { color: var(--rc-accent); background: var(--rc-glass-face); box-shadow: var(--rc-glass-shadow); }
+      }
+      .tf-badge { color: var(--rc-link); background: var(--rc-selected); font-family: var(--eva-mono); }
+      .tf-status-bar.is-error, .tf-badge.is-low { color: var(--rc-danger); }
+      .rail-item.is-active .specimen-frame { outline-color: var(--rc-focus-ring); }
+      .stage-drop-prompt {
+        background: var(--rc-surface);
+        border-color: #8dd6ff61;
+        .prompt-ico { color: var(--rc-link); }
+        .prompt-title { color: var(--rc-ink); }
+        .prompt-sub { color: var(--rc-muted); }
+        &:hover, &:focus-visible { border-color: var(--rc-focus-ring); background: var(--rc-hover); }
+      }
+      &.is-drag-over .workbench-main { outline-color: var(--rc-focus-ring); background: var(--rc-hover); }
+    }
+    :is(.tf-config-card, .tf-editor-shell) racoon-liquid-glass {
+      color: var(--rc-ink);
+      box-shadow: 0 0 0 1px var(--rc-border), var(--rc-settings-shadow);
+    }
+  }
+}

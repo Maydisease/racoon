@@ -1,4 +1,11 @@
 // The manifest controls which elements exist. Layout follows those elements, independently of artwork.
+:root[data-scheme="dark"] list-bar .list-bar .item > racoon-liquid-glass.note-selection-glass {
+  // The selection already has a tinted face. Preserve the edge reflection
+  // without washing out the title when the pointer moves over the glass.
+  &::before { opacity: .32; }
+  .glass-content { background: var(--rc-selected); }
+}
+
 :root list-bar .list-bar {
   // 外层行统一裁切圆角，文字和缩略图保留在玻璃上方。
   .item > racoon-liquid-glass.note-selection-glass {

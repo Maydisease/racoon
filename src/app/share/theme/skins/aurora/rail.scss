@@ -1,0 +1,71 @@
+// 导航底板跟随图标色。只给原有的共享载台上色，拖动和切换仍由宿主接管。
+@mixin aurora-carrier {
+  background:
+    linear-gradient(142deg, color-mix(in srgb, var(--c-main) 23%, #18293f), #142339 78%);
+  box-shadow: inset 0 1px 0 #d1fff934,
+    inset 0 0 0 .5px color-mix(in srgb, var(--c-main) 39%, transparent),
+    0 3px 7px #03092063;
+}
+
+:host-context([data-theme="aurora"]) .window > nav.module-bar {
+  background: linear-gradient(178deg, #152741 0%, #0d182d 28%, #081326 90%);
+  box-shadow: inset -1px 0 0 #a4cfff19;
+  .sidebar-expand-btn { color: var(--rc-muted); &:hover { color: var(--rc-accent); } }
+
+  .module-nav-items .item, .module-nav-items .nav-active-carrier, .module-nav-items .nav-active-pill, > .item {
+    &.tone-note { --c-main: #86f5cf; }
+    &.tone-whiteboard { --c-main: #8dd5ff; }
+    &.tone-bookmark { --c-main: #ffb99a; }
+    &.tone-transform { --c-main: #b9befd; }
+    &.tone-com { --c-main: #95f1e4; }
+    &.tone-vault { --c-main: #ffcf85; }
+    &.tone-setting { --c-main: #a2d5ee; }
+    &.tone-cloud { --c-main: #85edde; &.is-offline { --c-main: #a0b7d1; } }
+  }
+
+  .module-nav-items {
+    .nav-active-carrier { border-radius: 13px; @include aurora-carrier; }
+    .nav-active-ring { border-color: color-mix(in srgb, var(--c-main) 45%, transparent); }
+    .nav-active-pill {
+      background: linear-gradient(#e0fffa, var(--c-main) 55%, #7abdfa);
+      box-shadow: 0 0 9px color-mix(in srgb, var(--c-main) 35%, transparent);
+    }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #d2fcff4d, transparent); }
+  }
+
+  .item {
+    --c-sub: color-mix(in srgb, var(--c-main) 46%, white);
+    --c-fill: color-mix(in srgb, var(--c-main) 14%, transparent);
+    --c-band: color-mix(in srgb, var(--c-main) 32%, transparent);
+    --c-fill-active: var(--c-band);
+    --c-glow: color-mix(in srgb, var(--c-main) 9%, transparent);
+    border-radius: 13px;
+    transition: none;
+    ::ng-deep .rail-svg { width: 23px; height: 23px; opacity: .92; }
+    &.active ::ng-deep .rail-svg { filter: none; opacity: 1; }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-text-primary);
+      background: #1c2b45f7;
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--rc-accent); color: var(--rc-accent-ink); }
+    .count, .update-dot, .cloud-status-dot { box-shadow: 0 0 0 1.5px var(--rc-bg-sidebar); }
+    &.tone-cloud .cloud-online-cnt { background: #132f40; color: var(--rc-accent); }
+  }
+  > .item.active {
+    --c-main: var(--rc-accent);
+    @include aurora-carrier;
+  }
+
+  // 北斗与北极星仅占用图标之间的留白。
+  .spacer {
+    width: 100%;
+    pointer-events: none;
+    background: url('/assets/themes/aurora/polaris.svg') center / auto min(100%, 390px) no-repeat;
+    mask-image: linear-gradient(transparent 4%, black 46%, black 70%, transparent 96%);
+    opacity: .91;
+    @media (max-height: 660px) { background: none; }
+  }
+}

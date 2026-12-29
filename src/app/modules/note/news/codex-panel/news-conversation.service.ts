@@ -1,16 +1,22 @@
 import { Injectable, NgZone, OnDestroy } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
-import { Subject } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { renderSafeNewsMarkdown } from '../news-markdown.util';
+import { NewsApi } from '../news.api';
 import { CodexNewsApi, CodexNewsArticleContext, CodexNewsStreamEvent } from './codex-news.api';
+import { ImageTooLarge, MAX_NEWS_IMAGES, NewsImageDraft, NewsImageSource, prepareNewsImage } from './news-image-attachment';
 import { I18nService } from '../../../../share/i18n';
+import { NewsPredictionSettings } from './news-prediction-settings';
+import { AiGateService } from '../../../../share/services/ai-gate.service';
 
 export interface CodexChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  startsNewContext?: boolean;
   excerpt?: string;
+  imagePreviews?: string[];
   html?: SafeHtml;
   reasoning?: string;
   reasoningOpen?: boolean;
@@ -20,6 +26,8 @@ export interface CodexChatMessage {
 interface ReadingTurn {
   id: string | null;
   answer: CodexChatMessage;
+  user: CodexChatMessage;
+  images: NewsImageDraft[];
   activity: string;
   parts: Map<string, string>;
   earlyEvents: CodexNewsStreamEvent[];
@@ -28,9 +36,13 @@ interface ReadingTurn {
 export interface ArticleCodexSession {
   articleId: string;
   threadId: string | null;
+  persistHistory: boolean;
+  prediction: { threadId: string; turnId: string; text: string } | null;
   turn: ReadingTurn | null;
   draft: string;
   excerpt: string;
+  images: NewsImageDraft[];
+  imageError: string;
   messages: CodexChatMessage[];
 }
 
@@ -42,12 +54,33 @@ export class NewsConversationService implements OnDestroy {
   private readonly byThread = new Map<string, ArticleCodexSession>();
   private listener?: Promise<UnlistenFn>;
   private msgSeq = 0;
+  private readonly subscriptions = new Subscription();
 
   constructor(
     private sanitizer: DomSanitizer,
+    private newsApi: NewsApi,
     private zone: NgZone,
     private i18n: I18nService,
-  ) {}
+    private preferences: NewsPredictionSettings,
+    private aiGate: AiGateService,
+  ) {
+    this.subscriptions.add(preferences.changed.subscribe(() => {
+      for (const session of this.sessions.values()) {
+        this.dismissPrediction(session);
+        this.changed.next(session);
+      }
+    }));
+    this.subscriptions.add(aiGate.config$.subscribe(config => {
+      if (!config) return;
+      for (const session of this.sessions.values()) {
+        if (session.prediction && (!config.enabled ||
+            session.threadId?.startsWith('custom-') !== (config.provider === 'custom'))) {
+          this.dismissPrediction(session);
+          this.changed.next(session);
+        }
+      }
+    }));
+  }
 
   connect(): Promise<UnlistenFn> {
     return this.listener ??= listen<CodexNewsStreamEvent>('CODEX_NEWS_EVENT', ({ payload }) => {
@@ -59,6 +92,8 @@ export class NewsConversationService implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+    for (const session of this.sessions.values()) this.closeThread(session);
     void this.listener?.then(unlisten => unlisten()).catch(() => {});
     this.changed.complete();
   }
@@ -73,39 +108,90 @@ export class NewsConversationService implements OnDestroy {
         this.sessions.delete(oldest.articleId);
       }
     }
-    const session = { articleId, threadId: null, turn: null, draft: '', excerpt: '', messages: [] };
+    const session: ArticleCodexSession = {
+      articleId, threadId: null, persistHistory: false, prediction: null, turn: null,
+      draft: '', excerpt: '', images: [], imageError: '', messages: [],
+    };
     this.sessions.set(articleId, session);
     return session;
   }
 
+  async addImages(session: ArticleCodexSession, sources: NewsImageSource[]): Promise<void> {
+    this.dismissPrediction(session);
+    const accepted = sources.slice(0, MAX_NEWS_IMAGES - session.images.length);
+    session.imageError = accepted.length < sources.length ? 'news.companion.imageLimit' : '';
+    // Reserve the slots before decoding so separate drops keep their original order.
+    const slots = accepted.map(() => ({ preview: '', dataUrl: '' }));
+    session.images.push(...slots);
+    this.changed.next(session);
+    for (const [index, slot] of slots.entries()) {
+      if (!session.images.includes(slot)) continue;
+      try {
+        const prepared = await prepareNewsImage(accepted[index], this.newsApi);
+        if (!session.images.includes(slot)) continue;
+        Object.assign(slot, prepared);
+      } catch (error) {
+        if (!session.images.includes(slot)) continue;
+        session.images.splice(session.images.indexOf(slot), 1);
+        session.imageError = error instanceof ImageTooLarge
+          ? 'news.companion.imageTooLarge' : 'news.companion.imageReadFailed';
+      }
+      this.changed.next(session);
+    }
+  }
+
+  private get useNativeSampling(): boolean {
+    return this.preferences.mode === 'native' && this.aiGate.config$.value?.provider === 'codex';
+  }
+
   async send(session: ArticleCodexSession, article: CodexNewsArticleContext, question: string, model: string | null): Promise<void> {
-    if (session.turn) return;
+    if (session.turn || session.images.some(image => !image.dataUrl)) return;
+    this.dismissPrediction(session);
+    // Switching between ephemeral and isolated native threads needs a new source.
+    if (session.threadId && session.persistHistory !== this.useNativeSampling) this.closeThread(session);
     const excerpt = session.excerpt;
+    const images = session.images;
     const message = excerpt ? `报道选段\n> ${excerpt.replace(/\n/g, '\n> ')}\n\n${question}` : question;
     session.excerpt = '';
+    session.images = [];
+    session.imageError = '';
     const answer: CodexChatMessage = { id: `a-${++this.msgSeq}`, role: 'assistant', text: '' };
-    session.messages.push({ id: `u-${++this.msgSeq}`, role: 'user', text: question, excerpt }, answer);
+    const user: CodexChatMessage = {
+      id: `u-${++this.msgSeq}`, role: 'user', text: question, excerpt,
+      imagePreviews: images.map(image => image.preview),
+    };
+    session.messages.push(user, answer);
     const turn: ReadingTurn = {
-      id: null, answer, activity: this.i18n.t('news.companion.reading'), parts: new Map(), earlyEvents: [],
+      id: null, answer, user, images, activity: this.i18n.t('news.companion.reading'), parts: new Map(), earlyEvents: [],
     };
     session.turn = turn;
     this.changed.next(session);
 
     try {
-      // 本地服务重启后，过期的临时会话仅重建一次。
+      // 本地服务重启后，过期的会话仅重建一次。
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!session.threadId) {
-          const started = await CodexNewsApi.startThread(article, model);
+          let persist = this.useNativeSampling;
+          let started = await CodexNewsApi.startThread(article, model, persist);
+          // Settings can change while the CLI starts. Never send the question or
+          // its attachments to a saved thread after the user has opted out.
+          if (persist && !this.useNativeSampling && session.turn === turn) {
+            void CodexNewsApi.closeThread(started.thread_id).catch(() => {});
+            persist = false;
+            started = await CodexNewsApi.startThread(article, model, false);
+          }
           if (session.turn !== turn) {
             void CodexNewsApi.closeThread(started.thread_id).catch(() => {});
             return;
           }
           session.threadId = started.thread_id;
+          session.persistHistory = persist && !started.thread_id.startsWith('custom-');
+          user.startsNewContext = session.messages.length > 2;
           this.byThread.set(started.thread_id, session);
         }
         const threadId = session.threadId;
         try {
-          const started = await CodexNewsApi.sendTurn(threadId, message, model, null);
+          const started = await CodexNewsApi.sendTurn(threadId, message, model, null, images.map(image => image.dataUrl));
           if (session.turn !== turn) {
             // 在 turn/start 应答前用户已经点了停止。
             void CodexNewsApi.interrupt(threadId, started.turn_id).catch(() => {});
@@ -116,7 +202,7 @@ export class NewsConversationService implements OnDestroy {
           return;
         } catch (err) {
           if (session.turn !== turn) return;
-          if (attempt || !/not found|unknown thread|disconnected|断开|退出/i.test(String(err))) throw err;
+          if (attempt || !/not found|unknown thread|disconnected|session has expired|断开|斷開|退出|已失效/i.test(String(err))) throw err;
           this.closeThread(session);
           turn.earlyEvents.length = 0;
           turn.activity = this.i18n.t('news.companion.reconnecting');
@@ -142,24 +228,31 @@ export class NewsConversationService implements OnDestroy {
     this.closeThread(session);
     session.draft = '';
     session.excerpt = '';
+    session.images = [];
+    session.imageError = '';
     session.messages = [];
     this.changed.next(session);
   }
 
   private closeThread(session: ArticleCodexSession): void {
+    this.dismissPrediction(session);
     if (!session.threadId) return;
     this.byThread.delete(session.threadId);
     void CodexNewsApi.closeThread(session.threadId).catch(() => {});
     session.threadId = null;
+    session.persistHistory = false;
   }
 
   private receive(event: CodexNewsStreamEvent): void {
     const session = this.byThread.get(event.thread_id);
     if (!session) return;
     if (event.kind === 'thread_closed') {
+      this.dismissPrediction(session);
       this.byThread.delete(event.thread_id);
       session.threadId = null;
-      this.finish(session, 'failed', this.i18n.t('news.companion.disconnected'));
+      session.persistHistory = false;
+      if (session.turn) this.finish(session, 'failed', this.i18n.t('news.companion.disconnected'));
+      else this.changed.next(session);
       return;
     }
     const turn = session.turn;
@@ -209,13 +302,47 @@ export class NewsConversationService implements OnDestroy {
 
   private finish(session: ArticleCodexSession, status: string | null, error?: string | null): void {
     if (!session.turn) return;
-    const { answer } = session.turn;
+    const { id, answer, user, images } = session.turn;
     session.turn = null;
     if (status === 'interrupted') {
       if (!answer.text) this.setText(answer, this.i18n.t('news.companion.stopped'));
     } else if (error || status === 'failed' || !answer.text) {
       answer.error = this.serviceMessage(error || this.i18n.t('news.companion.failedFallback'));
+      if (images.length && !session.images.length && !session.draft && !session.excerpt) {
+        session.images = images;
+        session.draft = user.text;
+        session.excerpt = user.excerpt || '';
+      }
+    } else if (id && status === 'completed' && answer.text.trim() && session.threadId) {
+      void this.predict(session, session.threadId, id);
     }
+    this.changed.next(session);
+  }
+
+  dismissPrediction(session: ArticleCodexSession): void {
+    const pending = session.prediction;
+    session.prediction = null;
+    if (pending && !pending.text) {
+      void CodexNewsApi.cancelPrediction(pending.threadId, pending.turnId).catch(() => {});
+    }
+  }
+
+  private async predict(session: ArticleCodexSession, threadId: string, turnId: string): Promise<void> {
+    const config = this.aiGate.config$.value;
+    if (this.preferences.mode === 'off' || !config?.enabled || !config.configured ||
+        threadId.startsWith('custom-') !== (config.provider === 'custom') ||
+        session.persistHistory !== this.useNativeSampling ||
+        session.draft || session.excerpt || session.images.length) return;
+    const pending = { threadId, turnId, text: '' };
+    session.prediction = pending;
+    const text = await CodexNewsApi.predict(threadId, turnId).catch(() => null);
+    // A result belongs to this exact request, even if the reader has since cleared their draft.
+    if (session.prediction !== pending || session.threadId !== threadId || session.turn) return;
+    if (typeof text !== 'string' || !text.trim() || session.draft || session.excerpt || session.images.length) {
+      session.prediction = null;
+      return;
+    }
+    pending.text = text.trim();
     this.changed.next(session);
   }
 

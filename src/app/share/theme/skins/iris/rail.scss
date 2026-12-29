@@ -1,0 +1,97 @@
+// 花窗的细金线沿着深紫色导航栏走，叶形选框跟随共享的拖动载台。
+:host-context([data-theme="iris"]) .window > nav.module-bar {
+  --iris-leaf: 20px 11px;
+  --iris-opal: linear-gradient(136deg, #fffbed 9%, #f1eaff 48%, #c4eee5);
+  --iris-rim: inset 0 1px #fff, inset 0 -1px #fff9, 0 0 0 1px #ffe8a494, 0 3px 9px #210f593b;
+  background: linear-gradient(163deg, #7454b4, #543794 40%, #39286d 79%, #353564);
+  box-shadow: inset -1px 0 #412c79, inset -3px 0 #ae91d46b, inset -4px 0 #f6dea782;
+  padding-bottom: 12px;
+
+  .sidebar-expand-btn {
+    color: #fff9e8;
+    background: #fff1;
+    box-shadow: inset 0 0 0 .75px #fff5;
+    &:hover { background: #ffffff35; color: #fff1bd; }
+  }
+
+  .module-nav-items {
+    gap: 11px;
+    .nav-active-carrier {
+      width: 42px;
+      height: 42px;
+      margin-left: -21px;
+      background: var(--iris-opal);
+      box-shadow: var(--iris-rim);
+      border-radius: var(--iris-leaf);
+    }
+    .nav-active-ring { border-color: #fff4cb; }
+    .nav-active-pill { background: #ffdc87; box-shadow: none; }
+    .nav-active-sheen { background: linear-gradient(95deg, transparent, #fff7d3bf, transparent); }
+  }
+
+  .item {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--iris-leaf);
+    --c-main: #fffaff;
+    --c-sub: #e4d5ff;
+    --c-fill: #d2c3ff36;
+    --c-fill-active: #e9dbff;
+    --c-band: #fff8c449;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    &.tone-setting, &.tone-cloud { --c-main: #f9efff; --c-sub: #ddd4fc; }
+    &.tone-bookmark, &.tone-note { --c-sub: #ffe199; }
+    &.tone-vault, &.tone-whiteboard { --c-sub: #b6f4db; }
+    &.tone-cloud.is-offline { --c-main: #d6cbf5; }
+    ::ng-deep .rail-svg { width: 23px; height: 23px; opacity: 1; filter: none; }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      --c-main: white;
+      --c-sub: #ffe09e;
+      background: #f3e7ff28;
+      box-shadow: inset 0 0 0 .75px #fff5;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; transform: none; }
+    }
+    &.active, &.is-nav-dragging {
+      --c-main: #422484;
+      --c-sub: #245e5f;
+      --c-fill-active: #d9cbff;
+      --c-band: #f4b94e7a;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-bg-panel);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: #bb305d; box-shadow: 0 0 0 1px #ffefd8; }
+  }
+  .module-nav-items .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--iris-opal);
+    box-shadow: var(--iris-rim);
+  }
+  .item:focus-visible, .sidebar-expand-btn:focus-visible { outline: 2px solid #ffdc87; outline-offset: 3px; }
+
+  > .item.tone-cloud {
+    .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #39286d; }
+    &.is-local .cloud-status-dot { display: none; }
+    &.is-online .cloud-status-dot { background: #79f0c9; }
+    &.is-syncing .cloud-status-dot { background: #95ddff; }
+    &.is-warn .cloud-status-dot { background: #ffcd6a; }
+    &.is-offline .cloud-status-dot { background: #ff91a8; }
+  }
+  .spacer {
+    width: 100%;
+    pointer-events: none;
+    background: url('/assets/themes/iris/finial.svg') center / 40px min(90%, 148px) no-repeat;
+  }
+  @media (max-height: 665px) {
+    .module-nav-items { gap: 4px; }
+    .item, .module-nav-items .nav-active-carrier { width: 38px; height: 38px; }
+    .module-nav-items .nav-active-carrier { margin-left: -19px; }
+  }
+}
+
+:host-context([data-theme="iris"]) .window.is-fullscreen > nav.module-bar { padding-top: 10px; }

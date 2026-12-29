@@ -87,6 +87,14 @@ html.rc-window-inactive racoon-loader {
   animation-play-state: running !important;
 }
 
+/* 切换主题瞬间禁止跨主题 color/background 过渡拖影，确保 1 帧原子切换 */
+html.rc-theme-switching,
+html.rc-theme-switching *,
+html.rc-theme-switching *::before,
+html.rc-theme-switching *::after {
+  transition: none !important;
+}
+
 button, input, textarea, select {
   font-family: inherit;
 }
@@ -511,3 +519,21 @@ app-root {
 @import "app/share/theme/snow-buttons";
 @import "app/share/theme/snow-lock";
 @import "app/share/theme/snow-hover";
+@import "app/share/theme/skins/sakura/index";
+@import "app/share/theme/skins/parchment/index";
+@import "app/share/theme/skins/porcelain/index";
+@import "app/share/theme/skins/matcha/index";
+@import "app/share/theme/skins/aurora/index";
+@import "app/share/theme/skins/amber/index";
+@import "app/share/theme/skins/velvet/index";
+@import "app/share/theme/skins/nordic/index";
+@import "app/share/theme/skins/riviera/index";
+@import "app/share/theme/skins/iris/index";
+@import "app/share/theme/skins/atlas/index";
+@import "app/share/theme/skins/saffron/index";
+@import "app/share/theme/skins/abyss/index";
+@import "app/share/theme/skins/cinnabar/index";
+@import "app/share/theme/skins/orbit/index";
+@import "app/share/theme/skins/metro/index";
+@import "app/share/theme/skins/eclipse/index";
+@import "app/share/theme/skins/eva/index";

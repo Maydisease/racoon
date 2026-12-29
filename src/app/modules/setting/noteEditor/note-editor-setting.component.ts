@@ -483,6 +483,12 @@ import {
       transition: background-color .1s ease, color .1s ease;
     }
 
+    // 线性图标的浅色主题使用深色强调色。滑块只淡化选框，保留小号 H2 的反差。
+    :host-context([data-scheme="light"][data-icon-pack="line"]) .pv-block-frame .pv-badge {
+      --frame: var(--rc-accent);
+      color: var(--rc-raised);
+    }
+
     .pv-line {
       position: relative;
       z-index: 1;

@@ -1,0 +1,66 @@
+// 控制台的活动按键由共享载台承载，拖动时才在图标自身画底板。
+:host-context([data-theme="orbit"]) .window > nav.module-bar {
+  --orbit-key: linear-gradient(165deg, #503429, #352722 88%);
+  --orbit-key-light: inset 0 1px #ffbf8359, inset 0 0 0 1px #ffa86f30, 0 3px 7px #00050f87;
+  background: linear-gradient(175deg, #191920, #0b0c12 50%, #111118);
+  box-shadow: inset -1px 0 #f7e0cd1a;
+  .sidebar-expand-btn {
+    color: var(--rc-muted);
+    &:hover { color: var(--rc-accent); }
+  }
+  .module-nav-items {
+    .nav-active-carrier {
+      border-radius: 10px;
+      background: var(--orbit-key);
+      box-shadow: var(--orbit-key-light);
+    }
+    .nav-active-ring { border-color: #ffac6b71; }
+    .nav-active-pill { background: var(--orbit-burn); box-shadow: 0 0 8px #fa7d365e; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffdfb44d, transparent); }
+  }
+  .item {
+    border-radius: 10px;
+    &[class*="tone-"] {
+      --c-main: #c8c9d2;
+      --c-fill: #e6e6fa1c;
+      --c-band: #e7e1d654;
+      --c-sub: #ffbe85;
+      --c-fill-active: #ff913254;
+      --c-glow: transparent;
+      &.active, &:hover {
+        --c-main: #ffab6b;
+        --c-sub: #ffe4bd;
+        --c-band: #ff9e5f6b;
+      }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      background: var(--rc-bg-panel);
+      color: var(--rc-ink);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { color: var(--rc-accent-ink); background: var(--rc-accent); }
+    .count, .update-dot, &.tone-cloud .cloud-status-dot, &.tone-cloud .cloud-online-cnt {
+      box-shadow: 0 0 0 2px var(--rc-bg-sidebar);
+    }
+    &.tone-cloud.is-syncing .cloud-status-dot { background: var(--rc-link); }
+    &.tone-cloud.is-online .cloud-status-dot { background: var(--rc-positive); }
+    &.tone-cloud.is-offline .cloud-status-dot { background: var(--rc-danger); }
+  }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--orbit-key);
+    box-shadow: var(--orbit-key-light);
+  }
+
+  // 中间留白是仪器刻度，窄窗不挤压原有按钮。
+  .spacer {
+    width: 42px;
+    pointer-events: none;
+    background:
+      var(--orbit-probe) center / contain no-repeat,
+      repeating-linear-gradient(#ebc5a858 0 1px, transparent 1px 7px) center / 7px 70% no-repeat;
+    mask-image: linear-gradient(transparent 12%, black 39%, black 61%, transparent 88%);
+    @media (max-height: 675px) { background: none; }
+  }
+}

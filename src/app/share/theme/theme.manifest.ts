@@ -1,4 +1,5 @@
 import type {TranslationKey} from '../i18n/locales';
+import type {LoadLockMotion} from './lock-motion';
 
 /**
  * Racoon 多皮肤核心契约（ThemeManifest）。
@@ -16,8 +17,10 @@ export type IconPackId = 'line' | 'snow-comic';
 export type SettingsNavLayout = 'top-tabs' | 'sidebar-tree';
 export type AuditDockVariant = 'glow-card' | 'quiet-link';
 export type NewsEmptyVariant = 'editorial-card' | 'first-issue';
-export type LockSceneVariant = 'star-trails' | 'snowfall';
+export type LockSceneVariant = 'star-trails' | 'snowfall' | 'petals' | 'illustration' | 'procedural';
+export type LockPetalTone = 'petal' | 'leaf' | 'ember';
 export type VaultCanvasMode = 'flat' | 'snow-glass';
+export type VaultGlassTone = 'light' | 'dark';
 
 export interface MonacoThemeRule {
   readonly token: string;
@@ -44,7 +47,13 @@ export interface ThemeLayouts {
 export interface ThemeChrome {
   /** 启动锁屏与密码库锁屏共用的背景场景 */
   readonly lockScene: LockSceneVariant;
-  /** 松林插画同时提供枝头落雪的位置，按原图坐标取样。 */
+  /** 插画在减动模式下保留 lockForest。纯绘制场景没有海报，按需绘出一帧。 */
+  readonly lockMotion?: LoadLockMotion;
+  /** petals 锁屏场景的粒子形态（樱瓣 / 茗叶 / 暖光尘） */
+  readonly lockSceneTone?: LockPetalTone;
+  /** 锁屏场景自定义主色调（CSS RGB 三元组如 "140, 238, 224"） */
+  readonly lockSceneColor?: string;
+  /** 松林/地平线插画（snowfall 同时提供枝头落雪位置，按原图坐标取样） */
   readonly lockForest?: string;
   /** 隐藏开发模式设置齿轮上的红点 */
   readonly hideDebugDot: boolean;
@@ -67,12 +76,20 @@ export interface ThemeChrome {
 export interface ThemeVaultCanvasSpec {
   readonly mode: VaultCanvasMode;
   readonly cardRadius?: number;
+  /** 密码库 WebGL2 玻璃折射背景 SVG 路径；缺省沿用松间雪背景 */
+  readonly sceneUrl?: string;
+  /** 玻璃卡片明暗基调：浅色磨砂或深色烟熏折射玻璃 */
+  readonly glassTone?: VaultGlassTone;
+  /** 8 色和谐玻璃微染色盘（缺省沿用松间雪 8 色） */
+  readonly tints?: readonly string[];
 }
 
 export interface ThemeManifest {
   readonly id: string;
   readonly label: string;
   readonly labelKey: TranslationKey;
+  /** 只用于外观搜索的别名，不参与主题 ID 解析或持久化。 */
+  readonly searchNames?: readonly string[];
   readonly scheme: ColorScheme;
   /** 窗口冷启动背景色（#RRGGBB），同步给 Rust NSWindow 与 index.html 首屏防闪白 */
   readonly windowBg: string;

@@ -67,6 +67,7 @@ pub struct ItemRow {
 
 pub fn open(path: &Path) -> VaultResult<Connection> {
     let conn = Connection::open(path)?;
+    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     conn.execute_batch(SCHEMA)?;
     restrict_permissions(path);
     Ok(conn)

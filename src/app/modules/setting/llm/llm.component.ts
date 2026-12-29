@@ -2,6 +2,7 @@ import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
 import {NoteAuditService} from '../../note/audit/note-audit.service';
 import {AiProviderKind, NoteLlmConfigView} from '../../note/audit/note-audit.types';
 import {CodexHarnessStatus, CodexNewsApi} from '../../note/news/codex-panel/codex-news.api';
+import {NewsPredictionSettings} from '../../note/news/codex-panel/news-prediction-settings';
 import {AiGateService} from '../../../share/services/ai-gate.service';
 import {I18nService} from '../../../share/i18n';
 
@@ -96,6 +97,7 @@ export class LLMComponent implements OnInit {
     private aiGate: AiGateService,
     private cdr: ChangeDetectorRef,
     private readonly i18n: I18nService,
+    readonly predictions: NewsPredictionSettings,
   ) {}
 
   ngOnInit(): void {

@@ -1,5 +1,6 @@
 import {ThemeService} from '../../../share/theme/theme.service';
 import {ChangeDetectorRef, Component, ElementRef, HostListener, Injectable, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {LiquidGlassScene} from '../../../share/components/liquidGlass/liquid-glass.component';
 import {CdkContextMenuTrigger} from '@angular/cdk/menu';
 import {DAILY_TAB_ID, NoteTabsService} from '../tabs/note-tabs.service';
@@ -36,20 +37,24 @@ interface TabListItem {
   handle: (type: LIST_DATA_TYPE) => void
 }
 
-// 两个笔记列表共用一个场景，仅首次显示松间雪选中项时创建。纯色采样无需加载底图。
+// 两个列表共用一个场景。只在切换主题时更新采样面，切换笔记无需重新取色。
 @Injectable()
-class SnowNoteGlassScene extends LiquidGlassScene {
-  constructor() {
+class NoteSelectionGlassScene extends LiquidGlassScene {
+  constructor(themes: ThemeService) {
     super();
-    this.color('#ffffff');
-    this.set({blur: 64, bend: 120, tint: 0, rim: 200, width: 2, angle: 323});
+    this.set({blur: 64, bend: 120, tint: 0, width: 2, angle: 323});
+    themes.theme$.pipe(takeUntilDestroyed()).subscribe(theme => {
+      const dark = theme.scheme === 'dark';
+      this.color(dark ? theme.glassSurfaceColor ?? theme.windowBg : '#ffffff');
+      this.set({rim: dark ? 46 : 200});
+    });
     this.setRenderer('webgl');
   }
 }
 
 @Component({
   selector: 'list-bar',
-  providers: [{provide: LiquidGlassScene, useClass: SnowNoteGlassScene}],
+  providers: [{provide: LiquidGlassScene, useClass: NoteSelectionGlassScene}],
   templateUrl: 'listBar.component.html',
   styleUrls: ['./listBar.component.scss']
 })

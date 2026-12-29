@@ -212,7 +212,7 @@
   window.restoreTrashedVaultItem = async function restoreTrashedVaultItem(id) {
     const v = state.trashedVaultItems.get(id);
     if (!v) return;
-    const restored = { ...v, updated_at: Math.floor(Date.now() / 1000), deleted_at: null };
+    const restored = { ...v, updated_at: Date.now(), deleted_at: null };
     try {
       await pushMutation('vault_item', id, restored, false);
       state.trashedVaultItems.delete(id);
@@ -614,7 +614,7 @@
         fields: existing?.input?.fields || [],
         tags, favorite: Boolean(existing?.input?.favorite),
       },
-      updated_at: Math.floor(Date.now() / 1000), deleted_at: null,
+      updated_at: Date.now(), deleted_at: null,
     };
     try {
       await pushMutation('vault_item', id, payload, false);
@@ -754,8 +754,8 @@
     closeModal();
     const existing = state.vaultItems.get(id);
     if (!existing) return;
-    const nowSec = Math.floor(Date.now() / 1000);
-    const trashed = { ...existing, updated_at: nowSec, deleted_at: nowSec };
+    const nowMs = Date.now();
+    const trashed = { ...existing, updated_at: nowMs, deleted_at: nowMs };
     try {
       await pushMutation('vault_item', id, trashed, false);
       state.vaultItems.delete(id);

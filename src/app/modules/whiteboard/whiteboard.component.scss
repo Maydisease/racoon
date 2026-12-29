@@ -1810,3 +1810,13 @@
   .wb-gal-search-input::placeholder { color: var(--rc-subtle); }
   .wb-qs-kbd { background: var(--rc-glass-track); }
 }
+
+// 模板色来自预设插图。标签保留原色底，字色向当前主题的前景色靠拢。
+:host-context([data-scheme="light"][data-icon-pack="line"]) {
+  .wb-tpl-badge { color: color-mix(in srgb, var(--tpl-accent) 30%, var(--rc-ink)); }
+  .wb-tpl-sub, .wb-tpl-desc { color: var(--rc-muted); }
+}
+
+:host-context([data-scheme="dark"]) .wb-tpl-badge {
+  color: color-mix(in srgb, var(--tpl-accent) 50%, var(--rc-ink, var(--tpl-accent)));
+}

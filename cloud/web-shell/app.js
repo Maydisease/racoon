@@ -11,7 +11,7 @@
     passkeys: [],
     activeAuthMode: 'password', // 'faceid' | 'password'
     altAuthOpen: false,
-    serverVersion: '2.45.0',
+    serverVersion: '2.48.0',
     mobileNotesView: 'gallery', // 'gallery' (3-col iOS Notes) | 'list'
     mobileSearchOpen: false,
     cacheEnabled: true,
@@ -4718,7 +4718,7 @@
       if (!window.RacoonWysiwyg) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/wysiwyg-md.bundle.js?v=2.40.0';
+          s.src = '/wysiwyg-md.bundle.js?v=2.48.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error(_t('note.wysiwygLoadErr')));
           document.head.appendChild(s);
@@ -4945,7 +4945,7 @@
       if (!window.monaco) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/monaco-md.bundle.js?v=2.40.0';
+          s.src = '/monaco-md.bundle.js?v=2.48.0';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error(_t('note.monacoLoadErr')));
           document.head.appendChild(s);
@@ -8455,7 +8455,9 @@
         const sub = [inp.username || '', (inp.urls || [])[0] || ''].filter(Boolean).join(' · ') || _t('spot.vaultEntry');
         const hay = `${title}\n${inp.username || ''}\n${(inp.urls || []).join(' ')}\n${(inp.tags || []).join(' ')}`.toLowerCase();
         if (!q || hay.includes(q)) {
-          out.push({ kind: 'vault', id: v.id, title, sub, score: (title.toLowerCase().includes(q) ? 9 : 1), ts: Number(v.updated_at || 0) * 1000 });
+          const rawTs = Number(v.updated_at || 0);
+          const normTs = rawTs >= 1e9 && rawTs < 1e11 ? rawTs * 1000 : rawTs;
+          out.push({ kind: 'vault', id: v.id, title, sub, score: (title.toLowerCase().includes(q) ? 9 : 1), ts: normTs });
         }
       }
     }

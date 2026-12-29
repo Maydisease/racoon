@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 46" fill="none">
+  <defs>
+    <g id="half">
+      <path d="M3 29h143M20 33h105M38 36h68" stroke="#bca58a" opacity=".46"/>
+      <path d="M32 29h46l10-5h29l10 5h16M43 25h31l9-4h31l7 4M129 32l7 2 8-2" stroke="#bca58a"/>
+      <path d="M91 22v-6l3-9 3 9v6m2 0v-8l4-12 4 12v8m2 0v-6l3-9 3 9v6M122 25V13l3-6 3 6v12l8 4" fill="#b79c7a" opacity=".54"/>
+      <path d="M105 29q0-7-4-10-4 3-4 10m17 0q0-7-4-10-4 3-4 10M80 27v-9l3-7 3 7v7M64 25v-5l2-4 2 4v5" stroke="#baab96"/>
+      <path d="M13 29l7-2 6 2-6 2zm60 0 5-2 5 2-5 2z" fill="#a8553e"/>
+      <path d="M139 18l-10-4m9 7-6-1m10-6-5-6m8 4-2-7" stroke="#bf7154"/>
+    </g>
+  </defs>
+  <use href="#half"/><use href="#half" transform="matrix(-1 0 0 1 300 0)"/>
+  <circle cx="150" cy="22" r="12" stroke="#bf7352"/>
+  <circle cx="150" cy="22" r="9.5" fill="#1b191b" stroke="#f5cb99" stroke-width="1.4"/>
+  <path d="M150 2l1.6 4-1.6 3-1.6-3zm0 33 2 4-2 5-2-5Z" fill="#dfd0af"/>
+</svg>

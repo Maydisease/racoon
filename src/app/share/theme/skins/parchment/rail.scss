@@ -1,0 +1,137 @@
+// 墨色书脊。只替换共用导航载台的材质，保留拖拽排序和位移动画。
+:host-context([data-theme="parchment"]) .window > nav.module-bar {
+  --binding: #223236;
+  --gilt: #eed5a3;
+  --stamp: linear-gradient(143deg, #c85235, #ae3726 78%);
+  --stamp-edge: inset 0 0 0 1px #ffb48463, inset 0 0 0 3px #ab3523,
+    inset 0 0 0 4px #ffe2b970, 0 2px 4px #0e151934;
+  background:
+    linear-gradient(to left, #0c151859, transparent 5px, #dec89b40 5px 6px, transparent 6px),
+    linear-gradient(155deg, #2d4143, var(--binding) 38%, #1c292d);
+  box-shadow: inset -1px 0 #1c292e;
+  padding-bottom: 6px;
+
+  .sidebar-expand-btn {
+    background: #fffaea;
+    color: var(--binding);
+    &:hover { color: var(--rc-accent); }
+  }
+
+  .module-nav-items {
+    gap: 10px;
+    .nav-active-carrier {
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      border-radius: 8px 6px 8px 5px;
+      background: var(--stamp);
+      box-shadow: var(--stamp-edge);
+    }
+    .nav-active-ring { border-color: var(--gilt); }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffe9be70, transparent); }
+    .nav-active-pill {
+      left: calc(50% - 33px);
+      background: var(--gilt);
+      box-shadow: none;
+    }
+
+    .item {
+      width: 46px;
+      height: 46px;
+      &.active:not(.is-nav-dragging) {
+        background: transparent;
+        box-shadow: none;
+      }
+    }
+    .item ::ng-deep .rail-svg { width: 26px; height: 26px; }
+  }
+
+  .item {
+    --c-main: #ece8d9;
+    --c-sub: var(--gilt);
+    --c-fill: #e7dab70a;
+    --c-band: #e7c69333;
+    --c-fill-active: #fff3d51c;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    border-radius: 8px 6px 8px 5px;
+    box-shadow: none;
+    transition: none;
+    ::ng-deep .rail-svg { opacity: .93; }
+    &.active, &.is-nav-dragging {
+      --c-main: #fff8e6;
+      --c-sub: #fff8e6;
+      --c-band: #ffe6b85c;
+      background: var(--stamp);
+      box-shadow: var(--stamp-edge);
+      ::ng-deep .rail-svg { filter: none; }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      --c-main: #fffdf7;
+      background: #fff3d917;
+    }
+    &:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+    &[data-label]::after { box-shadow: var(--rc-floating-shadow); }
+    .count, .update-dot {
+      background: #ff935d;
+      box-shadow: 0 0 0 1.5px var(--binding);
+    }
+  }
+
+  > .item {
+    .rail-svg { width: 22px; height: 22px; opacity: .86; }
+    &.active::before {
+      content: '';
+      position: absolute;
+      left: calc(50% - 33px);
+      width: 3px;
+      height: 17px;
+      border-radius: 3px;
+      background: var(--gilt);
+    }
+    &.tone-cloud {
+      &.is-offline { --c-main: #dacdbc; }
+      .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px var(--binding); }
+      .cloud-status-dot { width: 6px; height: 6px; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: #91d3ad; }
+      &.is-syncing .cloud-status-dot { background: #9ecceb; }
+      &.is-warn .cloud-status-dot { background: #f3bc64; }
+      &.is-offline .cloud-status-dot { background: #f37c58; }
+    }
+  }
+
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 12px;
+      pointer-events: none;
+      background: url('/assets/themes/parchment/binding.svg') center / contain no-repeat;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      width: 50%;
+      left: 25%;
+      bottom: 2px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #e8ca9380, transparent);
+    }
+  }
+
+  @media (max-height: 630px) {
+    .module-nav-items { gap: 4px; }
+    .module-nav-items .item,
+    .module-nav-items .nav-active-carrier { height: 40px; width: 40px; }
+    .module-nav-items .nav-active-carrier { margin-left: -20px; }
+    .spacer::before { display: none; }
+  }
+}
+
+:host-context([data-theme="parchment"]) .window.is-fullscreen > nav.module-bar {
+  padding-top: 10px;
+}

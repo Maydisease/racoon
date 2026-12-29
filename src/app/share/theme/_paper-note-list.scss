@@ -1,7 +1,7 @@
 // 两处列表共用同一套受光规则，光标只照亮切面，正文始终用墨色。
 @mixin row {
-  --rc-note-row-ink: #263d42;
-  --rc-note-row-detail: #526970;
+  --rc-note-row-ink: var(--rc-note-row-ink-default, #263d42);
+  --rc-note-row-detail: var(--rc-note-row-detail-default, #526970);
   .title { color: var(--rc-note-row-ink); }
   .desc-wrap .desc-content { color: var(--rc-note-row-detail); }
 
@@ -14,20 +14,20 @@
 
   &::before, &.active::before {
     background: radial-gradient(156px circle at var(--mx, -999px) var(--my, -999px),
-      #fff 0%, #fff9 32%, #8bb9b443 60%, transparent 85%);
+      #fff 0%, #fff9 32%, var(--rc-note-row-sheen, #8bb9b443) 60%, transparent 85%);
   }
   &::after {
     background: radial-gradient(154px circle at var(--mx, -999px) var(--my, -999px),
       #ffffff64, #faffff26 52%, transparent);
   }
   &:hover:not(.active), &[data-lit="hover"]:not(.active) {
-    background: #ffffff63;
+    background: var(--rc-note-row-hover-bg, #ffffff63);
     box-shadow: var(--rc-note-row-hover-shadow, none);
   }
 
   &.active {
-    --rc-note-row-ink: #0e3630;
-    --rc-note-row-detail: #294d48;
+    --rc-note-row-ink: var(--rc-note-row-active-ink, #0e3630);
+    --rc-note-row-detail: var(--rc-note-row-active-detail, #294d48);
     // 玻璃与底色一起淡出，避免切走时露出一帧纯白色。
     background: var(--rc-note-selection, #c8e0dc);
     &:has(> .note-selection-glass) { background: transparent; }
@@ -38,23 +38,23 @@
     &::before, &::after, .active-indicator, .active-bar { display: none; }
   }
   &.context-menu-active, &:focus-visible {
-    outline: 1.5px solid #458478;
+    outline: 1.5px solid var(--rc-note-focus-outline, #458478);
     outline-offset: -1.5px;
-    &:not(.active) { background: #d9eae8; }
+    &:not(.active) { background: var(--rc-note-context-bg, #d9eae8); }
   }
 }
 
 @mixin all-notes {
   .category {
     padding: 0 17px;
-    color: #51686c;
+    color: var(--rc-note-cat-ink, #51686c);
     border: none;
-    background: linear-gradient(#ebf2f3 70%, #ebf2f3de);
+    background: var(--rc-note-cat-bg, linear-gradient(#ebf2f3 70%, #ebf2f3de));
     font-size: 11.5px;
     font-weight: 550;
     .count {
       margin-left: 6px;
-      color: #496965;
+      color: var(--rc-note-cat-count, #496965);
       font-size: 11px;
       font-weight: 550;
     }
@@ -63,14 +63,14 @@
       height: 1px;
       margin-left: 10px;
       flex: 1;
-      background: linear-gradient(90deg, #446e7026, #446e700d);
+      background: var(--rc-note-cat-rule, linear-gradient(90deg, #446e7026, #446e700d));
     }
   }
   .wrap {
     // 右侧滚动轨道计入列表宽度，两边各留 11px。
     padding: 37px 5px 14px 11px;
     &::-webkit-scrollbar { width: 6px; }
-    &:hover::-webkit-scrollbar-thumb { background: #53787247; }
+    &:hover::-webkit-scrollbar-thumb { background: var(--rc-note-scroll-thumb, #53787247); }
   }
   .item {
     @include row;

@@ -212,6 +212,27 @@
         }
       </div>
 
+      <div class="chat-field" data-setting="setting.llm.prediction.label">
+        <label class="chat-label" for="reader-prediction">{{ 'setting.llm.prediction.label' | t }}</label>
+        <select id="reader-prediction" class="chat-input codex-select"
+          [ngModel]="selectedProvider === 'custom' && predictions.mode === 'native' ? 'temporary' : predictions.mode"
+          (ngModelChange)="predictions.setMode($event)">
+          @if (selectedProvider === 'codex') {
+            <option value="native">{{ 'setting.llm.prediction.native' | t }}</option>
+          }
+          <option value="temporary">{{ 'setting.llm.prediction.temporary' | t }}</option>
+          <option value="off">{{ 'setting.llm.stateOff' | t }}</option>
+        </select>
+        @if (predictions.mode !== 'off') {
+          <div class="chat-sub">
+            {{ 'setting.llm.prediction.hint' | t }}
+            @if (selectedProvider === 'codex' && predictions.mode === 'native') {
+              {{ 'setting.llm.prediction.retention' | t }}
+            }
+          </div>
+        }
+      </div>
+
       @if (chatMsg) {
         <div class="chat-msg" [class.error]="chatMsgError">{{ chatMsg }}</div>
       }

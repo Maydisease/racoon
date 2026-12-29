@@ -1,0 +1,142 @@
+// 墨绿漆面、浅金象嵌。主菜单的底色只绘制在随动载台上，避免切页留下残影。
+:host-context([data-theme="matcha"]) .window > nav.module-bar {
+  --seal: linear-gradient(148deg, #ffefb9, #ebd08e 57%, #d4ad63);
+  --seal-edge: inset 0 0 0 1px #fff2c987, inset 0 0 0 3px #b4945033,
+    0 2px 3px #09271d47, 0 7px 14px -6px #05191080;
+  --module-size: 46px;
+  --seal-radius: 50% 50% 50% 22%;
+  background: var(--matcha-rail);
+  box-shadow: inset -1px 0 #152e28, inset -2px 0 #abac703d;
+  padding-bottom: 12px;
+  gap: 6px;
+
+  .sidebar-expand-btn {
+    color: #fff5d2;
+    background: #ffffff1c;
+    box-shadow: none;
+    &:hover { background: #ffffff2c; color: white; }
+  }
+
+  .module-nav-items {
+    gap: 10px;
+
+    .nav-active-carrier {
+      width: var(--module-size);
+      height: var(--module-size);
+      margin-left: calc(var(--module-size) * -.5);
+      border-radius: var(--seal-radius);
+      background: var(--seal);
+      box-shadow: var(--seal-edge);
+    }
+    .nav-active-pill {
+      left: 0;
+      border-radius: 0 4px 4px 0;
+      background: #f1d188;
+      box-shadow: none;
+    }
+    .nav-active-ring { border-color: #f2d28980; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #fff9e8a8, transparent); }
+
+    .item {
+      width: var(--module-size);
+      height: var(--module-size);
+      &.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+      ::ng-deep .rail-svg { width: 25px; height: 25px; }
+      // 模块用保险柜，底部快速锁定保留锁形，避免两个入口出现相同符号。
+      &[data-mod-id="vault"] {
+        ::ng-deep .rail-svg { display: none; }
+        &::before {
+          content: '';
+          width: 25px;
+          height: 25px;
+          background: var(--c-main);
+          mask: url('/assets/themes/matcha/safe.svg') center / contain no-repeat;
+        }
+      }
+    }
+  }
+
+  .item, .item.tone-cloud, .item.tone-cloud.is-offline, .item.tone-setting {
+    --c-main: #e4ecd3;
+    --c-sub: #e9cd89;
+    --c-band: #d5bf7245;
+    --c-fill: #d6e6c00d;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    border-radius: var(--seal-radius);
+    box-shadow: none;
+    transition: none;
+
+    ::ng-deep .rail-svg { opacity: 1; }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      --c-main: #fff4d1;
+      background: #daebc01a;
+      box-shadow: inset 0 0 0 1px #d6eec414;
+    }
+    &.active, &.is-nav-dragging {
+      --c-main: #173b2c;
+      --c-sub: #264534;
+      --c-band: #9d6b2533;
+      --c-fill-active: #fff7da33;
+      background: var(--seal);
+      box-shadow: var(--seal-edge);
+      ::ng-deep .rail-svg { filter: none; }
+    }
+    &:focus-visible { outline: 2px solid #ffeab2; outline-offset: 3px; }
+    &[data-label]::after {
+      background: #fffdf3f7;
+      color: #1b392e;
+      border-radius: 6px;
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot {
+      background: #ff9767;
+      box-shadow: 0 0 0 1.5px #264435;
+    }
+  }
+
+  > .item {
+    .rail-svg { width: 21px; height: 21px; }
+    &.tone-cloud {
+      .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #19392f; }
+      .cloud-status-dot { width: 6px; height: 6px; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: #c0e492; }
+      &.is-syncing .cloud-status-dot { background: #88d6d3; }
+      &.is-warn .cloud-status-dot { background: #ffcb7b; }
+      &.is-offline .cloud-status-dot { background: #ff936c; }
+    }
+  }
+
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      inset: 14px 0 15px;
+      margin: auto;
+      max-height: 330px;
+      background: url('/assets/themes/matcha/gilding.svg') center / 100% auto no-repeat;
+      mask-image: linear-gradient(transparent, #000 25%, #000 72%, transparent);
+      opacity: .88;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 20%;
+      width: 60%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #dfc27e90, transparent);
+    }
+  }
+  @media (max-height: 700px) {
+    --module-size: 40px;
+    .module-nav-items { gap: 5px; }
+    .spacer::before { display: none; }
+  }
+}
+:host-context([data-theme="matcha"]) .window.is-fullscreen > nav.module-bar { padding-top: 10px; }

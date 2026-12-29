@@ -1,0 +1,243 @@
+// 触发控件的内高光在深色底仍可分辨，文字与禁用态各自固定色阶。
+@mixin controls {
+  *::selection { color: #fff6e9; background: #65463e; }
+  input, textarea, [contenteditable=true] { caret-color: var(--rc-accent); }
+  input::placeholder, textarea::placeholder { color: var(--rc-subtle); opacity: 1; }
+  input:is([type=range], [type=checkbox], [type=radio]) { accent-color: var(--rc-accent); }
+  :is(.set-shell, .matches, .list-bar, .content-wrap, .bm-shell, .wb-gallery-layout,
+      .module-transform-page-container, .vault-app, .easy-component-dialog) {
+    &::-webkit-scrollbar-thumb, *::-webkit-scrollbar-thumb {
+      background-color: #c9c6c14a;
+      &:hover { background-color: #d9d1c27a; }
+      &:active { background-color: #e0d4bda1; }
+    }
+  }
+  :is(.rg-orb, .rg-capsule, .rg-pill, .rg-button) { --rg-rim: var(--rc-glass-edge); }
+  .rg-button {
+    &:is(.rg-tone-default, .rg-tone-subtle, .rg-tone-ghost) {
+      --rg-text-base: var(--rc-tree-ink);
+      --rg-text-mid: var(--rc-ink);
+      --rg-text-peak: #fff8ec;
+      color: var(--rc-tree-ink);
+      &:enabled:hover:not(.rg-active) { color: #fff8ec; background: var(--rc-glass-hover); }
+      &:enabled:active:not(.rg-active) { background: var(--rc-pressed); }
+    }
+    &.rg-tone-default:not(.rg-active, .rg-segmented > *) {
+      background: var(--rc-glass-control);
+      box-shadow: var(--rc-glass-shadow);
+    }
+    &.rg-tone-danger {
+      --rg-text-base: var(--rc-danger);
+      --rg-text-mid: #ffd2c6;
+      --rg-text-peak: #ffe4dc;
+      --rg-rim: #de72584f;
+      background: #8e342730;
+      &:hover:enabled { color: #ffd4c9; background: #9c41344f; }
+    }
+    &:is(.rg-tone-default, .rg-tone-primary, .rg-tone-subtle, .rg-tone-danger):disabled {
+      --rg-rim: none;
+      --rg-text-base: var(--rc-disabled);
+      --rg-text-mid: var(--rc-disabled);
+      --rg-text-peak: var(--rc-disabled);
+      opacity: 1;
+      color: var(--rc-disabled);
+      background: var(--rc-surface);
+      box-shadow: inset 0 0 0 1px var(--rc-line);
+    }
+  }
+
+  :is(.rg-button.rg-tone-primary, .vault-app vault-canvas .toolbar .tool.primary,
+      app-whiteboard .wb-create-cta, racoon-news-desk .first-issue button,
+      racoon-news-desk .nr-ask-selection, app-bookmark .bm-tool.bm-tool-primary,
+      app-bookmark .bm-btn.bm-btn-primary, .glass-confirm-popover .gcp-btn-confirm:not(.is-danger),
+      vault-import .compose-actions .primary):not(:disabled) {
+    --rg-text-base: var(--rc-accent-ink);
+    --rg-text-mid: #282421;
+    --rg-text-peak: #181715;
+    --rg-rim: #f8ebd45e;
+    color: var(--rc-accent-ink);
+    text-shadow: none;
+    font-weight: 630;
+    background: var(--rc-accent);
+    box-shadow: var(--eclipse-key);
+    &:hover { color: #191815; background: #f0e4cd; filter: none; }
+    &:active { background: #c9baa1; box-shadow: inset 0 1px 3px #573d2a63; }
+  }
+  :is(.rg-button, .gcp-btn, .set-panel-stage [role=switch], .set-panel-stage .na-switch, .wb-create-cta, .bm-btn, .bm-tool,
+      .nr-ask-selection, .first-issue button, .tf-page button, .vault-app .tool):focus-visible {
+    outline: 2px solid var(--rc-focus-ring);
+    outline-offset: 2px;
+  }
+
+  // 遮罩已做磨砂，弹窗及其子层只用深色实底。
+  easy-dialog .easy-component-dialog {
+    background: var(--rc-floating-face), var(--rc-bg-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--rc-floating-shadow), 0 26px 70px #06060970;
+    .head .close {
+      color: var(--rc-muted);
+      &:hover { color: var(--rc-ink); background: var(--rc-selected); }
+    }
+  }
+  .glass-confirm-popover {
+    .gcp-icon:not(.is-danger) { color: var(--rc-accent); background: var(--rc-selected); }
+    .gcp-msg { color: var(--rc-muted); }
+    .gcp-btn-confirm.is-danger {
+      background: #943d31;
+      color: #fff3ea;
+      box-shadow: inset 0 1px #ffdfcf35;
+      &:hover { background: #a94a39; }
+    }
+  }
+  .cdk-overlay-container :is(.cdk-overlay-pane .select-base-list, context-menu .context-menu-container) {
+    border-color: var(--rc-border);
+    background: var(--rc-floating-face), var(--rc-bg-panel);
+    box-shadow: var(--rc-floating-shadow);
+    .menu-item {
+      color: var(--rc-tree-ink);
+      &:is(.active, .highlighted) { background: var(--rc-glass-row); color: var(--rc-ink); box-shadow: var(--eclipse-edge); }
+      &:hover:not(.active, .disabled), &:focus-visible { background: var(--rc-hover); color: #fff7e9; }
+      &.danger { color: var(--rc-danger); }
+      &.danger:is(:hover, .highlighted) { background: #b3513c33; color: #ffb19d; }
+      &.disabled, &:disabled { background: transparent; color: var(--rc-disabled); }
+      .item-check { color: var(--rc-accent); }
+    }
+  }
+}
+
+@mixin settings {
+  .set-shell {
+    .set-body {
+      background: var(--rc-bg-app);
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 0 var(--set-sidebar-width);
+        pointer-events: none;
+        background: var(--eclipse-desk);
+        transform: translateZ(0);
+      }
+    }
+    .set-sidebar {
+      position: relative;
+      z-index: 1;
+      border-right: 1px solid var(--rc-line);
+      .tree-brand { color: var(--rc-ink); }
+      .search-box:focus-within { border-color: var(--rc-focus-ring); box-shadow: var(--eclipse-focus); }
+      .tree-group::after { background: linear-gradient(90deg, #e4d8c135, transparent); }
+      .side-nav-list .side-nav-item.rg-ghost {
+        .nav-ico { color: var(--rc-muted); }
+        &:hover:not(.active) .nav-ico { color: var(--rc-ink); }
+        &.active {
+          box-shadow: var(--eclipse-edge);
+          .nav-ico { color: var(--rc-accent); }
+        }
+        .nav-status-dot {
+          background: var(--rc-warning);
+          box-shadow: 0 0 0 1px var(--rc-bg-sidebar);
+          &.ok { background: var(--rc-positive); }
+        }
+      }
+    }
+    .set-content { position: relative; z-index: 1; background: transparent; }
+    .set-content:not(.appearance-mode) .set-crumb-head {
+      .set-crumb strong { color: var(--rc-ink); letter-spacing: .02em; }
+      @media (min-width: 1100px) { background: var(--eclipse-frieze) right center / min(24%, 188px) auto no-repeat; }
+    }
+    .set-panel-stage {
+      :is(.vault-settings .card, .set-plain-card, .chat-card, .vs-card, .cs-card, .bk-card,
+          .nes-card, .qs-set-card, .amap-set-card, .mdr-card, .na-card, .ab-prefs-drawer, .lang-card) {
+        border: 1px solid var(--rc-panel-border);
+        border-radius: var(--rc-card-radius);
+        background: var(--rc-settings-card);
+        box-shadow: var(--rc-settings-shadow);
+      }
+      :is(.vs-sec-hint, .vs-eng-sub, .vs-row-hint, .vs-test-box.empty, .qs-rec-raw, .ab-sec-title,
+          .ab-footer, .dual-num.empty-num, .codex-safe-note, .codex-hint, .sct-hint, .mcl-quota, .mrt-hint,
+          .vault-settings .desc, .sw-sub, .nes-switch-desc) { color: var(--rc-muted); }
+      .vault-settings {
+        .section-title, .row-label { color: var(--rc-tree-ink); }
+        .section-title { font-size: 13px; font-weight: 620; }
+        .state.on { color: var(--rc-positive); }
+        .actions > .rg-button { min-height: 34px; border-radius: var(--rc-button-radius); }
+      }
+
+      :is(input:not([type]), input[type=text], input[type=password], input[type=number], input[type=search],
+          input[type=time], input[type=url], input[type=email], select:not([multiple]), textarea, button.qs-recorder) {
+        box-sizing: border-box;
+        color: var(--rc-ink);
+        background-color: var(--rc-field-face);
+        border: 1px solid var(--rc-choice-border);
+        border-radius: var(--rc-button-radius);
+        box-shadow: var(--rc-field-shadow);
+        &:not(textarea) { height: 36px; }
+        &::placeholder { color: var(--rc-subtle); opacity: 1; }
+        &:hover:enabled { border-color: #e3ded372; }
+        &:focus:enabled, &.recording {
+          outline: none;
+          border-color: var(--rc-focus-ring);
+          background-color: #191a1d;
+          box-shadow: var(--eclipse-focus);
+        }
+        &:disabled { color: var(--rc-disabled); background-color: var(--rc-surface); }
+      }
+      .secret-input > button {
+        top: 5px;
+        right: 5px;
+        color: var(--rc-muted);
+        border-radius: 6px;
+        &:hover:enabled { background: var(--rc-hover); color: var(--rc-ink); }
+      }
+      easy-select .easy-component-select.rg-button {
+        border-radius: var(--rc-button-radius);
+        min-width: 94px;
+        min-height: 34px;
+        .select-chevron { color: var(--rc-accent); }
+        &:has(.is-open) { box-shadow: inset 0 0 0 1px var(--rc-focus-ring), var(--eclipse-focus); }
+      }
+      :is(.nes-mode-card, .vs-engine, .engine-item, .qp-preset-card, .mode-card) {
+        background: var(--rc-choice-face);
+        border-color: var(--rc-choice-border);
+        &:hover:not(.active, .is-selected, .is-disabled, :disabled) { background: var(--rc-hover); }
+        &.active, &.is-selected, &[aria-checked=true] {
+          background: var(--rc-glass-row);
+          border-color: var(--rc-tree-outline);
+          box-shadow: var(--eclipse-edge);
+        }
+        &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+      }
+      :is(.nes-radio, .vs-radio).checked, .engine-radio.is-checked {
+        border-color: var(--rc-accent);
+        background: var(--rc-recessed);
+        &::after, .engine-radio-dot { background: var(--rc-accent); }
+      }
+      .nes-status-pill.is-block, .nes-card-ico.is-block, .nes-rec-tag {
+        color: var(--rc-accent);
+        background: var(--rc-selected);
+        border-color: var(--rc-tree-outline);
+        .dot { background: var(--rc-accent); box-shadow: none; }
+      }
+      .nes-inline-tone .nes-slider {
+        background: linear-gradient(90deg, var(--rc-accent) var(--slider-pct, 100%), var(--rc-border) var(--slider-pct, 100%));
+        &::-webkit-slider-thumb { background: var(--rc-ink); border-color: var(--rc-accent); }
+      }
+      .step-pill.active .step-num { background: var(--rc-accent); color: var(--rc-accent-ink); }
+
+      // 原生复选框、按钮和开关沿用各自的行程，同一色阶提示开合。
+      :is(.nes-toggle, .na-switch, .pill-switch, .qs-switch-track, .vs-switch-track, .ab-slider) {
+        background: var(--rc-switch-track);
+      }
+      .nes-toggle.checked, .na-switch:checked, .pill-switch.on,
+      :is(.qs-switch, .vs-switch, .ab-switch) input:checked + :is(.qs-switch-track, .vs-switch-track, .ab-slider) {
+        background: var(--rc-accent);
+        border-color: transparent;
+        .nes-toggle-thumb, .pill-knob, &::before, &::after { background: var(--rc-accent-ink); }
+      }
+      :is(.qs-switch, .vs-switch, .ab-switch) input:focus-visible + span {
+        outline: 2px solid var(--rc-focus-ring);
+        outline-offset: 2px;
+      }
+    }
+  }
+}

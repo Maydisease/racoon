@@ -1,0 +1,109 @@
+// 月相刻度只占用可伸缩的留白。活动底板保留共用的位移和拖动逻辑。
+:host-context([data-theme="velvet"]) .window > nav.module-bar {
+  --rail-size: 44px;
+  --rail-radius: 15px;
+  --rail-face: linear-gradient(150deg, #59404b 0%, #402935 56%, #31212d);
+  --rail-shadow: inset 0 0 0 1px #ffe0b63d, inset 0 1px 0 #ffefd63b,
+    inset 0 -1px 1px #11081270, 0 3px 9px #0b070c80;
+  background: radial-gradient(ellipse 95% 43% at 3% 10%, #5930464d, transparent),
+    linear-gradient(175deg, #211722, #130f19 65%, #1e141e);
+  box-shadow: inset -1px 0 #ffe0c019, inset -2px 0 #0e091054;
+  padding-bottom: 12px;
+
+  .sidebar-expand-btn {
+    color: var(--rc-text-secondary);
+    &:hover { color: var(--rc-accent); }
+  }
+
+  .module-nav-items {
+    gap: clamp(6px, 1.15vh, 12px);
+    .nav-active-carrier, .item {
+      width: var(--rail-size);
+      height: var(--rail-size);
+      border-radius: var(--rail-radius);
+    }
+    .nav-active-carrier {
+      margin-left: calc(var(--rail-size) * -.5);
+      background: var(--rail-face);
+      box-shadow: var(--rail-shadow);
+    }
+    .nav-active-ring { border-color: #ffda9c99; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffedca61, transparent); }
+    .nav-active-pill {
+      left: calc(50% - 31px);
+      width: 5px;
+      clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+      background: linear-gradient(#fff6d8, #e8a77b);
+      box-shadow: none;
+    }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+    .item ::ng-deep .rail-svg { width: 24px; height: 24px; opacity: .92; }
+  }
+
+  .item {
+    border-radius: var(--rail-radius);
+    transition: none;
+    // 同一金属边，内层珐琅按功能着色，激活时统一成月金色。
+    &.tone-note { --jewel: #f0c89e; }
+    &.tone-whiteboard { --jewel: #e39b9b; }
+    &.tone-bookmark { --jewel: #d6afe2; }
+    &.tone-transform { --jewel: #a7c9ca; }
+    &.tone-vault { --jewel: #dfb882; }
+    &[data-label], &.tone-cloud, &.tone-setting {
+      --c-main: var(--jewel, #c7b6c5);
+      --c-sub: color-mix(in srgb, var(--c-main), #ffefd5 45%);
+      --c-fill: color-mix(in srgb, var(--c-main) 13%, transparent);
+      --c-fill-active: #ffc37a33;
+      --c-band: color-mix(in srgb, var(--c-main) 31%, transparent);
+      --c-glow: transparent;
+    }
+    &.is-nav-dragging, &.active {
+      --c-main: #ffd598;
+      --c-sub: #fff3d9;
+      background: var(--rail-face);
+      box-shadow: var(--rail-shadow);
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-floating-face);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--rc-danger); box-shadow: 0 0 0 2px #160f18; }
+    &.tone-cloud {
+      .cloud-online-cnt { background: #241b25; color: var(--rc-positive); }
+      .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #160f18; }
+      .cloud-status-dot { width: 7px; height: 7px; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: var(--rc-positive); }
+      &.is-syncing .cloud-status-dot { background: var(--rc-violet); }
+      &.is-warn .cloud-status-dot { background: var(--rc-warning); }
+      &.is-offline .cloud-status-dot { background: var(--rc-danger); }
+    }
+  }
+
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 12px 8px;
+      pointer-events: none;
+      background: url('/assets/themes/velvet/meridian.svg') center / contain no-repeat;
+      max-height: 218px;
+      margin: auto;
+      opacity: .72;
+    }
+  }
+  @media (max-height: 665px) {
+    --rail-size: 39px;
+    --rail-radius: 12px;
+    .module-nav-items { gap: 4px; }
+    .spacer::before { display: none; }
+  }
+}
+
+:host-context([data-theme="velvet"]) .window.is-fullscreen > nav.module-bar { padding-top: 12px; }

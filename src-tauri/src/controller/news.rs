@@ -57,6 +57,11 @@ pub fn news_read_cover_base64(cover_local_key: String) -> Result<Option<NewsCove
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn news_read_inline_image(article_id: String, url: String) -> Option<NewsCoverBase64> {
+    news::read_inline_image(&article_id, &url).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn news_dislike_item(id: String, reason: Option<String>) -> Result<(), String> {
     news::dislike_news_item(&id, reason).await
 }

@@ -39,10 +39,10 @@ FIXTURE = """
     const result = cmd === 'tauri' ? ++eventId : replies[cmd] ?? JSON.stringify({code: 1, data: []});
     queueMicrotask(() => window['_' + callback]?.(result));
   };
-  window.finishTurn = () => {
+  window.finishTurn = (text = '已读完。') => {
     for (const kind of ['delta', 'turn_completed']) {
       window['_' + listener]({event: 'CODEX_NEWS_EVENT', id: 1,
-        payload: {thread_id: 'thread', turn_id: 'turn', kind, text: '已读完。'}});
+        payload: {thread_id: 'thread', turn_id: 'turn', kind, text}});
     }
   };
 
@@ -138,6 +138,26 @@ def check(browser, root):
     assert page.locator('.cp-prompt').count() == 4
     assert page.locator('.cp-body').evaluate('n => n.scrollHeight <= n.clientHeight + 1')
 
+    # The default dark app has a light newspaper. Only dark *paper* needs
+    # normal compositing. Check the live artwork without reloading the model.
+    dark_papers = ['velvet', 'amber', 'nordic', 'aurora', 'abyss', 'cinnabar', 'orbit', 'metro']
+    blends = page.locator('.cp-engraving').evaluate("""(reader, themes) => {
+      const root = document.documentElement.dataset;
+      const {theme, scheme} = root;
+      try {
+        return themes.map(id => {
+          root.theme = id;
+          root.scheme = id === 'snow' ? 'light' : 'dark';
+          const style = getComputedStyle(reader);
+          return [id, style.filter, style.mixBlendMode, style.opacity];
+        });
+      } finally {
+        Object.assign(root, {theme, scheme});
+      }
+    }""", dark_papers + ['obsidian', 'snow'])
+    for theme, effect, blend, opacity in blends:
+        assert (effect, blend, opacity) == ('none', 'normal' if theme in dark_papers else 'multiply', '1'), theme
+
     # Close while compositor animations are running, and reopen in the same scene.
     page.keyboard.press('Escape')
     page.wait_for_selector('.codex-panel', state='hidden')
@@ -162,8 +182,30 @@ def check(browser, root):
         page.locator('.cp-prompt').first.click()
         page.wait_for_selector('.cp-thinking')
         assert not canvas.count()
-        page.evaluate('finishTurn()')
+        page.evaluate('text => finishTurn(text)', '已读完。**重点**\n\n- 参见[数据](https://example.test)和 `示例`。')
         page.wait_for_selector('.cp-assistant-md')
+        if attempt == 0:
+            # Markdown nodes have no Angular scope attribute. They must use
+            # the paper ink even when the surrounding app has a dark theme.
+            page.evaluate("""() => {
+              const md = document.querySelector('.cp-assistant-md');
+              const range = document.createRange();
+              range.selectNodeContents(md);
+              getSelection().removeAllRanges();
+              getSelection().addRange(range);
+            }""")
+            assert '重点' in page.evaluate('getSelection().toString()')
+            selection = page.evaluate("""() => [
+              '.nr-body p', '.cp-user-bubble', '.cp-textarea', '.cp-assistant-md p',
+              '.cp-assistant-md strong', '.cp-assistant-md li', '.cp-assistant-md a', '.cp-assistant-md code'
+            ].map(selector => {
+              const style = getComputedStyle(document.querySelector(selector), '::selection');
+              return [style.color, style.backgroundColor];
+            })""")
+            ink = page.locator('.nr-sheet-inner').evaluate('el => getComputedStyle(el).color')
+            assert all(fg == ink and bg == selection[0][1] and bg != 'rgba(0, 0, 0, 0)'
+                       for fg, bg in selection), selection
+            page.evaluate('getSelection().removeAllRanges()')
         if attempt == 1:
             page.evaluate("""() => {
               const context = HTMLCanvasElement.prototype.getContext;

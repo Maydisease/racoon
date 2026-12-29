@@ -5,7 +5,7 @@
   --serif: "Songti SC", "STSong", Georgia, serif;
   --gutter: clamp(19px, 6.4cqw, 28px);
   --red: #942f26;
-  --soft-ink: #726e63;
+  --soft-ink: var(--ink-muted);
   --hair: rgba(62, 51, 34, .17);
 }
 
@@ -46,7 +46,8 @@
     &:active:not(:disabled) { transform: translateY(1px); }
   }
 
-  ::selection { background: #a339282d; color: var(--ink-black); }
+  // 跨消息拖选时，避免 WebKit 给复制按钮所在的整行铺色。
+  .cp-answer::selection { background-color: transparent; }
 }
 
 :host-context(.is-sizing) {
@@ -156,7 +157,8 @@
   min-height: 72px;
   max-width: 100%;
   aspect-ratio: 9.572 / 5.56;
-  mix-blend-mode: multiply;
+  // 默认深色主题仍用浅色报纸。跟随报纸底色，深色纸面上保留原画的明暗。
+  mix-blend-mode: var(--reader-engraving-blend, multiply);
 }
 
 .cp-prompts {
@@ -226,15 +228,117 @@
   user-select: text;
 }
 
+.cp-new-context {
+  text-align: center;
+  color: var(--soft-ink);
+  font-size: 12px;
+}
+
 .cp-user-bubble {
   align-self: flex-end;
   max-width: 88%;
   padding: 9px 15px;
   border-radius: 15px 15px 3px;
-  background: #eae6da;
+  background: var(--paper-under-1);
+  background: color-mix(in srgb, var(--paper-bg) 90%, var(--ink-muted));
   color: var(--ink-black);
   line-height: 1.65;
   white-space: pre-wrap;
+}
+
+.cp-sent-images, .cp-images {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  img {
+    display: block;
+    border-radius: 5px;
+    border: 1px solid var(--hair);
+    object-fit: contain;
+    background: var(--paper-bg);
+  }
+}
+
+.cp-sent-images {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 2px 0 6px;
+  img {
+    width: clamp(48px, 15cqw, 88px);
+    height: clamp(42px, 12cqw, 72px);
+    &:only-child { width: auto; height: auto; max-width: min(49cqw, 216px); max-height: 128px; }
+  }
+}
+
+.cp-images {
+  padding: 15px var(--gutter) 0;
+  .cp-photo {
+    position: relative;
+    flex: 0 1 80px;
+    min-width: 0;
+    height: clamp(45px, 8cqh, 62px);
+    cursor: default;
+    img { width: 100%; height: 100%; }
+    &:only-child:has(img) {
+      flex-basis: auto;
+      img { width: auto; min-width: 45px; max-width: min(144px, 55cqw); }
+    }
+    span {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      color: var(--ink-muted);
+      font-size: 11px;
+      border: 1px dashed var(--hair);
+      border-radius: 5px;
+    }
+    button {
+      position: absolute;
+      right: -6px;
+      top: -6px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid var(--hair);
+      background: var(--paper-bg);
+      box-shadow: 0 1px 3px #18110426;
+      color: var(--ink-black);
+      svg { width: 13px; height: 13px; stroke-width: 2; }
+      &:hover { color: var(--red); }
+    }
+  }
+}
+
+.cp-image-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px var(--gutter) 0;
+  color: var(--red);
+  font-size: 12px;
+}
+
+.cp-dragging {
+  outline: 1px solid var(--red);
+  outline-offset: -4px;
+  .cp-drop-hint {
+    position: absolute;
+    inset: 7px 10px 10px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border: 1px dashed var(--red);
+    border-radius: 8px;
+    background: var(--paper-grad);
+    color: var(--red);
+    font: 700 17px var(--serif);
+    pointer-events: none;
+    svg { width: 23px; height: 23px; }
+  }
 }
 
 .cp-quote {
@@ -261,10 +365,15 @@
   button:hover { color: var(--red); }
 }
 
+.cp-byline, .cp-copy {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .cp-byline {
   gap: 6px;
   margin: 0 0 10px;
-  color: var(--red);
+  color: var(--ribbon-red);
   strong { font: 700 16px/1.4 var(--serif); letter-spacing: .06em; }
   svg { width: 17px; height: 17px; }
 }
@@ -305,7 +414,7 @@
   h1, h2 { font-size: 19px; }
   ul, ol { padding-left: 1.5em; }
   li + li { margin-top: 6px; }
-  li::marker { color: var(--red); }
+  li::marker { color: color-mix(in srgb, var(--ink-black) 65%, var(--ribbon-red)); }
   strong { color: var(--ink-black); font-weight: 650; }
   hr { margin: 18px 0; border: 0; border-top: 1px solid var(--hair); }
   pre {
@@ -376,6 +485,54 @@
   }
 }
 
+.cp-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.cp-prediction, .cp-textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 16px var(--gutter) 6px;
+  font: 15px/1.65 var(--yahei);
+}
+
+.cp-prediction {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  pointer-events: none;
+  user-select: none;
+  color: var(--soft-ink);
+
+  span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  button {
+    pointer-events: auto;
+    flex: none;
+    height: 24px;
+    border-radius: 5px;
+    &:hover { color: var(--ink-black); }
+  }
+  kbd {
+    border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font: 500 11px/16px -apple-system, sans-serif;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: readerInk 160ms ease-out;
+  }
+}
+
 .cp-textarea {
   display: block;
   width: 100%;
@@ -386,8 +543,6 @@
   outline: none;
   max-height: min(168px, 26cqh);
   min-height: 72px;
-  padding: 16px var(--gutter) 6px;
-  font: 15px/1.65 var(--yahei);
   color: var(--ink-black);
   caret-color: var(--red);
   background: none;
@@ -408,7 +563,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    max-width: calc(100% - 44px);
+    max-width: calc(100% - 84px);
     min-width: 0;
     font-weight: 500;
     color: var(--ink-muted);
@@ -420,8 +575,18 @@
   }
 
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cp-send {
+  .cp-add-image {
     margin-left: auto;
+    width: 31px;
+    height: 31px;
+    flex: none;
+    border-radius: 50%;
+    color: var(--ink-muted);
+    svg { width: 20px; height: 20px; }
+    &:hover:not(:disabled) { color: var(--red); background: var(--hair); }
+    &:disabled { opacity: .45; }
+  }
+  .cp-send {
     width: 33px;
     height: 33px;
     flex: none;
@@ -450,7 +615,8 @@
   .cp-start h3 { font-size: 20px; }
   .cp-prompts .cp-prompt { min-height: 37px; font-size: 13px; }
   .cp-actions { padding-bottom: 10px; }
-  .cp-textarea { padding-top: 10px; min-height: 65px; }
+  .cp-prediction, .cp-textarea { padding-top: 10px; }
+  .cp-textarea { min-height: 65px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

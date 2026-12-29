@@ -1,10 +1,13 @@
 @if (currentSession; as session) {
-  <aside class="codex-panel" [class.is-open]="open" [attr.aria-label]="'news.companion.title' | t">
+  <aside class="codex-panel" data-local-file-drop [class.is-open]="open" [class.cp-dragging]="dragDepth > 0"
+    [attr.aria-label]="'news.companion.title' | t"
+    (dragenter)="onDragOver($event)" (dragover)="onDragOver($event)"
+    (dragleave)="onDragLeave()" (drop)="onDrop($event)">
     <header class="cp-head">
       <div class="cp-title-row">
         <h2>{{ 'news.companion.title' | t }}</h2>
         <button type="button" class="cp-icon-btn" [title]="'news.companion.newThread' | t" [attr.aria-label]="'news.companion.newThread' | t"
-          [disabled]="!session.messages.length" (click)="resetCurrentThread()">
+          [disabled]="!session.messages.length && !session.images.length" (click)="resetCurrentThread()">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/>
             <path d="m10 14 1-3 7.3-7.3a1.55 1.55 0 0 1 2.2 2.2L13 13l-3 1Z"/>
@@ -36,10 +39,10 @@
               <button class="cp-reconnect is-secondary" type="button" (click)="aiGate.openAiSettings()">{{ 'common.goToSettings' | t }}</button>
             </div>
           } @else {
-            <h3>{{ (session.excerpt ? 'news.companion.promptExcerptHeading' : 'news.companion.promptDefaultHeading') | t }}</h3>
+            <h3>{{ (session.images.length ? 'news.companion.promptImageHeading' : session.excerpt ? 'news.companion.promptExcerptHeading' : 'news.companion.promptDefaultHeading') | t }}</h3>
             <div class="cp-prompts">
-              @for (question of (session.excerpt ? excerptPrompts : quickPrompts); track question; let i = $index) {
-                <button type="button" class="cp-prompt" [style.--order]="i" [disabled]="!isReady"
+              @for (question of (session.images.length ? imagePrompts : session.excerpt ? excerptPrompts : quickPrompts); track question; let i = $index) {
+                <button type="button" class="cp-prompt" [style.--order]="i" [disabled]="!canAsk"
                   (click)="sendDraft(question)">
                   <i aria-hidden="true">0{{ i + 1 }}</i>
                   <span>{{ question }}</span>
@@ -55,7 +58,17 @@
         <div class="cp-msg-list" role="log" [attr.aria-label]="'news.companion.logAria' | t" aria-live="polite">
           @for (msg of session.messages; track msg.id) {
             @if (msg.role === 'user') {
+              @if (msg.startsNewContext) {
+                <div class="cp-new-context">{{ 'news.companion.newContext' | t }}</div>
+              }
               <div class="cp-user-bubble">
+                @if (msg.imagePreviews?.length) {
+                  <div class="cp-sent-images">
+                    @for (src of msg.imagePreviews; track $index) {
+                      <img [src]="src" [alt]="'news.companion.imageAlt' | t: {n: $index + 1}" draggable="false" />
+                    }
+                  </div>
+                }
                 @if (msg.excerpt) {
                   <blockquote class="cp-quote" [title]="msg.excerpt">{{ msg.excerpt }}</blockquote>
                 }
@@ -114,6 +127,15 @@
     </div>
 
     <footer class="cp-composer" (click)="focusComposer($event)">
+      @if (dragDepth) {
+        <div class="cp-drop-hint" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <circle cx="9" cy="9.5" r="1.5"/><path d="m3 17 4-3 3 2 6-6 5 5"/>
+          </svg>
+          {{ 'news.companion.dropImages' | t }}
+        </div>
+      }
       @if (showJump && session.messages.length) {
         <button type="button" class="cp-jump" (click)="jumpToLatest()" [attr.aria-label]="'news.companion.jumpLatest' | t" [title]="'news.companion.jumpLatest' | t">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13m-5-5 5 5 5-5"/></svg>
@@ -127,11 +149,52 @@
           </button>
         </div>
       }
-      <textarea #composerInputRef class="cp-textarea" rows="2" [(ngModel)]="session.draft"
-        [disabled]="!isReady" [attr.aria-label]="'news.companion.askAria' | t" [title]="'news.companion.composerTitle' | t"
-        [placeholder]="!isReady ? connectionLabel : ((session.excerpt ? 'news.companion.placeholderExcerpt' : session.messages.length ? 'news.companion.placeholderFollowup' : 'news.companion.placeholderStart') | t)"
-        (input)="autoResizeComposer()" (keydown)="onComposerKeydown($event)"
-      ></textarea>
+      @if (session.images.length) {
+        <div class="cp-images" aria-live="polite">
+          @for (image of session.images; track image; let i = $index) {
+            <div class="cp-photo">
+              @if (image.preview) {
+                <img [src]="image.preview" [alt]="'news.companion.imageAlt' | t: {n: i + 1}" draggable="false" />
+              } @else {
+                <span role="status">{{ 'news.companion.imageLoading' | t }}</span>
+              }
+              <button type="button" [attr.aria-label]="'news.companion.removeImage' | t: {n: i + 1}"
+                [title]="'news.companion.removeImage' | t: {n: i + 1}" (click)="removeImage(i)">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
+              </button>
+            </div>
+          }
+        </div>
+      }
+      @if (imageUnsupported || session.imageError) {
+        <div class="cp-image-error" role="alert">
+          {{ (imageUnsupported ? 'news.companion.imageUnsupported' : session.imageError) | t: {count: maxImages} }}
+          @if (!imageUnsupported) {
+            <button type="button" [attr.aria-label]="'common.close' | t" (click)="session.imageError = ''">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
+            </button>
+          }
+        </div>
+      }
+      <div class="cp-entry">
+        <textarea #composerInputRef class="cp-textarea" rows="2" [(ngModel)]="session.draft"
+          [disabled]="!isReady" [attr.aria-label]="'news.companion.askAria' | t"
+          [attr.aria-describedby]="predictionText ? 'news-prediction' : null"
+          [title]="predictionText || ('news.companion.composerTitle' | t)"
+          [placeholder]="predictionText ? '' : !isReady ? connectionLabel : ((session.images.length ? 'news.companion.placeholderImage' : session.excerpt ? 'news.companion.placeholderExcerpt' : session.messages.length ? 'news.companion.placeholderFollowup' : 'news.companion.placeholderStart') | t)"
+          (compositionstart)="composing = true" (compositionend)="composing = false"
+          (input)="onComposerInput()" (keydown)="onComposerKeydown($event)" (paste)="onPaste($event)"
+        ></textarea>
+        @if (predictionText; as suggestion) {
+          <div class="cp-prediction" id="news-prediction" aria-live="polite">
+            <span>{{ suggestion }}</span>
+            <button type="button" tabindex="-1" (mousedown)="$event.preventDefault()" (click)="acceptPrediction()"
+              [attr.aria-label]="'news.companion.acceptPrediction' | t" [title]="'news.companion.acceptPrediction' | t">
+              <kbd>Tab</kbd>
+            </button>
+          </div>
+        }
+      </div>
       <div class="cp-actions">
         @if (status?.models?.length) {
           <label class="cp-model">
@@ -145,6 +208,15 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </label>
         }
+        <input #imageFiles type="file" hidden multiple [accept]="imageTypes" (change)="onChooseImages(imageFiles)" />
+        <button class="cp-add-image" type="button" [title]="'news.companion.addImage' | t"
+          [attr.aria-label]="'news.companion.addImage' | t" [disabled]="session.images.length >= maxImages"
+          (click)="imageFiles.click()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M13 4H5.5A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V11"/>
+            <circle cx="8.7" cy="9.4" r="1.45"/><path d="m3 17 4-3 3 2 5.5-5.5L21 16M19 2v6m-3-3h6"/>
+          </svg>
+        </button>
         @if (session.turn) {
           <button class="cp-send" type="button" [title]="'news.companion.stopGenerating' | t" [attr.aria-label]="'news.companion.stopGenerating' | t" (click)="stopStreaming()">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect fill="currentColor" stroke="none" x="5" y="5" width="10" height="10" rx="1.8"/></svg>

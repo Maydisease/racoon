@@ -127,6 +127,20 @@
   pointer-events: none;
 }
 
+// Reveal the painted planes and the foreground actors in the same frame.
+// Skip the opacity fade when handing off from an identical cached procedural still.
+@media (prefers-reduced-motion: no-preference) {
+  .motion-surface[data-scene="procedural"]:not([data-from-still="1"]),
+  .motion-surface[data-scene="procedural"]:not([data-from-still="1"]) + .lock-scene {
+    animation: painted-arrival .28s ease-out;
+  }
+}
+
+@keyframes painted-arrival {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lock-scene[data-scene="star-trails"] { display: none; }
 }

@@ -20,6 +20,8 @@ let bootstrap = #"""
   }));
   let layout = [];
   const commands = {
+    note_store_get_note_summaries: () => [],
+    bookmark_get_board: () => ({spaces: [], categories: [], items: []}),
     vault_status: () => ({initialized: true, unlocked: true, has_recovery: true, auto_lock_secs: 300, clipboard_clear_secs: 30, retry_after_secs: 0}),
     vault_touch: () => null,
     vault_list: () => items,

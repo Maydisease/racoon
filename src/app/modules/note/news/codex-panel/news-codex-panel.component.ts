@@ -21,6 +21,7 @@ import { LocalNewsItem } from '../news.api';
 import { isValidExternalHttpUrl } from '../news-markdown.util';
 import { CodexHarnessStatus, CodexNewsApi, CodexNewsArticleContext } from './codex-news.api';
 import { ArticleCodexSession, CodexChatMessage, NewsConversationService } from './news-conversation.service';
+import { IMAGE_TYPES, MAX_NEWS_IMAGES, NewsImageSource } from './news-image-attachment';
 import { NewsWritingPenComponent } from './news-writing-pen.component';
 import { NewsReaderComponent } from './news-reader.component';
 import { AiGateService } from '../../../../share/services/ai-gate.service';
@@ -61,6 +62,11 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   copiedMsgId = '';
   copyFailed = false;
   showJump = false;
+  readonly imageTypes = IMAGE_TYPES;
+  readonly maxImages = MAX_NEWS_IMAGES;
+  dragDepth = 0;
+  private draggedImage?: NewsImageSource;
+  composing = false;
 
   get quickPrompts(): string[] {
     return [
@@ -76,6 +82,14 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
       this.i18n.t('news.companion.excerpt1'),
       this.i18n.t('news.companion.excerpt2'),
       this.i18n.t('news.companion.excerpt3'),
+    ];
+  }
+
+  get imagePrompts(): string[] {
+    return [
+      this.i18n.t('news.companion.imageQuestion'),
+      this.i18n.t('news.companion.imageEvidence'),
+      this.i18n.t('news.companion.imageDetails'),
     ];
   }
 
@@ -111,9 +125,11 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (!this.open || this.currentSession?.articleId !== this.article?.id) this.endImageDrag();
     if (!this.open || !this.article) return;
     const switched = this.currentSession?.articleId !== this.article.id;
     if (switched) {
+      this.composing = false;
       this.currentSession = this.conversation.sessionFor(this.article.id);
       this.showJump = false;
     }
@@ -128,6 +144,7 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   setExcerpt(text: string): void {
     if (!this.currentSession) return;
+    this.conversation.dismissPrediction(this.currentSession);
     this.currentSession.excerpt = text;
     this.autoResizeAfterRender();
     this.cdr.markForCheck();
@@ -162,7 +179,18 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   get canSend(): boolean {
     const sess = this.currentSession;
-    return !!this.article && !!sess && !sess.turn && this.isReady && !!sess.draft.trim();
+    return !!sess && this.canAsk && (!!sess.draft.trim() || !!sess.images.length);
+  }
+
+  get imageUnsupported(): boolean {
+    return !!this.currentSession?.images.length &&
+      this.status?.models.find(model => model.id === this.selectedModel)?.supports_images === false;
+  }
+
+  get canAsk(): boolean {
+    const session = this.currentSession;
+    return !!this.article && !!session && !session.turn && this.isReady && !this.imageUnsupported
+      && !session.images.some(image => !image.dataUrl);
   }
 
   get connectionLabel(): string {
@@ -209,6 +237,7 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   onModelChange(next: string): void {
     if (!next) return;
+    if (this.currentSession) this.conversation.dismissPrediction(this.currentSession);
     this.selectedModel = next;
     try {
       localStorage.setItem(MODEL_PREF_KEY, next);
@@ -218,10 +247,126 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  startArticleImageDrag(event: DragEvent): void {
+    const image = event.target;
+    const transfer = event.dataTransfer;
+    const article = this.article;
+    if (!this.open || !article || !transfer || !(image instanceof HTMLImageElement)) return;
+    if (image.closest('.nr-cover') && article.cover_local_key) {
+      this.draggedImage = { coverKey: article.cover_local_key };
+    } else if (image.closest('.nr-body') && isValidExternalHttpUrl(image.getAttribute('src'))) {
+      this.draggedImage = { articleId: article.id, url: image.getAttribute('src')! };
+    } else {
+      return;
+    }
+    // Keep the source inside this panel. A drop from outside cannot supply a path or URL.
+    transfer.clearData();
+    transfer.setData('application/x-racoon-news-image', '1');
+    transfer.effectAllowed = 'copy';
+    if (image.naturalWidth && image.naturalHeight) {
+      const ghost = document.createElement('canvas');
+      const scale = Math.min(1, 132 / image.naturalWidth, 94 / image.naturalHeight);
+      ghost.width = Math.max(1, image.naturalWidth * scale);
+      ghost.height = Math.max(1, image.naturalHeight * scale);
+      ghost.getContext('2d')?.drawImage(image, 0, 0, ghost.width, ghost.height);
+      transfer.setDragImage(ghost, 12, 12);
+    }
+  }
+
+  onDragOver(event: DragEvent): void {
+    const transfer = event.dataTransfer;
+    if (!this.open || !transfer || (!this.draggedImage && !transfer.types.includes('Files'))) return;
+    event.preventDefault();
+    transfer.dropEffect = 'copy';
+    if (event.type === 'dragenter') this.dragDepth++;
+  }
+
+  onDragLeave(): void {
+    this.dragDepth = Math.max(0, this.dragDepth - 1);
+  }
+
+  endImageDrag(): void {
+    this.dragDepth = 0;
+    this.draggedImage = undefined;
+    this.cdr.markForCheck();
+  }
+
+  onDrop(event: DragEvent): void {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const sources = this.draggedImage ? [this.draggedImage] : files;
+    this.endImageDrag();
+    if (!this.open || !sources.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.attachImages(sources);
+  }
+
+  onPaste(event: ClipboardEvent): void {
+    const images = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/'));
+    if (!images.length) return;
+    event.preventDefault();
+    this.attachImages(images);
+  }
+
+  onChooseImages(input: HTMLInputElement): void {
+    this.attachImages(Array.from(input.files ?? []));
+    input.value = '';
+  }
+
+  private attachImages(sources: NewsImageSource[]): void {
+    if (!this.currentSession || !sources.length) return;
+    void this.conversation.addImages(this.currentSession, sources);
+    this.autoResizeAfterRender();
+  }
+
+  removeImage(index: number): void {
+    if (!this.currentSession) return;
+    this.currentSession.images.splice(index, 1);
+    this.currentSession.imageError = '';
+    this.autoResizeAfterRender();
+  }
+
+  get predictionText(): string {
+    const s = this.currentSession;
+    return this.open && this.isReady && !this.composing && s && !s.turn && !s.draft &&
+      !s.excerpt && !s.images.length ? s.prediction?.text || '' : '';
+  }
+
+  onComposerInput(): void {
+    if (this.currentSession) this.conversation.dismissPrediction(this.currentSession);
+    this.autoResizeComposer();
+  }
+
+  acceptPrediction(): void {
+    const session = this.currentSession;
+    const input = this.composerInputRef?.nativeElement;
+    const text = this.predictionText;
+    if (!session || !input || input.value || !text) return;
+    this.conversation.dismissPrediction(session);
+    session.draft = text;
+    input.value = text;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(text.length, text.length);
+    this.autoResizeComposer();
+  }
+
   onComposerKeydown(ev: KeyboardEvent): void {
-    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
+    if (this.composing || ev.isComposing || ev.keyCode === 229) return;
+    if (this.predictionText && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        this.conversation.dismissPrediction(this.currentSession!);
+        return;
+      }
+      if (ev.key === 'Tab' || ev.key === 'ArrowRight' || ev.key === 'Enter') {
+        ev.preventDefault();
+        if (!ev.repeat) this.acceptPrediction();
+        return;
+      }
+    }
+    if (ev.key === 'Enter' && !ev.shiftKey) {
       ev.preventDefault();
-      this.sendDraft();
+      if (!ev.repeat) this.sendDraft();
     }
   }
 
@@ -241,8 +386,10 @@ export class NewsCodexPanelComponent implements OnInit, OnChanges, OnDestroy {
   sendDraft(question?: string): void {
     const article = this.article;
     const session = this.currentSession;
-    const text = (question ?? session?.draft ?? '').trim();
-    if (!this.open || !article || !session || !text || session.turn || !this.isReady) return;
+    if (!this.open || !article || !session || !this.canAsk) return;
+    const text = (question ?? session.draft).trim()
+      || (session.images.length ? this.i18n.t('news.companion.imageQuestion') : '');
+    if (!text) return;
 
     if (!question) session.draft = '';
     void this.conversation.send(session, this.buildArticleContext(article), text, this.selectedModel || null);

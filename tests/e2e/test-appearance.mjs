@@ -27,7 +27,10 @@ try {
     const states = [root.dataset.theme];
     const app = ng.getComponent(document.querySelector('app-root'));
     const choices = [...document.querySelectorAll('appearance-setting .choices > .choice')];
-    if (choices.map(el => el.dataset.mode).join() !== app.theme.registry.choices.map(t => t.id).join() ||
+    const registered = app.theme.registry.themes;
+    const ordered = ['light', 'dark'].flatMap(scheme => registered.filter(t => t.scheme === scheme));
+    const expected = [...ordered.map(t => t.id), 'system'];
+    if (choices.map(el => el.dataset.mode).join() !== expected.join() ||
         !choices.every(el => el.querySelector('.preview .window') && el.querySelector('.caption .radio')) ||
         choices.find(el => el.dataset.mode === 'snow').querySelector('.caption').textContent.trim() !== '松间雪') {
       throw new Error('Unexpected theme choices: ' + choices.map(el => el.dataset.mode));
@@ -39,31 +42,41 @@ try {
       })
     );
     const initialLayout = JSON.stringify(layout());
-    for (const mode of ['snow','obsidian','system','snow','obsidian']) {
+    for (const mode of [...expected, 'snow', 'obsidian']) {
       document.querySelector('button[data-mode=' + mode + ']').click();
       ng.applyChanges(app);
       states.push(root.dataset.theme);
       if (!choices.every(el => el.isConnected) || JSON.stringify(layout()) !== initialLayout) {
         throw new Error('Theme cards moved or were replaced: ' + mode);
       }
-      const snow = root.dataset.theme === 'snow';
+      // An invalid component-scoped selector can truncate the rest of the rail stylesheet.
+      const rail = document.querySelector('nav.module-bar');
+      const icon = rail.querySelector('.tone-setting .rail-svg');
+      if (!icon?.clientWidth || icon.clientWidth > rail.clientWidth || rail.clientWidth > 100) {
+        throw new Error('Main navigation lost its layout: ' + mode);
+      }
+      const tree = app.theme.active.layouts.settingsNav === 'sidebar-tree';
       if (document.querySelector('.snow-hero') ||
-          snow === !!document.querySelector('.set-top-tabs') ||
+          tree === !!document.querySelector('.set-top-tabs') ||
+          (mode !== 'system' && root.dataset.theme !== mode) ||
           document.querySelector('.choice[aria-pressed=true]')?.dataset.mode !== mode ||
           JSON.parse(localStorage.getItem('racoon.appearance.v1')).mode !== mode) {
         throw new Error('Theme switch incomplete: ' + mode);
       }
     }
     window.observed = states;
+    window.expected = expected;
   `, `({
     states: window.observed,
+    expected: window.expected,
     system: matchMedia('(prefers-color-scheme: dark)').matches ? 'obsidian' : 'snow',
     selected: document.querySelector('.choice[aria-pressed=true]').dataset.mode,
     scheme: getComputedStyle(document.documentElement).colorScheme,
     prefs: JSON.parse(localStorage.getItem('racoon.appearance.v1')),
     switches: document.querySelectorAll('appearance-setting [role=switch]').length
   })`);
-  assert.deepEqual(settings.states, ['obsidian', 'snow', 'obsidian', settings.system, 'snow', 'obsidian']);
+  assert.ok(settings.expected?.length && settings.expected.at(-1) === 'system');
+  assert.deepEqual(settings.states, ['obsidian', ...settings.expected.slice(0,-1), settings.system, 'snow', 'obsidian']);
   assert.equal(settings.selected, 'obsidian');
   assert.equal(settings.scheme, 'dark');
   assert.equal(settings.switches, 0);
@@ -159,6 +172,14 @@ try {
     view.loading = false;
     view.status = {enabled:true, configured:true, account_id:'demo', r2_enabled:true, sync_initialized:true,
       deployed_version:'1.0.0', bundled_version:'1.1.0', endpoint_url:'https://example.org'};
+    for (const [deployed, bundled, expected] of [
+      ['2.9.0', '2.10.0', true], ['2.46.0', '2.45.0', false], ['2.47.0', '2.47.0', false]
+    ]) {
+      view.status.deployed_version = deployed;
+      view.status.bundled_version = bundled;
+      if (view.hasUpgradeAvailable !== expected) throw new Error('Cloud upgrade comparison: ' + deployed + ' -> ' + bundled);
+    }
+    Object.assign(view.status, {deployed_version:'1.0.0', bundled_version:'1.1.0'});
     const color = selector => getComputedStyle(document.querySelector(selector)).color;
     window.cloudColors = ['snow', 'obsidian'].map(mode => {
       void app.theme.change({mode});
@@ -283,14 +304,14 @@ try {
     ng.applyChanges(app);
     const scene = () => host.querySelector('.lock-scene').dataset.scene;
     if (scene() !== 'snowfall' || host.querySelector('.lock-arc')) throw new Error('Unexpected lock backdrop');
-    // Advance the mock clock with the window inactive. Check actual landings, not elapsed time.
-    gate.setWindowActive(false);
+    // Advance the mock clock with the window minimized. Check actual landings, not elapsed time.
+    gate.setWindowMinimized(true);
     const snow = gate.scene;
     const depth = () => snow.mass.reduce((sum, value) => sum + value, 0);
     const initialDepth = depth();
     for (let i = 0; i < 30; i++) gate.drawScene(.1);
     if (gate.sceneFrame || depth() <= initialDepth || Math.max(...snow.mass) > 1) {
-      throw new Error('Snow must accumulate in a bounded layer and pause while inactive');
+      throw new Error('Snow must accumulate in a bounded layer and pause while minimized');
     }
     // Finish the thumb's background transition before reading its destination color.
     host.querySelector('.slider-thumb').getAnimations().forEach(animation => animation.finish());
@@ -309,8 +330,11 @@ try {
     gate.switchMode('touch');
     void app.theme.change({mode:'obsidian'});
     ng.applyChanges(app);
+    const layers = [...host.querySelectorAll('.lock-opaque canvas')];
+    // StarTrails attaches its own WebGL surface beside the base 2D canvas.
     if (scene() !== 'star-trails' || host.querySelectorAll('.lock-arc').length !== 2 ||
-        host.querySelectorAll('.lock-opaque canvas').length !== 1 || snow.bank.width) {
+        layers.length !== (gate.scene.uses2dCanvas ? 1 : 2) ||
+        layers.some(layer => layer.dataset.scene !== 'star-trails') || snow.bank.width) {
       throw new Error('Theme change must dispose the snowfall and restore both arcs');
     }
     window.lockColors = {caption, thumb, caret, submit, reset, restored: style('.label-idle').color === original};
@@ -328,9 +352,11 @@ try {
     ng.applyChanges(app);
     const host = document.querySelector('vault-lock');
     const gate = ng.getComponent(host);
-    gate.setWindowActive(false);
+    gate.setWindowMinimized(true);
     const image = host.querySelector('img.lock-forest');
-    image.addEventListener('load', () => {
+    image.addEventListener('load', async () => {
+      await image.decode();
+      for (let i = 0; i < 10 && !gate.scene.branches; i++) await new Promise(requestAnimationFrame);
       const layers = [...host.querySelectorAll('canvas.lock-forest')];
       const cover = layer => {
         const pixels = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height).data;
@@ -391,12 +417,19 @@ try {
       if (returning && glass(b) !== original) throw new Error('Duplicate glass on quick return');
       await wait(260);
       const settled = !glass(a) && b.querySelectorAll('.note-selection-glass').length === 1;
+      for (const theme of app.theme.registry.themes.filter(t => t.scheme === 'dark' && t.chrome.noteListActiveGlass)) {
+        void app.theme.change({mode:theme.id});
+        ng.applyChanges(app);
+        await frame();
+        await frame();
+        if (!glass(b) || glass(b).hasAttribute('data-lg-light')) throw new Error('Missing dark selection: ' + theme.id);
+      }
       void app.theme.change({mode:'obsidian'});
       ng.applyChanges(app);
       window.selectionResult = settled && !document.querySelector('.note-selection-glass');
     })().catch(e => window.selectionResult = String(e));
     void 0;
-  `, 'window.selectionResult', 2);
+  `, 'window.selectionResult', 2.5);
   assert.equal(selection, true);
 
   // Exercise the real block hit test. The light paper used to mix with a dark
@@ -465,6 +498,16 @@ try {
     samples.push(sample('p',100), sample('blockquote',100), sample('.rc-pm-code-wrap',100));
     editor.clearHoverState();
     ng.applyChanges(editor);
+    // A retained OnPush editor must update its own toolbar when the appearance changes.
+    const app = ng.getComponent(document.querySelector('app-root'));
+    for (const mode of ['obsidian','snow']) {
+      void app.theme.change({mode});
+      ng.applyChanges(app);
+      const headers = [...document.querySelectorAll('.doc-meta-row')];
+      if (!headers.length || headers.some(el =>
+        Boolean(el.querySelector('.compact-updated')) !== app.theme.active.chrome.noteCompactMeta
+      )) throw new Error('Stale editor metadata: ' + mode);
+    }
     return {samples, cleared: !host.querySelector('.rc-blk-outline,.rc-blk-badge,.rc-blk-gutter')};
   })()`);
   for (const sectioned of [false, true]) {
@@ -608,6 +651,50 @@ try {
     const stacked = interior();
     const occluded = alone.every((value, i) => value === stacked[i]) &&
       corner > 0 && ctx.getImageData(53, 5, 1, 1).data[3] === corner;
+    // A dark-looking RGBA sample can still wash out over a bright illustration.
+    // Composite the painted pane with the least favourable possible backdrop.
+    const lum = rgb => {
+      const [r,g,b] = Array.from(rgb, n => n / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const rgb = color => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data;
+    };
+    const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    board.hover = board.layout.cards.get(regular.item.id);
+    board.syncLift();
+    board.tintOpen = true;
+    for (const skin of theme.registry.themes.filter(t => t.vaultCanvas.glassTone)) {
+      change({mode:skin.id});
+      const pane = board.glassFace(regular.height);
+      const dark = skin.vaultCanvas.glassTone === 'dark';
+      const ink = board.cardStyle;
+      const lift = document.querySelector('vault-canvas .lift:not(.leaving)');
+      const panel = getComputedStyle(document.querySelector('vault-canvas .tint-panel'));
+      const expectedFace = getComputedStyle(document.documentElement).getPropertyValue('--rc-vault-face').trim();
+      if (board.glass.backgroundColor !== expectedFace || board.cardFace(regular) !== expectedFace ||
+          lum(rgb(getComputedStyle(lift).backgroundColor)) !== lum(rgb(expectedFace))) {
+        throw new Error('Canvas and floating card surfaces disagree: ' + skin.id);
+      }
+      ctx.fillStyle = dark ? '#fff' : '#000';
+      ctx.fillRect(0, 0, 240, regular.height);
+      ctx.drawImage(pane, 0, 0, 240, regular.height);
+      for (const [x,y] of [[46,24], [14,46], [220,regular.height-16]]) {
+        const bg = lum(ctx.getImageData(x, y, 1, 1).data);
+        for (const key of ['title','label','value','dim']) {
+          const ratio = contrast(bg, lum(rgb(ink[key])));
+          if (ratio < 4.5) throw new Error(skin.id + ' vault ' + key + ' contrast: ' + ratio);
+        }
+      }
+      if (contrast(lum(rgb(ink.check)), lum(rgb(ink.checkInk))) < 3 ||
+          contrast(lum(rgb(panel.color)), lum(rgb(panel.backgroundColor))) < 4.5) {
+        throw new Error('Unreadable selection or tint control: ' + skin.id);
+      }
+    }
+    board.hover = null;
+    board.syncLift();
     change({mode:'obsidian'});
     const restored = board.cardColors === old.colors && !board.glassFace && !landscape() &&
       board.cardFace(favorite) === old.colors[favorite.palette];
@@ -632,7 +719,8 @@ try {
     };
     const ready = () => document.querySelector('vault-canvas') && board().landscape?.scene.gpu;
     (async () => {
-      await waitFor(ready);
+      // The GPU exists before the first draw has allocated a card buffer.
+      await waitFor(() => ready() && first.landscape.length > 0 && first.landscape.revealed);
       const {wall, canvas} = first.landscape.scene;
       const foreground = first.ctx.canvas;
       const pane = first.glassFace(120);
@@ -660,6 +748,26 @@ try {
         }
       }
       result.push(missing);
+      // Repeated drawing while a different illustration decodes must not keep
+      // replacing the in-flight request with another identical revision.
+      const next = second.theme.registry.themes.find(t => t.vaultCanvas.sceneUrl && t.id !== 'snow');
+      if (next) {
+        void second.theme.change({mode:next.id});
+        ng.applyChanges(second);
+        const land = second.landscape;
+        const revision = land.revision;
+        for (let i = 0; i < 5; i++) land.begin(second.viewportWidth, second.viewportHeight, second.k, second.dpr);
+        if (land.revision !== revision) result.push('duplicate illustration decode');
+        // Fallback must hide the old surface even if the previous theme was cached.
+        land.showFallback();
+        if (wall.isConnected || !land.host.style.backgroundImage.includes(next.vaultCanvas.sceneUrl)) {
+          result.push('stale fallback illustration');
+        }
+        void second.theme.change({mode:'snow'});
+        ng.applyChanges(second);
+        if (land.failed || land.host.style.backgroundImage || !land.scene.canvas.isConnected ||
+            !land.scene.wall.isConnected || land.scene.canvas === canvas) result.push('lost glass surface');
+      }
     })();
     window.entryResult = result;
     void 0;

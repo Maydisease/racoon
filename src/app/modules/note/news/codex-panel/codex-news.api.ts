@@ -4,6 +4,7 @@ export interface CodexModelOption {
   id: string;
   display_name: string;
   is_default: boolean;
+  supports_images?: boolean | null;
 }
 
 export interface CodexHarnessStatus {
@@ -60,14 +61,19 @@ export interface CodexNewsStreamEvent {
 export const CodexNewsApi = {
   status: () => invoke<CodexHarnessStatus>('codex_harness_status'),
   probe: () => invoke<CodexHarnessStatus>('codex_harness_probe'),
-  startThread: (article: CodexNewsArticleContext, model: string | null = null) =>
-    invoke<CodexThreadStarted>('codex_news_start_thread', { article, model }),
+  startThread: (article: CodexNewsArticleContext, model: string | null, persist_history: boolean) =>
+    invoke<CodexThreadStarted>('codex_news_start_thread', { article, model, persist_history }),
+  predict: (thread_id: string, turn_id: string) =>
+    invoke<string | null>('codex_news_predict', { thread_id, turn_id }),
+  cancelPrediction: (thread_id: string, turn_id: string) =>
+    invoke<void>('codex_news_cancel_prediction', { thread_id, turn_id }),
   sendTurn: (
     thread_id: string,
     message: string,
     model: string | null = null,
     effort: string | null = null,
-  ) => invoke<CodexTurnStarted>('codex_news_send_turn', { thread_id, message, model, effort }),
+    images: string[] = [],
+  ) => invoke<CodexTurnStarted>('codex_news_send_turn', { thread_id, message, model, effort, images }),
   interrupt: (thread_id: string, turn_id: string) =>
     invoke<void>('codex_news_interrupt', { thread_id, turn_id }),
   closeThread: (thread_id: string) =>

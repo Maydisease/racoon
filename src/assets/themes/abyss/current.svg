@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 402 110">
+  <defs>
+    <linearGradient id="f">
+      <stop stop-color="#89e5ff" stop-opacity="0"/>
+      <stop offset=".63" stop-color="#74dbea" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#9aeafe" stop-opacity="0"/>
+    </linearGradient>
+    <path id="shoal" fill="#8be6f2" d="M0 7Q13-1 22 5L29 0Q27 6 29 11L22 6Q9 13 0 7Z"/>
+    <path id="tide" fill="none" stroke="url(#f)" stroke-width=".84" d="M0 41C104 116 155 1 254 54S354 84 402 38"/>
+  </defs>
+  <g><use xlink:href="#tide"/><use xlink:href="#tide" transform="translate(0 6)"/>
+    <use xlink:href="#tide" transform="translate(0 13)"/><use xlink:href="#tide" transform="translate(0 21)"/>
+  </g>
+  <g transform="translate(268 16) rotate(8)">
+    <use xlink:href="#shoal" transform="translate(-34 7) scale(.52)"/>
+    <use xlink:href="#shoal" transform="translate(-6 -3) scale(.63)"/>
+    <use xlink:href="#shoal" transform="translate(15 14) scale(.92)"/>
+    <use xlink:href="#shoal" transform="translate(42 1) scale(.54)"/>
+    <use xlink:href="#shoal" transform="translate(57 16) scale(.44)"/>
+    <use xlink:href="#shoal" transform="translate(39 31) scale(.42)"/>
+  </g>
+  <g fill="#ffb58c">
+    <circle cx="150" cy="27" r="2.3"/><circle cx="160" cy="18" r="1.5"/>
+    <circle cx="348" cy="59" r="2.85"/><circle cx="360" cy="52" r="1.1"/>
+  </g>
+</svg>

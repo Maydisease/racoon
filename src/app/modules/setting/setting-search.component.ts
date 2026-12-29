@@ -13,6 +13,7 @@ import type {SettingItemKey, SettingModuleGroup} from './setting.component';
 export interface SettingDestination {
   item: SettingItemKey;
   key: TranslationKey;
+  themeId?: string;
 }
 
 interface TreeRow {
@@ -59,6 +60,11 @@ export class SettingSearchComponent {
   readonly cursor = signal('');
   readonly selected = signal('');
 
+  private readonly themeNames = computed(() => this.theme.registry.choices.map(choice => ({
+    id: choice.id,
+    names: [normalize(choice.id), ...labels(choice.labelKey), ...choice.searchNames.map(normalize)],
+  })));
+
   private readonly index = computed(() => this.groups().map(group => ({
     id: group.key, title: this.i18n.t(group.labelKey), names: labels(group.labelKey),
     pages: group.items.map(item => ({
@@ -70,7 +76,7 @@ export class SettingSearchComponent {
         return [{
           key, title: this.i18n.t(key),
           names: key === 'setting.appearance.themeHeading'
-            ? [...labels(key), ...this.theme.registry.choices.flatMap(t => [normalize(t.id), ...labels(t.labelKey)])]
+            ? [...labels(key), ...this.themeNames().flatMap(choice => choice.names)]
             : labels(key),
           aliases: keywords?.split(' ').map(normalize) ?? [],
         }];
@@ -180,8 +186,27 @@ export class SettingSearchComponent {
     if (!row.item) return this.toggle(row);
     this.cursor.set(row.id);
     this.selected.set(row.id);
-    if (row.key) this.locate.emit({item: row.item, key: row.key});
+    if (row.key) this.locate.emit({
+      item: row.item, key: row.key,
+      themeId: row.key === 'setting.appearance.themeHeading' ? this.matchedTheme() : undefined,
+    });
     else this.openPage.emit(row.item);
+  }
+
+  // A multi-row gallery can exceed the viewport. Only target a card if
+  // the query identifies one theme, otherwise reveal the section heading.
+  private matchedTheme(): string | undefined {
+    const choices = this.themeNames();
+    const query = normalize(this.query());
+    const exact = choices.find(choice => choice.names.includes(query));
+    if (exact) return exact.id;
+    const terms = this.query().trim().split(/\s+/).map(normalize).filter(Boolean);
+    let candidates = choices;
+    for (const term of terms) {
+      const hits = choices.filter(choice => choice.names.some(name => name.includes(term)));
+      if (hits.length) candidates = candidates.filter(choice => hits.includes(choice));
+    }
+    return candidates.length === 1 ? candidates[0].id : undefined;
   }
 
   onKey(event: KeyboardEvent): void {

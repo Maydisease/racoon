@@ -1,0 +1,126 @@
+// 导航沿用单独移动的玻璃载台。高亮只落在载台与左边的铜色指示条上。
+:host-context([data-theme="nordic"]) .window > nav.module-bar {
+  --nordic-rail: #0a191b;
+  --nordic-copper: #ffbf88;
+  background: linear-gradient(175deg, #132f2f, var(--nordic-rail) 43%, #0d2325);
+  box-shadow: inset -1px 0 0 rgba(196, 232, 213, .085);
+  padding-bottom: 10px;
+
+  .module-nav-items {
+    .nav-active-carrier, .item {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+    }
+
+    .nav-active-carrier {
+      margin-left: -21px;
+      background: linear-gradient(145deg, #ffdaa6, #f6ac71);
+      box-shadow:
+        inset 0 1px 0 #fff0cbb3,
+        inset 0 -1px 0 #94512e5c,
+        0 3px 9px #030f1073;
+    }
+    .nav-active-ring { border-color: #ffd09891; }
+    .nav-active-sheen {
+      background: linear-gradient(90deg, transparent, #fff0d482 52%, transparent);
+    }
+    .nav-active-pill {
+      left: calc(50% - 29px);
+      background: var(--nordic-copper);
+      box-shadow: 0 0 7px #ffbb7026;
+    }
+
+    .item.active:not(.is-nav-dragging) {
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  .item {
+    border-radius: 13px;
+    transition: none;
+
+    // 导航的细节线比主轮廓略暖，未选中的图标保持可辨识的分组色。
+    &.tone-note { --nordic-icon: #ffc18e; }
+    &.tone-whiteboard { --nordic-icon: #86dfbd; }
+    &.tone-bookmark { --nordic-icon: #f1d295; }
+    &.tone-transform { --nordic-icon: #95cce4; }
+    &.tone-vault { --nordic-icon: #f7a18b; }
+    &.tone-cloud { --nordic-icon: #9cd4cf; }
+    &.tone-setting { --nordic-icon: #bfd5ca; }
+
+    // 保留原有图标动画。切换模块时图标自身不绘制第二张底板。
+    &[class*="tone-"], &.tone-cloud.is-offline {
+      --c-main: var(--nordic-icon, #bbd5c9);
+      --c-sub: #e8f3e5;
+      --c-fill: color-mix(in srgb, var(--c-main) 14%, transparent);
+      --c-band: color-mix(in srgb, var(--c-main) 38%, transparent);
+      --c-fill-active: #224a4219;
+      --c-glow: transparent;
+    }
+
+    &:hover:not(.active):not(.is-nav-dragging) { background: #e5fff212; }
+    &:focus-visible {
+      outline: 2px solid var(--rc-focus-ring);
+      outline-offset: 2px;
+    }
+    &.active, &.is-nav-dragging {
+      background: linear-gradient(145deg, #ffdaa6, #f6ac71);
+      box-shadow: inset 0 1px 0 #fff0cbb3, 0 3px 9px #030f1073;
+      --nordic-icon: #17332f;
+      &[class*="tone-"] {
+        --c-main: #17332f;
+        --c-sub: #432916;
+        --c-band: #ab511c40;
+      }
+    }
+    &[data-label]::after {
+      background: #172a2af7;
+      color: var(--rc-ink);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot {
+      background: var(--nordic-copper);
+      color: var(--rc-accent-ink);
+      box-shadow: 0 0 0 1.5px var(--nordic-rail);
+    }
+    &.tone-cloud {
+      .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px var(--nordic-rail); }
+      .cloud-status-dot { width: 6.5px; height: 6.5px; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-online .cloud-status-dot { background: var(--rc-positive); }
+      &.is-syncing .cloud-status-dot { background: var(--rc-link); }
+      &.is-warn .cloud-status-dot { background: var(--rc-warning); }
+      &.is-offline .cloud-status-dot { background: var(--rc-danger); }
+    }
+  }
+
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      inset: 0 0 12px;
+      margin: auto;
+      max-height: 248px;
+      background: url('/assets/themes/nordic/rail.webp') center / 100% auto no-repeat;
+      -webkit-mask-image: linear-gradient(transparent, #000 32% 72%, transparent);
+      mask-image: linear-gradient(transparent, #000 32% 72%, transparent);
+      opacity: .83;
+    }
+  }
+  @media (max-height: 630px) {
+    .module-nav-items { gap: 4px; }
+    .module-nav-items .item, .module-nav-items .nav-active-carrier {
+      width: 38px;
+      height: 38px;
+    }
+    .module-nav-items .nav-active-carrier { margin-left: -19px; }
+    .spacer::before { display: none; }
+  }
+}
+
+:host-context([data-theme="nordic"]) .window.is-fullscreen > nav.module-bar { padding-top: 12px; }

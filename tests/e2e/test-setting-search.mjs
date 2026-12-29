@@ -113,7 +113,14 @@ async function exercise(mode) {
   await open('玻璃边缘', 'vault.settings.slider.border');
   await open('github 镜像', 'setting.about.mirrorTitle', true);
   await open('自动检查更新', 'setting.about.autoCheckTitle');
-  await open('松间雪', 'setting.appearance.themeHeading');
+  for (const [query, theme] of [
+    ['松间雪', 'snow'], ['蚀之刻', 'eclipse'], ['烙印勇士', 'eclipse'], ['ベルセルク', 'eclipse'],
+    ['EVA', 'eva'], ['新世紀福音戰士', 'eva'], ['新世纪福音战士', 'eva'], ['Neon Genesis', 'eva'],
+  ]) {
+    await open(query, 'setting.appearance.themeHeading');
+    check($('.setting-found').dataset.mode === theme, 'wrong theme card for ' + query);
+    check(document.documentElement.dataset.theme === mode, 'search changed the active theme');
+  }
   $('.lang-choice[data-locale-mode="en"]').click();
   check(input.placeholder === 'Search settings', 'English');
   await open('繁體中文', 'setting.language.heading');

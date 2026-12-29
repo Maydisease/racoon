@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 650" fill="none" stroke="#7957b9" stroke-opacity=".11" stroke-width="1.2">
+  <g id="sprig">
+    <path d="M562 648C113 418 566 83 279 14C579 27 403 420 562 648Z" fill="#bba2ff" fill-opacity=".08"/>
+    <path d="M566 645C441 437 496 8 297 22M546 641Q265 563 321 217Q201 560 482 641"/>
+    <path d="M526 645Q236 543 102 387Q272 577 403 646" fill="#9ee8db" fill-opacity=".14"/>
+    <path d="M537 648Q181 586 168 491T104 449C45 476 68 529 111 510Q145 497 113 469"/>
+    <path d="M383 540Q195 549 205 320Q306 523 383 540Z" fill="#cbb6f6" fill-opacity=".11"/>
+  </g>
+  <path d="M426 458C393 328 467 234 514 257S514 352 484 329Q456 306 490 295"/>
+  <path d="M492 582L515 507L538 582L515 635Z" fill="#ffc077" fill-opacity=".13"/>
+  <circle cx="515" cy="582" r="7" fill="#ffbe57" fill-opacity=".4"/>
+</svg>

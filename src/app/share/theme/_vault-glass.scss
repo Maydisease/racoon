@@ -82,3 +82,105 @@
     }
   }
 }
+
+:root:is([data-vault-tone="dark"], [data-vault-tone="light"]) .vault-app {
+  vault-canvas .tint-panel {
+    background: var(--rc-floating-face), var(--rc-raised);
+    box-shadow: var(--rc-floating-shadow);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    footer { color: var(--rc-muted); }
+    .swatches span { box-shadow: inset 0 0 0 1px rgba(var(--rc-ink-rgb), .22); }
+    input::-webkit-slider-runnable-track {
+      background: linear-gradient(90deg, var(--rc-accent), transparent),
+        repeating-conic-gradient(var(--rc-border) 0 25%, transparent 0 50%) 0 0 / 9px 9px;
+    }
+    input::-webkit-slider-thumb { background: var(--rc-raised); }
+  }
+
+  // A second backdrop blur inside the dialog mask cannot obscure the cards
+  // underneath in WebKit. Give the sheet an opaque base below its glass.
+  easy-dialog .easy-component-dialog {
+    background: var(--rc-floating-face), var(--rc-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  vault-canvas .toolbar .search input::placeholder,
+  vault-editor .vault-editor :is(input, textarea)::placeholder {
+    color: var(--rc-muted);
+    opacity: 1;
+  }
+  :is(vault-editor, vault-detail, vault-audit) .avatar:not(.blank) {
+    color: white;
+    box-shadow: inset 0 0 0 24px #11121e45, inset 0 1px #ffffff40, 0 2px 5px rgba(var(--rc-shadow-rgb), .22);
+  }
+  :is(vault-editor, vault-detail) vault-strength .strength {
+    &[data-score="0"], &[data-score="1"] { --strength-color: var(--rc-negative); }
+    &[data-score="2"] { --strength-color: var(--rc-warning); }
+    &[data-score="3"] { --strength-color: var(--rc-link); }
+    &[data-score="4"] { --strength-color: var(--rc-positive); }
+    .time { color: var(--rc-muted); }
+  }
+  vault-editor .vault-editor {
+    .avatar:not(.blank) { background: hsl(var(--hue), 52%, 44%); }
+    .line:not(:focus-within) :is(label, .lead) { color: var(--rc-muted); }
+    .line:focus-within { background: var(--rc-hover); }
+    .line.add:not(:hover), .add-inline:not(:hover) { color: var(--rc-muted); }
+    input, textarea { caret-color: var(--rc-accent); }
+    .generator {
+      background: var(--rc-raised);
+      .output { background: var(--rc-field-face); box-shadow: var(--rc-field-shadow); }
+      .length input { accent-color: var(--rc-accent); }
+      .toggle { color: var(--rc-muted); }
+    }
+    .pill.on, .tag-input .tag, .generator .toggle.on {
+      color: var(--rc-ink);
+      background: color-mix(in srgb, var(--rc-accent) 14%, transparent);
+      border-color: transparent;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rc-accent) 32%, transparent);
+    }
+    .pill-btn.primary, .generator .btn.primary {
+      color: var(--rc-accent-ink, white);
+      background: var(--rc-accent);
+      box-shadow: inset 0 1px rgba(255, 255, 255, .16), 0 3px 8px rgba(var(--rc-shadow-rgb), .16);
+      &:hover:not(:disabled) { background: color-mix(in srgb, var(--rc-accent) 92%, var(--rc-ink)); }
+    }
+  }
+}
+
+:root[data-scheme="dark"][data-vault-canvas="snow-glass"] .vault-app {
+  vault-canvas .lift {
+    .vault-card-glass {
+      --rc-ink-rgb: 235, 244, 255;
+      --rc-dim-rgb: 196, 212, 232;
+      &::before { opacity: .3; }
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, .14),
+        inset 0 -1px 1px rgba(0, 0, 0, .42),
+        0 0 0 .5px rgba(255, 255, 255, .15),
+        0 14px 32px -10px rgba(0, 0, 0, .62);
+
+      .glass-content {
+        background: linear-gradient(148deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .025) 48%, rgba(0, 0, 0, .16));
+        background-color: var(--lift-tint, transparent);
+      }
+    }
+    .avatar {
+      &:hover, &:focus-visible {
+        color: var(--rc-accent);
+        background: rgba(var(--rc-ink-rgb), .12);
+      }
+    }
+    .act {
+      color: var(--rc-accent);
+      background: rgba(var(--rc-glass-rgb), .86);
+      border-color: rgba(var(--rc-ink-rgb), .18);
+      &.eye { background: transparent; border-color: transparent; }
+      &:hover, &:focus-visible {
+        color: #0b1116;
+        background: var(--rc-accent);
+        border-color: var(--rc-accent);
+      }
+    }
+  }
+}

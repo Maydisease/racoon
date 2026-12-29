@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1440 960" preserveAspectRatio="xMidYMid slice" focusable="false">
+  <defs>
+    <linearGradient id="sky" x1=".4" y1="0" x2=".58" y2=".7">
+      <stop stop-color="#dce5d2"/><stop offset=".45" stop-color="#f7f0d7"/><stop offset="1" stop-color="#fbe8b8"/>
+    </linearGradient>
+    <linearGradient id="sun" x2=".12" y2="1">
+      <stop stop-color="#edbd6b"/><stop offset="1" stop-color="#f6d38d"/>
+    </linearGradient>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#bfcbb2"/><stop offset=".48" stop-color="#e7e9d3"/><stop offset="1" stop-color="#fdf0cc"/>
+    </linearGradient>
+    <linearGradient id="hill" x2=".07" y2="1">
+      <stop stop-color="#9cad81"/><stop offset=".44" stop-color="#b9c99f"/><stop offset="1" stop-color="#ebecd1"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#fff6db"/><stop offset="1" stop-color="#fdf6dd" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="field" x1=".5" x2=".31" y2="1">
+      <stop stop-color="#acbe76"/><stop offset="1" stop-color="#709460"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#f1e7bb"/><stop offset=".45" stop-color="#b6ccac"/><stop offset="1" stop-color="#86ad95"/>
+    </linearGradient>
+    <linearGradient id="near" x2=".25" y2="1">
+      <stop stop-color="#829e61"/><stop offset=".55" stop-color="#688955"/><stop offset="1" stop-color="#426d53"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2=".58" y2="1">
+      <stop stop-color="#3c6e54"/><stop offset="1" stop-color="#144a3f"/>
+    </linearGradient>
+    <g id="finch" fill="#4e6e55"><path d="M0 0q12-2 19 8Q24-5 39-7 25-2 20 14 11 3 0 0Z"/></g>
+    <g id="pine">
+      <path d="m0 1 6-18-1-22 3-27 1-18 4 2-1 24 2 23-2 25 6 11Z" fill="#435e40"/>
+      <path d="M7-63q16-7 28-26-6 23-27 31M10-44Q-9-44-25-66q18 17 35 16Z" fill="#495838"/>
+      <g fill="#53764b">
+        <path d="M-50-64q-6-10 9-14-1-8 11-8 11-12 22 3 13 0 12 11 10 11-7 15-14 2-16-1-7 6-18 3-13-1-13-9Z"/>
+        <path d="M10-91q2-12 17-13 14-8 21 3 12-1 12 10 8 1 6 11-11 7-25 3-19 3-26-2-12-4-5-12Z"/>
+        <path d="M-18-114q2-10 11-10 8-14 19-4 10-1 16 12 14 8 0 14l-22 5-12-2q-33 2-12-15Z"/>
+      </g>
+      <g fill="#b7c986">
+        <path d="M-47-72Q-26-93-4-74q-15-4-22 1-8-4-21 1m58-19q11-14 28-11l13 6-18-1-8 3-8-1Z"/>
+        <path d="M-17-110q6-16 22-16 9-2 15 7l-15-2-16 8Z"/>
+      </g>
+    </g>
+    <g id="house">
+      <path d="M15 0V-69h125V0" fill="#785b36"/>
+      <path d="M22-4V-58h108V-4" fill="#fff1bc"/>
+      <path d="M27-56v48M49-55v49M71-57v51m22-52v54m22-50v51M23-39h105M24-21h105" stroke="#b18a53" stroke-width="2"/>
+      <path d="M19-5h118m-101-54V0m43-61V0m40-58V0" stroke="#654e35" stroke-width="5"/>
+      <path d="M-10-60q29 2 60-39h57q24 36 59 39l-14 9H1Z" fill="#345849"/>
+      <path d="M-8-58h170M49-101h60M5-7h144" stroke="#9a743f" stroke-width="4" stroke-linecap="round"/>
+      <path d="M53-94 28-65m37-29-11 29m22-30-3 30m14-30 6 29m7-28 21 27" stroke="#d0b265" opacity=".45" stroke-width="2"/>
+    </g>
+    <path id="row" d="M-40 578C81 537 212 558 345 621S610 687 751 688" fill="none"/>
+    <path id="stripe" d="M896 681C1050 678 1174 648 1292 593Q1370 557 1490 573" fill="none"/>
+    <path id="ridge" d="M-36 746Q134 709 344 815T697 984" fill="none"/>
+    <path id="bank" d="M914 946Q1084 891 1203 832T1490 779" fill="none"/>
+    <path id="shoot" d="M0 0C-10-43 11-85 55-104 50-64 37-18 5-4 21-34 33-59 38-75 26-54 13-34 0 0Z"/>
+    <g id="sprig" fill="url(#leaf)">
+      <path d="M0 0Q92 11 129 72 69 11 0 7Z"/>
+      <use href="#shoot" transform="translate(51 11) rotate(31) scale(.69)"/>
+      <use href="#shoot" transform="translate(80 27) rotate(58) scale(.78)"/>
+      <use href="#shoot" transform="translate(59 15) rotate(143) scale(.61)"/>
+      <use href="#shoot" transform="translate(106 46) rotate(86) scale(.62)"/>
+      <use href="#shoot" transform="translate(98 43) rotate(126) scale(.65)"/>
+      <use href="#shoot" transform="translate(122 64) rotate(103) scale(.8)"/>
+    </g>
+  </defs>
+  <!-- 宇治的第一道日光，远山和云霞只留淡墨。 -->
+  <rect width="1440" height="960" fill="url(#sky)"/>
+  <circle cx="1113" cy="239" r="89" fill="url(#sun)"/>
+  <circle cx="1113" cy="239" r="96" stroke="#d3ad60" stroke-width="1.2" fill="none"/>
+  <g stroke="#fff8de" stroke-linecap="round" opacity=".72">
+    <path d="M954 273h196m-63 12h154m-56-57h106M81 245h410M165 232h83m250 71h158" stroke-width="4"/>
+    <path d="M1079 252h297M952 286h110M125 255h432m-65 38h215" stroke-width="1.8"/>
+  </g>
+  <g opacity=".83">
+    <use href="#finch" transform="translate(248 168) rotate(15)"/>
+    <use href="#finch" transform="translate(298 197) rotate(-15) scale(.8)"/>
+    <use href="#finch" transform="translate(344 162) scale(.65)"/>
+  </g>
+  <path fill="url(#dawn)" d="M-10 336Q91 263 173 284T362 341Q441 348 523 315T671 319Q772 390 871 378T1054 334Q1118 310 1183 331T1334 339L1450 287V625H-10Z"/>
+  <path fill="url(#hill)" d="M-10 377Q91 330 179 353T398 433Q468 439 551 412T715 429L882 592H-10Z"/>
+  <path fill="url(#hill)" d="M1450 344Q1349 320 1223 387T945 453Q802 464 672 558L630 644H1450Z"/>
+  <path fill="url(#mist)" d="M-10 424Q175 409 353 469T784 497Q1039 501 1450 413V620H-10Z"/>
+  <path fill="#a8bc89" d="M1450 447Q1349 413 1171 492T802 541Q730 540 625 618H1450Z"/>
+  <path fill="#a6b67b" d="M-10 479C137 442 270 471 406 533Q543 595 776 573V659H-10Z"/>
+  <path fill="url(#water)" d="M0 574Q602 587 1440 579V960H0Z"/>
+  <path fill="url(#mist)" d="M0 541Q176 524 404 555T895 575Q1189 556 1440 547V658H0Z"/>
+  <g stroke="#fbf1ce" fill="none" stroke-linecap="round">
+    <path d="M533 608h169m65 4h236m-120 13h-52m86 9h207M477 632h163m143 28h140M481 666h359m-155 35h128m-61 18h263m-358 32h103m-212 49h200m-28 45h246m-403 48h304" opacity=".74" stroke-width="3"/>
+    <path d="M830 677h52m-128 17h174m-50 21h91m-52 19h167m-236 29h126m-127 13h146m-24 16h122m-135 19h55m-205 25h118m-51 46h112m-41 36h144m-158 21h92" stroke-width="5"/>
+  </g>
+  <!-- 山腰茶室，倾斜的叶垄在中部让出河面。 -->
+  <use href="#pine" transform="translate(93 547) scale(.85)"/>
+  <use href="#pine" transform="translate(273 585) scale(.62)"/>
+  <use href="#house" transform="translate(137 562) scale(.84)"/>
+  <use href="#pine" transform="translate(1209 603) scale(.63)"/>
+  <use href="#pine" transform="translate(1284 578) scale(.81)"/>
+  <path fill="url(#field)" d="M-40 556Q104 514 229 561C439 644 461 646 747 687Q556 739 348 763L-40 832Z"/>
+  <path fill="url(#field)" d="M1485 548Q1388 544 1266 593C1090 647 1030 676 893 680Q1153 722 1331 763L1485 801Z"/>
+  <g stroke-linecap="round" stroke="#547751" stroke-width="5" opacity=".57">
+    <use href="#row"/><use href="#row" transform="translate(0 21) scale(.894 .99)"/>
+    <use href="#row" transform="translate(0 47) scale(.797 .977)"/><use href="#row" transform="translate(0 80) scale(.694 .95)"/>
+    <use href="#stripe"/><use href="#stripe" transform="translate(172 16) scale(.88 .99)"/>
+    <use href="#stripe" transform="translate(344 37) scale(.765 .978)"/><use href="#stripe" transform="translate(478 65) scale(.675 .96)"/>
+  </g>
+  <path fill="url(#near)" d="M-33 694Q161 678 359 765Q564 861 686 960H-33ZM840 960Q1024 913 1214 794T1480 724V960Z"/>
+  <g stroke="#e8d88c" stroke-width="2" opacity=".68">
+    <use href="#ridge"/><use href="#ridge" y="26"/><use href="#ridge" y="54"/><use href="#ridge" y="84"/>
+    <use href="#ridge" y="116"/><use href="#ridge" y="151"/><use href="#ridge" y="189"/>
+    <use href="#bank"/><use href="#bank" y="28"/><use href="#bank" y="58"/><use href="#bank" y="90"/><use href="#bank" y="124"/><use href="#bank" y="160"/>
+  </g>
+  <g fill="none" stroke="#315d43" opacity=".42" stroke-width="10">
+    <use href="#ridge" y="10"/><use href="#ridge" y="36"/><use href="#ridge" y="64"/><use href="#ridge" y="94"/>
+    <use href="#ridge" y="126"/><use href="#ridge" y="161"/><use href="#ridge" y="199"/>
+    <use href="#bank" y="11"/><use href="#bank" y="39"/><use href="#bank" y="69"/><use href="#bank" y="101"/><use href="#bank" y="135"/><use href="#bank" y="171"/>
+  </g>
+  <use href="#sprig" transform="translate(-16 46) rotate(7) scale(1.46)"/>
+  <use href="#sprig" transform="translate(-51 84) rotate(59) scale(1.5)"/>
+  <use href="#sprig" transform="translate(1440 923) rotate(166) scale(1.62)"/>
+  <use href="#sprig" transform="translate(1451 858) rotate(207) scale(1.28)"/>
+</svg>

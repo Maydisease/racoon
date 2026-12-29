@@ -105,7 +105,9 @@ for (const theme of registry.themes) {
   assert.ok(['line', 'snow-comic'].includes(theme.iconPack));
   assert.ok(['sidebar-tree', 'top-tabs'].includes(theme.layouts.settingsNav));
   assert.ok(['flat', 'snow-glass'].includes(theme.vaultCanvas.mode));
-  assert.ok(['star-trails', 'snowfall'].includes(theme.chrome.lockScene));
+  assert.ok(['star-trails', 'snowfall', 'petals', 'illustration', 'procedural'].includes(theme.chrome.lockScene));
+  assert.equal(typeof theme.chrome.lockMotion === 'function',
+    ['illustration', 'procedural'].includes(theme.chrome.lockScene), theme.id);
   assert.equal(registry.resolve(theme.id, false), theme);
   assert.equal(registry.resolve(theme.id, true), theme);
   assert.ok(Object.values(LOCALE_DICTS).every(dict => dict[theme.labelKey]?.trim()), theme.labelKey);
@@ -189,3 +191,95 @@ for (const scheme of ['dark', 'light']) {
   assert.equal(tokens.get('--rc-bg-app'), registry.resolve('system', scheme === 'dark').windowBg);
 }
 console.log('[8] Dark and light interaction tokens, previews and backgrounds: OK');
+
+// Skins share one stylesheet. Check each expanded selector, including the last
+// selector in a comma-separated list, before a stray rule can affect other skins.
+const skins = path.join(ROOT, 'src/app/share/theme/skins');
+const mainStyles = fs.readFileSync(path.join(ROOT, 'src/styles.scss'), 'utf8');
+const shellStyles = fs.readFileSync(path.join(ROOT, 'src/app/app.component.scss'), 'utf8');
+const editorNames = new Set();
+for (const name of fs.readdirSync(skins)) {
+  if (!fs.existsSync(path.join(skins, name, 'manifest.ts'))) continue;
+  assert.ok(registry.themes.some(t => t.id === name), 'Unregistered skin: ' + name);
+}
+for (const theme of registry.themes) {
+  const dir = path.join(skins, theme.id);
+  if (!fs.existsSync(dir)) continue;
+  // A palette can compile by itself while the application still renders the
+  // fallback rail, or another skin's cached Monaco colors.
+  assert.ok(mainStyles.includes('skins/' + theme.id + '/index'), theme.id + ' missing global styles');
+  assert.ok(shellStyles.includes('skins/' + theme.id + '/rail'), theme.id + ' missing navigation styles');
+  assert.equal(LOCALE_DICTS['zh-CN'][theme.labelKey], theme.label);
+  assert.ok(theme.monaco?.name && !editorNames.has(theme.monaco.name), theme.id + ' editor palette');
+  editorNames.add(theme.monaco.name);
+  for (const asset of [theme.chrome.lockForest, theme.vaultCanvas.sceneUrl].filter(Boolean)) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', asset)), theme.id + ' missing ' + asset);
+  }
+  if (theme.chrome.lockScene === 'procedural') {
+    assert.equal(theme.chrome.lockForest, undefined, theme.id + ' must draw its still frame too');
+    const source = fs.readFileSync(path.join(dir, 'motion.ts'), 'utf8');
+    assert.match(source, /export const motion\b/, theme.id + ' missing scene');
+    for (const file of walk(dir, ['.ts', '.scss', '.glsl'])) {
+      assert.doesNotMatch(fs.readFileSync(file, 'utf8'),
+        /\.(?:png|jpe?g|avif|webp|gif)\b|data:image\/[^;,]+;base64|new Image\(/i,
+        rel(file) + ' references raster artwork');
+    }
+  }
+  if (theme.chrome.lockScene === 'illustration') {
+    assert.ok(theme.chrome.lockForest, theme.id + ' needs a reduced-motion poster');
+    const art = path.join(ROOT, 'src/assets/themes', theme.id, 'motion');
+    const source = fs.readFileSync(path.join(dir, 'motion.ts'), 'utf8');
+    const files = [...source.matchAll(/['"]([\w.-]+\.webp)['"]/g)].map(m => m[1]);
+    assert.ok(files.length, theme.id + ' missing motion art');
+    for (const file of files) {
+      const data = fs.readFileSync(path.join(art, file));
+      assert.equal(data.toString('ascii', 8, 12), 'WEBP', theme.id + '/' + file);
+    }
+  }
+  const active = new Map();
+  const preview = new Map();
+  for (const name of ['index.scss', 'rail.scss']) {
+    const css = sass.compile(path.join(dir, name), {loadPaths: [path.join(ROOT, 'src')]}).css;
+    postcss.parse(css).walkRules(rule => {
+      if (rule.parent.type === 'atrule' && rule.parent.name.endsWith('keyframes')) return;
+      // Angular 17 splits selector lists inside :host-context even inside
+      // pseudo-classes. An unbalanced rule swallows the rest of the app shell.
+      if (name === 'rail.scss') {
+        assert.doesNotMatch(rule.selector, /:(?:is|not|where|has)\([^)]*,/,
+          theme.id + ' rail needs separate selectors: ' + rule.selector);
+      }
+      for (const selector of rule.selectors) {
+        const normalized = selector.replace(/["']/g, '');
+        const ownTheme = `[data-theme=${theme.id}]`;
+        const ownPreview = `[data-preview=${theme.id}]`;
+        assert.ok(normalized.includes(ownTheme) || normalized.includes(ownPreview),
+          `${theme.id}/${name} leaks out of its scope: ${selector}`);
+        const tokens = normalized === ':root' + ownTheme ? active : normalized === ownPreview ? preview : null;
+        if (tokens) rule.walkDecls(d => tokens.set(d.prop, d.value));
+      }
+    });
+    for (const [, asset] of css.matchAll(/url\(["']?\/?(assets\/themes\/[^)"'?#]+)/g)) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'src', asset)), `${theme.id} missing artwork: ${asset}`);
+    }
+  }
+  for (const key of required) assert.ok(active.get('--rc-' + key)?.trim(), theme.id + ' missing ' + key);
+  // PetalsScene builds translucent canvas stops by appending two alpha digits.
+  if (theme.chrome.lockScene === 'petals' && ['ember', 'leaf'].includes(theme.chrome.lockSceneTone)) {
+    for (const key of ['--rc-petal-a', '--rc-petal-b', '--rc-petal-c']) {
+      if (active.has(key)) assert.match(active.get(key), /^#[\da-f]{6}$/i, theme.id + ' invalid ' + key);
+    }
+  }
+  if (theme.vaultCanvas.glassTone) {
+    for (const key of ['face', 'label', 'title', 'value', 'badge', 'badge-ink', 'star', 'selection']) {
+      assert.ok(active.get('--rc-vault-' + key)?.trim(), theme.id + ' missing vault ' + key);
+    }
+  }
+  for (const key of ['bg-app', 'bg-sidebar', 'bg-panel', 'text-primary', 'accent', 'preview']) {
+    assert.equal(preview.get('--rc-' + key), active.get('--rc-' + key), theme.id + ' preview mismatch: ' + key);
+  }
+  assert.equal(active.get('--rc-bg-app').toLowerCase(), theme.windowBg.toLowerCase(), theme.id + ' first paint');
+  assert.equal(active.get('color-scheme'), theme.scheme, theme.id + ' scheme');
+}
+console.log('[9] Scoped skin selectors, asset URLs, palettes and first paint: OK');
+await import('./test-theme-stories.mjs');
+await import('./test-theme-features.mjs');

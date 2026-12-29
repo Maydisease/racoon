@@ -1,0 +1,116 @@
+// The shared carrier moves between the module keys. Keep the keys themselves
+// transparent on selection so a fast switch cannot leave a second disc behind.
+:host-context([data-theme="amber"]) .window > nav.module-bar {
+  --amber-disc:
+    radial-gradient(circle, #ffbf66 0%, #ee9735 38%, #f7b857 39%, #151516 41%, transparent 44%),
+    repeating-radial-gradient(circle, #0002 0 1px, #fff1 1px 2px),
+    conic-gradient(from -40deg, #795e41, #101316 16%, #383f42 32%, #131416 43%, #785d3e, #101316 68%, #3c4446 82%, #14171a 95%, #795e41);
+  --amber-disc-shadow: inset 0 0 0 1px #e6cfad47, 0 0 0 2px #090a0a, 0 3px 6px #000a;
+  background:
+    linear-gradient(90deg, #fff2, transparent 1px, transparent 85%, #0002 97%, #0006),
+    linear-gradient(#242424, #16181b 28%, #101214 69%, #1a1b1b);
+  box-shadow: inset -1px 0 #e3cfa02b;
+  .sidebar-expand-btn { color: #c3bfba; &:hover { color: var(--rc-accent); } }
+
+  .module-nav-items {
+    .nav-active-carrier {
+      border-radius: 50%;
+      background: var(--amber-disc);
+      box-shadow: var(--amber-disc-shadow);
+    }
+    .nav-active-ring { border-color: #ffc578; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #fff2c771 48%, transparent); }
+    .nav-active-pill {
+      background: #ffc375;
+      box-shadow: 0 0 0 1px #241914, 0 0 7px #ffa1328f;
+    }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+    .item.is-nav-dragging {
+      background: var(--rc-floating-face);
+      box-shadow: var(--rc-floating-shadow);
+    }
+  }
+
+  .item {
+    border-radius: 50%;
+    transition: none;
+    // Major controls use engraved ivory pictograms. Colour enters through inlays.
+    &.tone-note { --inlay: #ffc05e; }
+    &.tone-whiteboard { --inlay: #f7926d; }
+    &.tone-bookmark { --inlay: #88cdbd; }
+    &.tone-transform { --inlay: #a4c2d8; }
+    &.tone-com { --inlay: #ed9390; }
+    &.tone-vault { --inlay: #f5cd84; }
+    &.tone-cloud { --inlay: #9bb7c7; }
+    &.tone-setting, &.tone-lock { --inlay: #c8bca9; }
+
+    // Match the specificity of the component's individual tone classes.
+    &[data-label], &[data-mod-id], &.tone-cloud {
+      --c-main: #e4dccd;
+      --c-sub: var(--inlay, #fcc37d);
+      --c-fill: color-mix(in srgb, var(--c-sub) 17%, transparent);
+      --c-band: color-mix(in srgb, var(--c-sub) 42%, transparent);
+      --c-glow: transparent;
+      ::ng-deep .rail-svg { opacity: .93; }
+    }
+    &.active {
+      --c-main: #271c14;
+      --c-sub: #1c120b;
+      --c-fill-active: #ffdb88;
+      --c-band: #ad6321;
+      ::ng-deep .rail-svg {
+        width: 17px;
+        height: 17px;
+        opacity: 1;
+        filter: none;
+        .tone-stroke, .tone-detail { stroke-width: 1.9; }
+      }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      --c-main: #fff3d6;
+      background: var(--rc-hover);
+    }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-floating-face);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--rc-accent); box-shadow: 0 0 0 2px #131417; }
+    &.tone-cloud {
+      .cloud-online-cnt { background: #131417; color: var(--rc-positive); box-shadow: 0 0 0 1.5px #131417; }
+      .cloud-status-dot { background: var(--rc-positive); box-shadow: 0 0 0 2px #131417; }
+      &.is-local .cloud-status-dot { display: none; }
+      &.is-syncing .cloud-status-dot { background: #8dc4e5; }
+      &.is-warn .cloud-status-dot { background: var(--rc-warning); }
+      &.is-offline .cloud-status-dot { background: var(--rc-danger); }
+    }
+  }
+
+  > .item.active { background: var(--amber-disc); box-shadow: var(--amber-disc-shadow); }
+
+  // A passive tuning scale occupies only the gap between navigation and utilities.
+  .spacer {
+    position: relative;
+    width: 100%;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 18px 0;
+      width: 16px;
+      max-height: 205px;
+      margin: auto;
+      background:
+        linear-gradient(#ffb65f 0 0) center / 100% 2px no-repeat,
+        repeating-linear-gradient(#f4d6a977 0 1px, transparent 1px 32px) center / 12px 97px repeat-y,
+        repeating-linear-gradient(#e5dacb42 0 1px, transparent 1px 8px) center / 6px 100%;
+      -webkit-mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
+      mask-image: linear-gradient(transparent, #000 25% 75%, transparent);
+    }
+  }
+  @media (max-height: 596px) { .spacer::before { display: none; } }
+}
+
+:host-context([data-theme="amber"]) .window.is-fullscreen > nav.module-bar {
+  padding-top: 12px;
+}

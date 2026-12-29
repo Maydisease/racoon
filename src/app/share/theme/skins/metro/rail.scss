@@ -1,0 +1,71 @@
+// 线路图只占中段空隙；选中站台和拖拽项目共用相同的蓝色玻璃。
+:host-context([data-theme="metro"]) .window > nav.module-bar {
+  --metro-stop: linear-gradient(145deg, #355aa0, #18346c 72%, #222f66);
+  --metro-edge: inset 0 1px #a6d8ff63, inset 0 0 0 1px #b8ddff29, 0 4px 10px #02082088;
+  background: linear-gradient(172deg, #101d3e, #060d21 42%, #0c1530);
+  box-shadow: inset -1px 0 #b3cfff13;
+
+  .sidebar-expand-btn {
+    color: var(--rc-muted);
+    &:hover { color: var(--rc-accent); }
+  }
+  .module-nav-items {
+    .nav-active-carrier { border-radius: 12px; }
+    .nav-active-ring { border-color: #8dd4ff99; }
+    .nav-active-pill {
+      background: var(--metro-signal);
+      box-shadow: 0 0 7px #ff944278;
+    }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ffeec761, transparent); }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+  }
+  .module-nav-items .nav-active-carrier,
+  .module-nav-items.is-reordering .item.is-nav-dragging,
+  > .item.active {
+    background: var(--metro-stop);
+    box-shadow: var(--metro-edge);
+  }
+
+  .item {
+    border-radius: 12px;
+    &.tone-note { --c-main: #ffc284; }
+    &.tone-whiteboard { --c-main: #88d8ff; }
+    &.tone-bookmark { --c-main: #ff95a0; }
+    &.tone-transform { --c-main: #95b1ff; }
+    &.tone-vault { --c-main: #73dec9; }
+    &.tone-com { --c-main: #ffab7c; }
+    &.tone-setting { --c-main: #bacdf3; }
+    &.tone-cloud { --c-main: #8bc7ff; }
+    &.tone-cloud.is-offline { --c-main: var(--rc-subtle); }
+    &[class*="tone-"] {
+      --c-sub: #e3efff;
+      --c-glow: transparent;
+      --c-fill: color-mix(in srgb, var(--c-main) 16%, transparent);
+      --c-band: color-mix(in srgb, var(--c-main) 40%, transparent);
+      --c-fill-active: var(--c-band);
+    }
+    &.active, &.is-nav-dragging { --c-main: #fff2d1; --c-sub: #ffbe79; }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-bg-panel);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--rc-accent); color: var(--rc-accent-ink); }
+    .count, .update-dot, &.tone-cloud .cloud-online-cnt, &.tone-cloud .cloud-status-dot {
+      box-shadow: 0 0 0 1.5px var(--rc-bg-sidebar);
+    }
+    &.tone-cloud.is-online .cloud-status-dot { background: var(--rc-positive); }
+    &.tone-cloud.is-syncing .cloud-status-dot { background: var(--rc-link); }
+    &.tone-cloud.is-offline .cloud-status-dot { background: var(--rc-danger); }
+  }
+  .spacer {
+    width: 100%;
+    pointer-events: none;
+    background: url('/assets/themes/metro/stops.svg') center / 36px auto no-repeat;
+    opacity: .66;
+    mask-image: linear-gradient(transparent, black 18% 82%, transparent);
+    @media (max-height: 675px) { background: none; }
+  }
+}

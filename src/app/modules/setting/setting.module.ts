@@ -1,4 +1,5 @@
 import {AppearanceSettingComponent} from './appearance/appearance-setting.component';
+import {ScenePreviewDirective} from './appearance/scene-preview.directive';
 import {NgModule} from '@angular/core';
 
 import {RouterModule, Routes} from "@angular/router";
@@ -33,7 +34,7 @@ export const routers: Routes = [
 ];
 
 @NgModule({
-  imports: [RouterModule.forChild(routers), NgOptimizedImage, ShareModule, DirectivesModule, VaultGateModule, DatePipe, NgIf, NgForOf, CommonModule, FormsModule, LoaderComponent, ThemeSettingIconComponent, SettingSearchComponent],
+  imports: [RouterModule.forChild(routers), NgOptimizedImage, ShareModule, DirectivesModule, VaultGateModule, DatePipe, NgIf, NgForOf, CommonModule, FormsModule, LoaderComponent, ThemeSettingIconComponent, SettingSearchComponent, ScenePreviewDirective],
   exports: [OutputComponent],
   declarations: [SettingComponent, AppearanceSettingComponent, OutputComponent, LLMComponent, QuickStickySettingComponent, VoiceSettingComponent, AmapSettingComponent, NoteAuditSettingComponent, NoteEditorSettingComponent, MdReaderSettingComponent, VaultSettingsComponent, CloudSyncSettingComponent, AppAboutSettingComponent, NewsSettingComponent],
   providers: [],

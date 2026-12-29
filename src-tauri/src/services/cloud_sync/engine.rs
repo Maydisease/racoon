@@ -1963,28 +1963,153 @@ fn push_sample(samples: &mut Vec<String>, item: String) {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct ModuleEntityCounts {
+    notes: usize,
+    bookmarks: usize,
+    vault: usize,
+    whiteboards: usize,
+}
+
+impl ModuleEntityCounts {
+    fn total(&self) -> usize {
+        self.notes + self.bookmarks + self.vault + self.whiteboards
+    }
+}
+
+fn localized_module_name(key: &str) -> &'static str {
+    match key {
+        "vault" => crate::tr!("密码库", "密碼庫", "Vault"),
+        "note" => crate::tr!("笔记", "筆記", "Notes"),
+        "whiteboard" => crate::tr!("白板", "白板", "Whiteboards"),
+        "bookmark" => crate::tr!("书签", "書籤", "Bookmarks"),
+        _ => crate::tr!("数据", "資料", "Data"),
+    }
+}
+
+/// Checks whether deletions exceed the safety threshold either globally (across all modules) OR
+/// within any single module (e.g., wiping 72/72 vault items = 100% of vault even when total
+/// entities across all modules is 557 so the global percentage is only 12.9%).
+fn check_mass_delete_breach(
+    cfg: &CloudSyncStoredConfig,
+    deleted: ModuleEntityCounts,
+    totals: ModuleEntityCounts,
+) -> Option<(usize, usize, f64, Option<&'static str>)> {
+    let max_cnt = cfg.safety_max_delete_count.max(1);
+    let max_pct = cfg.safety_max_delete_pct.max(1) as f64;
+
+    let total_del = deleted.total();
+    let total_all = totals.total();
+    let global_pct = if total_all > 0 {
+        (total_del as f64) * 100.0 / (total_all as f64)
+    } else {
+        0.0
+    };
+    let global_hit_threshold = total_del >= max_cnt && global_pct >= max_pct;
+    let global_hit_small_wipe = total_all >= 5 && total_del >= 5 && total_del * 2 >= total_all;
+    if global_hit_threshold || global_hit_small_wipe {
+        return Some((total_del, total_all, global_pct, None));
+    }
+
+    let modules: [(&'static str, usize, usize); 4] = [
+        ("vault", deleted.vault, totals.vault),
+        ("note", deleted.notes, totals.notes),
+        ("whiteboard", deleted.whiteboards, totals.whiteboards),
+        ("bookmark", deleted.bookmarks, totals.bookmarks),
+    ];
+    let mut worst: Option<(usize, usize, f64, &'static str)> = None;
+    for (name, mod_del, mod_total) in modules {
+        if mod_del == 0 || mod_total == 0 {
+            continue;
+        }
+        let mod_pct = (mod_del as f64) * 100.0 / (mod_total as f64);
+        let mod_hit_threshold = mod_del >= max_cnt && mod_pct >= max_pct;
+        let mod_hit_small_wipe = mod_total >= 5 && mod_del >= 5 && mod_del * 2 >= mod_total;
+        let mod_hit_total_wipe = mod_total >= 3 && mod_del >= mod_total;
+        if mod_hit_threshold || mod_hit_small_wipe || mod_hit_total_wipe {
+            if worst.map_or(true, |w| mod_pct > w.2 || (mod_pct == w.2 && mod_del > w.0)) {
+                worst = Some((mod_del, mod_total, mod_pct, name));
+            }
+        }
+    }
+    worst.map(|(del, tot, pct, name)| (del, tot, pct, Some(name)))
+}
+
+/// Belt-and-suspenders guard for Phase 2e tombstone emission: never emit `vault_item` or
+/// `vault_layout` tombstones unless the corresponding local vault table was completely scanned
+/// while unlocked in this sync run.
+fn should_emit_tombstone_for_entity(
+    entity_type: &str,
+    vault_items_scanned: bool,
+    vault_layout_scanned: bool,
+) -> bool {
+    match entity_type {
+        "vault_item" => vault_items_scanned,
+        "vault_layout" => vault_layout_scanned,
+        "note"
+        | "note_tags"
+        | "whiteboard"
+        | "whiteboard_snapshot"
+        | "bookmark_space"
+        | "bookmark_category"
+        | "bookmark_item" => true,
+        _ => false,
+    }
+}
+
 fn evaluate_pull_guard(
     cfg: &CloudSyncStoredConfig,
     impact: &PullGuardImpact,
-    local_total: usize,
+    local_counts: ModuleEntityCounts,
 ) -> Option<SyncSafetyAlert> {
     if !cfg.safety_guard_enabled {
         return None;
     }
-    let total_del =
-        impact.notes_deleted + impact.bookmarks_deleted + impact.vault_deleted + impact.whiteboards_deleted;
-    let pct = if local_total > 0 {
-        (total_del as f64) * 100.0 / (local_total as f64)
-    } else {
-        0.0
+    let deleted_counts = ModuleEntityCounts {
+        notes: impact.notes_deleted,
+        bookmarks: impact.bookmarks_deleted,
+        vault: impact.vault_deleted,
+        whiteboards: impact.whiteboards_deleted,
     };
+    let total_del = deleted_counts.total();
+    let local_total = local_counts.total();
     let max_cnt = cfg.safety_max_delete_count.max(1);
-    let max_pct = cfg.safety_max_delete_pct.max(1) as f64;
 
-    let hit_threshold = total_del >= max_cnt && pct >= max_pct;
-    let hit_small_wipe = local_total >= 5 && total_del >= 5 && total_del * 2 >= local_total;
-
-    if hit_threshold || hit_small_wipe {
+    if let Some((breach_del, breach_total, breach_pct, breached_module)) =
+        check_mass_delete_breach(cfg, deleted_counts, local_counts)
+    {
+        let summary = if let Some(mod_key) = breached_module {
+            let mod_name = localized_module_name(mod_key);
+            crate::tr_fmt!(
+                "本次拉取将删除本地 {} 条数据（其中{}删除 {}/{} 条，占比 {:.1}%，已触发单模块安全门槛 ≥{} 条且 ≥{}%：笔记 {} / 白板 {} / 书签 {} / 密码 {}）。同步已暂停且未改动任何本地数据。",
+                "本次拉取將刪除本機 {} 筆資料（其中{}刪除 {}/{} 筆，佔比 {:.1}%，已觸發單模組安全門檻 ≥{} 筆且 ≥{}%：筆記 {} / 白板 {} / 書籤 {} / 密碼 {}）。同步已暫停且未更動任何本機資料。",
+                "This pull would delete {} local item(s) ({}: {}/{} items, {:.1}%, exceeding per-module safety threshold ≥{} items and ≥{}%: Notes {} / Whiteboards {} / Bookmarks {} / Vault {}). Sync was paused without modifying local data.",
+                total_del,
+                mod_name,
+                breach_del,
+                breach_total,
+                breach_pct,
+                max_cnt,
+                cfg.safety_max_delete_pct,
+                impact.notes_deleted,
+                impact.whiteboards_deleted,
+                impact.bookmarks_deleted,
+                impact.vault_deleted
+            )
+        } else {
+            crate::tr_fmt!(
+                "本次拉取将删除本地 {} 条数据（占总量 {:.1}%，已触发安全门槛 ≥{} 条且 ≥{}%：笔记 {} / 书签 {} / 密码 {}）。同步已暂停且未改动任何本地数据。",
+                "本次拉取將刪除本機 {} 筆資料（佔總量 {:.1}%，已觸發安全門檻 ≥{} 筆且 ≥{}%：筆記 {} / 書籤 {} / 密碼 {}）。同步已暫停且未更動任何本機資料。",
+                "This pull would delete {} local item(s) ({:.1}% of total, exceeding safety threshold ≥{} items and ≥{}%: Notes {} / Bookmarks {} / Vault {}). Sync was paused without modifying local data.",
+                total_del,
+                breach_pct,
+                max_cnt,
+                cfg.safety_max_delete_pct,
+                impact.notes_deleted,
+                impact.bookmarks_deleted,
+                impact.vault_deleted
+            )
+        };
         return Some(SyncSafetyAlert {
             kind: "pull_mass_delete".into(),
             direction: "pull".into(),
@@ -1995,21 +2120,10 @@ fn evaluate_pull_guard(
                 "Cloud sent an unusually large batch of deletions; sync paused to protect local data"
             )
             .into(),
-            summary: crate::tr_fmt!(
-                "本次拉取将删除本地 {} 条数据（占总量 {:.1}%，已触发安全门槛 ≥{} 条且 ≥{}%：笔记 {} / 书签 {} / 密码 {}）。同步已暂停且未改动任何本地数据。",
-                "本次拉取將刪除本機 {} 筆資料（佔總量 {:.1}%，已觸發安全門檻 ≥{} 筆且 ≥{}%：筆記 {} / 書籤 {} / 密碼 {}）。同步已暫停且未更動任何本機資料。",
-                "This pull would delete {} local item(s) ({:.1}% of total, exceeding safety threshold ≥{} items and ≥{}%: Notes {} / Bookmarks {} / Vault {}). Sync was paused without modifying local data.",
-                total_del,
-                pct,
-                max_cnt,
-                cfg.safety_max_delete_pct,
-                impact.notes_deleted,
-                impact.bookmarks_deleted,
-                impact.vault_deleted
-            ),
+            summary,
             affected_count: total_del,
             local_total,
-            pct: (pct * 10.0).round() / 10.0,
+            pct: (breach_pct * 10.0).round() / 10.0,
             notes_deleted: impact.notes_deleted,
             notes_shrunk: impact.notes_shrunk,
             bookmarks_deleted: impact.bookmarks_deleted,
@@ -2062,24 +2176,56 @@ fn evaluate_push_guard(
     bookmarks_deleted: usize,
     vault_deleted: usize,
     whiteboards_deleted: usize,
-    synced_total: usize,
+    synced_counts: ModuleEntityCounts,
     samples: Vec<String>,
 ) -> Option<SyncSafetyAlert> {
     if !cfg.safety_guard_enabled {
         return None;
     }
-    let total_del = notes_deleted + bookmarks_deleted + vault_deleted + whiteboards_deleted;
-    let pct = if synced_total > 0 {
-        (total_del as f64) * 100.0 / (synced_total as f64)
-    } else {
-        0.0
+    let deleted_counts = ModuleEntityCounts {
+        notes: notes_deleted,
+        bookmarks: bookmarks_deleted,
+        vault: vault_deleted,
+        whiteboards: whiteboards_deleted,
     };
+    let total_del = deleted_counts.total();
+    let synced_total = synced_counts.total();
     let max_cnt = cfg.safety_max_delete_count.max(1);
-    let max_pct = cfg.safety_max_delete_pct.max(1) as f64;
-    let hit_threshold = total_del >= max_cnt && pct >= max_pct;
-    let hit_small_wipe = synced_total >= 5 && total_del >= 5 && total_del * 2 >= synced_total;
 
-    if hit_threshold || hit_small_wipe {
+    if let Some((breach_del, breach_total, breach_pct, breached_module)) =
+        check_mass_delete_breach(cfg, deleted_counts, synced_counts)
+    {
+        let summary = if let Some(mod_key) = breached_module {
+            let mod_name = localized_module_name(mod_key);
+            crate::tr_fmt!(
+                "检测到本次将向云端删除 {} 条已同步记录（其中{}删除 {}/{} 条，占比 {:.1}%，已触发单模块安全门槛 ≥{} 条且 ≥{}%：笔记 {} / 白板 {} / 书签 {} / 密码 {}），已暂停推送以防误清空云端。",
+                "偵測到本次將向雲端刪除 {} 筆已同步記錄（其中{}刪除 {}/{} 筆，佔比 {:.1}%，已觸發單模組安全門檻 ≥{} 筆且 ≥{}%：筆記 {} / 白板 {} / 書籤 {} / 密碼 {}），已暫停推送以防誤清空雲端。",
+                "Detected {} synced record deletion(s) ({}: {}/{} items, {:.1}%, exceeding per-module safety threshold ≥{} items and ≥{}%: Notes {} / Whiteboards {} / Bookmarks {} / Vault {}); push paused to prevent wiping cloud data.",
+                total_del,
+                mod_name,
+                breach_del,
+                breach_total,
+                breach_pct,
+                max_cnt,
+                cfg.safety_max_delete_pct,
+                notes_deleted,
+                whiteboards_deleted,
+                bookmarks_deleted,
+                vault_deleted
+            )
+        } else {
+            crate::tr_fmt!(
+                "检测到本次将向云端删除 {} 条已同步记录（占 {:.1}%：笔记 {} / 白板 {} / 书签 {} / 密码 {}），已暂停推送以防误清空云端。",
+                "偵測到本次將向雲端刪除 {} 筆已同步記錄（佔 {:.1}%：筆記 {} / 白板 {} / 書籤 {} / 密碼 {}），已暫停推送以防誤清空雲端。",
+                "Detected {} synced record deletion(s) ({:.1}%: Notes {} / Whiteboards {} / Bookmarks {} / Vault {}); push paused to prevent wiping cloud data.",
+                total_del,
+                breach_pct,
+                notes_deleted,
+                whiteboards_deleted,
+                bookmarks_deleted,
+                vault_deleted
+            )
+        };
         return Some(SyncSafetyAlert {
             kind: "push_mass_delete".into(),
             direction: "push".into(),
@@ -2090,15 +2236,10 @@ fn evaluate_push_guard(
                 "Local device attempted to push a mass deletion to the cloud; sync paused"
             )
             .into(),
-            summary: crate::tr_fmt!(
-                "检测到本次将向云端删除 {} 条已同步记录（占 {:.1}%：笔记 {} / 白板 {} / 书签 {} / 密码 {}），已暂停推送以防误清空云端。",
-                "偵測到本次將向雲端刪除 {} 筆已同步記錄（佔 {:.1}%：筆記 {} / 白板 {} / 書籤 {} / 密碼 {}），已暫停推送以防誤清空雲端。",
-                "Detected {} synced record deletion(s) ({:.1}%: Notes {} / Whiteboards {} / Bookmarks {} / Vault {}); push paused to prevent wiping cloud data.",
-                total_del, pct, notes_deleted, whiteboards_deleted, bookmarks_deleted, vault_deleted
-            ),
+            summary,
             affected_count: total_del,
             local_total: synced_total,
-            pct: (pct * 10.0).round() / 10.0,
+            pct: (breach_pct * 10.0).round() / 10.0,
             notes_deleted,
             notes_shrunk: 0,
             bookmarks_deleted,
@@ -2378,19 +2519,42 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     let local_bookmark_count = local_bookmark_ids.len();
     drop(local_board_snapshot);
 
-    let local_vault_count = if vault_unlocked {
-        vault_db_path()
-            .and_then(|vp| vault::open_existing(&vp).ok())
-            .and_then(|vconn| {
-                vault_state
-                    .with_session(|session| vault::list(&vconn, session))
-                    .ok()
-            })
-            .map(|items| items.into_iter().filter(|i| i.deleted_at.is_none()).count())
-            .unwrap_or(0)
+    let local_vault_active_ids: HashSet<String> = if vault_unlocked {
+        let vp = vault_db_path().ok_or_else(|| {
+            crate::tr!(
+                "无法定位本地密码库路径，已中止同步以防误删",
+                "無法定位本機密碼庫路徑，已中止同步以防誤刪",
+                "Could not locate local vault database path; sync aborted to prevent accidental deletion"
+            )
+            .to_string()
+        })?;
+        let vconn = vault::open_existing(&vp).map_err(|e| {
+            crate::tr_fmt!(
+                "打开本地密码库失败，已中止同步以防误删: {}",
+                "開啟本機密碼庫失敗，已中止同步以防誤刪: {}",
+                "Failed to open local vault database; sync aborted to prevent accidental deletion: {}",
+                e
+            )
+        })?;
+        let items = vault_state
+            .with_session(|session| vault::list(&vconn, session))
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "读取本地密码库失败，已中止同步以防误删: {}",
+                    "讀取本機密碼庫失敗，已中止同步以防誤刪: {}",
+                    "Failed to read local vault database; sync aborted to prevent accidental deletion: {}",
+                    e
+                )
+            })?;
+        items
+            .into_iter()
+            .filter(|i| !i.id.starts_with("test-") && i.deleted_at.is_none())
+            .map(|i| i.id)
+            .collect()
     } else {
-        0
+        HashSet::new()
     };
+    let local_vault_count = local_vault_active_ids.len();
     let local_whiteboards = whiteboard::list_all_board_records().map_err(|e| {
         crate::tr_fmt!(
             "读取本地白板库失败，已中止同步以防误删: {}",
@@ -2409,8 +2573,13 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         .into_iter()
         .collect();
 
-    let local_total_entities =
-        active_local_notes + local_bookmark_count + local_vault_count + local_wb_count;
+    let local_entity_counts = ModuleEntityCounts {
+        notes: active_local_notes,
+        bookmarks: local_bookmark_count,
+        vault: local_vault_count,
+        whiteboards: local_wb_count,
+    };
+    let local_total_entities = local_entity_counts.total();
 
     let mut highest_rev = cfg.last_sync_rev;
     let mut notes_changed = false;
@@ -2818,7 +2987,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 || serde_json::from_slice::<SyncedVaultPayload>(&plaintext)
                                     .map(|vp| vp.deleted_at.is_some())
                                     .unwrap_or(false);
-                            if is_del {
+                            if is_del && local_vault_active_ids.contains(&rec.entity_id) {
                                 impact.vault_deleted += 1;
                                 push_sample(
                                     &mut impact.sample_items,
@@ -2851,7 +3020,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 
         // Pull Safety Guard check BEFORE mutating a single local row!
         if !opts.bypass_safety_guard && !opts.force_pull_cloud_authority {
-            if let Some(alert) = evaluate_pull_guard(&cfg, &impact, local_total_entities) {
+            if let Some(alert) = evaluate_pull_guard(&cfg, &impact, local_entity_counts) {
                 cfg.safety_guard_alert = Some(alert.clone());
                 cfg.auto_sync_paused_kind = Some("safety_guard".into());
                 cfg.auto_sync_paused_reason = Some(alert.summary.clone());
@@ -3513,10 +3682,10 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                 }
 
                                 if rec.deleted {
-                                    let del_secs = if rec.updated_at > 0 {
-                                        (rec.updated_at as u64) / 1000
+                                    let del_ms = if rec.updated_at > 0 {
+                                        vault::normalize_timestamp_ms(rec.updated_at as u64)
                                     } else {
-                                        now_unix_secs()
+                                        now_unix_ms() as u64
                                     };
                                     let res = vault_state.with_session(|session| {
                                         vault::upsert_synced_item(
@@ -3524,7 +3693,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                             session,
                                             &rec.entity_id,
                                             ItemInput::default(),
-                                            del_secs.max(1),
+                                            del_ms.max(1),
                                             true,
                                             local_modified,
                                         )
@@ -3532,26 +3701,43 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                     match res {
                                         Ok(vault::SyncUpsertOutcome::Applied) => {
                                             cfg.sync_fingerprints.remove(&rec_key);
+                                            cfg.sync_cursors.insert(rec_key, rec.rev);
                                             pulled_count += 1;
                                             vault_changed = true;
                                         }
                                         Ok(vault::SyncUpsertOutcome::SkippedLocalNewer) => {
                                             cfg.sync_fingerprints.remove(&rec_key);
+                                            cfg.sync_cursors.insert(rec_key, rec.rev);
                                         }
-                                        _ => {}
+                                        Ok(vault::SyncUpsertOutcome::ConflictCopyCreated) => {
+                                            cfg.sync_cursors.insert(rec_key, rec.rev);
+                                        }
+                                        Err(vault::error::VaultError::Locked) => {
+                                            return Err(crate::tr!(
+                                                "密码库在拉取期间已锁定，已中止同步",
+                                                "密碼庫在拉取期間已鎖定，已中止同步",
+                                                "Vault locked during pull; sync aborted"
+                                            )
+                                            .to_string());
+                                        }
+                                        Err(_) => {}
                                     }
                                 } else if let Ok(vp) = serde_json::from_slice::<SyncedVaultPayload>(&plaintext) {
                                     let canon_vault_fp = serde_json::to_vec(&vp)
                                         .map(|b| sha256_hex(&b))
                                         .unwrap_or_else(|_| sha256_hex(&plaintext));
                                     let is_del = vp.deleted_at.is_some();
+                                    let remote_ts_ms = vault::normalize_timestamp_ms(
+                                        vp.deleted_at.unwrap_or(vp.updated_at),
+                                    )
+                                    .max(1);
                                     let res = vault_state.with_session(|session| {
                                         vault::upsert_synced_item(
                                             &vconn,
                                             session,
                                             &vp.id,
                                             vp.input,
-                                            vp.updated_at.max(1),
+                                            remote_ts_ms,
                                             is_del,
                                             local_modified,
                                         )
@@ -3562,14 +3748,25 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
                                             pulled_count += 1;
                                             vault_changed = true;
                                             cfg.sync_fingerprints.insert(rec_key.clone(), canon_vault_fp);
+                                            cfg.sync_cursors.insert(rec_key, rec.rev);
                                         }
                                         Ok(vault::SyncUpsertOutcome::SkippedLocalNewer) => {
                                             cfg.sync_fingerprints.remove(&rec_key);
+                                            cfg.sync_cursors.insert(rec_key, rec.rev);
+                                        }
+                                        Err(vault::error::VaultError::Locked) => {
+                                            return Err(crate::tr!(
+                                                "密码库在拉取期间已锁定，已中止同步",
+                                                "密碼庫在拉取期間已鎖定，已中止同步",
+                                                "Vault locked during pull; sync aborted"
+                                            )
+                                            .to_string());
                                         }
                                         Err(_) => {}
                                     }
+                                } else {
+                                    cfg.sync_cursors.insert(rec_key, rec.rev);
                                 }
-                                cfg.sync_cursors.insert(rec_key, rec.rev);
                             }
                         }
                     }
@@ -4452,7 +4649,16 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         }
 
         // 2c-wb-snap. Whiteboard Snapshots (bidirectional E2EE sync with R2 overflow >800KB)
-        if let Ok(all_snaps) = whiteboard::list_all_snapshots_for_sync() {
+        // Strictly abort on DB lock/read failure so a mid-sync lock can NEVER tombstone snapshots!
+        let all_snaps = whiteboard::list_all_snapshots_for_sync().map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地白板快照失败，已中止推送以防误删云端: {}",
+                "讀取本機白板快照失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to read local whiteboard snapshots; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
+        {
             for snap in all_snaps {
                 let key = format!("whiteboard_snapshot:{}", snap.id);
                 live_keys.insert(key.clone());
@@ -4582,211 +4788,272 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         }
     }
 
-    // 2d. Vault Items (ONLY when unlocked!)
+    // 2d. Vault Items (ONLY when unlocked AND completely scanned — NEVER treat mid-sync lock or
+    // DB read failure as an empty vault!)
+    let mut vault_items_scanned = false;
+    let mut vault_layout_scanned = false;
+    let mut push_soft_del_vault = 0usize;
+    let mut push_soft_del_vault_samples: Vec<String> = Vec::new();
     if vault_unlocked {
-        if let Some(vpath) = vault_db_path() {
-            if let Ok(vconn) = vault::open_existing(&vpath) {
-                let items_res = vault_state.with_session(|session| {
-                    let summaries = vault::list(&vconn, session)?;
-                    let mut out = Vec::with_capacity(summaries.len());
-                    for s in summaries {
-                        if s.id.starts_with("test-") {
-                            continue;
-                        }
-                        if let Ok(editable) = vault::editable(&vconn, session, &s.id) {
-                            out.push(SyncedVaultPayload {
-                                id: s.id,
-                                input: editable,
-                                updated_at: s.updated_at,
-                                deleted_at: s.deleted_at,
-                            });
-                        }
+        if !vault_state.is_unlocked() {
+            return Err(crate::tr!(
+                "密码库在同步期间已锁定，已中止推送以防误删云端数据",
+                "密碼庫在同步期間已鎖定，已中止推送以防誤刪雲端資料",
+                "Vault locked during sync; push aborted to prevent accidental cloud deletion"
+            )
+            .to_string());
+        }
+        let vpath = vault_db_path().ok_or_else(|| {
+            crate::tr!(
+                "无法定位本地密码库路径，已中止推送以防误删云端",
+                "無法定位本機密碼庫路徑，已中止推送以防誤刪雲端",
+                "Could not locate local vault database path; push aborted to prevent accidental cloud deletion"
+            )
+            .to_string()
+        })?;
+        let vconn = vault::open_existing(&vpath).map_err(|e| {
+            crate::tr_fmt!(
+                "打开本地密码库失败，已中止推送以防误删云端: {}",
+                "開啟本機密碼庫失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to open local vault database; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
+        let vp_list = vault_state
+            .with_session(|session| {
+                let summaries = vault::list(&vconn, session)?;
+                let mut out = Vec::with_capacity(summaries.len());
+                for s in summaries {
+                    if s.id.starts_with("test-") {
+                        continue;
                     }
-                    Ok(out)
-                });
-                if let Ok(vp_list) = items_res {
-                    for vp in vp_list {
-                        let key = format!("vault_item:{}", vp.id);
-                        live_keys.insert(key.clone());
-                        let json_bytes = Zeroizing::new(serde_json::to_vec(&vp).unwrap_or_default());
-                        let fp = sha256_hex(&json_bytes);
-                        if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
-                            let is_deleted = vp.deleted_at.is_some();
-                            let ct = encrypt_record(
-                                &data_keys.record_key,
-                                "vault_item",
-                                &vp.id,
-                                &json_bytes,
-                            )?;
-                            let base_rev = cfg.sync_cursors.get(&key).copied().map(|r| r as i64).unwrap_or(-1);
-                            pending.push(PendingMutation {
-                                key,
-                                entity_type: "vault_item".into(),
-                                entity_id: vp.id,
-                                deleted: is_deleted,
-                                updated_at: (vp.updated_at as i64) * 1000,
-                                ciphertext_b64: ct,
-                                base_rev,
-                                fingerprint: fp,
-                                ..Default::default()
-                            });
-                        }
-                    }
+                    let editable = vault::editable(&vconn, session, &s.id)?;
+                    out.push(SyncedVaultPayload {
+                        id: s.id,
+                        input: editable,
+                        updated_at: vault::normalize_timestamp_ms(s.updated_at),
+                        deleted_at: s.deleted_at.map(vault::normalize_timestamp_ms),
+                    });
                 }
+                Ok(out)
+            })
+            .map_err(|e| {
+                crate::tr_fmt!(
+                    "读取本地密码库失败，已中止推送以防误删云端: {}",
+                    "讀取本機密碼庫失敗，已中止推送以防誤刪雲端: {}",
+                    "Failed to read local vault database; push aborted to prevent accidental cloud deletion: {}",
+                    e
+                )
+            })?;
+        vault_items_scanned = true;
 
-                // 2d-layout. Vault Canvas Layout (item UUIDs + integer grid/canvas coords only; ZERO secrets)
-                if let Ok(raw_layout) = vault::layout(&vconn) {
-                    let non_test: Vec<LayoutEntry> = raw_layout
-                        .into_iter()
-                        .filter(|e| !e.id.starts_with("test-"))
-                        .collect();
-                    let entries = canonicalize_vault_layout_entries(&non_test);
-                    if !entries.is_empty() {
-                        let key = "vault_layout:default".to_string();
-                        live_keys.insert(key.clone());
-                        let fp = canonical_vault_layout_fingerprint(&entries);
-                        if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str())
-                        {
-                            let updated_at = now_unix_secs();
-                            let payload = SyncedVaultLayoutPayload {
-                                entries,
-                                updated_at,
-                            };
-                            let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
-                                crate::tr_fmt!(
-                                    "序列化密码库布局失败: {}",
-                                    "序列化密碼庫佈局失敗: {}",
-                                    "Failed to serialize vault layout: {}",
-                                    e
-                                )
-                            })?;
-                            let mut ct = encrypt_record(
+        for vp in vp_list {
+            let key = format!("vault_item:{}", vp.id);
+            live_keys.insert(key.clone());
+            let json_bytes = Zeroizing::new(serde_json::to_vec(&vp).unwrap_or_default());
+            let fp = sha256_hex(&json_bytes);
+            if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str()) {
+                // Soft-deleted (Recycle Bin) vault items carry `deleted_at: Some(...)` inside the
+                // encrypted payload with `deleted: false` (matching notes' `is_delete: true` and
+                // Web/PWA trash semantics) so Trash stays synced across devices without infinite
+                // re-push ping-pong; `deleted: true` tombstones are reserved strictly for Phase 2e
+                // permanent deletion. Still count newly-trashed synced items toward Push Guard!
+                if vp.deleted_at.is_some() && cfg.sync_fingerprints.contains_key(&key) {
+                    push_soft_del_vault += 1;
+                    push_sample(
+                        &mut push_soft_del_vault_samples,
+                        crate::tr_fmt!(
+                            "移入密码回收站 {}",
+                            "移入密碼回收桶 {}",
+                            "Trash vault item {}",
+                            vp.id
+                        ),
+                    );
+                }
+                let ct = encrypt_record(
+                    &data_keys.record_key,
+                    "vault_item",
+                    &vp.id,
+                    &json_bytes,
+                )?;
+                let base_rev = cfg.sync_cursors.get(&key).copied().map(|r| r as i64).unwrap_or(-1);
+                let item_ts_ms =
+                    vault::normalize_timestamp_ms(vp.deleted_at.unwrap_or(vp.updated_at));
+                pending.push(PendingMutation {
+                    key,
+                    entity_type: "vault_item".into(),
+                    entity_id: vp.id,
+                    deleted: false,
+                    updated_at: item_ts_ms as i64,
+                    ciphertext_b64: ct,
+                    base_rev,
+                    fingerprint: fp,
+                    ..Default::default()
+                });
+            }
+        }
+
+        // 2d-layout. Vault Canvas Layout (item UUIDs + integer grid/canvas coords only; ZERO secrets)
+        let raw_layout = vault::layout(&vconn).map_err(|e| {
+            crate::tr_fmt!(
+                "读取本地密码库布局失败，已中止推送以防误删云端: {}",
+                "讀取本機密碼庫佈局失敗，已中止推送以防誤刪雲端: {}",
+                "Failed to read local vault layout; push aborted to prevent accidental cloud deletion: {}",
+                e
+            )
+        })?;
+        vault_layout_scanned = true;
+        {
+            let non_test: Vec<LayoutEntry> = raw_layout
+                .into_iter()
+                .filter(|e| !e.id.starts_with("test-"))
+                .collect();
+            let entries = canonicalize_vault_layout_entries(&non_test);
+            if !entries.is_empty() {
+                let key = "vault_layout:default".to_string();
+                live_keys.insert(key.clone());
+                let fp = canonical_vault_layout_fingerprint(&entries);
+                if cfg.sync_fingerprints.get(&key).map(String::as_str) != Some(fp.as_str())
+                {
+                    let updated_at = now_unix_secs();
+                    let payload = SyncedVaultLayoutPayload {
+                        entries,
+                        updated_at,
+                    };
+                    let json_bytes = serde_json::to_vec(&payload).map_err(|e| {
+                        crate::tr_fmt!(
+                            "序列化密码库布局失败: {}",
+                            "序列化密碼庫佈局失敗: {}",
+                            "Failed to serialize vault layout: {}",
+                            e
+                        )
+                    })?;
+                    let mut ct = encrypt_record(
+                        &data_keys.record_key,
+                        "vault_layout",
+                        "default",
+                        &json_bytes,
+                    )?;
+                    let mut new_overflow_hash: Option<String> = None;
+                    let mut can_push = true;
+                    if ct.len() > D1_MAX_CIPHERTEXT_CHARS {
+                        if cfg.r2_enabled && json_bytes.len() <= 24 * 1024 * 1024 {
+                            let blob_hash = sha256_hex(&json_bytes);
+                            if !cfg.uploaded_assets.contains(&blob_hash) {
+                                let enc_blob = encrypt_asset(
+                                    &data_keys.asset_key,
+                                    &blob_hash,
+                                    &json_bytes,
+                                )?;
+                                let resp = client
+                                    .put(format!("{base}/api/assets/{blob_hash}"))
+                                    .bearer_auth(&*auth_proof)
+                                    .header("Content-Type", "application/octet-stream")
+                                    .header("X-Original-Mime", "application/json")
+                                    .body(enc_blob)
+                                    .send()
+                                    .await
+                                    .map_err(|e| {
+                                        crate::tr_fmt!(
+                                            "上传超大密码库布局到 R2 失败: {}",
+                                            "上傳超大密碼庫佈局到 R2 失敗: {}",
+                                            "Failed to upload oversized vault layout to R2: {}",
+                                            e
+                                        )
+                                    })?;
+                                let st = resp.status();
+                                let text = resp.text().await.unwrap_or_default();
+                                if let Some(stop_msg) = check_stop_loss_error(st, &text) {
+                                    cfg.last_sync_error = Some(stop_msg.clone());
+                                    let _ = save_stored_config(&cfg);
+                                    let q = fetch_quota().await.ok();
+                                    return Ok(CloudSyncRunReport {
+                                        ok: false,
+                                        pulled: pulled_count,
+                                        pushed: pushed_count,
+                                        assets_uploaded,
+                                        assets_downloaded,
+                                        vault_synced: vault_unlocked && vault_items_scanned,
+                                        stop_loss_tripped: true,
+                                        safety_guard_tripped: false,
+                                        safety_alert: None,
+                                        latest_rev: cfg.last_sync_rev,
+                                        message: stop_msg,
+                                        quota: q,
+                                        status: super::get_public_status(),
+                                    });
+                                }
+                                if !st.is_success() {
+                                    return Err(crate::tr_fmt!(
+                                        "上传超大密码库布局到 R2 失败（HTTP {}）",
+                                        "上傳超大密碼庫佈局到 R2 失敗（HTTP {}）",
+                                        "Failed to upload oversized vault layout to R2 (HTTP {})",
+                                        st.as_u16()
+                                    ));
+                                }
+                                cfg.uploaded_assets.insert(blob_hash.clone());
+                                assets_uploaded += 1;
+                            }
+                            new_overflow_hash = Some(blob_hash.clone());
+                            let pointer_bytes = serde_json::to_vec(&json!({
+                                "__r2_overflow_hash": blob_hash,
+                                "__orig_bytes": json_bytes.len(),
+                                "updated_at": updated_at,
+                            }))
+                            .unwrap_or_default();
+                            ct = encrypt_record(
                                 &data_keys.record_key,
                                 "vault_layout",
                                 "default",
-                                &json_bytes,
+                                &pointer_bytes,
                             )?;
-                            let mut new_overflow_hash: Option<String> = None;
-                            let mut can_push = true;
-                            if ct.len() > D1_MAX_CIPHERTEXT_CHARS {
-                                if cfg.r2_enabled && json_bytes.len() <= 24 * 1024 * 1024 {
-                                    let blob_hash = sha256_hex(&json_bytes);
-                                    if !cfg.uploaded_assets.contains(&blob_hash) {
-                                        let enc_blob = encrypt_asset(
-                                            &data_keys.asset_key,
-                                            &blob_hash,
-                                            &json_bytes,
-                                        )?;
-                                        let resp = client
-                                            .put(format!("{base}/api/assets/{blob_hash}"))
-                                            .bearer_auth(&*auth_proof)
-                                            .header("Content-Type", "application/octet-stream")
-                                            .header("X-Original-Mime", "application/json")
-                                            .body(enc_blob)
-                                            .send()
-                                            .await
-                                            .map_err(|e| {
-                                                crate::tr_fmt!(
-                                                    "上传超大密码库布局到 R2 失败: {}",
-                                                    "上傳超大密碼庫佈局到 R2 失敗: {}",
-                                                    "Failed to upload oversized vault layout to R2: {}",
-                                                    e
-                                                )
-                                            })?;
-                                        let st = resp.status();
-                                        let text = resp.text().await.unwrap_or_default();
-                                        if let Some(stop_msg) = check_stop_loss_error(st, &text) {
-                                            cfg.last_sync_error = Some(stop_msg.clone());
-                                            let _ = save_stored_config(&cfg);
-                                            let q = fetch_quota().await.ok();
-                                            return Ok(CloudSyncRunReport {
-                                                ok: false,
-                                                pulled: pulled_count,
-                                                pushed: pushed_count,
-                                                assets_uploaded,
-                                                assets_downloaded,
-                                                vault_synced: vault_unlocked,
-                                                stop_loss_tripped: true,
-                                                safety_guard_tripped: false,
-                                                safety_alert: None,
-                                                latest_rev: cfg.last_sync_rev,
-                                                message: stop_msg,
-                                                quota: q,
-                                                status: super::get_public_status(),
-                                            });
-                                        }
-                                        if !st.is_success() {
-                                            return Err(crate::tr_fmt!(
-                                                "上传超大密码库布局到 R2 失败（HTTP {}）",
-                                                "上傳超大密碼庫佈局到 R2 失敗（HTTP {}）",
-                                                "Failed to upload oversized vault layout to R2 (HTTP {})",
-                                                st.as_u16()
-                                            ));
-                                        }
-                                        cfg.uploaded_assets.insert(blob_hash.clone());
-                                        assets_uploaded += 1;
-                                    }
-                                    new_overflow_hash = Some(blob_hash.clone());
-                                    let pointer_bytes = serde_json::to_vec(&json!({
-                                        "__r2_overflow_hash": blob_hash,
-                                        "__orig_bytes": json_bytes.len(),
-                                        "updated_at": updated_at,
-                                    }))
-                                    .unwrap_or_default();
-                                    ct = encrypt_record(
-                                        &data_keys.record_key,
-                                        "vault_layout",
-                                        "default",
-                                        &pointer_bytes,
-                                    )?;
-                                } else {
-                                    can_push = false;
-                                }
-                            }
-                            if can_push {
-                                let replaced_overflow_hash = cfg
-                                    .overflow_hashes
-                                    .get(&key)
-                                    .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
-                                    .cloned();
-                                let asset_refs = if cfg.r2_enabled {
-                                    Some(new_overflow_hash.iter().cloned().collect())
-                                } else {
-                                    None
-                                };
-                                let base_rev = cfg
-                                    .sync_cursors
-                                    .get(&key)
-                                    .copied()
-                                    .map(|r| r as i64)
-                                    .unwrap_or(-1);
-                                pending.push(PendingMutation {
-                                    key,
-                                    entity_type: "vault_layout".into(),
-                                    entity_id: "default".into(),
-                                    deleted: false,
-                                    updated_at: (updated_at as i64) * 1000,
-                                    ciphertext_b64: ct,
-                                    base_rev,
-                                    fingerprint: fp,
-                                    asset_refs,
-                                    new_overflow_hash,
-                                    replaced_overflow_hash,
-                                });
-                            }
+                        } else {
+                            can_push = false;
                         }
+                    }
+                    if can_push {
+                        let replaced_overflow_hash = cfg
+                            .overflow_hashes
+                            .get(&key)
+                            .filter(|prev| new_overflow_hash.as_deref() != Some(prev.as_str()))
+                            .cloned();
+                        let asset_refs = if cfg.r2_enabled {
+                            Some(new_overflow_hash.iter().cloned().collect())
+                        } else {
+                            None
+                        };
+                        let base_rev = cfg
+                            .sync_cursors
+                            .get(&key)
+                            .copied()
+                            .map(|r| r as i64)
+                            .unwrap_or(-1);
+                        pending.push(PendingMutation {
+                            key,
+                            entity_type: "vault_layout".into(),
+                            entity_id: "default".into(),
+                            deleted: false,
+                            updated_at: (updated_at as i64) * 1000,
+                            ciphertext_b64: ct,
+                            base_rev,
+                            fingerprint: fp,
+                            asset_refs,
+                            new_overflow_hash,
+                            replaced_overflow_hash,
+                        });
                     }
                 }
             }
         }
     }
+    let vault_synced_this_run = vault_unlocked && vault_items_scanned;
 
     // 2e. Detect local deletions of previously synced records (or stray cloud records in local-authority mode)
     let mut push_del_notes = 0usize;
     let mut push_del_bookmarks = 0usize;
-    let mut push_del_vault = 0usize;
+    let mut push_del_vault = push_soft_del_vault;
     let mut push_del_whiteboards = 0usize;
-    let mut push_del_samples: Vec<String> = Vec::new();
+    let mut push_del_samples: Vec<String> = push_soft_del_vault_samples;
     let purged_trash_hashes = note_store::list_trashed_purge_hashes().unwrap_or_default();
 
     if opts.force_push_local_authority {
@@ -4797,21 +5064,8 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             let Some((etype, eid)) = key.split_once(':') else {
                 continue;
             };
-            if (etype == "vault_item" || etype == "vault_layout") && !vault_unlocked {
-                continue;
-            }
-            if !matches!(
-                etype,
-                "note"
-                    | "note_tags"
-                    | "whiteboard"
-                    | "whiteboard_snapshot"
-                    | "bookmark_space"
-                    | "bookmark_category"
-                    | "bookmark_item"
-                    | "vault_item"
-                    | "vault_layout"
-            ) {
+            if !should_emit_tombstone_for_entity(etype, vault_items_scanned, vault_layout_scanned)
+            {
                 continue;
             }
             pending.push(PendingMutation {
@@ -4841,28 +5095,15 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             let Some((etype, eid)) = key.split_once(':') else {
                 continue;
             };
-            if (etype == "vault_item" || etype == "vault_layout") && !vault_unlocked {
-                continue; // Do not treat locked vault items or layout as deleted!
-            }
             if etype == "whiteboard" && eid == whiteboard::QUICK_STICKY_BOARD_ID {
                 continue;
             }
             if (etype == "note_file_meta" || etype == "whiteboard_asset_meta") && !cfg.r2_enabled {
                 continue;
             }
-            if !matches!(
-                etype,
-                "note"
-                    | "note_tags"
-                    | "whiteboard"
-                    | "whiteboard_snapshot"
-                    | "bookmark_space"
-                    | "bookmark_category"
-                    | "bookmark_item"
-                    | "vault_item"
-                    | "vault_layout"
-            ) {
-                continue;
+            if !should_emit_tombstone_for_entity(etype, vault_items_scanned, vault_layout_scanned)
+            {
+                continue; // Never tombstone locked or unscanned vault items/layout!
             }
             if cfg.sync_fingerprints.contains_key(&key) {
                 let is_intentional_trash_purge =
@@ -4907,24 +5148,30 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
 
     // Push Safety Guard check BEFORE pushing any mass deletions to cloud!
     if !opts.bypass_safety_guard && !opts.force_push_local_authority {
-        let synced_total = cfg
-            .sync_fingerprints
-            .keys()
-            .filter(|k| {
-                k.starts_with("note:")
-                    || k.starts_with("whiteboard:")
-                    || k.starts_with("bookmark_item:")
-                    || k.starts_with("vault_item:")
-            })
-            .count()
-            .max(local_total_entities);
+        let mut synced_counts = ModuleEntityCounts::default();
+        for k in cfg.sync_fingerprints.keys() {
+            if k.starts_with("note:") {
+                synced_counts.notes += 1;
+            } else if k.starts_with("whiteboard:") {
+                synced_counts.whiteboards += 1;
+            } else if k.starts_with("bookmark_item:") {
+                synced_counts.bookmarks += 1;
+            } else if k.starts_with("vault_item:") {
+                synced_counts.vault += 1;
+            }
+        }
+        synced_counts.notes = synced_counts.notes.max(local_entity_counts.notes);
+        synced_counts.whiteboards = synced_counts.whiteboards.max(local_entity_counts.whiteboards);
+        synced_counts.bookmarks = synced_counts.bookmarks.max(local_entity_counts.bookmarks);
+        synced_counts.vault = synced_counts.vault.max(local_entity_counts.vault);
+
         if let Some(alert) = evaluate_push_guard(
             &cfg,
             push_del_notes,
             push_del_bookmarks,
             push_del_vault,
             push_del_whiteboards,
-            synced_total,
+            synced_counts,
             push_del_samples,
         ) {
             cfg.safety_guard_alert = Some(alert.clone());
@@ -5021,6 +5268,17 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             ),
         );
         emit_sync_progress(app, &ev_push);
+
+        // Abort before mutating Cloudflare D1 if the vault locked mid-sync (which also clears the
+        // SQLCipher master key and would prevent persisting sync_cursors / last_sync_rev).
+        if vault_unlocked && !vault_state.is_unlocked() {
+            return Err(crate::tr!(
+                "密码库在推送期间已锁定，已中止后续云端写入",
+                "密碼庫在推送期間已鎖定，已中止後續雲端寫入",
+                "Vault locked during push; aborted remaining cloud writes"
+            )
+            .to_string());
+        }
 
         let mut_json: Vec<Value> = chunk
             .iter()
@@ -5130,7 +5388,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
             if rev > cfg.last_sync_rev {
                 cfg.last_sync_rev = rev;
             }
-            if vault_unlocked && rev > cfg.vault_sync_rev {
+            if vault_synced_this_run && rev > cfg.vault_sync_rev {
                 cfg.vault_sync_rev = rev;
             }
         }
@@ -5207,7 +5465,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
     } else {
         String::new()
     };
-    let summary = if vault_unlocked {
+    let summary = if vault_synced_this_run {
         crate::tr_fmt!(
             "同步完成：拉取 {} 条，推送 {} 条（含密码库）{}{}",
             "同步完成：拉取 {} 筆，推送 {} 筆（含密碼庫）{}{}",
@@ -5311,7 +5569,7 @@ pub async fn sync_now_with_options<R: tauri::Runtime>(
         pushed: pushed_count,
         assets_uploaded,
         assets_downloaded,
-        vault_synced: vault_unlocked,
+        vault_synced: vault_synced_this_run,
         stop_loss_tripped: post_quota.as_ref().is_some_and(|q| q.stop_loss_active),
         safety_guard_tripped: false,
         safety_alert: None,
@@ -6893,6 +7151,12 @@ mod safety_guard_tests {
     #[test]
     fn pull_guard_blocks_mass_delete_and_allows_small_normal_delete() {
         let cfg = default_guard_cfg();
+        let counts_100 = ModuleEntityCounts {
+            notes: 50,
+            bookmarks: 50,
+            vault: 0,
+            whiteboards: 0,
+        };
 
         // Normal: 3 deleted out of 100 -> allowed
         let small = PullGuardImpact {
@@ -6900,7 +7164,7 @@ mod safety_guard_tests {
             bookmarks_deleted: 1,
             ..Default::default()
         };
-        assert!(evaluate_pull_guard(&cfg, &small, 100).is_none());
+        assert!(evaluate_pull_guard(&cfg, &small, counts_100).is_none());
 
         // Mass delete: 25 deleted out of 100 (25% >= 20% and >= 10) -> blocked
         let mass = PullGuardImpact {
@@ -6908,7 +7172,7 @@ mod safety_guard_tests {
             bookmarks_deleted: 10,
             ..Default::default()
         };
-        let alert = evaluate_pull_guard(&cfg, &mass, 100).expect("must block mass pull delete");
+        let alert = evaluate_pull_guard(&cfg, &mass, counts_100).expect("must block mass pull delete");
         assert_eq!(alert.kind, "pull_mass_delete");
         assert_eq!(alert.affected_count, 25);
 
@@ -6917,7 +7181,11 @@ mod safety_guard_tests {
             notes_deleted: 6,
             ..Default::default()
         };
-        assert!(evaluate_pull_guard(&cfg, &small_wipe, 10).is_some());
+        let counts_10 = ModuleEntityCounts {
+            notes: 10,
+            ..Default::default()
+        };
+        assert!(evaluate_pull_guard(&cfg, &small_wipe, counts_10).is_some());
     }
 
     #[test]
@@ -6928,7 +7196,11 @@ mod safety_guard_tests {
             severe_empty_wipe: true,
             ..Default::default()
         };
-        let alert = evaluate_pull_guard(&cfg, &shrink, 50).expect("must block severe empty wipe");
+        let counts_50 = ModuleEntityCounts {
+            notes: 50,
+            ..Default::default()
+        };
+        let alert = evaluate_pull_guard(&cfg, &shrink, counts_50).expect("must block severe empty wipe");
         assert_eq!(alert.kind, "pull_mass_shrink");
 
         let reset = evaluate_cloud_reset_guard(&cfg, 12, 80).expect("must detect cloud rollback");
@@ -6939,10 +7211,88 @@ mod safety_guard_tests {
     #[test]
     fn push_guard_blocks_accidental_mass_tombstone_push() {
         let cfg = default_guard_cfg();
-        let alert = evaluate_push_guard(&cfg, 30, 5, 0, 0, 100, vec![])
+        let counts_100 = ModuleEntityCounts {
+            notes: 60,
+            bookmarks: 40,
+            vault: 0,
+            whiteboards: 0,
+        };
+        let alert = evaluate_push_guard(&cfg, 30, 5, 0, 0, counts_100, vec![])
             .expect("must block accidental mass push delete");
         assert_eq!(alert.kind, "push_mass_delete");
         assert_eq!(alert.affected_count, 35);
+    }
+
+    #[test]
+    fn per_module_guard_blocks_vault_wipe_even_when_global_ratio_is_low() {
+        let cfg = default_guard_cfg();
+        // Exact real-world incident ratios: 122 notes + 12 whiteboards + 351 bookmarks + 72 vault = 557.
+        // Deleting all 72 vault items is only 12.9% globally (< 20%), yet 100% of the vault!
+        let totals = ModuleEntityCounts {
+            notes: 122,
+            bookmarks: 351,
+            vault: 72,
+            whiteboards: 12,
+        };
+
+        let push_alert = evaluate_push_guard(&cfg, 0, 0, 72, 0, totals, vec![])
+            .expect("must block 72/72 vault push wipe even though global ratio is 12.9%");
+        assert_eq!(push_alert.kind, "push_mass_delete");
+        assert_eq!(push_alert.vault_deleted, 72);
+        assert_eq!(push_alert.pct, 100.0);
+
+        let pull_impact = PullGuardImpact {
+            vault_deleted: 72,
+            ..Default::default()
+        };
+        let pull_alert = evaluate_pull_guard(&cfg, &pull_impact, totals)
+            .expect("must block 72/72 vault pull wipe even though global ratio is 12.9%");
+        assert_eq!(pull_alert.kind, "pull_mass_delete");
+        assert_eq!(pull_alert.vault_deleted, 72);
+        assert_eq!(pull_alert.pct, 100.0);
+
+        // Normal small vault deletion (3 of 72 = 4.2%) must remain allowed
+        let small_vault = PullGuardImpact {
+            vault_deleted: 3,
+            ..Default::default()
+        };
+        assert!(evaluate_pull_guard(&cfg, &small_vault, totals).is_none());
+        assert!(evaluate_push_guard(&cfg, 0, 0, 3, 0, totals, vec![]).is_none());
+
+        // Small-module wipe (6 of 12 whiteboards = 50%, globally 1.1%) must also be blocked
+        let wb_wipe = PullGuardImpact {
+            whiteboards_deleted: 6,
+            ..Default::default()
+        };
+        assert!(evaluate_pull_guard(&cfg, &wb_wipe, totals).is_some());
+        assert!(evaluate_push_guard(&cfg, 0, 0, 0, 6, totals, vec![]).is_some());
+
+        // Tiny vault 100% wipe (3 of 3 vault items, even with 500 other entities) must be blocked
+        let tiny_vault_totals = ModuleEntityCounts {
+            notes: 200,
+            bookmarks: 300,
+            vault: 3,
+            whiteboards: 10,
+        };
+        let tiny_vault_wipe = PullGuardImpact {
+            vault_deleted: 3,
+            ..Default::default()
+        };
+        assert!(evaluate_pull_guard(&cfg, &tiny_vault_wipe, tiny_vault_totals).is_some());
+        assert!(evaluate_push_guard(&cfg, 0, 0, 3, 0, tiny_vault_totals, vec![]).is_some());
+    }
+
+    #[test]
+    fn tombstone_guard_blocks_vault_entities_when_scan_incomplete() {
+        // Simulates mid-sync auto-lock where vault_layout succeeded (unencrypted) but vault_item failed
+        assert!(!should_emit_tombstone_for_entity("vault_item", false, true));
+        assert!(should_emit_tombstone_for_entity("vault_layout", false, true));
+        assert!(!should_emit_tombstone_for_entity("vault_layout", true, false));
+        assert!(should_emit_tombstone_for_entity("vault_item", true, false));
+        assert!(!should_emit_tombstone_for_entity("vault_item", false, false));
+        assert!(!should_emit_tombstone_for_entity("vault_layout", false, false));
+        assert!(should_emit_tombstone_for_entity("note", false, false));
+        assert!(should_emit_tombstone_for_entity("whiteboard_snapshot", false, false));
     }
 
     #[test]

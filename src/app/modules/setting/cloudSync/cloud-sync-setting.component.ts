@@ -31,6 +31,8 @@ interface DeployStepItem {
   detailKey?: string;
 }
 
+const cloudVersionOrder = new Intl.Collator('en', { numeric: true });
+
 const DEFAULT_DEPLOY_STEPS: ReadonlyArray<{ step: number; id: string; labelKey: string }> = [
   { step: 1, id: 'd1_create', labelKey: 'setting.cloudSync.deploy.step.d1_create' },
   { step: 2, id: 'd1_schema', labelKey: 'setting.cloudSync.deploy.step.d1_schema' },
@@ -356,7 +358,10 @@ export class CloudSyncSettingComponent implements OnInit, OnDestroy {
 
   get hasUpgradeAvailable(): boolean {
     if (!this.status?.configured) return false;
-    return !!this.status.deployed_version && this.status.deployed_version !== this.status.bundled_version;
+    const { deployed_version, bundled_version } = this.status;
+    // 另一台 Mac 可能已部署更新的 Worker，旧客户端不能把回退标成升级。
+    return !!deployed_version && !!bundled_version &&
+      cloudVersionOrder.compare(bundled_version, deployed_version) > 0;
   }
 
   openExternal(url: string | null | undefined): void {

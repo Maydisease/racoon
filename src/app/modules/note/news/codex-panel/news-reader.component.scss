@@ -20,6 +20,8 @@ racoon-news-reader {
   .reader-landscape {
     opacity: 0;
     canvas { display: block; position: absolute; }
+    // 只提亮远山和飞鸟的深色笔触，保留朱日、浣熊和报纸的原色。
+    .reader-hills, .reader-birds { filter: var(--reader-distant-ink, none); }
   }
 
   .reader-figure { visibility: hidden; }

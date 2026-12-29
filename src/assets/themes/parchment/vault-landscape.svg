@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" focusable="false">
+  <title>松风渡</title>
+  <defs>
+    <linearGradient id="sky" x2=".14" y2=".94">
+      <stop stop-color="#cdd6d2"/>
+      <stop offset=".25" stop-color="#e5e3d7"/>
+      <stop offset=".52" stop-color="#f9efd9"/>
+      <stop offset=".72" stop-color="#fff8e7"/>
+      <stop offset=".84" stop-color="#ece7d6"/>
+      <stop offset="1" stop-color="#b0c5c2"/>
+    </linearGradient>
+    <radialGradient id="dawn" cx=".71" cy=".26" r=".5">
+      <stop stop-color="#fff8e7"/>
+      <stop offset=".28" stop-color="#ffe5c5" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#ffebcd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2=".08" y2="1">
+      <stop stop-color="#c8482d"/><stop offset=".68" stop-color="#e76d43"/>
+      <stop offset="1" stop-color="#ed935c" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".17" y2="1">
+      <stop stop-color="#455f60"/>
+      <stop offset=".33" stop-color="#769190"/>
+      <stop offset=".74" stop-color="#a8bab0" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#c0cdc1" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cliff" x2=".23" y2=".92">
+      <stop stop-color="#223f48"/><stop offset=".48" stop-color="#546d6c"/>
+      <stop offset="1" stop-color="#85a09b" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".23" y2=".9">
+      <stop stop-color="#edc486" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ffebbb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="silk">
+      <stop stop-color="#fff8e6" stop-opacity="0"/>
+      <stop offset=".52" stop-color="#fff9ef"/>
+      <stop offset="1" stop-color="#fff8e6" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="cloud">
+      <stop stop-color="#fff9e9"/><stop offset="1" stop-color="#fffaec" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x2=".04" y2="1">
+      <stop stop-color="#fff8e6" stop-opacity="0"/>
+      <stop offset=".34" stop-color="#f8efdc"/>
+      <stop offset="1" stop-color="#94afac"/>
+    </linearGradient>
+    <linearGradient id="reflection" x2="0" y2="1">
+      <stop stop-color="#416769" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#43676a" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 一组松针与三层松冠 -->
+    <g id="spray" fill="currentColor">
+      <path d="m0 0-13-4 6 .6-10-4.8 7 1.5-5-5 8 4-4-7 6 6-2-8 5 7 .5-10 3 9 3-9 .7 9 7-7-3 8 7-5-5 7 9-4-8 6 10-2-9 5 5 1Z"/>
+      <path d="M-3 0q-7-5-11-6M0 0-5-15M1 0l5-16M1 0l11-10M0 0l19-6" fill="none" stroke="currentColor" stroke-width=".8"/>
+    </g>
+    <g id="needles">
+      <use href="#spray" transform="translate(-26 4) scale(.7 .5) rotate(-8)"/>
+      <use href="#spray" transform="translate(-15 3) scale(.85 .79)"/>
+      <use href="#spray" transform="translate(-2 0) scale(1.05 .92)"/>
+      <use href="#spray" transform="translate(13 0) scale(.96 .73) rotate(7)"/>
+      <use href="#spray" transform="translate(26 2) scale(.84 .47)"/>
+      <use href="#spray" transform="translate(35 3) scale(.52 .31)"/>
+      <path d="M-34 5q12 0 22 3l9 5 17-8 23-2M-13 7-8 1M0 11l4-12M13 6l8-7" stroke="currentColor" stroke-width="2" fill="none"/>
+    </g>
+    <g id="pine">
+      <path d="M-25 0q16-7 12-23-4-18 12-36L4-81q1-14 19-24l15-4-20 8Q6-88 8-78l-6 23-10 16q-2 15 0 26l17 12-21-5Z" fill="currentColor"/>
+      <path d="M3-69q-18-2-28-14l-19-2M9-93l12-23m-8 18q3-16-9-24m-9 73 25-16 22 4 14-7m-55-6-24-2-13 9-24 1M-8-35l-17-14h-31" stroke="currentColor" fill="none" stroke-linecap="round" stroke-width="3"/>
+      <use href="#needles" transform="translate(14 -121) scale(.94 .83)"/>
+      <use href="#needles" transform="translate(48 -114) scale(.88 .82) rotate(4)"/>
+      <use href="#needles" transform="translate(-5 -105) scale(.7 .5)"/>
+      <use href="#needles" transform="translate(-36 -89) scale(.87 .88) rotate(-7)"/>
+      <use href="#needles" transform="translate(-54 -70) scale(.61 .62)"/>
+      <use href="#needles" transform="translate(-40 -57) scale(.46 .51)"/>
+      <use href="#needles" transform="translate(54 -74) scale(.85 .66) rotate(6)"/>
+      <use href="#needles" transform="translate(21 -71) scale(.52 .71)"/>
+      <path d="M-17-4q10-3 6-22l1-10M-7-42 0-55l3-26m1-1q0-6 10-19" fill="none" stroke="#edd2a3" stroke-opacity=".55"/>
+    </g>
+    <g id="grove">
+      <use href="#pine" transform="translate(0 0) scale(.26 .37)"/>
+      <use href="#pine" transform="translate(32 -4) scale(-.22 .24)"/>
+      <use href="#pine" transform="translate(51 -6) scale(.27 .32)"/>
+      <use href="#pine" transform="translate(68 -2) scale(.12 .19)"/>
+      <use href="#pine" transform="translate(81 3) scale(-.17 .26)"/>
+    </g>
+
+    <!-- 石峰与皴笔。山脚渐隐，层叠时不留硬边。 -->
+    <g id="range">
+      <path fill="url(#ink)" d="M-248 368q9-93 32-120l11-31 27-23 17-52 9-9 11 5 6-19 18-6 7-15 4-28 13-7 10-34 18 8 8 40 9 18 4-49 12-10 4-17 15-9 9-14 8 6 11-4 12 23 6 66 7 10 6 46 16-12 19-42 13-13 14 6 4 33 6 17 3 38 10-12 8 5 6 17 12 9 15 22 6 22 7 4 26 28 14 23 27 68Z"/>
+      <path fill="url(#cliff)" d="m-242 360 65-163 24-64 2 50 17-18 19-54 9-41 22-38-11 108 32-44-4 64 14-13 10-95 12-18 8-17 11-8 6-11-5 42 3 27-3 73-14 52 24-45-2 67 22-20 15-52 9 17 16-13 18-38 12-14-6 47-22 48-10 60 18-33 11-23-4 57 48-42 44 61 29 10 30 104Z"/>
+      <path fill="url(#gold)" d="m-3-3 18 5 12 21 7 62-12-50-4 31-2 38-10 33-2-64-8 10 4-32Zm-80 35 14 6 21 61-11 43-10-49-13 19 3-52Zm175 44 13 5 15 79-7 24-8-26-1 53-12-16-11 44 1-87 13-29Z"/>
+      <g fill="none" stroke="#344d50" opacity=".45" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m-46 85 5-39 10-13 5-15 13-8 9-12 9 5 12-4 8 17 6 34M-95 59l13-27 13 7 10 41M-154 136l8 23-13 45M42 144l14-14 23-40 15-14 11 9 5 28" stroke-width="2"/>
+        <path d="m-8 18-7 29-13 4-4 48 3 18-13 27-8 44m35-146-8 44-2 33-16 48m38-66-11 59-19 36-5 46M-81 58l-8 59-7 19-14 8-8 32M16 29l-2 20-6 10 2 46-10 50m23-88-6 39-11 28-8 42m26-88 2 50-18 46-16 25m78-83-3 25-16 42-5 43M89 91l-6 41-7 17-2 32-11 43m58-43-13 38-3 27" stroke-width="1.4"/>
+        <path d="m-37 46-8 58m16-62-6 70m23-65-4 40 1 34-21 43M-94 70l-23 60m40-69-16 86m18-54-5 23M12 34 5 97m16-64-3 38-9 60m13-14-23 80M45 98l-14 47-18 45m56-70-12 49m48-41-5 30-17 56m45-29-8 30"/>
+      </g>
+    </g>
+    <g id="forest" color="#385054">
+      <use href="#range"/>
+      <use href="#grove" transform="translate(-49 50) scale(.48)"/>
+      <use href="#grove" transform="translate(52 128) scale(.58)"/>
+      <use href="#grove" transform="translate(-195 204) scale(.7)"/>
+      <use href="#pine" transform="translate(-93 59) scale(.31 .22)"/>
+      <use href="#pine" transform="translate(97 87) scale(-.3 .19)"/>
+    </g>
+    <g id="wing" fill="#354a4d">
+      <path d="M-20 3q8-2 12-1l4-1q-6-4-12-13l9 2 8 7q6-5 12-4L6-1q10-1 10-3l3 1 5-1-5 2Q13 3 0 3l-6-.8Z"/>
+      <path d="M-10-8q7 1 10 6l7 .9Q-3 8-10-8" fill="#fff9e4"/>
+      <circle cx="17" cy="-4" r="1.2" fill="#ab3b2a"/>
+    </g>
+  </defs>
+
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#dawn)"/>
+  <svg x="51%" y="12%" width="38%" height="18%" viewBox="0 0 500 185">
+    <circle cx="271" cy="81" r="57" fill="url(#sun)"/>
+    <path fill="url(#silk)" opacity=".67" d="M133 103q85 2 135-5l26 4 151-4-3 7-197 2Zm-56 17 261-5 71 4-11 3-220 5Z"/>
+    <use href="#wing" transform="translate(61 81) rotate(-7)"/>
+    <use href="#wing" transform="translate(129 55) scale(.87)"/>
+    <use href="#wing" transform="translate(181 36) rotate(-12) scale(.59)"/>
+  </svg>
+  <svg viewBox="0 0 1440 1040" preserveAspectRatio="none">
+    <g opacity=".29">
+      <use href="#range" transform="translate(211 183) scale(-1.33 1.28)"/>
+      <use href="#range" transform="translate(475 330) scale(.92)"/>
+      <use href="#range" transform="translate(1060 332) scale(-1.4 .87)"/>
+      <use href="#range" transform="translate(1222 240)"/>
+    </g>
+    <ellipse cx="999" cy="463" rx="570" ry="170" fill="url(#cloud)"/>
+    <ellipse cx="193" cy="405" rx="462" ry="103" fill="url(#cloud)"/>
+    <use href="#forest" transform="translate(92 259) scale(1.1 1.4)" opacity=".81"/>
+    <use href="#forest" transform="translate(1384 130) scale(-1.48 1.72)" opacity=".65"/>
+    <use href="#forest" transform="translate(331 427) scale(.86 .83)" opacity=".48"/>
+    <use href="#forest" transform="translate(1114 460) scale(.8 .63)" opacity=".48"/>
+    <ellipse cx="1390" cy="477" rx="485" ry="110" fill="url(#cloud)"/>
+    <ellipse cx="65" cy="590" rx="650" ry="162" fill="url(#cloud)"/>
+    <use href="#forest" transform="translate(1360 426) scale(1.6 1.2)" opacity=".84"/>
+    <use href="#forest" transform="translate(-84 456) scale(1.59 1.01)" opacity=".68"/>
+    <path fill="url(#lake)" d="M0 616h1440v424H0z"/>
+
+    <!-- 河岸两侧的树影与散开的雾带 -->
+    <path d="M0 744q70-34 134-33l42-21 40 1 41-6 20 7q104 18 160 57l89 4-38 8-147-3L0 773Z" fill="url(#ink)" opacity=".42"/>
+    <g color="#526963" opacity=".55">
+      <use href="#grove" transform="translate(201 696) scale(.68)"/>
+      <use href="#grove" transform="translate(250 699) scale(.55)"/>
+      <use href="#grove" transform="translate(320 713) scale(.39) rotate(13)"/>
+    </g>
+    <path d="M1440 621q-95 32-172 77l-66 15-35 20q-84 8-190 24l-33 10 496 3Z" fill="url(#cliff)" opacity=".68"/>
+    <ellipse cx="1294" cy="708" rx="483" ry="78" fill="url(#cloud)" opacity=".66"/>
+    <path fill="url(#reflection)" d="M1440 776H976l130 17 135 45 94 4 105 69ZM0 812l276-17 86 1-109 17-128 65L0 924Z"/>
+    <path fill="#758c84" d="M1440 712q-74 10-135 39l-151 12-81 10 367 2ZM0 760l47-19 55 9 96 31 43 2 115 12H0Z"/>
+    <g color="#415b56" opacity=".8">
+      <use href="#grove" transform="translate(1332 744) scale(.8) rotate(-9)"/>
+      <use href="#grove" transform="translate(1255 760) scale(.64) rotate(-7)"/>
+      <use href="#grove" transform="translate(48 756) scale(1.2) rotate(10)"/>
+      <use href="#grove" transform="translate(175 789) scale(.64) rotate(6)"/>
+    </g>
+    <g fill="#fff6de" opacity=".92">
+      <path d="M31 795h486l-309 4ZM186 811l387-3-267 5Zm683-38 404-2-34 4Zm267 13 304-2-109 6Zm-175 27 245-3-74 4ZM281 870l279-4-34 3Zm725 47 248-2-83 5ZM531 931l215-2-107 4Z"/>
+      <path d="m850 756 269-3-91 6Zm101 10 116-1-53 5Zm-16 17 116-3-54 6Zm-70 16 165-3-78 6Zm65 23 124-2-54 6Zm-49 14 142-4-71 8Zm-14 20 174-4-100 7Zm76 19 83-5-55 7Zm-62 15 101-1-43 4Zm80 13 95-2-42 5Zm-38 40 53-3-25 6Z" fill="#ffdfac"/>
+    </g>
+    <!-- 近景重墨压住两角，避开工具栏和卡片区域 -->
+    <path d="M0 844 60 873l34 39 126 8 74 27 36 31 80 9 34 38 166 15H0Zm1440 91-38-1-63 16-39 28-53 5-55 23-124 34h372Z" fill="url(#cliff)" opacity=".78"/>
+    <path d="m1440 830-36 41-91 20-45 63-100 43-35 43h307ZM0 791l54 32 14 51 68 49 79 6 64 55 61 24 23 32H0Z" fill="#405957" opacity=".78"/>
+    <path d="m1440 893-86 31-30 52-62 4-36 33-73 27h287ZM0 892l86 67 100 22 12 22 60 8 49 29H0Z" fill="#273e42"/>
+    <path fill="url(#gold)" d="m1440 830-36 41-88 19-27 42 41-28 59-5Zm-197 161 82-16 48-51-24 50-66 27ZM0 795l54 32 9 43 65 53-28 8-78-74Z"/>
+    <g color="#293f41">
+      <use href="#pine" transform="translate(1343 910) rotate(9) scale(-1.82 1.61)"/>
+      <use href="#pine" transform="translate(1409 888) scale(-1.23 1.62)"/>
+      <use href="#pine" transform="translate(1294 955) rotate(-12) scale(-.7 .85)"/>
+      <use href="#pine" transform="translate(30 841) rotate(-4) scale(1.85 1.65)"/>
+      <use href="#pine" transform="translate(108 917) rotate(14) scale(1.37 1.27)"/>
+      <use href="#pine" transform="translate(201 960) rotate(-3) scale(.63 .77)"/>
+    </g>
+  </svg>
+  <svg x="32%" y="75%" width="34%" height="16%" viewBox="0 0 460 165" opacity=".93">
+    <g fill="#344c4e">
+      <path d="M174 92q61 6 116-6l-19 12-84 2Z"/>
+      <path d="M196 93q1-21 15-21l34-1q10 3 9 20Z" fill="#ae7c49" stroke="#584733" stroke-width="1.6"/>
+      <path d="M196 94q3-36 19-2m26-22q11 3 9 22M214 73q7 4 8 19m8-20q7 6 5 18" stroke="#6d5034" fill="none" stroke-width="2"/>
+      <path d="M189 92q11-17 22 2Zm63-1 5-14 3-11 6 1 2 7 6 4-1 2-9-2-2 13Z"/>
+      <path fill="#a43d2c" d="m249 66 12-5 12 3Z"/>
+      <path d="m270 82 18-29m-18 29-15 24" stroke="#313c38" stroke-width="1.5"/>
+      <path d="m138 104 151-3-48 6-26-2Zm48 13 85-7-49 7Zm-7 4h83l-55 5ZM49 107l114-1-48 3Z" opacity=".37"/>
+    </g>
+  </svg>
+</svg>

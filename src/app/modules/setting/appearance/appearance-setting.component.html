@@ -1,30 +1,60 @@
-<h3>{{ 'setting.appearance.themeHeading' | t }}</h3>
-<div data-setting="setting.appearance.themeHeading" class="choices" role="group" [attr.aria-label]="'setting.appearance.themeHeading' | t">
-  @for (choice of theme.registry.choices; track choice.id) {
-    <button type="button" class="choice" [attr.data-mode]="choice.id"
-            [attr.aria-pressed]="theme.preferences().mode === choice.id"
-            (click)="theme.change({mode: choice.id})">
-      <span class="preview" aria-hidden="true">
-        @for (palette of choice.previews; track palette.id) {
-          <span class="mini" [attr.data-preview]="palette.id" [attr.data-preview-scheme]="palette.scheme">
-            <span class="window">
-              <span class="rail"><i></i><i></i><i></i></span>
-              <span class="list"><i></i><i></i><i></i></span>
-              <span class="page"><b>Aa</b><i></i><i></i><i></i></span>
-            </span>
-          </span>
+<h3 data-setting="setting.appearance.themeHeading">{{ 'setting.appearance.themeHeading' | t }}</h3>
+
+<div class="theme-gallery">
+  @for (group of groups; track group.key) {
+    <section class="theme-group" [class.is-system]="group.key === 'system'">
+      @if (group.key !== 'system') {
+        <div class="group-head">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            @if (group.key === 'light') {
+              <circle cx="10" cy="10" r="4"/>
+              <path d="M10 1.5v1.8m0 13.4v1.8M1.5 10h1.8m13.4 0h1.8M4 4l1.3 1.3m9.4 9.4L16 16M4 16l1.3-1.3m9.4-9.4L16 4"/>
+            } @else {
+              <path d="M16.9 12.2A7.3 7.3 0 0 1 7.8 3.1a7.2 7.2 0 1 0 9.1 9.1Z" stroke-linejoin="round"/>
+            }
+          </svg>
+          {{ group.labelKey | t }}
+        </div>
+      }
+      <div class="choices" role="group" [attr.aria-label]="group.labelKey | t">
+        @for (choice of theme.registry.choices; track choice.id) {
+          @if ((choice.id === 'system' ? 'system' : choice.previews[0].scheme) === group.key) {
+            <button type="button" class="choice" data-setting="setting.appearance.themeHeading" [attr.data-mode]="choice.id"
+                    [attr.aria-pressed]="theme.preferences().mode === choice.id"
+                    (click)="theme.change({mode: choice.id})">
+              <span class="preview" aria-hidden="true">
+                @for (palette of choice.previews; track palette.id) {
+                  <span class="mini" [class.is-procedural]="palette.chrome.lockScene === 'procedural'" [attr.data-preview]="palette.id" [attr.data-preview-scheme]="palette.scheme">
+                    @if (palette.chrome.lockScene === 'procedural' && palette.chrome.lockMotion) {
+                      <canvas [scenePreview]="palette.chrome.lockMotion" [scenePreviewKey]="palette.id"></canvas>
+                    }
+                    <span class="window">
+                      <span class="rail"><i></i><i></i><i></i></span>
+                      <span class="list"><i></i><i></i><i></i></span>
+                      <span class="page"><b>Aa</b><i></i><i></i><i></i></span>
+                    </span>
+                  </span>
+                }
+              </span>
+              <span class="caption"><span class="radio" aria-hidden="true"></span>{{ choice.labelKey | t }}</span>
+              @if (group.key === 'system') {
+                <span class="system-palettes">
+                  @for (palette of choice.previews; track palette.id) {
+                    <span>{{ palette.labelKey | t }}</span>
+                  }
+                </span>
+              }
+            </button>
+          }
         }
-      </span>
-      <span class="caption"><span class="radio"></span>{{ choice.labelKey | t }}</span>
-    </button>
+      </div>
+    </section>
   }
 </div>
 
 <h3>{{ 'setting.language.heading' | t }}</h3>
 <section data-setting="setting.language.heading" class="lang-card">
-  <div class="lang-head">
-    <span>{{ 'setting.language.heading' | t }}<small>{{ 'setting.language.detail' | t }}</small></span>
-  </div>
+  <small>{{ 'setting.language.detail' | t }}</small>
   <div class="lang-choices" role="radiogroup" [attr.aria-label]="'setting.language.heading' | t">
     @for (choice of i18n.choices; track choice.id) {
       <button

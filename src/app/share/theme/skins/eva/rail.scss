@@ -1,0 +1,79 @@
+:host-context([data-theme="eva"]) .window > nav.module-bar {
+  background: linear-gradient(178deg, #201f30, var(--rc-bg-sidebar) 35%, #12131f);
+  box-shadow: inset -1px 0 var(--rc-line);
+  .sidebar-expand-btn {
+    color: var(--rc-muted);
+    &:hover { color: var(--rc-accent); }
+  }
+
+  // 共享载台、拖动项与底部独立入口三者视觉一致，沿用宿主的滑动轨迹。
+  .module-nav-items .nav-active-carrier,
+  .module-nav-items.is-reordering .item.is-nav-dragging,
+  > .item.active {
+    background: var(--rc-glass-row);
+    box-shadow: var(--eva-edge);
+  }
+  .module-nav-items {
+    .nav-active-ring { border-color: #9ee1ffa1; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #ddf6ff4a, transparent); }
+    .nav-active-pill {
+      background: linear-gradient(#daefff, var(--rc-accent) 35%, #76c3ff);
+      box-shadow: 0 0 6px #75ccff45;
+    }
+    .item.active:not(.is-nav-dragging) { background: transparent; box-shadow: none; }
+  }
+
+  .item {
+    --c-main: #b7bdd8;
+    &.tone-note { --c-main: #91dfff; }
+    &.tone-whiteboard { --c-main: #c5b2ff; }
+    &.tone-bookmark { --c-main: #ff987f; }
+    &.tone-transform { --c-main: #9dabff; }
+    &.tone-com { --c-main: #9dd9d0; }
+    &.tone-vault { --c-main: #eac087; }
+    &.tone-lock { --c-main: #e2c8b9; }
+    &.tone-setting { --c-main: #b7bdd8; }
+    &.tone-cloud { --c-main: #96c7ff; }
+    &.tone-cloud.is-offline { --c-main: var(--rc-subtle); }
+    &[class*="tone-"] {
+      --c-sub: color-mix(in srgb, var(--c-main) 42%, white);
+      --c-fill: color-mix(in srgb, var(--c-main) 13%, transparent);
+      --c-band: color-mix(in srgb, var(--c-main) 31%, transparent);
+      --c-fill-active: var(--c-band);
+      --c-glow: transparent;
+    }
+    ::ng-deep .rail-svg { width: 22px; height: 22px; opacity: .93; }
+    &.active, &.is-nav-dragging {
+      --c-main: #a5ebff;
+      --c-sub: #f0fbff;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-floating-face);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: var(--eva-indicator); }
+    .count, .update-dot, &.tone-cloud .cloud-online-cnt, &.tone-cloud .cloud-status-dot {
+      box-shadow: 0 0 0 1.5px var(--rc-bg-sidebar);
+    }
+    &.tone-cloud {
+      .cloud-online-cnt { color: var(--rc-accent); background: #233341; }
+      .cloud-status-dot { background: var(--rc-positive); }
+      &.is-local .cloud-status-dot { background: var(--rc-subtle); }
+      &.is-syncing .cloud-status-dot { background: var(--rc-accent); }
+      &.is-warn .cloud-status-dot { background: var(--rc-warning); }
+      &.is-offline .cloud-status-dot { background: var(--rc-danger); }
+    }
+  }
+
+  // 刻度限定在可拖动的空白带内。小窗隐藏，防止缩成一列碎点。
+  .spacer {
+    width: 100%;
+    background: url('/assets/themes/eva/calibration.svg') center / auto min(100%, 246px) no-repeat;
+    opacity: .66;
+    @media (max-height: 680px) { background: none; }
+  }
+}

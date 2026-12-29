@@ -1,4 +1,22 @@
 import type {ThemeManifest} from './theme.manifest';
+import {SAKURA_THEME} from './skins/sakura/manifest';
+import {PARCHMENT_THEME} from './skins/parchment/manifest';
+import {PORCELAIN_THEME} from './skins/porcelain/manifest';
+import {MATCHA_THEME} from './skins/matcha/manifest';
+import {AURORA_THEME} from './skins/aurora/manifest';
+import {AMBER_THEME} from './skins/amber/manifest';
+import {VELVET_THEME} from './skins/velvet/manifest';
+import {NORDIC_THEME} from './skins/nordic/manifest';
+import {RIVIERA_THEME} from './skins/riviera/manifest';
+import {IRIS_THEME} from './skins/iris/manifest';
+import {ATLAS_THEME} from './skins/atlas/manifest';
+import {SAFFRON_THEME} from './skins/saffron/manifest';
+import {ABYSS_THEME} from './skins/abyss/manifest';
+import {CINNABAR_THEME} from './skins/cinnabar/manifest';
+import {ORBIT_THEME} from './skins/orbit/manifest';
+import {METRO_THEME} from './skins/metro/manifest';
+import {ECLIPSE_THEME} from './skins/eclipse/manifest';
+import {EVA_THEME} from './skins/eva/manifest';
 
 export const OBSIDIAN_THEME: ThemeManifest = {
   id: 'obsidian',
@@ -85,6 +103,24 @@ export const SNOW_THEME: ThemeManifest = {
 export const THEME_MANIFESTS: readonly ThemeManifest[] = [
   OBSIDIAN_THEME,
   SNOW_THEME,
+  SAKURA_THEME,
+  PARCHMENT_THEME,
+  PORCELAIN_THEME,
+  MATCHA_THEME,
+  AURORA_THEME,
+  AMBER_THEME,
+  VELVET_THEME,
+  NORDIC_THEME,
+  RIVIERA_THEME,
+  IRIS_THEME,
+  ATLAS_THEME,
+  SAFFRON_THEME,
+  ABYSS_THEME,
+  CINNABAR_THEME,
+  ORBIT_THEME,
+  METRO_THEME,
+  ECLIPSE_THEME,
+  EVA_THEME,
 ] as const;
 
 export const DEFAULT_DARK_THEME_ID = OBSIDIAN_THEME.id;
@@ -104,6 +140,7 @@ export function themeAttributes(theme: ThemeManifest) {
     iconPack: theme.iconPack,
     settingsNav: theme.layouts.settingsNav,
     vaultCanvas: theme.vaultCanvas.mode,
+    vaultTone: theme.vaultCanvas.glassTone ?? 'default',
   };
 }
 
@@ -130,8 +167,8 @@ export class ThemeRegistry {
       throw new Error('Missing theme default or alias target');
     }
     this.choices = [
-      ...this.themes.map(t => ({id: t.id, labelKey: t.labelKey, previews: [t]})),
-      {id: 'system', labelKey: 'setting.appearance.theme.system' as const,
+      ...this.themes.map(t => ({id: t.id, labelKey: t.labelKey, searchNames: t.searchNames ?? [], previews: [t]})),
+      {id: 'system', labelKey: 'setting.appearance.theme.system' as const, searchNames: [],
         previews: [this.resolve('system', false), this.resolve('system', true)]},
     ];
   }

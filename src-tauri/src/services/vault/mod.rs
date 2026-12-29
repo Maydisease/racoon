@@ -466,6 +466,20 @@ fn clone_input_as_conflict_copy(inp: &ItemInput, suffix: &str) -> ItemInput {
     }
 }
 
+/// Normalizes real-world Unix timestamps into 13-digit milliseconds:
+/// - `1e9..1e11` (10-digit Unix seconds, e.g. from legacy cloud pull or Web/PWA): multiplied by 1000.
+/// - `>= 1e14` (16-digit accidental `ms * 1000` from older sync push): divided by 1000.
+/// - `< 1e9` (0 or small synthetic test timestamps): left untouched.
+pub fn normalize_timestamp_ms(ts: u64) -> u64 {
+    if ts >= 1_000_000_000 && ts < 100_000_000_000 {
+        ts.saturating_mul(1000)
+    } else if ts >= 100_000_000_000_000 {
+        ts / 1000
+    } else {
+        ts
+    }
+}
+
 /// Applies an item pulled from E2EE cloud sync with strict timestamp & conflict-copy protection:
 /// - Never lets an older remote record overwrite a newer local password.
 /// - Modify wins over delete when local was edited more recently than remote deletion.
@@ -481,14 +495,16 @@ pub fn upsert_synced_item(
     deleted: bool,
     local_modified_since_base: bool,
 ) -> VaultResult<SyncUpsertOutcome> {
+    let remote_ts = normalize_timestamp_ms(remote_updated_at);
     let existing = load_item(conn, session, id).ok();
     if deleted {
         if let Some((row, _)) = existing {
+            let local_ts = normalize_timestamp_ms(row.updated_at);
             // Modify wins over delete: keep locally modified newer entry!
-            if local_modified_since_base && row.deleted_at.is_none() && row.updated_at > remote_updated_at {
+            if local_modified_since_base && row.deleted_at.is_none() && local_ts > remote_ts {
                 return Ok(SyncUpsertOutcome::SkippedLocalNewer);
             }
-            let _ = trash(conn, id, remote_updated_at);
+            let _ = trash(conn, id, remote_ts.max(1));
         }
         return Ok(SyncUpsertOutcome::Applied);
     }
@@ -499,17 +515,18 @@ pub fn upsert_synced_item(
             return Ok(SyncUpsertOutcome::Applied);
         }
 
+        let local_ts = normalize_timestamp_ms(row.updated_at);
         let suffix = Local::now().format("%m-%d %H:%M").to_string();
-        if remote_updated_at >= row.updated_at {
+        if remote_ts >= local_ts {
             let mut created_conflict = false;
             if local_modified_since_base && !same_content && row.deleted_at.is_none() {
                 let copy_input = payload_to_conflict_input(&payload, &suffix);
-                let _ = save_record(conn, session, copy_input, row.updated_at.max(1), None);
+                let _ = save_record(conn, session, copy_input, local_ts.max(1), None);
                 created_conflict = true;
             }
             let _ = restore(conn, id);
             input.id = Some(id.to_string());
-            let _ = save_record(conn, session, input, remote_updated_at.max(1), None)?;
+            let _ = save_record(conn, session, input, remote_ts.max(1), None)?;
             return Ok(if created_conflict {
                 SyncUpsertOutcome::ConflictCopyCreated
             } else {
@@ -519,13 +536,13 @@ pub fn upsert_synced_item(
             // Remote is strictly older than local: NEVER overwrite local newer password!
             if local_modified_since_base && !same_content && row.deleted_at.is_none() {
                 let copy_input = clone_input_as_conflict_copy(&input, &suffix);
-                let _ = save_record(conn, session, copy_input, remote_updated_at.max(1), None);
+                let _ = save_record(conn, session, copy_input, remote_ts.max(1), None);
             }
             return Ok(SyncUpsertOutcome::SkippedLocalNewer);
         }
     } else {
         input.id = None;
-        let _ = save_record(conn, session, input, remote_updated_at.max(1), Some(id.to_string()))?;
+        let _ = save_record(conn, session, input, remote_ts.max(1), Some(id.to_string()))?;
         return Ok(SyncUpsertOutcome::Applied);
     }
 }

@@ -67,7 +67,7 @@ export function resolveVaultCardStyle(
     outlineInset: -2,
     selection,
     check: `rgb(${selection})`,
-    checkInk: '#fff',
+    checkInk: theme.vaultCanvas.glassTone === 'dark' ? token('face') : '#fff',
     pulse: selection,
     marquee: `rgba(${selection}, .09)`,
     marqueeEdge: `rgb(${selection})`,

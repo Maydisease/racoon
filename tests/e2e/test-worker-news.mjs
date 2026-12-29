@@ -194,6 +194,8 @@ const clientHeaders = { Authorization: `Bearer ${authProof}`, "Content-Type": "a
   assert.equal(healthResp.status, 200);
   const healthJson = await healthResp.json();
   assert.equal(healthJson.news_enabled, true);
+  const desktop = JSON.parse(fs.readFileSync(path.join(ROOT, "src-tauri/tauri.conf.json"), "utf8"));
+  assert.equal(healthJson.version, desktop.package.version, "Bundled Worker must match the desktop upgrade target");
   console.log("[1] mTLS isolation & health news_enabled: OK");
 }
 

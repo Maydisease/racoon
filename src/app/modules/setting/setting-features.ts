@@ -22,6 +22,7 @@ export const SETTING_FEATURES: Record<SettingItemKey, readonly Feature[]> = {
     ['setting.search.codex', '本机 本地模型 CLI 登录 重新检测', 'setting.llm.masterTitle'],
     ['setting.llm.engine.custom.name', 'DeepSeek 硅基流动 矽基流動 SiliconFlow Ollama 大模型 自定义模型', 'setting.llm.masterTitle'],
     ['setting.llm.codex.defaultModelLabel', 'codex模型', 'setting.search.codex'],
+    ['setting.llm.prediction.label', '浣熊日报 伴读 输入框 推荐追问 下一句 Tab 预测 历史 Codex prediction', 'setting.llm.masterTitle'],
     ['setting.search.baseUrl', '接口地址 服务器地址 api地址 端点 endpoint', 'setting.llm.engine.custom.name'],
     ['setting.llm.custom.modelLabel', '模型名 自定义模型', 'setting.llm.engine.custom.name'],
     ['setting.search.apiKey', 'api密钥 密钥 令牌 token', 'setting.llm.engine.custom.name'],

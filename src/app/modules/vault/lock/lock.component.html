@@ -17,7 +17,7 @@
   <div class="lock-bloom" aria-hidden="true"></div>
 
   <div class="lock-content">
-    <div class="panel" [class.wide]="mode === 'recover'" [class.shaking]="shaking">
+    <div #lockPanel class="panel" [class.wide]="mode === 'recover'" [class.shaking]="shaking">
       <div class="lock-emblem" [class.busy]="busy && !unlocked" [class.open]="unlocked" aria-hidden="true">
         <img src="assets/app-icon.png" alt="" draggable="false"/>
         <span class="lock-badge">

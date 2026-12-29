@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+<g id="tile">
+<path fill="#fff9e6" d="M0 0H100V100H0Z"/>
+<g transform="rotate(0 50 50)">
+<path fill="#154eac" d="M50 45Q20 24 50 4Q79 23 50 45ZM5 1H31Q18 5 16 16Q5 16 1 31V6Z"/>
+<path fill="#78cde4" d="M50 42Q34 25 50 18Q65 26 50 42Z"/>
+<path fill="#feb719" d="M0 0H10Q13 12 0 11ZM24 23Q35 21 42 42Q24 37 24 23Z"/>
+<circle fill="#164eb1" cx="31" cy="11" r="3"/><circle fill="#164eb1" cx="12" cy="30" r="3"/></g><g transform="rotate(90 50 50)">
+<path fill="#154eac" d="M50 45Q20 24 50 4Q79 23 50 45ZM5 1H31Q18 5 16 16Q5 16 1 31V6Z"/>
+<path fill="#78cde4" d="M50 42Q34 25 50 18Q65 26 50 42Z"/>
+<path fill="#feb719" d="M0 0H10Q13 12 0 11ZM24 23Q35 21 42 42Q24 37 24 23Z"/>
+<circle fill="#164eb1" cx="31" cy="11" r="3"/><circle fill="#164eb1" cx="12" cy="30" r="3"/></g><g transform="rotate(180 50 50)">
+<path fill="#154eac" d="M50 45Q20 24 50 4Q79 23 50 45ZM5 1H31Q18 5 16 16Q5 16 1 31V6Z"/>
+<path fill="#78cde4" d="M50 42Q34 25 50 18Q65 26 50 42Z"/>
+<path fill="#feb719" d="M0 0H10Q13 12 0 11ZM24 23Q35 21 42 42Q24 37 24 23Z"/>
+<circle fill="#164eb1" cx="31" cy="11" r="3"/><circle fill="#164eb1" cx="12" cy="30" r="3"/></g><g transform="rotate(270 50 50)">
+<path fill="#154eac" d="M50 45Q20 24 50 4Q79 23 50 45ZM5 1H31Q18 5 16 16Q5 16 1 31V6Z"/>
+<path fill="#78cde4" d="M50 42Q34 25 50 18Q65 26 50 42Z"/>
+<path fill="#feb719" d="M0 0H10Q13 12 0 11ZM24 23Q35 21 42 42Q24 37 24 23Z"/>
+<circle fill="#164eb1" cx="31" cy="11" r="3"/><circle fill="#164eb1" cx="12" cy="30" r="3"/></g>
+<circle fill="#1d4b9d" cx="50" cy="50" r="10"/><circle fill="#ffba1c" cx="50" cy="50" r="5"/></g>
+</svg>

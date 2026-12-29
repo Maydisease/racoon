@@ -328,12 +328,14 @@ export class SettingComponent implements OnInit, AfterViewInit, AfterViewChecked
     this.searchFrame = requestAnimationFrame(() => this.revealSetting(destination));
   }
 
-  private revealSetting({item, key}: SettingDestination): void {
+  private revealSetting({item, key, themeId}: SettingDestination): void {
     const content = this.content.nativeElement;
     let target: TranslationKey | undefined = key;
     // A disabled engine or an unfinished wizard may hide the actual control.
     while (target) {
-      const element = content.querySelector<HTMLElement>(`[data-setting="${target}"]`);
+      const selector = `[data-setting="${target}"]`;
+      const card = themeId && content.querySelector<HTMLElement>(`${selector}[data-mode="${CSS.escape(themeId)}"]`);
+      const element = card || content.querySelector<HTMLElement>(selector);
       if (element) {
         this.highlighted = element;
         element.scrollIntoView({block: 'center', inline: 'nearest'});

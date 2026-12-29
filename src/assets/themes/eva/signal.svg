@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 235">
+  <title>观测塔与风向袋</title>
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#353e71"/>
+      <stop offset=".8" stop-color="#5486a4"/>
+      <stop offset="1" stop-color="#e49880"/>
+    </linearGradient>
+    <linearGradient id="tide" x2="0" y2="1">
+      <stop stop-color="#fa7f5e"/>
+      <stop offset="1" stop-color="#a03a48" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="sky">
+      <path d="M41 172A130 119 0 0 1 301 172Z"/>
+    </clipPath>
+    <g id="cross" fill="none" stroke="#191b2b" stroke-width="2.7">
+      <path d="M0 0h24v27H0zM0 0l24 27m0-27L0 27"/>
+      <path d="M0 0h24M1 1v26" stroke="#898499" stroke-width="1"/>
+    </g>
+  </defs>
+  <g clip-path="url(#sky)">
+    <path fill="url(#dusk)" d="M10 0h321v175H10z"/>
+    <path stroke="#ace3f6" stroke-opacity=".8" fill="none" d="M5 149Q104 73 289 43"/>
+    <path fill="#d8bda8" d="M0 150q12-17 31-12c-2-13 10-25 20-20-2-13 5-31 21-28-6-17 17-32 29-19q16-2 20 13c16-3 25 15 12 23q16-9 25 10 20 0 6 12l-17 7q9 8 9 16l17 1-10 10H0z"/>
+    <path fill="#949cbb" d="M0 150q12-13 30-8 6-33 31-17-3-31 21-27-12-9-2-19c1 12 11 5 19 8q10 10-9 20c16-4 21 6 21 9 24-10 41 5 26 17q19 11 9 16l18 4 10 11H0zm175 8 11-12q11-5 17 2c10-11 22-5 27 1 5-10 12-13 19-10-2-12 11-29 26-17 8-19 22-23 40-19l24 58z"/>
+    <path fill="#6e82a4" d="M0 120q20 4 28 18 35-8 41 10c10-19 23-8 33-4q13-15 21 3c23-6 29 0 42 11l25-5 35 7 32-3q13-25 33-22l30-6v46H0z"/>
+    <path fill="#f6dcc2" d="M72 87q-2-16 16-19 21 0 23 12l-12-5-9 2-2 5-10 1zm39 2 10-6q16-1 18 11-9-6-13-4l-3 5zm141 39q5-12 21-6 17-26 42-18l-19 3-9 8-4 9-8 7-7-7z"/>
+    <path fill="#373955" d="M0 171v-6h42v-8h4v8h26v-4h5v4h6v-9h9v8h11v-4h14v5h11v-12h8v-8h3v7h6v8h3v-7h4v14h16v-6h6v-17h6v20h8v-8h9v5h26v-4h7v5h12v-3h7v6h12v-2h8v-5h12v6h51v10z"/>
+    <path fill="#f7cbab" d="M12 169h301v3H12z"/>
+  </g>
+  <path fill="url(#tide)" d="M12 172h315l-13 11-53 9-36 22-52 17-65-9-32-12-57-22z"/>
+  <path fill="#ffd7a3" d="m28 178 69-2-24 2zm146 4h57l-17 1zm69-5 50-1-19 2zm-71 14 14-1 9 1-9 1zm30-5h17l-5 1zm-25 16 35-2-8 2zm17 7h31l-21 2z"/>
+  <path fill="#27263d" d="m14 195 63-22 19-1 21-13 13 12 16 3 20-5 16 11 28 3 12-7 51 11 11 12-62 7-61 14-75-12z"/>
+  <path fill="#55526a" d="m14 195 62-22 29-2 10-13 14 12 44 1 21 11-56-2-44 10-43 3zm185-10 21-10 35 7-27-1-19 12z"/>
+  <path fill="#8c7a83" d="m56 184 21-11 35-2-4 5zm67-16 46 2-16 4zm85 14 12-7 18 3-14 2z"/>
+  <path fill="#17172a" d="m51 201 15-11 17 1 30-9 20 7 29-7 21 9 10 7 23-9 18 5 13-7 22 16-20 14-61 18H91z"/>
+  <g transform="translate(103 71)">
+    <use href="#cross"/>
+    <use href="#cross" y="27"/>
+    <use href="#cross" y="54"/>
+    <use href="#cross" y="81"/>
+    <path fill="#1e1e30" d="M-13-6h50V5h-50zm4-21h41v21H-9zm-5 0 4-6h43l4 6zM-2 109l-5-35-15 35zm30 0 5-34 9 34z"/>
+    <path fill="#e3805b" d="m-14-27 4-6h43l4 6z"/>
+    <path fill="#fee0ae" d="M-7-23H0v8h-7zm9 0h5v8H2zm7 0h6v8H9zm8 0h5v8h-5z"/>
+    <path fill="#6783a0" d="M25-23h5v8h-5z"/>
+    <path fill="none" stroke="#38344c" stroke-width="2" d="M-13-6v-9h8v9m31 0v-9h12v10M8-33v-21m-7 7h15M-20 107 7 6m33 102L22 4"/>
+    <path fill="#ff9270" d="m8-61 2 3v5H6v-5z"/>
+  </g>
+  <g stroke="#18192c" fill="none">
+    <path d="M9 102q54 21 94-22m24 2q28 54 86 27m-86-19q29 47 86 26m1-10q49 58 109 13M42 106v81m0-83 21 3m103 3v63m-2-57h8"/>
+    <path stroke-width="3" d="M213 186V56m-5 1h10"/>
+  </g>
+  <path fill="#e46246" d="M215 57q15-7 26-4c16 4 27 0 39-3l7 11-34 13q-22-3-36 4z"/>
+  <path fill="#ffe1be" d="M230 53h11l4 20-11 1zm28 1 10-2 6 14-11 5z"/>
+  <path fill="#aa453d" d="m216 72 24-3 16 1 30-12 1 3-34 13q-23-2-36 4z"/>
+  <path stroke="#252338" d="M213 57l5 21" stroke-width="2"/>
+  <path stroke="#f8dfbf" stroke-linecap="round" d="M26 86h13m-6-6v12m234-67h10m-5-5v10m22 48h17m-8-8v16M69 34h4m-2-2v4m107 9h5m-3-3v6"/>
+</svg>

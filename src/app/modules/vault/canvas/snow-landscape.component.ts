@@ -3,7 +3,17 @@ import {createGlassBackdrop} from '../../../share/components/liquidGlass/liquid-
 import {SNOW_CARD} from './snow-card-glass';
 
 const KEEP_WARM_MS = 60_000;
-const SCENE_URL = 'assets/themes/snow/snow-landscape.svg';
+const DEFAULT_SCENE_URL = 'assets/themes/snow/snow-landscape.svg';
+const svgTextCache = new Map<string, Promise<string>>();
+
+function fetchSvg(url: string): Promise<string> {
+  let cached = svgTextCache.get(url);
+  if (!cached) {
+    cached = fetch(url).then(r => r.ok ? r.text() : '').catch(() => '');
+    svgTextCache.set(url, cached);
+  }
+  return cached;
+}
 
 // Reuse one detached illustration and its two blur passes on a quick return.
 // Never keep a component, card, foreground canvas or event handler here.
@@ -11,8 +21,8 @@ class SnowSurface {
   private static spare?: SnowSurface;
   private expiry = 0;
   readonly canvas = document.createElement('canvas');
-  readonly svg = fetch(SCENE_URL).then(r => r.ok ? r.text() : '').catch(() => '');
   readonly wall = document.createElement('canvas');
+  sceneUrl = DEFAULT_SCENE_URL;
   width = 0;
   height = 0;
   dpr = 0;
@@ -30,10 +40,11 @@ class SnowSurface {
     this.wall.style.cssText = this.canvas.style.cssText;
   }
 
-  resize(image: ImageBitmap, width: number, height: number, dpr: number) {
+  resize(image: ImageBitmap, width: number, height: number, dpr: number, sceneUrl: string) {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
+    this.sceneUrl = sceneUrl;
     this.wall.width = image.width;
     this.wall.height = image.height;
     const target = this.wall.getContext('bitmaprenderer');
@@ -47,6 +58,7 @@ class SnowSurface {
     this.canvas.width = Math.ceil(width * 1.25);
     this.canvas.height = Math.ceil(height * 1.25);
     this.gpu ??= createGlassBackdrop(this.canvas, () => this.destroy());
+    this.gpu.invalidateBackdrop();
   }
 
   release() {
@@ -79,7 +91,7 @@ class SnowSurface {
 export class SnowLandscapeComponent implements OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly zone = inject(NgZone);
-  private readonly scene = this.zone.runOutsideAngular(() => SnowSurface.take());
+  private scene = this.zone.runOutsideAngular(() => SnowSurface.take());
   private buffer = new Float32Array(64 * 7);
   private opacity = 0;
   private length = 0;
@@ -91,6 +103,7 @@ export class SnowLandscapeComponent implements OnDestroy {
   private dpr = 0;
   private revealed = false;
   private failed = false;
+  private activeUrl = DEFAULT_SCENE_URL;
   onReady?: () => void;
 
   constructor() {
@@ -98,10 +111,37 @@ export class SnowLandscapeComponent implements OnDestroy {
     this.host.append(this.scene.wall, this.scene.canvas);
   }
 
+  @Input() set sceneUrl(url: string | undefined) {
+    const next = (url || '').trim() || DEFAULT_SCENE_URL;
+    if (next === this.activeUrl) return;
+    this.activeUrl = next;
+    if (this.failed) {
+      // The failed surface released its WebGL context. A new illustration can
+      // use the GPU again, but the detached canvas cannot be reused.
+      this.scene = this.zone.runOutsideAngular(() => new SnowSurface());
+      this.host.append(this.scene.wall, this.scene.canvas);
+      this.host.style.background = '';
+      this.failed = false;
+    }
+    if (this.width > 0 && this.height > 0 && this.dpr > 0) {
+      const revision = ++this.revision;
+      clearTimeout(this.timer);
+      this.zone.runOutsideAngular(() => {
+        void this.resize(revision);
+      });
+    }
+  }
+
   isReadyFor(width: number, height: number, dpr: number): boolean {
     if (this.failed) return true;
     const scene = this.scene;
-    return Boolean(scene.gpu && scene.width === width && scene.height === height && scene.dpr === dpr);
+    return Boolean(
+      scene.gpu &&
+      scene.width === width &&
+      scene.height === height &&
+      scene.dpr === dpr &&
+      scene.sceneUrl === this.activeUrl,
+    );
   }
 
   @Input() set tintOpacity(opacity: number) {
@@ -113,18 +153,23 @@ export class SnowLandscapeComponent implements OnDestroy {
   begin(width: number, height: number, zoom: number, dpr: number) {
     this.length = 0;
     this.zoom = zoom;
+    // sceneUrl already schedules a new raster for the current viewport. While it
+    // decodes, scene.sceneUrl still points at the previous bitmap. Restarting on
+    // every pan or tile frame can prevent a detailed illustration ever finishing.
     if (width === this.width && height === this.height && this.dpr === dpr) return;
+    const sameScene = this.scene.sceneUrl === this.activeUrl;
     const hadSize = this.width > 0;
     this.dpr = dpr;
     this.width = width;
     this.height = height;
+    if (this.failed) return;
     const scene = this.scene;
     const revision = ++this.revision;
     clearTimeout(this.timer);
-    if (scene.gpu && scene.width === width && scene.height === height && scene.dpr === dpr) return;
-    // Debounce only live window drag-resizes; initial entry must rasterize immediately so
-    // stale pine-tree geometry from a previous window size never flashes on screen.
-    const delay = hadSize && this.revealed && scene.gpu ? 120 : 0;
+    if (scene.gpu && scene.width === width && scene.height === height && scene.dpr === dpr && sameScene) return;
+    // Debounce only live window drag-resizes; initial entry or theme switch must rasterize immediately so
+    // stale landscape geometry never flashes on screen.
+    const delay = hadSize && this.revealed && scene.gpu && sameScene ? 120 : 0;
     this.zone.runOutsideAngular(() => {
       if (delay === 0) {
         void this.resize(revision);
@@ -150,48 +195,49 @@ export class SnowLandscapeComponent implements OnDestroy {
   }
 
   private async resize(revision: number) {
+    const url = this.activeUrl;
     try {
-      const svg = await this.scene.svg;
+      const svg = await fetchSvg(url);
       if (this.revision !== revision) return;
+      if (!svg) throw new Error('empty svg');
       const {width, height, dpr} = this;
-      // Explicit intrinsic dimensions keep the SVG's nested, aspect-fitted trees in
+      const pxW = Math.ceil(width * dpr);
+      const pxH = Math.ceil(height * dpr);
+      // Explicit intrinsic dimensions keep the SVG's nested, aspect-fitted elements in
       // place. A percentage-only SVG falls back to a 300x150 viewport in WebKit.
       const image = new Image();
-      const sized = svg.replace('width="100%" height="100%"',
-        `width="${Math.ceil(width * dpr)}" height="${Math.ceil(height * dpr)}"`);
+      const sized = svg.includes('width="100%" height="100%"')
+        ? svg.replace('width="100%" height="100%"', `width="${pxW}" height="${pxH}"`)
+        : svg.replace(/<svg\b([^>]*)>/, `<svg$1 width="${pxW}" height="${pxH}">`);
       image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sized);
       await image.decode();
       if (this.revision !== revision) return;
       const bitmap = await createImageBitmap(image);
       if (this.revision !== revision) return bitmap.close();
-      this.scene.resize(bitmap, width, height, dpr);
+      this.scene.resize(bitmap, width, height, dpr, url);
       if (this.length > 0) {
         this.present();
       }
       this.onReady?.();
     } catch {
       if (this.revision !== revision) return;
-      this.failed = true;
-      this.scene.destroy();
-      // Keep the vector illustration visible on WebViews without ImageBitmap.
-      if (!this.scene.width) {
-        this.scene.wall.remove();
-        this.host.style.background = `url("${SCENE_URL}") center/100% 100% no-repeat`;
-      }
-      this.revealed = true;
-      this.host.style.visibility = '';
+      this.showFallback();
       this.onReady?.();
     }
   }
 
+  private showFallback() {
+    this.failed = true;
+    // A cached bitmap may still depict the previous theme.
+    this.scene.wall.remove();
+    this.scene.destroy();
+    this.host.style.background = `url("${this.activeUrl}") center/100% 100% no-repeat`;
+    this.revealed = true;
+    this.host.style.visibility = '';
+  }
+
   present() {
-    if (this.failed) {
-      if (!this.revealed) {
-        this.revealed = true;
-        this.host.style.visibility = '';
-      }
-      return;
-    }
+    if (this.failed) return;
     const {gpu, wall} = this.scene;
     if (!gpu || !this.width || !this.height) return;
     if (!this.revealed && !this.isReadyFor(this.width, this.height, this.dpr)) return;
@@ -205,10 +251,7 @@ export class SnowLandscapeComponent implements OnDestroy {
         this.host.style.visibility = '';
       }
     } catch {
-      this.failed = true;
-      this.scene.destroy();
-      this.revealed = true;
-      this.host.style.visibility = '';
+      this.showFallback();
     }
   }
 

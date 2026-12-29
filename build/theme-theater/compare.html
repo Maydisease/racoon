@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>渡火 · 回信　同帧对照</title>
+<style>
+:root{font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#111113;color:#eeeae4;--ink:#a29e99;--tint:#ffd3a2;--hair:#ffffff1c;--pad:clamp(16px,2.5vw,52px);--unit:clamp(12px,1.28vw,28px);--gap:clamp(15px,2vw,37px)}
+body[data-film=eva]{--tint:#bde8f0}
+*{box-sizing:border-box}
+button,a{border:none;color:inherit;background:transparent;border-radius:8px;display:inline-flex;gap:7px;align-items:center;justify-content:center;cursor:pointer;padding:8px 11px;font:inherit;user-select:none;-webkit-user-select:none;white-space:nowrap;touch-action:manipulation;text-decoration:none}
+button:hover,a:hover{background:#ffffff0d;color:#fff}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--tint);outline-offset:3px}
+button:disabled{opacity:.35;cursor:default}
+button[aria-pressed=true]{color:var(--tint);background:#ffffff12}
+svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
+.time,time,.count{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+body{margin:0;min-width:300px}
+#theater{margin:auto;max-width:2180px;height:100vh;height:100dvh;min-height:540px;padding:0 var(--pad) var(--unit);display:grid;grid-template-rows:auto minmax(0,1fr);background:#111113}
+header,.controls,.buttons,.railhead,.badge,.stepper,.byline{display:flex;align-items:center}
+header{justify-content:space-between;gap:16px;min-height:76px;height:clamp(76px,9vh,100px)}
+header .byline{color:var(--ink);font-size:13px;gap:13px;letter-spacing:.13em}
+header .byline svg{height:24px;width:24px;color:#eeeae4}
+header a{color:var(--ink);font-size:13px;border:1px solid var(--hair);border-radius:25px;padding:7px 14px}
+nav{display:flex;gap:4px;padding:3px;background:#09090a;border:1px solid #ffffff1a;border-radius:32px}
+nav button{height:34px;border-radius:28px;padding-inline:23px;color:#a09fa1;letter-spacing:.08em;font-weight:550}
+nav button[aria-pressed=true]{color:#1f1d1c;background:#eeeae4}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,19.9vw,338px);gap:var(--gap);min-height:0}
+article{display:flex;flex-direction:column;min-height:0;min-width:0;justify-content:center}
+#mat{flex:auto;display:grid;place-items:center;min-height:0;isolation:isolate;background:#08080a;border-radius:12px;overflow:hidden;position:relative;container-type:size}
+#stage{--ratio:50%;user-select:none;-webkit-user-select:none;position:relative;aspect-ratio:8/5;width:min(100%,160cqh);max-height:100%;overflow:hidden;touch-action:none;cursor:ew-resize;outline-offset:-3px}
+#stage:focus-visible{outline-offset:-3px}
+#stage img,#stage video,.take,.frame{pointer-events:none;inset:0;width:100%;height:100%;display:block;position:absolute;object-fit:contain}
+.take{transform-origin:0 0;will-change:transform}
+#oldFrame{clip-path:inset(0 calc(100% - var(--ratio)) 0 0)}
+#stage:not(.running) video,#stage.running img{visibility:hidden}
+#stage.zoom{cursor:grab}
+#stage.moving{cursor:grabbing}
+.badge{position:absolute;top:13px;font-size:12px;letter-spacing:.13em;color:white;border-radius:5px;background:#0a090ac9;padding:4px 9px;gap:7px;pointer-events:none;line-height:1.4}
+#newLabel{right:13px}
+#oldLabel{left:13px}
+#divider{position:absolute;inset:0 auto 0 var(--ratio);width:1.5px;background:#fffcf2;box-shadow:0 0 3px #14141466;transform:translateX(-50%);cursor:ew-resize}
+#divider::after{content:"";position:absolute;inset:0 -14px}
+#grip{display:flex;align-items:center;justify-content:center;width:37px;height:37px;background:#fcf9f0;color:#1a1714;box-shadow:0 2px 12px #130c065c;border-radius:50%;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+#grip svg{width:22px;height:22px}
+#stage.zoom #grip{top:82%}
+#notice{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);max-width:87%;background:#0a090adb;color:#eee;padding:9px 15px;border-radius:9px;font-size:13px;pointer-events:none}
+#mat:fullscreen{width:100%;height:100%;border-radius:0}
+.controls{justify-content:space-between;margin:10px -6px 0;gap:10px;color:#d3ceca;font-size:13px}
+.buttons{gap:2px}
+.buttons button{padding:7px 9px;height:34px}
+.buttons .vr{width:1px;height:18px;margin:0 7px;background:var(--hair)}
+#movie{gap:9px}
+#movie svg{width:16px;height:16px}
+#progress{height:2px;position:absolute;bottom:0;left:0;right:0;background:#fff3;pointer-events:none}
+#progress i{display:block;background:#fdf9ef;height:100%;width:0}
+#movie[hidden]+.vr{display:none}
+#detail{padding-top:12px}
+#shot{font-family:"Songti SC",STSong,serif;margin:0;font-weight:500;letter-spacing:.065em;font-size:clamp(21px,1.93vw,35px);line-height:1.45}
+#counter{color:var(--tint);font-size:12px;letter-spacing:.04em;flex:none}
+#detail .byline{gap:19px}
+#description{margin:4px 0 0;color:#b7b2ad;font-size:14px;line-height:1.72}
+#rail{display:flex;flex-direction:column;border-left:1px solid var(--hair);padding-left:calc(var(--gap) * .8);min-height:0}
+.railhead{justify-content:space-between;padding:0 10px 12px 3px;font-size:13px}
+.railhead .count{font-size:12px;color:#9e9da0;letter-spacing:.09em}
+#stills{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent;padding:2px 10px 6px 2px;overscroll-behavior:contain}
+#stills button{display:flex;align-items:center;justify-content:flex-start;padding:7px;gap:13px;text-align:left;border-radius:8px;font-size:13px;flex:none;border:1px solid transparent;white-space:normal}
+#stills button[aria-current]{background:#fff1;border-color:var(--hair);color:var(--tint)}
+#stills button img{border-radius:4px;width:40%;aspect-ratio:1.6;flex:none}
+#stills button span{display:grid;gap:4px;line-height:1.5}
+#stills time{font-size:11px;color:#a7a5a2;letter-spacing:.05em}
+#stills button[aria-current] time{color:inherit;opacity:.78}
+.stepper{gap:5px;justify-content:flex-end}
+.stepper button{padding:6px;width:34px;height:34px}
+#hint{color:#928f8b;font-size:12px}
+@media(min-width:1600px){#description,#stills button{font-size:15px}.controls,#hint{font-size:14px}}
+@media(max-width:1180px){#hint{display:none}#rail{padding-left:14px}.buttons button{padding-inline:7px}}
+@media(max-width:950px) and (orientation:portrait),(max-width:805px){
+ #theater{height:auto;min-height:100vh;display:block;max-width:800px;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+ header{min-height:66px;height:73px}
+ main{display:flex;flex-direction:column}
+ #mat{aspect-ratio:1.6;flex:none}
+ #rail{padding:14px 0 0;border:0;border-top:1px solid var(--hair)}
+ #stills{flex-direction:row;overflow-x:auto;padding:0 0 8px;gap:9px;scroll-snap-type:x proximity}
+ #stills button{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:146px;padding:6px;scroll-snap-align:center}
+ #stills button img{width:100%}
+ #stills button span{gap:5px}
+ .railhead{padding:0 0 10px}
+ #shot{font-size:23px}
+}
+@media(max-width:640px){
+ header{gap:6px;height:72px}
+ header .byline{font-size:0;gap:0}
+ header a{font-size:12px;padding:7px 10px;gap:2px}
+ nav button{padding-inline:16px;font-size:13px;height:31px}
+ #mat{border-radius:7px}
+ .badge{font-size:10px;top:8px;letter-spacing:.03em}
+ #oldLabel{left:8px}#newLabel{right:8px}
+ #grip{width:30px;height:30px}
+ .buttons button{padding-inline:6px}
+ .controls{font-size:12px;margin-top:8px}
+ #detail{padding-top:11px}
+ #description{min-height:47px;font-size:13px}
+ #detail .byline{gap:12px;flex-wrap:wrap}
+ #stills button{width:132px}
+ #movie{gap:4px}
+ .buttons .vr{margin-inline:2px}
+ .stepper{gap:0}
+ .stepper button{width:31px}
+}
+@media(max-width:410px){.buttons .vr{display:none}.buttons button{padding-inline:5px}.controls{gap:2px}#stage svg{width:19px}}
+@media(orientation:landscape) and (max-height:620px){
+ #theater{display:grid;min-height:330px;height:100dvh}
+ header{height:55px;min-height:0}
+ main{display:grid;grid-template-columns:minmax(0,1fr) 203px}
+ #mat{min-height:0;aspect-ratio:auto;flex:auto}
+ #rail{border:0;padding:0}
+ #stills{flex-direction:column;overflow:auto;scroll-snap-type:none}
+ #stills button{flex-direction:row;width:100%;align-items:center}
+ #stills button img{width:39%}
+ #description,#hint{display:none}
+ #shot{font-size:17px}
+ .controls,#detail{margin-top:3px;padding-top:1px}
+}
+</style>
+</head>
+<body>
+<div id="theater">
+  <header>
+    <div class="byline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h5v16H4q-2 0-2-2V6q0-2 2-2Zm16 0h-5v16h5q2 0 2-2V6q0-2-2-2ZM12 2v20"/></svg>同帧对照</div>
+    <nav aria-label="选择影片"><button data-id="eclipse">渡火</button><button data-id="eva">回信</button></nav>
+    <a target="_blank" rel="noopener" id="fullFilm">看正片 <svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+  </header>
+  <main>
+    <article>
+      <div id="mat">
+        <div id="stage" role="slider" aria-label="拖动比较，左侧为初版，右侧为精修版" aria-valuemin="0" aria-valuemax="100" tabindex="0">
+          <div class="frame"><div class="take"><img id="after" alt="精修版"><video id="newMovie" preload="none" playsinline muted></video></div></div>
+          <div class="frame" id="oldFrame"><div class="take"><img id="before" alt="初版"><video id="oldMovie" preload="none" playsinline muted></video></div></div>
+          <div id="oldLabel" class="badge">初版</div><div id="newLabel" class="badge">精修版</div>
+          <div id="divider"><span id="grip"><svg viewBox="0 0 24 24"><path d="m9 8-4 4 4 4m6-8 4 4-4 4"/></svg></span></div>
+          <div role="status" id="notice" hidden></div>
+          <div id="progress" hidden><i></i></div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="buttons">
+          <button id="movie" title="播放前后 3 秒（空格）"><svg viewBox="0 0 24 24"><path id="playIcon" d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span>看片段</span></button>
+          <i class="vr"></i>
+          <button id="old">初版</button><button id="wipe">对照</button><button id="fresh">精修</button>
+          <i class="vr"></i>
+          <button id="zoom" aria-label="放大细节" title="放大这处细节，拖动查看周围（Z）"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg><span>1×</span></button>
+          <button id="full" aria-label="全屏" title="全屏（F）"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"/></svg></button>
+        </div>
+        <span id="hint">拖动分界线比较细节</span>
+        <div class="stepper">
+          <button id="prev" aria-label="上一镜" title="上一镜（↑）"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+          <button id="next" aria-label="下一镜" title="下一镜（↓）"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div id="detail" aria-live="polite">
+        <div class="byline"><h1 id="shot"></h1><time id="counter"></time></div>
+        <p id="description"></p>
+      </div>
+    </article>
+    <aside id="rail">
+      <div class="railhead"><span>镜头选集</span><span class="count" id="position"></span></div>
+      <div id="stills"></div>
+    </aside>
+  </main>
+</div>
+<script type="application/json" id="data">/* data */</script>
+<script>/* script */</script>
+</body>
+</html>

@@ -402,11 +402,16 @@ function makeGlassGPU(onLoss: () => void, stage = document.createElement('canvas
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
   }
-  return {render, drawBackdrop, clearBackdrop, destroy};
+  // The owner can replace the pixels of a canvas without changing its size.
+  // Re-upload and blur once on the next draw, not on every pan or zoom.
+  function invalidateBackdrop() {
+    imageKey = undefined;
+  }
+  return {render, drawBackdrop, clearBackdrop, invalidateBackdrop, destroy};
 }
 export function createGlassBackdrop(canvas: HTMLCanvasElement, onLoss: () => void) {
-  const {drawBackdrop, clearBackdrop, destroy} = makeGlassGPU(onLoss, canvas);
-  return {drawBackdrop, clearBackdrop, destroy};
+  const {drawBackdrop, clearBackdrop, invalidateBackdrop, destroy} = makeGlassGPU(onLoss, canvas);
+  return {drawBackdrop, clearBackdrop, invalidateBackdrop, destroy};
 }
 export function createGlass() {
   const cfg: GlassParams = { ...defaults },

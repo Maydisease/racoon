@@ -524,7 +524,8 @@
             </div>
 
             <div class="nr-sheet-pad" #detailSheetPadRef>
-              <article class="nr-sheet-inner">
+              <article class="nr-sheet-inner"
+                (dragstart)="reader?.startArticleImageDrag($event)" (dragend)="reader?.endImageDrag()">
               <p class="nr-deck" *ngIf="article.desc">{{ article.desc }}</p>
 
               <div class="nr-byline">
@@ -572,7 +573,8 @@
               </div>
 
               <figure class="nr-cover" *ngIf="getCoverUrl(article) as coverSrc">
-                <img [src]="coverSrc" [alt]="article.title" decoding="async" />
+                <img [src]="coverSrc" [alt]="article.title" decoding="async"
+                  [draggable]="codexPanelOpen" [title]="codexPanelOpen ? ('news.companion.dragImage' | t) : ''" />
                 <figcaption>
                   {{ article.cover_ai ? ('news.detail.coverAi' | t) : (article.source ? ('news.detail.coverSource' | t: {source: article.source}) : ('news.detail.coverDefault' | t)) }}
                 </figcaption>

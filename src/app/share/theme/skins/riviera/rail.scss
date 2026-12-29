@@ -1,0 +1,107 @@
+// 沿用共享载台和重排位移，选中项轮廓取自海边拱廊。
+:host-context([data-theme="riviera"]) .window > nav.module-bar {
+  --rv-arch: 21px 21px 9px 9px;
+  --rv-glaze: linear-gradient(156deg, #ffef89, #ffd536 68%, #ffbc31);
+  --rv-lip: inset 0 1px #fff7b2, inset 0 -1px #dc811b74, 0 1px 2px #0a277873, 0 4px 10px #0827443d;
+  background: linear-gradient(124deg, #165dc2, #1049a2 58%, #123e89);
+  box-shadow: inset -1px 0 #0d358a, inset -3px 0 #87ddff40;
+  padding-bottom: 12px;
+
+  .sidebar-expand-btn {
+    color: #fffdf1;
+    background: #fff2;
+    box-shadow: inset 0 0 0 1px #fff3;
+    &:hover { background: #fff3; color: #ffea84; }
+  }
+  .module-nav-items {
+    gap: 10px;
+    .nav-active-carrier {
+      width: 42px;
+      height: 42px;
+      margin-left: -21px;
+      background: var(--rv-glaze);
+      border-radius: var(--rv-arch);
+      box-shadow: var(--rv-lip);
+    }
+    .nav-active-ring { border-color: #fffbcb; }
+    .nav-active-pill { background: #ffdf54; box-shadow: none; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #fff8ccbc, transparent); }
+  }
+  .item {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--rv-arch);
+    --c-main: #fffdf1;
+    --c-sub: #bdeaff;
+    --c-fill: #d0faff24;
+    --c-fill-active: #ffe6a1;
+    --c-band: #fff9e73d;
+    --c-glow: transparent;
+    --rc-rail-shade: 0%;
+    --rc-detail-shade: 0%;
+    &.tone-setting, &.tone-cloud { --c-main: #fffdf1; --c-sub: #bdeaff; }
+    &.tone-bookmark, &.tone-whiteboard { --c-sub: #ffec94; }
+    &.tone-cloud.is-offline { --c-main: #c6dcff; }
+
+    ::ng-deep .rail-svg { width: 23px; height: 23px; opacity: 1; filter: none; }
+    &:hover:not(.active):not(.is-nav-dragging) {
+      background: #ecf8ff2a;
+      box-shadow: inset 0 0 0 .7px #fff4;
+      --c-main: white;
+      --c-sub: #ffeb8f;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; transform: none; }
+    }
+    &.active, &.is-nav-dragging {
+      --c-main: #0b3478;
+      --c-sub: #1852a5;
+      --c-fill-active: #fff6c9;
+      --c-band: #fc994d80;
+      ::ng-deep .rail-svg { opacity: 1; filter: none; }
+    }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-bg-panel);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { background: #c83324; box-shadow: 0 0 0 1px #fff; }
+  }
+  .module-nav-items .item.active:not(.is-nav-dragging) { box-shadow: none; background: transparent; }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--rv-glaze);
+    box-shadow: var(--rv-lip);
+  }
+  .item:focus-visible, .sidebar-expand-btn:focus-visible { outline: 2px solid #ffec87; outline-offset: 3px; }
+
+  > .item.tone-cloud {
+    .cloud-status-dot, .cloud-online-cnt { box-shadow: 0 0 0 1.5px #123e89; }
+    &.is-local .cloud-status-dot { display: none; }
+    &.is-online .cloud-status-dot { background: #6eeec7; }
+    &.is-syncing .cloud-status-dot { background: #79dcff; }
+    &.is-warn .cloud-status-dot { background: #ffcc37; }
+    &.is-offline .cloud-status-dot { background: #ff917b; }
+  }
+
+  .spacer {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    &::before {
+      content: '';
+      width: 30px;
+      height: 90px;
+      border-radius: 15px;
+      background: url('/assets/themes/riviera/maiolica.svg') center / 30px repeat-y;
+      box-shadow: 0 0 0 3px #0b388c, 0 0 0 4px #69a1de;
+    }
+  }
+  @media (max-height: 665px) {
+    .module-nav-items { gap: 4px; }
+    .item, .module-nav-items .nav-active-carrier { width: 38px; height: 38px; }
+    .module-nav-items .nav-active-carrier { margin-left: -19px; }
+    .spacer::before { display: none; }
+  }
+}
+
+:host-context([data-theme="riviera"]) .window.is-fullscreen > nav.module-bar { padding-top: 10px; }

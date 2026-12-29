@@ -1,0 +1,218 @@
+@mixin vault {
+  .vault-app {
+    .vault-sidebar {
+      background: var(--rc-side-panel);
+      border-right: 1px solid var(--rc-line);
+      .brand :is(.mark, .state) { color: var(--rc-accent); background: var(--rc-selected); }
+      .nav-item {
+        color: var(--rc-tree-ink);
+        .count { color: var(--rc-subtle); }
+        &:hover { color: var(--rc-ink); background: var(--rc-hover); }
+        &.active {
+          color: var(--rc-ink);
+          background: var(--rc-glass-row);
+          box-shadow: var(--eclipse-edge);
+          .nav-ico, .count { color: var(--rc-accent); }
+        }
+      }
+    }
+    vault-canvas {
+      .empty {
+        color: #fff4e2;
+        .glyph { background: #201f23d9; color: var(--rc-accent); box-shadow: var(--eclipse-edge); }
+        p { text-shadow: 0 1px 3px #161013, 0 0 8px #181116; }
+      }
+      .toolbar {
+        &, .import-dock { background: var(--rc-floating-face); box-shadow: var(--rc-floating-shadow); }
+        .import-dock:hover { color: var(--rc-accent); background: var(--rc-glass-face); }
+        .search {
+          color: var(--rc-muted);
+          background: var(--rc-field-face);
+          box-shadow: var(--rc-field-shadow);
+          &:focus-within { box-shadow: inset 0 0 0 1px var(--rc-focus-ring), var(--eclipse-focus); }
+          .kbd { color: var(--rc-muted); }
+        }
+        .scope b { color: var(--rc-accent); }
+        .tool {
+          &:disabled { opacity: 1; color: var(--rc-disabled); }
+          &:enabled:hover:not(.primary, .danger) { color: var(--rc-ink); background: var(--rc-hover); }
+          &.danger { color: var(--rc-danger); }
+        }
+      }
+    }
+  }
+
+  // 真实值只由悬浮卡片渲染。沿用画布的行高、内距、微染色和命中区域。
+  &[data-vault-canvas="snow-glass"] .vault-app vault-canvas .lift {
+    .vault-card-glass {
+      --rc-ink-rgb: 238, 233, 223;
+      --rc-dim-rgb: 201, 198, 193;
+      box-shadow: inset 0 1px #fff3db26, inset 0 -1px #04050780,
+        0 0 0 .5px #e5dbcb54, 0 14px 32px -9px #080709b0;
+      .glass-content {
+        background: linear-gradient(148deg, #fff2db13, #edebde05 53%, #11101625);
+        background-color: var(--lift-tint, transparent);
+      }
+    }
+    .avatar:hover, .avatar:focus-visible { background: var(--rc-selected); color: var(--rc-ink); }
+    .act {
+      background: #25252af0;
+      border-color: var(--rc-border);
+      color: var(--rc-accent);
+      &.eye { background: transparent; border-color: transparent; }
+      &:hover, &:focus-visible { color: var(--rc-accent-ink); background: var(--rc-accent); }
+    }
+  }
+}
+
+@mixin gallery {
+  // 插画只进入图库和书签空态，编辑中的白板保留点阵和用户内容。
+  app-whiteboard .wb-gallery-empty:has(.wb-empty-note),
+  app-bookmark .bm-empty-state:has(.bm-empty-actions) {
+    &::before {
+      content: '';
+      display: block;
+      width: min(276px, 76%, 34vh);
+      aspect-ratio: 392 / 252;
+      margin: 0 auto 12px;
+      background: var(--eclipse-ruin) center / contain no-repeat;
+    }
+  }
+  app-whiteboard {
+    .wb-gallery-layout { background: var(--eclipse-desk); }
+    .wb-gallery-sidebar { background: var(--rc-side-panel); border-color: var(--rc-line); }
+    .wb-gallery-heading { letter-spacing: .025em; color: var(--rc-ink); }
+    .wb-cat-nav .wb-cat-item {
+      border-radius: var(--rc-button-radius);
+      color: var(--rc-tree-ink);
+      .wb-cat-badge, .wb-cat-ico {
+        background: var(--rc-surface);
+        color: var(--rc-muted);
+        box-shadow: none;
+        &.blue { color: var(--rc-link); }
+        &.gold { color: var(--rc-warning); }
+        &.amber { color: var(--rc-accent-2); }
+        &.rose { color: var(--rc-danger); }
+      }
+      &:hover:not(.active) { background: var(--rc-hover); color: var(--rc-ink); }
+      &.active {
+        background: var(--rc-glass-row);
+        box-shadow: var(--eclipse-edge);
+        color: var(--rc-ink);
+        .wb-cat-badge, .wb-cat-ico, .wb-cat-count { color: var(--rc-accent); }
+      }
+    }
+    .wb-card {
+      background: var(--rc-settings-card);
+      box-shadow: var(--rc-settings-shadow);
+      border-color: var(--rc-panel-border);
+      &:hover { border-color: #e8ddc964; box-shadow: var(--rc-floating-shadow); }
+      .wb-card-footer { border-top-color: var(--rc-line); }
+    }
+    .wb-gallery-layout :is(.wb-card-sub, .wb-card-count, .wb-list-date, .wb-cat-count, .wb-gal-side-label) {
+      color: var(--rc-muted);
+    }
+    .wb-gallery-layout :is(.wb-cat-item, .wb-card, .wb-gal-icon-btn):focus-visible {
+      outline: 2px solid var(--rc-focus-ring);
+      outline-offset: 2px;
+    }
+    .wb-gallery-empty {
+      padding-top: clamp(34px, 9vh, 116px);
+      .wb-empty-note { color: var(--rc-tree-ink); font-size: 14px; margin-bottom: 18px; }
+    }
+    .wb-create-cta { height: 37px; padding: 0 19px; border: 0; border-radius: 10px; }
+  }
+
+  app-bookmark {
+    background: var(--eclipse-desk);
+    .bm-card {
+      border-radius: var(--rc-card-radius);
+      background: var(--rc-settings-card);
+      border: 1px solid var(--rc-panel-border);
+      box-shadow: var(--rc-settings-shadow);
+      .bm-card-head { border-bottom: 1px solid var(--rc-line); }
+      .bm-row {
+        border-radius: 8px;
+        &:hover, &[data-row-lit="1"], &:focus-within { background: var(--rc-hover); }
+        .bm-hl { color: var(--rc-match-ink); background: var(--rc-match-bg); }
+      }
+    }
+    .bm-row-btn, .bm-icon-btn, .bm-pop-mini-btn {
+      color: var(--rc-muted);
+      &:hover, &:focus-visible { color: var(--rc-ink); background: var(--rc-selected); }
+      &.is-danger:hover, &.is-danger:focus-visible { color: var(--rc-danger); background: #db785d22; }
+    }
+    .bm-row-sub, .bm-row-desc, .bm-text-toggle, .bm-pop-rich-text span { color: var(--rc-muted); }
+    .bm-search-box {
+      background: var(--rc-field-face);
+      border-color: var(--rc-choice-border);
+      &:focus-within { border-color: var(--rc-focus-ring); box-shadow: var(--eclipse-focus); }
+    }
+    .bm-shell .bm-toolbar {
+      &::before, .bm-import-dock, .bm-popover { background: var(--rc-floating-face); box-shadow: var(--rc-floating-shadow); }
+      .bm-import-dock:hover { color: var(--rc-accent); background: var(--rc-glass-face); }
+      .bm-popover {
+        .bm-pop-item:hover, .bm-pop-rich:hover, .bm-pop-space-row:hover { background: var(--rc-hover); }
+        .bm-pop-check, .bm-pop-star { color: var(--rc-accent); }
+      }
+    }
+    .bm-btn.bm-btn-ghost {
+      background: var(--rc-glass-face);
+      color: var(--rc-ink);
+      &:enabled:hover { background: var(--rc-glass-hover); }
+    }
+  }
+}
+
+@mixin transform-tools {
+  app-root .module-transform-page-container {
+    .sidebar {
+      background: var(--rc-side-panel);
+      border-right-color: var(--rc-line);
+      .brand .mark { background: var(--rc-selected); color: var(--rc-accent); border-color: var(--rc-tree-outline); }
+      .list .group-title { color: var(--rc-subtle); }
+      .list .nav-item {
+        color: var(--rc-tree-ink);
+        .nav-ico { color: var(--rc-muted); }
+        &:hover:not(.rg-active) { color: var(--rc-ink); background: var(--rc-hover); }
+        &.rg-active {
+          color: var(--rc-ink);
+          background: var(--rc-glass-row);
+          box-shadow: var(--eclipse-edge);
+          .nav-ico { color: var(--rc-accent); }
+        }
+      }
+    }
+    .main { background: var(--eclipse-desk); }
+    .main .tf-page {
+      background: transparent;
+      .tf-title, .tf-pane-title { color: var(--rc-ink); }
+      .tf-desc { color: var(--rc-muted); }
+      .tf-input-box {
+        background: var(--rc-field-face);
+        border-color: var(--rc-choice-border);
+        box-shadow: var(--rc-field-shadow);
+        &:focus-within { border-color: var(--rc-focus-ring); box-shadow: var(--eclipse-focus); }
+      }
+      .tf-seg {
+        background: var(--rc-glass-well);
+        box-shadow: var(--rc-glass-inset);
+        button.active { color: var(--rc-accent); background: var(--rc-glass-face); box-shadow: var(--rc-glass-shadow); }
+      }
+      .rail-item.is-active .specimen-frame { outline-color: var(--rc-focus-ring); }
+      .stage-drop-prompt {
+        background: var(--rc-surface);
+        border-color: var(--rc-tree-outline);
+        .prompt-ico { color: var(--rc-accent); }
+        .prompt-title { color: var(--rc-ink); }
+        .prompt-sub { color: var(--rc-muted); }
+        &:hover, &:focus-visible { border-color: var(--rc-focus-ring); background: var(--rc-hover); }
+      }
+      &.is-drag-over .workbench-main { outline-color: var(--rc-focus-ring); background: var(--rc-hover); }
+    }
+    :is(.tf-config-card, .tf-editor-shell) racoon-liquid-glass {
+      color: var(--rc-ink);
+      box-shadow: 0 0 0 1px var(--rc-border), var(--rc-settings-shadow);
+    }
+  }
+}

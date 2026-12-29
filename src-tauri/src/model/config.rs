@@ -83,6 +83,32 @@ pub fn add_config(key: &str, value: &str) {
     );
 }
 
+/// Persists a config entry and propagates database lock / SQLite errors instead of silently
+/// dropping the write when `database.sqlite3` is locked.
+pub fn upsert_config_checked(key: &str, value: &str) -> Result<(), String> {
+    let conn = app_db::open_app_db()?;
+    ensure_config_table(&conn);
+    let time = utils::date::create_timestamp();
+    let exists = conn
+        .prepare("SELECT 1 FROM config WHERE key = ?1 LIMIT 1")
+        .and_then(|mut stmt| stmt.exists([key]))
+        .map_err(|e| format!("Failed to query config key {key}: {e}"))?;
+    if exists {
+        conn.execute(
+            "UPDATE config SET value = ?2, update_time = ?3 WHERE key = ?1",
+            params![key, value, time],
+        )
+        .map_err(|e| format!("Failed to update config key {key}: {e}"))?;
+    } else {
+        conn.execute(
+            "INSERT INTO config (key, value, create_time, update_time) VALUES (?1, ?2, ?3, ?4)",
+            params![key, value, time, time],
+        )
+        .map_err(|e| format!("Failed to insert config key {key}: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn get_config_map() -> std::collections::HashMap<String, String> {
     let mut map = std::collections::HashMap::new();
     let Ok(conn) = app_db::open_app_db() else {

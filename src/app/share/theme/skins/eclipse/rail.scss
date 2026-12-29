@@ -1,0 +1,58 @@
+// 磨铁色载台随宿主移动，窄锈红标记指示当前位置。
+:host-context([data-theme="eclipse"]) .window > nav.module-bar {
+  background: var(--rc-bg-sidebar);
+  box-shadow: inset -1px 0 var(--rc-line);
+  .sidebar-expand-btn { color: var(--rc-muted); &:hover { color: var(--rc-ink); } }
+  .module-nav-items {
+    .nav-active-carrier, .nav-active-pill {
+      --c-main: var(--rc-accent);
+      --c-glow: transparent;
+    }
+    .nav-active-carrier { background: var(--rc-glass-row); box-shadow: var(--eclipse-edge); border-radius: 10px; }
+    .nav-active-ring { border-color: #e2d3bb49; }
+    .nav-active-pill { background: var(--eclipse-rust); box-shadow: none; }
+    .nav-active-sheen { background: linear-gradient(90deg, transparent, #f0debc38, transparent); }
+  }
+  .item {
+    border-radius: 10px;
+    &[class*="tone-"], &[data-label] {
+      --c-main: #bcbcc1;
+      --c-sub: #b3a393;
+      --c-fill: #ced0d41a;
+      --c-band: #d4d4ce46;
+      --c-fill-active: #d6c6aa36;
+      --c-glow: transparent;
+      &.active, &:hover {
+        --c-main: #f2e5cd;
+        --c-sub: #ecab8c;
+        --c-band: #d9c3a37a;
+      }
+    }
+    &:hover:not(.active):not(.is-nav-dragging) { background: var(--rc-hover); }
+    &:focus-visible { outline: 2px solid var(--rc-focus-ring); outline-offset: 2px; }
+    &[data-label]::after {
+      color: var(--rc-ink);
+      background: var(--rc-bg-panel);
+      box-shadow: var(--rc-floating-shadow);
+    }
+    .count, .update-dot { color: var(--rc-accent-ink); background: var(--rc-accent); }
+    .count, .update-dot, &.tone-cloud .cloud-status-dot, &.tone-cloud .cloud-online-cnt {
+      box-shadow: 0 0 0 2px var(--rc-bg-sidebar);
+    }
+    &.tone-cloud.is-syncing .cloud-status-dot { background: var(--rc-link); }
+    &.tone-cloud.is-warn .cloud-status-dot { background: var(--rc-warning); }
+    &.tone-cloud.is-online .cloud-status-dot { background: var(--rc-positive); }
+    &.tone-cloud.is-offline .cloud-status-dot { background: var(--rc-danger); }
+  }
+  > .item.active, .module-nav-items.is-reordering .item.is-nav-dragging {
+    background: var(--rc-glass-row);
+    box-shadow: var(--eclipse-edge);
+  }
+  .spacer {
+    width: 100%;
+    pointer-events: none;
+    background: url('/assets/themes/eclipse/sentinel.svg') center / auto min(96%, 296px) no-repeat;
+    opacity: .8;
+    @media (max-height: 660px) { background: none; }
+  }
+}

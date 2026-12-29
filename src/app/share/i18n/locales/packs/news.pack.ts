@@ -187,6 +187,7 @@ export const NEWS_PACK = {
   // Companion (Codex Panel)
   'news.companion.title': ['日报伴读', '日報伴讀', 'Daily Companion'],
   'news.companion.newThread': ['新对话', '新對話', 'New Conversation'],
+  'news.companion.newContext': ['新对话从这里开始，未带入上文', '新對話從這裡開始，未帶入上文', 'New conversation · Earlier messages are excluded'],
   'news.companion.signInFirst': ['请先登录', '請先登入', 'Sign In Required'],
   'news.companion.unavailable': ['伴读暂时无法连接', '伴讀暫時無法連線', 'Companion Unavailable'],
   'news.companion.signInDesc': [
@@ -215,7 +216,35 @@ export const NEWS_PACK = {
   'news.companion.copyFailed': ['复制失败', '複製失敗', 'Copy failed'],
   'news.companion.jumpLatest': ['回到最新回复', '回到最新回覆', 'Jump to latest'],
   'news.companion.removeQuote': ['移除引用', '移除引用', 'Remove quote'],
+  'news.companion.dragImage': ['拖到伴读，添加为图片附件', '拖到伴讀，加入圖片附件', 'Drag to Companion to attach'],
+  'news.companion.dropImages': ['松开以添加图片', '放開以加入圖片', 'Drop to attach images'],
+  'news.companion.addImage': ['添加图片', '加入圖片', 'Attach images'],
+  'news.companion.imageAlt': ['图片附件 {n}', '圖片附件 {n}', 'Attached image {n}'],
+  'news.companion.removeImage': ['移除图片 {n}', '移除圖片 {n}', 'Remove image {n}'],
+  'news.companion.imageLoading': ['读取中…', '讀取中…', 'Loading…'],
+  'news.companion.imageLimit': ['每次最多添加 {count} 张图片。', '每次最多加入 {count} 張圖片。', 'Attach up to {count} images at a time.'],
+  'news.companion.imageTooLarge': ['图片过大，请缩小后重试。', '圖片過大，請縮小後重試。', 'Image too large. Try a smaller image.'],
+  'news.companion.imageReadFailed': [
+    '图片读取失败，请换一张图片或粘贴截图。',
+    '圖片讀取失敗，請換一張圖片或貼上螢幕截圖。',
+    'Could not load the image. Try another image or paste a screenshot.',
+  ],
+  'news.companion.imageUnsupported': [
+    '当前模型只支持文字，请切换模型或移除图片。',
+    '目前模型只支援文字，請切換模型或移除圖片。',
+    'This model only accepts text. Switch models or remove the images.',
+  ],
+  'news.companion.promptImageHeading': ['想了解图里的什么？', '想了解圖裡的什麼？', 'What would you like to know?'],
+  'news.companion.imageQuestion': ['结合报道解读图片', '結合報導解讀圖片', 'Explain the images in the context of this article'],
+  'news.companion.imageEvidence': ['图片能印证报道中的哪些说法？', '圖片能印證報導中的哪些說法？', 'Which claims does the image support?'],
+  'news.companion.imageDetails': ['有哪些容易忽略的细节？', '有哪些容易忽略的細節？', 'Which details are easy to miss?'],
+  'news.companion.placeholderImage': [
+    '针对图片提问，或直接发送让伴读解读…',
+    '針對圖片提問，或直接傳送讓伴讀解讀…',
+    'Ask about the images, or send to get an explanation…',
+  ],
   'news.companion.askAria': ['向伴读提问', '向伴讀提問', 'Ask Companion'],
+  'news.companion.acceptPrediction': ['按 Tab 采纳建议，按 Esc 忽略', '按 Tab 採納建議，按 Esc 忽略', 'Press Tab to accept or Esc to dismiss'],
   'news.companion.composerTitle': [
     'Enter 发送，Shift + Enter 换行',
     'Enter 傳送，Shift + Enter 換行',
